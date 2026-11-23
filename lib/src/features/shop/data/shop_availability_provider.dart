@@ -1,3 +1,4 @@
+import '../../auth/data/auth_provider.dart';
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -72,17 +73,31 @@ class MarketplaceAvailability {
     required this.available,
     required this.reason,
     required this.platforms,
+    this.otcommerceAvailable = false,
+    this.otcommerceProviders = const {},
   });
 
   final bool available;
   final String? reason;
   final List<MarketplacePlatformAvailability> platforms;
+  final bool otcommerceAvailable;
+  final Set<String> otcommerceProviders;
 
   factory MarketplaceAvailability.fromJson(Map<String, dynamic> json) {
     final platforms = json['platforms'];
     return MarketplaceAvailability(
       available: json['available'] == true,
       reason: json['reason']?.toString(),
+      otcommerceAvailable:
+          json['otcommerce'] is Map && json['otcommerce']['available'] == true,
+      otcommerceProviders:
+          json['otcommerce'] is Map && json['otcommerce']['providers'] is List
+          ? (json['otcommerce']['providers'] as List)
+                .whereType<Map>()
+                .where((p) => p['available'] == true)
+                .map((p) => p['provider'].toString())
+                .toSet()
+          : const {},
       platforms: platforms is List
           ? platforms
                 .whereType<Map>()
@@ -169,10 +184,15 @@ final shopAvailabilityRefreshIntervalProvider = Provider<Duration>((ref) {
 
 final shopAvailabilityProvider =
     FutureProvider.autoDispose<MarketplaceAvailability>((ref) async {
-      // Переключение активного клиентского кода должно обновлять доступность.
+      // Agent visibility must not leak across accounts with identical client codes.
+      ref.watch(
+        authProvider.select(
+          (auth) => (auth.isLoggedIn, auth.clientId, auth.userDomain),
+        ),
+      );
       ref.watch(activeClientCodeProvider);
 
-      final service = ref.read(shopAvailabilityServiceProvider);
+      final service = ref.watch(shopAvailabilityServiceProvider);
       final refreshInterval = ref.read(shopAvailabilityRefreshIntervalProvider);
       Timer? refreshTimer;
       var disposed = false;

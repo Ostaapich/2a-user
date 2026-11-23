@@ -90,6 +90,13 @@ class ClientTrackCompactCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = context.brandPrimary;
     final displayProductName = productName.trim();
+    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final borderWidth = selected ? 1.5 : 1.0;
+    final contentInset = 14 + borderWidth;
+    final endsWithActions = actions.isNotEmpty && footer == null;
+    final indicatorBottomInset = indicators.isNotEmpty && actions.isNotEmpty
+        ? 12.0
+        : 0.0;
     return Semantics(
       button: true,
       selected: selected,
@@ -100,131 +107,150 @@ class ClientTrackCompactCard extends StatelessWidget {
         elevation: 0,
         borderRadius: BorderRadius.circular(24),
         clipBehavior: Clip.antiAlias,
-        child: Ink(
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
               color: selected
                   ? accent.withValues(alpha: 0.64)
                   : Colors.black.withValues(alpha: 0.035),
-              width: selected ? 1.5 : 1,
+              width: borderWidth,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: selected
-                    ? accent.withValues(alpha: 0.13)
-                    : Colors.black.withValues(alpha: 0.055),
-                blurRadius: 24,
-                spreadRadius: -13,
-                offset: const Offset(0, 14),
-              ),
-            ],
           ),
           child: InkWell(
             key: ValueKey('client-track-card-$trackNumber'),
             onTap: () => onOpenDetails(0),
             borderRadius: BorderRadius.circular(24),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                14,
-                14,
-                14,
-                actions.isNotEmpty && footer == null ? 0 : 13,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    contentInset,
+                    contentInset,
+                    contentInset,
+                    indicatorBottomInset,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (selectable) ...[
-                        _trainingTarget(
-                          trainingSelectionId,
-                          _SelectionButton(
-                            selected: selected,
-                            accent: accent,
-                            onTap: onToggleSelection!,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                      ] else ...[
-                        _TrackIconTile(accent: accent, icon: leadingIcon),
-                        const SizedBox(width: 10),
-                      ],
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Row(
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          if (selectable) ...[
+                            _trainingTarget(
+                              trainingSelectionId,
+                              _SelectionButton(
+                                selected: selected,
+                                accent: accent,
+                                onTap: onToggleSelection!,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                          ] else ...[
+                            _TrackIconTile(accent: accent, icon: leadingIcon),
+                            const SizedBox(width: 10),
+                          ],
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Flexible(
-                                  child: _trainingTarget(
-                                    trainingOpenId,
-                                    Text(
-                                      trackNumber,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontFamily: 'Gilroy',
-                                        fontSize: 16,
-                                        height: 1.1,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 0.1,
-                                        color: AppColors.textPrimary,
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: _trainingTarget(
+                                        trainingOpenId,
+                                        Text(
+                                          trackNumber,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontFamily: 'Gilroy',
+                                            fontSize: 16,
+                                            height: 1.1,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 0.1,
+                                            color: AppColors.textPrimary,
+                                          ),
+                                        ),
+                                        onActivate: () => onOpenDetails(0),
                                       ),
                                     ),
-                                    onActivate: () => onOpenDetails(0),
-                                  ),
+                                    if (showCopyAction) ...[
+                                      const SizedBox(width: 2),
+                                      _CopyButton(onTap: onCopyTrack),
+                                    ],
+                                  ],
                                 ),
-                                if (showCopyAction) ...[
-                                  const SizedBox(width: 2),
-                                  _CopyButton(onTap: onCopyTrack),
+                                if (displayProductName.isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Transform.translate(
+                                    offset: Offset(
+                                      0,
+                                      showCopyAction && !largeText ? -10 : 0,
+                                    ),
+                                    child: Text(
+                                      displayProductName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: 'Gilroy',
+                                        fontSize: 11.5,
+                                        height: 1.05,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.textPrimary.withValues(
+                                          alpha: 0.68,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 ],
                               ],
                             ),
-                            if (displayProductName.isNotEmpty) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                displayProductName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: 'Gilroy',
-                                  fontSize: 11.5,
-                                  height: 1.05,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textPrimary.withValues(
-                                    alpha: 0.68,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
+                          ),
+                          const SizedBox(width: 7),
+                          _trainingTarget(
+                            trainingStatusId,
+                            _StatusPill(text: status, color: statusColor),
+                          ),
+                        ],
+                      ),
+                      if (indicators.isNotEmpty) ...[
+                        const SizedBox(height: 11),
+                        _IndicatorPanel(
+                          indicators: indicators,
+                          onOpenDetails: onOpenDetails,
                         ),
-                      ),
-                      const SizedBox(width: 7),
-                      _trainingTarget(
-                        trainingStatusId,
-                        _StatusPill(text: status, color: statusColor),
-                      ),
+                      ],
                     ],
                   ),
-                  if (indicators.isNotEmpty) ...[
-                    const SizedBox(height: 11),
-                    _IndicatorPanel(
-                      indicators: indicators,
-                      onOpenDetails: onOpenDetails,
+                ),
+                if (actions.isNotEmpty)
+                  _QuickActionPanel(
+                    actions: actions,
+                    showTopShadow: indicatorBottomInset > 0,
+                    padding: EdgeInsets.fromLTRB(
+                      contentInset + 4,
+                      18 - indicatorBottomInset,
+                      contentInset + 4,
+                      6 + (endsWithActions ? borderWidth : 0),
                     ),
-                  ],
-                  if (actions.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    _QuickActionPanel(actions: actions),
-                  ],
-                  if (footer != null) ...[const SizedBox(height: 10), footer!],
-                ],
-              ),
+                  ),
+                if (footer != null)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      contentInset,
+                      10,
+                      contentInset,
+                      0,
+                    ),
+                    child: footer!,
+                  ),
+                if (!endsWithActions) SizedBox(height: 13 + borderWidth),
+              ],
             ),
           ),
         ),
@@ -587,42 +613,74 @@ class _IndicatorCell extends StatelessWidget {
 
 class _QuickActionPanel extends StatelessWidget {
   final List<ClientTrackQuickAction> actions;
-  const _QuickActionPanel({required this.actions});
+  final EdgeInsets padding;
+  final bool showTopShadow;
+
+  const _QuickActionPanel({
+    required this.actions,
+    required this.padding,
+    required this.showTopShadow,
+  });
+
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return Ink(
       key: const ValueKey('client-track-action-panel'),
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-      decoration: const BoxDecoration(
-        color: Color(0xFFF7F8FB),
-        borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(23),
-          bottomRight: Radius.circular(23),
-        ),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
-          final columns = actions.length <= 4 && !largeText
-              ? actions.length
-              : (largeText
-                    ? 2
-                    : constraints.maxWidth >= 350
-                    ? 4
-                    : 3);
-          final width = (constraints.maxWidth - 4 * (columns - 1)) / columns;
-          return Wrap(
-            spacing: 4,
-            runSpacing: 4,
-            children: [
-              for (final action in actions)
-                SizedBox(
-                  width: width,
-                  child: _QuickActionButton(action: action),
+      color: const Color(0xFFF7F8FB),
+      child: Stack(
+        children: [
+          if (showTopShadow)
+            const Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 12,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0x11000000),
+                        Color(0x05000000),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
                 ),
-            ],
-          );
-        },
+              ),
+            ),
+          Padding(
+            padding: padding,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final largeText =
+                    MediaQuery.textScalerOf(context).scale(1) > 1.3;
+                final columns = actions.length <= 4 && !largeText
+                    ? actions.length
+                    : (largeText
+                          ? 2
+                          : constraints.maxWidth >= 350
+                          ? 4
+                          : 3);
+                final width =
+                    (constraints.maxWidth - 4 * (columns - 1)) / columns;
+                return Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: [
+                    for (final action in actions)
+                      SizedBox(
+                        width: width,
+                        child: _QuickActionButton(action: action),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -648,7 +706,7 @@ class _QuickActionButton extends StatelessWidget {
             key: ValueKey('client-track-action-${action.label}'),
             onTap: action.onTap,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 64),
+              constraints: const BoxConstraints(minHeight: 56),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
                 child: Column(

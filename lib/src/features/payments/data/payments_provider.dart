@@ -39,30 +39,34 @@ class CreatePaymentParams {
 
 /// Провайдер для создания платежа
 final createPaymentProvider =
-    FutureProvider.family<CreatePaymentResult?, CreatePaymentParams>(
-        (ref, params) async {
-  final apiClient = ref.read(apiClientProvider);
+    FutureProvider.family<CreatePaymentResult?, CreatePaymentParams>((
+      ref,
+      params,
+    ) async {
+      final apiClient = ref.read(apiClientProvider);
 
-  try {
-    final response = await apiClient.post(
-      '/payments/pally/create',
-      data: {
-        'amount': params.amount,
-        if (params.invoiceId != null) 'invoiceId': params.invoiceId,
-        if (params.description != null) 'description': params.description,
-        if (params.custom != null) 'custom': params.custom,
-      },
-    );
+      try {
+        final response = await apiClient.post(
+          '/payments/pally/create',
+          data: {
+            'amount': params.amount,
+            if (params.invoiceId != null) 'invoiceId': params.invoiceId,
+            if (params.description != null) 'description': params.description,
+            if (params.custom != null) 'custom': params.custom,
+          },
+        );
 
-    if (response.statusCode == 200 && response.data != null) {
-      return CreatePaymentResult.fromJson(response.data as Map<String, dynamic>);
-    }
-    return null;
-  } on DioException catch (e) {
-    debugPrint('Error creating payment: $e');
-    rethrow;
-  }
-});
+        if (response.statusCode == 200 && response.data != null) {
+          return CreatePaymentResult.fromJson(
+            response.data as Map<String, dynamic>,
+          );
+        }
+        return null;
+      } on DioException catch (e) {
+        debugPrint('Error creating payment: $e');
+        rethrow;
+      }
+    });
 
 /// Параметры для получения списка платежей
 class PaymentsListParams {
@@ -70,11 +74,7 @@ class PaymentsListParams {
   final int skip;
   final int take;
 
-  const PaymentsListParams({
-    this.status,
-    this.skip = 0,
-    this.take = 50,
-  });
+  const PaymentsListParams({this.status, this.skip = 0, this.take = 50});
 
   @override
   bool operator ==(Object other) =>
@@ -91,38 +91,42 @@ class PaymentsListParams {
 
 /// Провайдер для получения списка платежей
 final paymentsListProvider =
-    FutureProvider.family<List<Payment>, PaymentsListParams>(
-        (ref, params) async {
-  final apiClient = ref.read(apiClientProvider);
+    FutureProvider.family<List<Payment>, PaymentsListParams>((
+      ref,
+      params,
+    ) async {
+      final apiClient = ref.read(apiClientProvider);
 
-  try {
-    final response = await apiClient.get(
-      '/payments',
-      queryParameters: {
-        if (params.status != null) 'status': params.status,
-        'skip': params.skip,
-        'take': params.take,
-      },
-    );
+      try {
+        final response = await apiClient.get(
+          '/payments',
+          queryParameters: {
+            if (params.status != null) 'status': params.status,
+            'skip': params.skip,
+            'take': params.take,
+          },
+        );
 
-    if (response.statusCode == 200 && response.data != null) {
-      final data = response.data as Map<String, dynamic>;
-      final paymentsJson = data['data'] as List<dynamic>? ?? [];
+        if (response.statusCode == 200 && response.data != null) {
+          final data = response.data as Map<String, dynamic>;
+          final paymentsJson = data['data'] as List<dynamic>? ?? [];
 
-      return paymentsJson
-          .map((json) => Payment.fromJson(json as Map<String, dynamic>))
-          .toList();
-    }
-    return [];
-  } on DioException catch (e) {
-    debugPrint('Error loading payments: $e');
-    return [];
-  }
-});
+          return paymentsJson
+              .map((json) => Payment.fromJson(json as Map<String, dynamic>))
+              .toList();
+        }
+        return [];
+      } on DioException catch (e) {
+        debugPrint('Error loading payments: $e');
+        return [];
+      }
+    });
 
 /// Провайдер для получения платежа по ID
-final paymentByIdProvider =
-    FutureProvider.family<Payment?, int>((ref, paymentId) async {
+final paymentByIdProvider = FutureProvider.family<Payment?, int>((
+  ref,
+  paymentId,
+) async {
   final apiClient = ref.read(apiClientProvider);
 
   try {
@@ -164,7 +168,8 @@ class PaymentService {
 
       if (response.statusCode == 200 && response.data != null) {
         return CreatePaymentResult.fromJson(
-            response.data as Map<String, dynamic>);
+          response.data as Map<String, dynamic>,
+        );
       }
       return null;
     } on DioException catch (e) {
@@ -193,7 +198,8 @@ class PaymentService {
 
       if (response.statusCode == 200 && response.data != null) {
         return CreateUsdtPaymentResult.fromJson(
-            response.data as Map<String, dynamic>);
+          response.data as Map<String, dynamic>,
+        );
       }
       return null;
     } on DioException catch (e) {
@@ -212,7 +218,8 @@ class PaymentService {
 
       if (response.statusCode == 200 && response.data != null) {
         return UsdtPaymentCheckResult.fromJson(
-            response.data as Map<String, dynamic>);
+          response.data as Map<String, dynamic>,
+        );
       }
       return null;
     } on DioException catch (e) {
@@ -247,8 +254,10 @@ final paymentServiceProvider = Provider<PaymentService>((ref) {
 });
 
 /// Провайдер для получения курса USDT
-final usdtRateProvider =
-    FutureProvider.family<UsdtRateInfo?, double?>((ref, rubAmount) async {
+final usdtRateProvider = FutureProvider.family<UsdtRateInfo?, double?>((
+  ref,
+  rubAmount,
+) async {
   final paymentService = ref.read(paymentServiceProvider);
   return paymentService.getUsdtRate(rubAmount: rubAmount);
 });
@@ -287,21 +296,23 @@ class CreateUsdtPaymentParams {
 
 /// Провайдер для создания USDT платежа
 final createUsdtPaymentProvider =
-    FutureProvider.family<CreateUsdtPaymentResult?, CreateUsdtPaymentParams>(
-        (ref, params) async {
-  final paymentService = ref.read(paymentServiceProvider);
+    FutureProvider.family<CreateUsdtPaymentResult?, CreateUsdtPaymentParams>((
+      ref,
+      params,
+    ) async {
+      final paymentService = ref.read(paymentServiceProvider);
 
-  return paymentService.createUsdtPayment(
-    amount: params.amount,
-    invoiceId: params.invoiceId,
-    description: params.description,
-    custom: params.custom,
-  );
-});
+      return paymentService.createUsdtPayment(
+        amount: params.amount,
+        invoiceId: params.invoiceId,
+        description: params.description,
+        custom: params.custom,
+      );
+    });
 
 /// Провайдер для проверки статуса USDT платежа
 final checkUsdtPaymentProvider =
     FutureProvider.family<UsdtPaymentCheckResult?, int>((ref, paymentId) async {
-  final paymentService = ref.read(paymentServiceProvider);
-  return paymentService.checkUsdtPayment(paymentId);
-});
+      final paymentService = ref.read(paymentServiceProvider);
+      return paymentService.checkUsdtPayment(paymentId);
+    });

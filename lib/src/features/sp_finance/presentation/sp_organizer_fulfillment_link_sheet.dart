@@ -85,7 +85,7 @@ class _SpOrganizerFulfillmentLinkSheetState
     return switch (kind) {
       SpOrganizerFulfillmentLinkKind.selfBuyout =>
         widget.capabilities.selfBuyoutLinks,
-      SpOrganizerFulfillmentLinkKind.garage => widget.capabilities.garageImport,
+      SpOrganizerFulfillmentLinkKind.garage => false,
       SpOrganizerFulfillmentLinkKind.track => widget.capabilities.trackLinks,
       SpOrganizerFulfillmentLinkKind.assembly =>
         widget.capabilities.assemblyLinks,

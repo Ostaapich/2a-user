@@ -3,11 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../persistence/shared_preferences_provider.dart';
 
-enum AppLanguage {
-  system,
-  ru,
-  zh,
-}
+enum AppLanguage { system, ru, zh }
 
 extension AppLanguageX on AppLanguage {
   Locale? get locale {
@@ -54,4 +50,3 @@ class AppLanguageNotifier extends Notifier<AppLanguage> {
     state = language;
   }
 }
-

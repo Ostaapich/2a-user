@@ -137,6 +137,9 @@ class ClientNotificationPreferencesCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final grouped = <String, List<ClientNotificationPreferenceItem>>{};
     for (final item in state.items) {
+      if (item.group == 'garage' || item.key.endsWith(':garage_invoice')) {
+        continue;
+      }
       grouped.putIfAbsent(item.group, () => []).add(item);
     }
 

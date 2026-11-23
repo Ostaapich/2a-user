@@ -694,11 +694,11 @@ List<TrainingLesson> trainingLessons(BuildContext context) => [
   TrainingLesson(
     id: 'purchases',
     icon: Icons.shopping_bag_outlined,
-    title: tr(context, ru: 'Покупка товаров и запчастей', zh: '购买商品与配件'),
+    title: tr(context, ru: 'Покупка товаров', zh: '购买商品'),
     summary: tr(
       context,
-      ru: 'Выкуп по бланку, маркетплейсы и «Гараж».',
-      zh: '清单代购、电商平台及“汽配”。',
+      ru: 'Выкуп по бланку и маркетплейсы.',
+      zh: '清单代购与电商平台。',
     ),
     steps: [
       TrainingLessonStep(
@@ -725,19 +725,6 @@ List<TrainingLesson> trainingLessons(BuildContext context) => [
           context,
           ru: 'Откройте доступную карточку и проверьте варианты товара; при ограничении прочитайте сообщение.',
           zh: '打开可访问的商品详情并检查规格；如受限，请阅读提示。',
-        ),
-      ),
-      TrainingLessonStep(
-        title: tr(context, ru: 'Гараж: запчасти и заказы', zh: '汽配：配件与订单'),
-        body: tr(
-          context,
-          ru: 'Выделенная кнопка открывает заявку на запчасти в «Гараже». Для заявки нужен добавленный автомобиль. В открывшейся форме указывают нужные детали и данные запроса.',
-          zh: '高亮按钮用于在“汽配”中打开配件申请。需要先添加车辆，再在打开的表单中填写所需配件及申请信息。',
-        ),
-        action: tr(
-          context,
-          ru: 'Нажмите кнопку, если хотите открыть форму. Перед отправкой проверьте автомобиль и описание деталей; для обзора можно перейти дальше.',
-          zh: '如需查看表单，请点击此按钮。提交前核对车辆及配件说明；仅浏览可继续导览。',
         ),
       ),
       TrainingLessonStep(

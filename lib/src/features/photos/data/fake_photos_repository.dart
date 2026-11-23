@@ -35,30 +35,52 @@ final photosRepositoryProvider = Provider<PhotosRepository>((ref) {
   return FakePhotosRepository();
 });
 
-final photosDaysProvider = FutureProvider.family<List<String>, ({String clientCode, int month, int year})>((ref, q) async {
-  final repo = ref.watch(photosRepositoryProvider);
-  return repo.fetchDaysWithPhotos(clientCode: q.clientCode, month: q.month, year: q.year);
-});
+final photosDaysProvider =
+    FutureProvider.family<
+      List<String>,
+      ({String clientCode, int month, int year})
+    >((ref, q) async {
+      final repo = ref.watch(photosRepositoryProvider);
+      return repo.fetchDaysWithPhotos(
+        clientCode: q.clientCode,
+        month: q.month,
+        year: q.year,
+      );
+    });
 
-final photosTotalCountProvider = FutureProvider.family<int, String>((ref, clientCode) async {
+final photosTotalCountProvider = FutureProvider.family<int, String>((
+  ref,
+  clientCode,
+) async {
   final repo = ref.watch(photosRepositoryProvider);
   return repo.fetchTotalCount(clientCode: clientCode);
 });
 
-final photosRecentProvider = FutureProvider.family<List<PhotoItem>, ({String clientCode, int limit})>((ref, q) async {
-  final repo = ref.watch(photosRepositoryProvider);
-  return repo.fetchRecentPhotos(clientCode: q.clientCode, limit: q.limit);
-});
+final photosRecentProvider =
+    FutureProvider.family<List<PhotoItem>, ({String clientCode, int limit})>((
+      ref,
+      q,
+    ) async {
+      final repo = ref.watch(photosRepositoryProvider);
+      return repo.fetchRecentPhotos(clientCode: q.clientCode, limit: q.limit);
+    });
 
-final photosByDateProvider = FutureProvider.family<List<PhotoItem>, ({String clientCode, String date})>((ref, q) async {
-  final repo = ref.watch(photosRepositoryProvider);
-  return repo.fetchPhotosByDate(clientCode: q.clientCode, date: q.date);
-});
+final photosByDateProvider =
+    FutureProvider.family<List<PhotoItem>, ({String clientCode, String date})>((
+      ref,
+      q,
+    ) async {
+      final repo = ref.watch(photosRepositoryProvider);
+      return repo.fetchPhotosByDate(clientCode: q.clientCode, date: q.date);
+    });
 
-final photosSearchProvider = FutureProvider.family<List<PhotoItem>, ({String clientCode, String query})>((ref, q) async {
-  final repo = ref.watch(photosRepositoryProvider);
-  return repo.searchPhotos(clientCode: q.clientCode, query: q.query);
-});
+final photosSearchProvider =
+    FutureProvider.family<List<PhotoItem>, ({String clientCode, String query})>(
+      (ref, q) async {
+        final repo = ref.watch(photosRepositoryProvider);
+        return repo.searchPhotos(clientCode: q.clientCode, query: q.query);
+      },
+    );
 
 class FakePhotosRepository implements PhotosRepository {
   final Map<String, List<PhotoItem>> _cache = {};
@@ -120,12 +142,14 @@ class FakePhotosRepository implements PhotosRepository {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return const [];
 
-    return items.where((p) {
-      final inUrl = p.url.toLowerCase().contains(q);
-      final inTrack = (p.trackingNumber ?? '').toLowerCase().contains(q);
-      final inAsm = (p.assemblyNumber ?? '').toLowerCase().contains(q);
-      return inUrl || inTrack || inAsm;
-    }).toList(growable: false);
+    return items
+        .where((p) {
+          final inUrl = p.url.toLowerCase().contains(q);
+          final inTrack = (p.trackingNumber ?? '').toLowerCase().contains(q);
+          final inAsm = (p.assemblyNumber ?? '').toLowerCase().contains(q);
+          return inUrl || inTrack || inAsm;
+        })
+        .toList(growable: false);
   }
 
   List<PhotoItem> _getAll(String clientCode) {
@@ -144,11 +168,17 @@ class FakePhotosRepository implements PhotosRepository {
         ),
       );
 
-      final trackingNumber = rng.nextBool() ? 'TRK-${100000 + rng.nextInt(900000)}' : null;
-      final assemblyNumber = rng.nextInt(5) == 0 ? 'ASM-${rng.nextInt(1 << 20).toRadixString(16)}' : null;
+      final trackingNumber = rng.nextBool()
+          ? 'TRK-${100000 + rng.nextInt(900000)}'
+          : null;
+      final assemblyNumber = rng.nextInt(5) == 0
+          ? 'ASM-${rng.nextInt(1 << 20).toRadixString(16)}'
+          : null;
 
       final isVideo = rng.nextInt(12) == 0;
-      final imageId = (i + 1) * 10 + rng.nextInt(10); // Используем стабильные ID от 10 до 800
+      final imageId =
+          (i + 1) * 10 +
+          rng.nextInt(10); // Используем стабильные ID от 10 до 800
       final url = isVideo
           ? 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4'
           : 'https://picsum.photos/id/$imageId/800/800';
@@ -159,8 +189,7 @@ class FakePhotosRepository implements PhotosRepository {
         trackingNumber: trackingNumber,
         assemblyNumber: assemblyNumber,
       );
-    })
-      ..sort((a, b) => b.date.compareTo(a.date));
+    })..sort((a, b) => b.date.compareTo(a.date));
 
     _cache[clientCode] = items;
     return items;

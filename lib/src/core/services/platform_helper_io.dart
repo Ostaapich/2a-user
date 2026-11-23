@@ -10,7 +10,7 @@ bool isIOSImpl() {
   return Platform.isIOS;
 }
 
-/// Проверка Android  
+/// Проверка Android
 bool isAndroidImpl() {
   return Platform.isAndroid;
 }

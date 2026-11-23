@@ -2,6 +2,10 @@
 // Override SCREEN_TRANSLATION_MODE=OFF at the Xcode target or xcodebuild command line
 // to disable only the feature; do not replace the complete DART_DEFINES list.
 SCREEN_TRANSLATION_MODE = ON
+SCREEN_TRANSLATION_MODE[sdk=iphonesimulator*] = OFF
+
+// ScreenCaptureKit is unavailable in the iOS Simulator SDK.
+EXCLUDED_SOURCE_FILE_NAMES[sdk=iphonesimulator*] = $(inherited) CaptureSource.swift ProbeApp.swift ScreenTranslationDebugPresenter.swift ScreenTranslationLiveBridge.swift
 
 SCREEN_TRANSLATION_INFO_PLIST_ON = Runner/ScreenTranslationLive-Info.plist
 SCREEN_TRANSLATION_INFO_PLIST_OFF = Runner/Info.plist

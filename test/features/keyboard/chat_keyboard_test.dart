@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../helpers/keyboard_acceptance.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/data/tracks_provider.dart';
@@ -21,6 +22,12 @@ import 'package:twoalogisticcabineuser/src/features/payment_chat/data/payment_ch
 import 'package:twoalogisticcabineuser/src/features/payment_chat/presentation/payment_chat_screen.dart';
 import 'package:twoalogisticcabineuser/src/features/support/data/chat_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/support/presentation/support_chat_screen.dart';
+import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_support_screen.dart';
+import 'package:twoalogisticcabineuser/src/features/otcommerce/data/otcommerce_store_api.dart';
+import 'package:twoalogisticcabineuser/src/features/otcommerce/data/otcommerce_pricing_api.dart';
+import 'package:twoalogisticcabineuser/src/features/otcommerce/domain/otcommerce_pricing.dart';
+import 'package:twoalogisticcabineuser/src/features/home/data/current_cny_rate_provider.dart';
+import 'package:twoalogisticcabineuser/src/features/shell/application/shell_branch_provider.dart';
 
 class _Codes extends ClientCodesController {
   @override
@@ -29,12 +36,20 @@ class _Codes extends ClientCodesController {
 }
 
 class _Support extends ChatController {
+  _Support({this.loadPending});
+  final Completer<void>? loadPending;
+  final activity = <bool>[];
   @override
   ChatState build() => const ChatState();
   @override
-  Future<void> loadConversation() async {}
+  Future<void> loadConversation() async {
+    await loadPending?.future;
+  }
+
   @override
-  void setRealtimeActive(bool active) {}
+  void setRealtimeActive(bool active) => activity.add(active);
+  @override
+  Future<void> pollNewMessages() async {}
 }
 
 class _Payment extends PaymentChatController {
@@ -55,10 +70,19 @@ class _Push implements PushNotificationService {
 
 class _Presence extends ChatPresenceService {
   _Presence() : super(ApiClient());
+  int opens = 0, closes = 0;
   @override
-  Future<void> openChat(ChatType type, {int? conversationId}) async {}
+  Future<void> openChat(ChatType type, {int? conversationId}) async {
+    opens++;
+  }
+
   @override
-  Future<void> closeChat(ChatType type) async {}
+  Future<void> closeChat(ChatType type) async {
+    closes++;
+  }
+
+  @override
+  Future<void> onAppPaused() async {}
 }
 
 class _Notifications extends NotificationsController {
@@ -70,6 +94,137 @@ class _Notifications extends NotificationsController {
 
 void main() {
   setUpAll(loadKeyboardAcceptanceFonts);
+  testWidgets(
+    'store support retains menu and only activates the foreground current route',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({'tutorial_support': true});
+      final prefs = await SharedPreferences.getInstance();
+      final loadPending = Completer<void>();
+      final support = _Support(loadPending: loadPending);
+      final presence = _Presence();
+      final router = GoRouter(
+        initialLocation: '/shop/support',
+        routes: [
+          GoRoute(
+            path: '/shop/support',
+            builder: (_, _) => const AppScaffold(
+              title: 'Чат',
+              child: OtcommerceSupportScreen(),
+            ),
+          ),
+          GoRoute(
+            path: '/shop',
+            builder: (_, _) =>
+                const AppScaffold(title: 'Магазин', child: SizedBox()),
+          ),
+          GoRoute(
+            path: '/above',
+            builder: (_, _) => const Scaffold(body: Text('Above chat')),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            clientCodesControllerProvider.overrideWith(_Codes.new),
+            chatControllerProvider.overrideWith(() => support),
+            chatPresenceServiceProvider.overrideWithValue(presence),
+            pushNotificationServiceProvider.overrideWithValue(_Push()),
+            notificationsControllerProvider.overrideWith(_Notifications.new),
+            otcommerceIdentityProvider.overrideWithValue('test:1'),
+            otcommerceFavoritesProvider.overrideWith((ref) async => []),
+            otcommerceCartProvider.overrideWith((ref) async => []),
+            currentCnyRateProvider.overrideWith((ref) async => null),
+            otcommercePricingProvider.overrideWith(
+              (ref) async => OtcommercePricingMetadata.fromJson({
+                'currency': 'RUB',
+                'rate': {'date': '2026-11-20', 'cnyRub': '12.950000'},
+                'policy': {'version': 1, 'mode': 'flat', 'percent': '5.00'},
+                'includesDelivery': false,
+              }),
+            ),
+          ],
+          child: MaterialApp.router(
+            routerConfig: router,
+            builder: (_, child) => AppKeyboardDismissRegion(child: child!),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(OtcommerceSupportScreen)),
+      );
+      expect(
+        container.read(activeShellBranchIndexProvider),
+        ShellBranchIndex.home,
+      );
+      expect(
+        find.byKey(const ValueKey('store-bottom-navigation')),
+        findsOneWidget,
+      );
+      expect(find.byType(AppFloatingTopBar), findsNothing);
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('store-section-back'))).dy,
+        lessThan(60),
+      );
+      expect(support.activity.last, isTrue);
+      expect(presence.opens, greaterThan(0));
+      router.push('/above');
+      await tester.pumpAndSettle();
+      expect(support.activity.last, isFalse);
+      expect(presence.closes, greaterThan(0));
+      final opensWhileCovered = presence.opens;
+      loadPending.complete();
+      await tester.pumpAndSettle();
+      expect(
+        presence.opens,
+        opensWhileCovered,
+        reason: 'late conversation load must not reopen a covered chat',
+      );
+      for (final lifecycle in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(lifecycle);
+        await tester.pumpAndSettle();
+      }
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(support.activity.last, isFalse);
+      for (final lifecycle in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(lifecycle);
+        await tester.pumpAndSettle();
+      }
+      expect(support.activity.last, isTrue);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pumpAndSettle();
+      expect(support.activity.last, isFalse);
+      expect(container.read(isChatScreenOpenProvider), isFalse);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(support.activity.last, isTrue);
+      await tester.tap(find.byKey(const ValueKey('store-section-back')));
+      await tester.pumpAndSettle();
+      expect(router.routeInformationProvider.value.uri.path, '/shop');
+      expect(
+        find.byKey(const ValueKey('store-bottom-navigation')),
+        findsOneWidget,
+      );
+      expect(support.activity.last, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     for (final payment in [false, true]) {
       for (final shellResize in [false, true]) {

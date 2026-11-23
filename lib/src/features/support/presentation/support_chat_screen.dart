@@ -37,8 +37,13 @@ import '../../../core/utils/locale_text.dart';
 
 class SupportChatScreen extends ConsumerStatefulWidget {
   final String? initialMessage;
+  final bool standalone;
 
-  const SupportChatScreen({super.key, this.initialMessage});
+  const SupportChatScreen({
+    super.key,
+    this.initialMessage,
+    this.standalone = false,
+  });
 
   @override
   ConsumerState<SupportChatScreen> createState() => _SupportChatScreenState();
@@ -49,6 +54,7 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
   final _textController = TextEditingController();
   final _scrollController = ScrollController();
   bool _isDisposed = false;
+  bool? _standaloneRouteActive;
   late final IsChatScreenOpenNotifier _screenOpenNotifier;
   late final ChatPresenceService _chatPresenceService;
   late final PushNotificationService _notificationService;
@@ -74,7 +80,8 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || _isDisposed) return;
       final isActive =
-          ref.read(activeShellBranchIndexProvider) == ShellBranchIndex.support;
+          _isCurrentSupportView && (!widget.standalone || _appIsForeground);
+      if (widget.standalone) _standaloneRouteActive = isActive;
       _screenOpenNotifier.set(isActive);
       _chatController.setRealtimeActive(isActive);
       if (isActive) {
@@ -92,8 +99,9 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
         _textController.text = widget.initialMessage!;
       }
 
-      // Уведомляем сервер что чат открыт (для блокировки push-уведомлений)
-      if (isActive) {
+      // A standalone route may have been covered while conversation loading awaited.
+      if (isActive &&
+          (!widget.standalone || (_isCurrentSupportView && _appIsForeground))) {
         await _notifyServerChatOpened();
       }
     });
@@ -113,6 +121,25 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
 
   Future<void> _initNotifications() async {
     await _notificationService.initialize();
+  }
+
+  bool get _isCurrentSupportView => widget.standalone
+      ? (ModalRoute.of(context)?.isCurrent ?? false)
+      : ref.read(activeShellBranchIndexProvider) == ShellBranchIndex.support;
+
+  bool get _appIsForeground {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return state == null || state == AppLifecycleState.resumed;
+  }
+
+  void _syncStandaloneRouteActivity() {
+    final active = _isCurrentSupportView && _appIsForeground;
+    if (_standaloneRouteActive == active) return;
+    _standaloneRouteActive = active;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _isDisposed || _standaloneRouteActive != active) return;
+      _setScreenActive(active);
+    });
   }
 
   void _setScreenActive(bool isActive) {
@@ -155,8 +182,12 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!mounted || _isDisposed) return;
-    if (ref.read(activeShellBranchIndexProvider) != ShellBranchIndex.support) {
-      return;
+    if (!_isCurrentSupportView) return;
+    if (widget.standalone) {
+      final active = state == AppLifecycleState.resumed;
+      _standaloneRouteActive = active;
+      _screenOpenNotifier.set(active);
+      if (!active) unawaited(_chatPresenceService.closeChat(ChatType.support));
     }
     debugPrint('App lifecycle state changed to: $state');
 
@@ -469,12 +500,18 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
   @override
   Widget build(BuildContext context) {
     ref.listen<int>(activeShellBranchIndexProvider, (previous, next) {
-      if (previous == next) return;
+      if (widget.standalone || previous == next) return;
       _setScreenActive(next == ShellBranchIndex.support);
     });
+    if (widget.standalone) _syncStandaloneRouteActivity();
 
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-    final shellBottomInset = AppLayout.bottomBarObstruction(context) + 18;
+    final shellBottomInset = widget.standalone
+        ? MediaQuery.paddingOf(context).bottom +
+              68 * AppLayout.compactScale(context) +
+              AppLayout.bottomBarBottomMarginFor(context) +
+              18
+        : AppLayout.bottomBarObstruction(context) + 18;
     final keyboardBottomInset = keyboardInset + 10;
     final composerBottomInset =
         AppKeyboardDismissRegion.isKeyboardVisibleOf(context)
@@ -584,7 +621,7 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
       reverse: true,
       padding: EdgeInsets.fromLTRB(
         16,
-        AppLayout.topBarTotalHeight(context) + 8,
+        widget.standalone ? 8 : AppLayout.topBarTotalHeight(context) + 8,
         16,
         10,
       ),

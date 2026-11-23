@@ -24,7 +24,6 @@ import '../../../core/ui/phone_input_field.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/scroll_to_top_button.dart';
 import '../../../core/ui/empty_state.dart';
-import '../../../core/ui/unsaved_changes_guard.dart';
 import '../../../core/ui/status_pill.dart';
 import '../../../core/ui/status_timeline_sheet.dart';
 import '../../../core/utils/error_utils.dart';
@@ -47,6 +46,7 @@ import 'widgets/photo_report_selection_sheet.dart';
 import '../../loyalty/data/client_loyalty_provider.dart';
 import '../../loyalty/presentation/client_loyalty_section.dart';
 import 'widgets/track_sheet_surface.dart';
+import 'widgets/assembly_selection_warning_sheet.dart';
 import 'widgets/photo_report_summary.dart';
 import '../../assemblies/domain/box.dart';
 import '../../photos/presentation/photo_viewer_screen.dart';
@@ -77,22 +77,53 @@ String _completeProductInfoMessage(BuildContext context, bool needsDetails) =>
         zh: '此运价要求每件商品提供照片。请在每个已选运单的商品资料中上传并保存照片。',
       );
 
+bool _isReturnRequested(TrackItem track, Set<String> locallyRequestedReturns) =>
+    locallyRequestedReturns.contains(track.code) ||
+    track.statusCode == 'return_requested' ||
+    (track.statusCode.isEmpty &&
+        (track.status == 'Оформлен возврат' ||
+            track.status == 'Запрошен возврат')) ||
+    track.assemblyBlockReason == 'return_requested';
+
+AssemblyTrackRestriction? _assemblyTrackRestriction(
+  TrackItem track,
+  Set<String> locallyRequestedReturns,
+) {
+  if (_isReturnRequested(track, locallyRequestedReturns)) {
+    return AssemblyTrackRestriction.returnRequested;
+  }
+  if (track.assembly != null ||
+      (track.statusCode != 'in_warehouse' && track.status != 'На складе')) {
+    return AssemblyTrackRestriction.unavailable;
+  }
+  return switch (track.assemblyBlockReason) {
+    'warehouse_arrival_cooldown' => AssemblyTrackRestriction.warehouseArrival,
+    'photo_request_pending' => AssemblyTrackRestriction.photoPending,
+    'photo_request_cooldown' => AssemblyTrackRestriction.photoCooldown,
+    null when track.photoRequests.any((request) => request.isActive) =>
+      AssemblyTrackRestriction.photoPending,
+    null when track.isAvailableForAssemblySelection => null,
+    _ => AssemblyTrackRestriction.unavailable,
+  };
+}
+
 bool _canSelectTrackForAssembly(
   TrackItem track,
   Set<String> locallyRequestedReturns,
 ) =>
-    track.isAvailableForAssemblySelection &&
-    !locallyRequestedReturns.contains(track.code) &&
-    track.statusCode != 'return_requested';
+    _assemblyTrackRestriction(
+      track,
+      locallyRequestedReturns,
+    )?.canSelectForReview ??
+    true;
 
 String? _assemblySelectionHint(
   BuildContext context,
   TrackItem track,
   Set<String> locallyRequestedReturns,
 ) {
-  if (locallyRequestedReturns.contains(track.code) ||
-      track.statusCode == 'return_requested') {
-    return 'По треку запрошен возврат';
+  if (_isReturnRequested(track, locallyRequestedReturns)) {
+    return tr(context, ru: 'По треку запрошен возврат', zh: '此运单已申请退货');
   }
   return switch (track.assemblyBlockReason) {
     'photo_request_pending' => tr(
@@ -323,6 +354,7 @@ class TracksScreen extends ConsumerStatefulWidget {
   final List<TrackItem>? embeddedTracks;
   final bool embeddedAsAssembly;
   final VoidCallback? onEmbeddedChanged;
+  final bool trackUsage;
 
   const TracksScreen({
     super.key,
@@ -331,6 +363,7 @@ class TracksScreen extends ConsumerStatefulWidget {
     this.initialAssemblyId,
     this.initialClientCode,
     this.initialViewMode,
+    this.trackUsage = false,
   }) : embeddedTracks = null,
        embeddedAsAssembly = false,
        onEmbeddedChanged = null;
@@ -346,7 +379,8 @@ class TracksScreen extends ConsumerStatefulWidget {
        initialClientCode = null,
        initialViewMode = null,
        embeddedTracks = tracks,
-       embeddedAsAssembly = asAssembly;
+       embeddedAsAssembly = asAssembly,
+       trackUsage = false;
 
   @override
   ConsumerState<TracksScreen> createState() => _TracksScreenState();
@@ -383,8 +417,9 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
   final GlobalKey _assemblyKey = GlobalKey();
 
   // Выбранные треки
-  final Set<String> _selectedTracks = <String>{};
+  final _selectedTracks = <String, TrackItem>{};
   String? _selectedStatus;
+  bool _openingAssembly = false;
   String? _assemblyDraftScope;
   AssemblyFormDraft? _assemblyDraft;
   final Set<String> _selectableStatuses = const {
@@ -406,7 +441,6 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
   final Map<String, DateTime> _questionUpdatedAt = <String, DateTime>{};
   final Map<String, String> _overrideComments = <String, String>{};
   final Map<String, _ProductInfo> _productInfos = <String, _ProductInfo>{};
-  final Map<String, String> _groupComments = <String, String>{};
   final Map<String, String> _groupQuestions = <String, String>{};
   final Map<String, DateTime> _groupQuestionCreatedAt = <String, DateTime>{};
   final Map<String, DateTime> _groupQuestionUpdatedAt = <String, DateTime>{};
@@ -946,18 +980,10 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     // Если есть активный запрос из API
     final activeRequest = track.activePhotoRequest;
     if (activeRequest != null) {
-      final apiService = ref.read(tracksApiServiceProvider);
-      final success = await apiService.cancelPhotoRequest(activeRequest.id);
+      final success = await _cancelPhotoRequestOnServer(track, activeRequest);
+      if (!mounted) return;
 
       if (success) {
-        if (!mounted) return;
-        setState(() {
-          _requestedPhotoReports.remove(track.code);
-          _photoRequestNotes.remove(track.code);
-          _photoRequestCreatedAt.remove(track.code);
-          _photoRequestUpdatedAt.remove(track.code);
-        });
-        _refreshTracks();
         _showStyledSnackBar(
           context,
           tr(
@@ -967,7 +993,6 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
           ),
         );
       } else {
-        if (!mounted) return;
         _showStyledSnackBar(context, 'Ошибка отмены запроса', isError: true);
       }
     } else {
@@ -980,6 +1005,26 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       });
       _showStyledSnackBar(context, 'Запрос фотоотчёта отменён');
     }
+  }
+
+  Future<bool> _cancelPhotoRequestOnServer(
+    TrackItem track,
+    PhotoRequest request,
+  ) async {
+    if (!request.canChange) return false;
+    final api = ref.read(tracksApiServiceProvider);
+    final cancelled = await api.cancelPhotoRequest(request.id);
+    if (!mounted) return cancelled;
+    if (cancelled) {
+      setState(() {
+        _requestedPhotoReports.remove(track.code);
+        _photoRequestNotes.remove(track.code);
+        _photoRequestCreatedAt.remove(track.code);
+        _photoRequestUpdatedAt.remove(track.code);
+      });
+      _refreshTracks();
+    }
+    return cancelled;
   }
 
   Future<void> _showEditPhotoWishSheet(
@@ -1336,6 +1381,10 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     String wish,
   ) async {
     if (!track.isPending) return false;
+    final trackUsage = widget.trackUsage;
+    if (trackUsage) {
+      AnalyticsService.logPhotoReportRequest(WorkflowStage.viewed);
+    }
     final selection = await _selectPhotoReport(context, track);
     if (!mounted || !context.mounted || selection == null) return false;
     wish = selection.wish ?? '';
@@ -1359,19 +1408,31 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       _photoRequestCreatedAt[track.code] = now;
       _photoRequestUpdatedAt[track.code] = now;
     });
-    final success = await ref
-        .read(tracksApiServiceProvider)
-        .createPhotoRequest(
-          clientId: clientId,
-          clientCodeId: clientCodeId,
-          trackId: track.id!,
-          trackNumber: track.code,
-          wish: wish.isEmpty ? null : wish,
-          reportType: selection.reportType,
-          expectedPriceUsd: selection.expectedPriceUsd,
-          loyaltyRewardType: selection.loyaltyRewardType,
+    if (trackUsage) {
+      AnalyticsService.logPhotoReportRequest(WorkflowStage.started);
+    }
+    var success = false;
+    try {
+      success = await ref
+          .read(tracksApiServiceProvider)
+          .createPhotoRequest(
+            clientId: clientId,
+            clientCodeId: clientCodeId,
+            trackId: track.id!,
+            trackNumber: track.code,
+            wish: wish.isEmpty ? null : wish,
+            reportType: selection.reportType,
+            expectedPriceUsd: selection.expectedPriceUsd,
+            loyaltyRewardType: selection.loyaltyRewardType,
+          );
+    } finally {
+      if (trackUsage) {
+        AnalyticsService.logPhotoReportRequest(
+          success ? WorkflowStage.succeeded : WorkflowStage.failed,
         );
-    if (!context.mounted) return success;
+      }
+    }
+    if (!mounted || !context.mounted) return success;
     if (success) {
       _showStyledSnackBar(context, 'Запрос фотоотчёта отправлен');
       _refreshTracks();
@@ -1559,139 +1620,6 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       isError: !success,
     );
     return success;
-  }
-
-  Future<void> _showGroupCommentSheet(
-    BuildContext context,
-    TrackAssembly assembly,
-  ) async {
-    final existing =
-        _groupComments[assembly.id.toString()] ?? assembly.comment ?? '';
-    final controller = TextEditingController(text: existing);
-    var saving = false;
-    await showBlurredModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      isDismissible: true,
-      enableDrag: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: .22),
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, setSheetState) {
-          Future<void> save() async {
-            if (saving) return;
-            setSheetState(() => saving = true);
-            var success = false;
-            try {
-              success = await ref
-                  .read(assembliesApiServiceProvider)
-                  .addAssemblyComment(
-                    assemblyId: assembly.id,
-                    comment: controller.text.trim(),
-                  );
-            } catch (_) {
-              success = false;
-            }
-            if (!sheetContext.mounted) return;
-            if (success) {
-              if (mounted) {
-                setState(
-                  () => _groupComments[assembly.id.toString()] = controller.text
-                      .trim(),
-                );
-              }
-              _showStyledSnackBar(
-                sheetContext,
-                tr(
-                  sheetContext,
-                  ru: 'Заметка по сборке сохранена',
-                  zh: '集运单备注已保存',
-                ),
-              );
-              Navigator.of(sheetContext).pop();
-            } else {
-              setSheetState(() => saving = false);
-              _showStyledSnackBar(
-                sheetContext,
-                tr(
-                  sheetContext,
-                  ru: 'Не удалось сохранить заметку. Текст остался в форме — повторите сохранение.',
-                  zh: '无法保存备注，文字已保留在表单中，请重试。',
-                ),
-                isError: true,
-              );
-            }
-          }
-
-          return UnsavedFormGuard(
-            controllers: [controller],
-            isBusy: saving,
-            child: AbsorbPointer(
-              absorbing: saving,
-              child: _TrackSheetSurface(
-                icon: Icons.sticky_note_2_rounded,
-                title: tr(sheetContext, ru: 'Заметка по сборке', zh: '集运单备注'),
-                subtitle: tr(
-                  sheetContext,
-                  ru: 'Комментарий к сборке ${assembly.number}',
-                  zh: '集运单 ${assembly.number} 的备注',
-                ),
-                keyboardAware: true,
-                footer: Row(
-                  children: [
-                    Expanded(
-                      child: _TrackSheetSecondaryButton(
-                        label: tr(sheetContext, ru: 'Отмена', zh: '取消'),
-                        onTap: () {
-                          if (!saving) Navigator.of(sheetContext).maybePop();
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _TrackSheetPrimaryButton(
-                        label: tr(
-                          sheetContext,
-                          ru: saving ? 'Сохраняем…' : 'Сохранить заметку',
-                          zh: saving ? '正在保存…' : '保存备注',
-                        ),
-                        icon: Icons.check_rounded,
-                        onTap: saving ? null : save,
-                      ),
-                    ),
-                  ],
-                ),
-                child: _TrackFilterSectionCard(
-                  icon: Icons.edit_note_rounded,
-                  title: tr(sheetContext, ru: 'Текст заметки', zh: '备注内容'),
-                  child: AppGradientInputFrame(
-                    child: TextField(
-                      controller: controller,
-                      maxLines: 4,
-                      decoration: InputDecoration(
-                        hintText: tr(
-                          sheetContext,
-                          ru: 'Добавьте или отредактируйте заметку по сборке…',
-                          zh: '添加或编辑集运单备注…',
-                        ),
-                        border: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-    _disposeAfterBottomSheetClose([controller.dispose]);
   }
 
   Future<void> _showGroupQuestionSheet(
@@ -2168,18 +2096,124 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     return success;
   }
 
+  String _currentAssemblyDraftScope() {
+    final authScope = ref.read(authProvider);
+    return jsonEncode([
+      authScope.userDomain,
+      authScope.clientId,
+      ref.read(activeClientCodeProvider),
+      ...(_selectedTracks.keys.toList()..sort()),
+    ]);
+  }
+
+  List<TrackItem> _selectedAssemblyTracks(List<TrackItem> latestTracks) {
+    final byCode = Map<String, TrackItem>.of(_selectedTracks);
+    for (final track in latestTracks) {
+      if (byCode.containsKey(track.code)) byCode[track.code] = track;
+    }
+    return byCode.values.toList();
+  }
+
+  List<TrackItem>? _resolveSelectedAssemblyTracks() {
+    final clientCode = ref.read(activeClientCodeProvider);
+    if (clientCode == null || _selectedTracks.isEmpty) return null;
+    final tracks = _selectedAssemblyTracks(
+      ref.read(paginatedTracksProvider(clientCode)).state.tracks,
+    );
+    if (tracks.any((track) => track.id == null)) {
+      _showStyledSnackBar(
+        context,
+        tr(
+          context,
+          ru: 'Не удалось проверить все выбранные треки. Обновите список и попробуйте снова.',
+          zh: '无法核对全部已选运单，请刷新列表后重试。',
+        ),
+        isError: true,
+      );
+      return null;
+    }
+    return tracks;
+  }
+
+  Future<List<TrackItem>?> _reviewAssemblySelection(
+    List<TrackItem> selectedTracks, {
+    Map<TrackItem, AssemblyTrackRestriction> serverRestrictions = const {},
+  }) async {
+    final blocked = <TrackItem, AssemblyTrackRestriction>{};
+    for (final track in selectedTracks) {
+      final restriction =
+          serverRestrictions[track] ??
+          _assemblyTrackRestriction(track, _returnRequestedTracks);
+      if (restriction != null) blocked[track] = restriction;
+    }
+    if (blocked.isEmpty) return selectedTracks;
+
+    final eligible = selectedTracks
+        .where((track) => !blocked.containsKey(track))
+        .toList();
+    final scope = _currentAssemblyDraftScope();
+    final skipBlocked = await showBlurredModalBottomSheet<bool>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
+      backgroundColor: Colors.transparent,
+      builder: (_) => AssemblySelectionWarningSheet(
+        blockedTracks: blocked,
+        canContinue: eligible.isNotEmpty,
+        cancelPhotoRequest: _cancelPhotoRequestOnServer,
+      ),
+    );
+    if (!mounted || scope != _currentAssemblyDraftScope()) return null;
+    final excluded = skipBlocked == true
+        ? blocked.keys
+        : blocked.entries
+              .where(
+                (entry) =>
+                    entry.value == AssemblyTrackRestriction.returnRequested,
+              )
+              .map((entry) => entry.key);
+    setState(() {
+      for (final track in excluded) {
+        _selectedTracks.remove(track.code);
+      }
+      if (_selectedTracks.isEmpty) _selectedStatus = null;
+    });
+    return skipBlocked == true ? eligible : null;
+  }
+
+  Future<void> _openAssemblyForSelection(BuildContext context) async {
+    if (_openingAssembly) return;
+    _openingAssembly = true;
+    try {
+      final clientCode = ref.read(activeClientCodeProvider);
+      if (clientCode == null) return;
+      final scope = _currentAssemblyDraftScope();
+      await ref
+          .read(paginatedTracksProvider(clientCode))
+          .loadInitial(silent: true);
+      if (!mounted ||
+          !context.mounted ||
+          scope != _currentAssemblyDraftScope()) {
+        return;
+      }
+      final tracks = _resolveSelectedAssemblyTracks();
+      if (!mounted || !context.mounted || tracks == null) return;
+      final eligible = await _reviewAssemblySelection(tracks);
+      if (!mounted || !context.mounted || eligible == null) return;
+      await _showCreateGroupSheet(context);
+    } finally {
+      _openingAssembly = false;
+    }
+  }
+
   Future<void> _showCreateGroupSheet(BuildContext context) async {
     AnalyticsService.trackFunnel(
       WorkflowAction.assemblyCreate,
       WorkflowStage.viewed,
     );
-    final authScope = ref.read(authProvider);
-    final scope = jsonEncode([
-      authScope.userDomain,
-      authScope.clientId,
-      ref.read(activeClientCodeProvider),
-      ...(_selectedTracks.toList()..sort()),
-    ]);
+    var scope = _currentAssemblyDraftScope();
     final draft = scope == _assemblyDraftScope ? _assemblyDraft : null;
     final selectedPackingIds = <int>{...?draft?.packagingIds};
     bool hasFragileGoods = draft?.fragile ?? false;
@@ -2209,7 +2243,9 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       );
       return;
     }
-    if (!context.mounted) return;
+    if (!mounted || !context.mounted || scope != _currentAssemblyDraftScope()) {
+      return;
+    }
 
     // Создаём контроллер ДО StatefulBuilder чтобы не терять фокус
     final insuranceAmountController = TextEditingController(
@@ -2236,6 +2272,13 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       // Получаем данные для API
       final auth = ref.read(authStateProvider);
       final clientCode = ref.read(activeClientCodeProvider);
+      bool sameOwner() {
+        final currentAuth = ref.read(authStateProvider);
+        return currentAuth.userDomain == auth.userDomain &&
+            currentAuth.clientId == auth.clientId &&
+            ref.read(activeClientCodeProvider) == clientCode;
+      }
+
       if (clientCode == null) {
         _showStyledSnackBar(
           context,
@@ -2256,63 +2299,13 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         return false;
       }
 
-      // Ensure all pages are loaded so every selected track code can be resolved to an ID
-      final notifier = ref.read(paginatedTracksProvider(clientCode));
-      if (notifier.state.hasMore) {
-        // Показываем индикатор загрузки
-        if (context.mounted) {
-          showDialog(
-            context: context,
-            barrierDismissible: false,
-            builder: (_) => const Center(child: CircularProgressIndicator()),
-          );
-        }
-        var iterations = 0;
-        const maxIterations = 100; // Предохранитель от бесконечного цикла
-        while (notifier.state.hasMore &&
-            !notifier.state.isLoading &&
-            iterations < maxIterations) {
-          await notifier.loadMore(pageSize: 200);
-          iterations++;
-          if (!context.mounted) return false;
-          if (notifier.state.error != null) break;
-        }
-        if (context.mounted) {
-          Navigator.of(context, rootNavigator: true).pop(); // Убираем индикатор
-        }
-      }
-      if (!context.mounted) return false;
-      if (notifier.state.hasMore || notifier.state.error != null) {
-        _showStyledSnackBar(
-          context,
-          tr(
-            context,
-            ru: 'Не удалось проверить все выбранные треки. Настройки сборки сохранены, повторите отправку.',
-            zh: '无法核对全部已选运单，打包设置已保留，请重试。',
-          ),
-          isError: true,
-        );
-        return false;
-      }
-      final tracks = notifier.state.tracks;
-
-      final selectedTracks = tracks
-          .where((t) => _selectedTracks.contains(t.code) && t.id != null)
-          .toList();
-
-      if (selectedTracks.length != _selectedTracks.length ||
-          selectedTracks.isEmpty) {
-        _showStyledSnackBar(
-          context,
-          tr(
-            context,
-            ru: 'Не удалось проверить все выбранные треки. Обновите список и повторите попытку.',
-            zh: '无法核对全部已选运单，请刷新列表后重试。',
-          ),
-          isError: true,
-        );
-        return false;
-      }
+      if (scope != _currentAssemblyDraftScope()) return false;
+      final resolvedTracks = _resolveSelectedAssemblyTracks();
+      if (!mounted || !context.mounted || resolvedTracks == null) return false;
+      final selectedTracks = await _reviewAssemblySelection(resolvedTracks);
+      if (!mounted || !context.mounted || !sameOwner()) return false;
+      scope = _currentAssemblyDraftScope();
+      if (selectedTracks == null) return false;
       if (selectedTariff?.requiresCompleteProductInfo == true) {
         final issues = selectedTracks
             .map((track) => productInfoCompleteness(track.allProductInfos))
@@ -2331,37 +2324,6 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
           );
           return false;
         }
-      }
-
-      final blockedSelectedTracks = selectedTracks
-          .where(
-            (track) =>
-                !_canSelectTrackForAssembly(track, _returnRequestedTracks),
-          )
-          .toList();
-      if (blockedSelectedTracks.isNotEmpty) {
-        setState(() {
-          _selectedTracks.removeAll(
-            blockedSelectedTracks.map((track) => track.code),
-          );
-          if (_selectedTracks.isEmpty) _selectedStatus = null;
-        });
-        final hint = _assemblySelectionHint(
-          context,
-          blockedSelectedTracks.first,
-          _returnRequestedTracks,
-        );
-        _showStyledSnackBar(
-          context,
-          hint ??
-              tr(
-                context,
-                ru: 'Часть треков больше нельзя добавить в сборку',
-                zh: '部分运单已无法加入集运单',
-              ),
-          isError: true,
-        );
-        return false;
       }
 
       final selectedTrackIds = selectedTracks.map((t) => t.id!).toList();
@@ -2550,6 +2512,11 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         trackIds: selectedTrackIds,
         cancelPendingQuestions: tracksWithActiveTasks.isNotEmpty,
       );
+      if (!mounted ||
+          !context.mounted ||
+          scope != _currentAssemblyDraftScope()) {
+        return false;
+      }
 
       final assembly = createResult.assembly;
       if (assembly != null) {
@@ -2579,7 +2546,50 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         ref.invalidate(assembliesListProvider(clientCode));
         return true;
       } else {
-        if (!context.mounted) return false;
+        final rejection = switch (createResult.errorCode) {
+          trackWarehouseArrivalCooldownCode =>
+            AssemblyTrackRestriction.warehouseArrival,
+          'TRACK_PHOTO_REQUEST_PENDING' =>
+            AssemblyTrackRestriction.photoPending,
+          'TRACK_PHOTO_REQUEST_COOLDOWN' =>
+            AssemblyTrackRestriction.photoCooldown,
+          'ASSEMBLY_TRACKS_UNAVAILABLE' => AssemblyTrackRestriction.unavailable,
+          _ => null,
+        };
+        if (rejection != null && createResult.blockedTrackIds.isNotEmpty) {
+          final restrictions = <TrackItem, AssemblyTrackRestriction>{};
+          final tracks = <TrackItem>[];
+          final tracksApi = ref.read(tracksApiServiceProvider);
+          for (final selectedTrack in selectedTracks) {
+            final id = selectedTrack.id!;
+            if (createResult.blockedTrackIds.contains(id)) {
+              final track = rejection == AssemblyTrackRestriction.photoPending
+                  ? (await tracksApi.getTrackById(id)) ?? selectedTrack
+                  : selectedTrack;
+              if (!mounted ||
+                  !context.mounted ||
+                  scope != _currentAssemblyDraftScope()) {
+                return false;
+              }
+              restrictions[track] =
+                  createResult.returnRequestedTrackIds.contains(id)
+                  ? AssemblyTrackRestriction.returnRequested
+                  : rejection;
+              tracks.add(track);
+            } else {
+              tracks.add(selectedTrack);
+            }
+          }
+          if (restrictions.isNotEmpty) {
+            await _reviewAssemblySelection(
+              tracks,
+              serverRestrictions: restrictions,
+            );
+            if (!mounted || !context.mounted || !sameOwner()) return false;
+            scope = _currentAssemblyDraftScope();
+            return false;
+          }
+        }
         final message =
             createResult.message ??
             (createResult.errorCode == trackWarehouseArrivalCooldownCode
@@ -2602,7 +2612,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       context: context,
       useRootNavigator: true,
       isDismissible: false,
-      enableDrag: false,
+      enableDrag: true,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
@@ -2678,9 +2688,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
 
             final loadedTracks =
                 _currentNotifier?.state.tracks ?? const <TrackItem>[];
-            final selectedLoadedTracks = loadedTracks
-                .where((track) => _selectedTracks.contains(track.code))
-                .toList();
+            final selectedLoadedTracks = _selectedAssemblyTracks(loadedTracks);
             final tracksWithoutProductInfo = selectedLoadedTracks
                 .where((track) => !trackHasProductInfo(track))
                 .toList();
@@ -3350,6 +3358,19 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                                 ),
                               ],
                             ),
+                            const SizedBox(height: 8),
+                            Text(
+                              tr(
+                                context,
+                                ru: 'Склад определяет итоговое количество мест с учётом особенностей товаров.',
+                                zh: '最终件数由仓库根据商品特点决定。',
+                              ),
+                              style: const TextStyle(
+                                color: Colors.black54,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                             if (placePreference == null) ...[
                               const SizedBox(height: 8),
                               Text(
@@ -3942,7 +3963,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     );
 
     final assemblyGoodsDescription = goodsDescriptionController.text.trim();
-    if (result != true) {
+    if (result != true && mounted && scope == _currentAssemblyDraftScope()) {
       _assemblyDraftScope = scope;
       _assemblyDraft = AssemblyFormDraft(
         tariffId: selectedTariff?.id,
@@ -4437,7 +4458,13 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
 
     _searchDebounce?.cancel();
     _searchDebounce = Timer(const Duration(milliseconds: 500), () {
+      if (!mounted) return;
       final params = _getFilterParams(clientCode);
+      if (widget.trackUsage && (params.search ?? '').trim().isNotEmpty) {
+        AnalyticsService.logTrackSearch(
+          assemblies: params.viewMode == 'groups',
+        );
+      }
       ref.read(paginatedTracksProvider(clientCode)).updateFilters(params);
     });
   }
@@ -4675,6 +4702,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     List<TrackStatus>? assemblyStatuses,
   }) {
     return _TrackGroupCard(
+      trackUsage: widget.trackUsage,
       trainingTargets: trainingTargets,
       assembly: group.assembly,
       tracks: group.tracks,
@@ -4686,7 +4714,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
           assemblyStatuses ??
           ref.read(assemblyStatusesProvider).asData?.value ??
           const [],
-      selectedTrackCodes: _selectedTracks,
+      selectedTrackCodes: _selectedTracks.keys.toSet(),
       selectedStatus: _selectedStatus,
       allowSelection: widget.embeddedTracks == null,
       onToggle: _toggleTrack,
@@ -4726,12 +4754,9 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       questionStatus: _questionStatus,
       questionAnswers: _questionAnswers,
       productInfos: _productInfos,
-      groupComments: _groupComments,
       groupQuestions: _groupQuestions,
       groupQuestionCreatedAt: _groupQuestionCreatedAt,
       groupQuestionUpdatedAt: _groupQuestionUpdatedAt,
-      onEditGroupComment: (assembly) =>
-          _showGroupCommentSheet(context, assembly),
       onAskGroupQuestion: (assembly) =>
           _showGroupQuestionSheet(context, assembly),
       onSelectDelivery: (assembly) => _showDeliverySheet(context, assembly),
@@ -4936,6 +4961,11 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
   @override
   Widget build(BuildContext context) {
     final clientCode = ref.watch(activeClientCodeProvider);
+    ref.listen(activeClientCodeProvider, (_, _) => _clearTrackSelection());
+    ref.listen(
+      authProvider.select((auth) => (auth.clientId, auth.userDomain)),
+      (_, _) => _clearTrackSelection(),
+    );
     if (clientCode == null) {
       return const EmptyState(
         icon: Icons.badge_outlined,
@@ -5223,7 +5253,14 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                 ],
               ),
             ),
-          ScrollToTopButton(controller: _scrollController),
+          Positioned.fill(
+            child: Offstage(
+              offstage: _selectedTracks.isNotEmpty,
+              child: Stack(
+                children: [ScrollToTopButton(controller: _scrollController)],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -5460,11 +5497,22 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     return latest;
   }
 
+  void _clearTrackSelection() {
+    if (_selectedTracks.isEmpty) return;
+    setState(() {
+      _selectedTracks.clear();
+      _selectedStatus = null;
+    });
+  }
+
   void _toggleTrack(TrackItem track) {
     final status = track.status;
-    if (!_selectableStatuses.contains(status) ||
-        (status == 'На складе' &&
-            !_canSelectTrackForAssembly(track, _returnRequestedTracks))) {
+    final alreadySelected = _selectedTracks.containsKey(track.code);
+    if (!alreadySelected &&
+        (!_selectableStatuses.contains(status) ||
+            _isReturnRequested(track, _returnRequestedTracks) ||
+            (status == 'На складе' &&
+                !_canSelectTrackForAssembly(track, _returnRequestedTracks)))) {
       final hint = _assemblySelectionHint(
         context,
         track,
@@ -5475,7 +5523,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     }
 
     setState(() {
-      if (_selectedTracks.contains(track.code)) {
+      if (alreadySelected) {
         _selectedTracks.remove(track.code);
         if (_selectedTracks.isEmpty) _selectedStatus = null;
       } else {
@@ -5484,7 +5532,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         } else if (_selectedStatus != status) {
           return;
         }
-        _selectedTracks.add(track.code);
+        _selectedTracks[track.code] = track;
       }
     });
   }
@@ -5517,7 +5565,11 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       if (mounted) Navigator.of(context, rootNavigator: true).pop();
     }
 
-    if (!mounted) return;
+    if (!mounted ||
+        clientCode != ref.read(activeClientCodeProvider) ||
+        selectedStatus != _selectedStatus) {
+      return;
+    }
     if (notifier.state.hasMore || notifier.state.error != null) {
       _showStyledSnackBar(
         context,
@@ -5535,22 +5587,25 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         .where(
           (t) =>
               t.status == selectedStatus &&
+              !_isReturnRequested(t, _returnRequestedTracks) &&
               (selectedStatus != 'На складе' ||
                   _canSelectTrackForAssembly(t, _returnRequestedTracks)),
         )
-        .map((t) => t.code)
-        .toSet();
+        .toList();
 
     if (allWithStatus.isEmpty) return;
 
-    if (!mounted) return;
-    final allAlreadySelected = allWithStatus.every(_selectedTracks.contains);
+    final allAlreadySelected = allWithStatus.every(
+      (track) => _selectedTracks.containsKey(track.code),
+    );
     setState(() {
       if (allAlreadySelected) {
         _selectedTracks.clear();
         _selectedStatus = null;
       } else {
-        _selectedTracks.addAll(allWithStatus);
+        for (final track in allWithStatus) {
+          _selectedTracks[track.code] = track;
+        }
       }
     });
     if (allAlreadySelected) {
@@ -5579,7 +5634,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     if (status == null) return;
 
     if (status == 'На складе') {
-      _showCreateGroupSheet(context);
+      unawaited(_openAssemblyForSelection(context));
     } else {
       final text = switch (status) {
         'Прибыл на терминал' =>
@@ -7247,7 +7302,6 @@ class _AssemblyCompactCard extends StatelessWidget {
   final bool hasDelivery;
   final bool canEditDelivery;
   final ValueChanged<int> onOpen;
-  final VoidCallback onComment;
   final VoidCallback onDelivery;
 
   const _AssemblyCompactCard({
@@ -7261,7 +7315,6 @@ class _AssemblyCompactCard extends StatelessWidget {
     required this.hasDelivery,
     required this.canEditDelivery,
     required this.onOpen,
-    required this.onComment,
     required this.onDelivery,
   });
 
@@ -7314,11 +7367,6 @@ class _AssemblyCompactCard extends StatelessWidget {
         ),
       ],
       actions: [
-        ClientTrackQuickAction(
-          icon: Icons.sticky_note_2_outlined,
-          label: 'Заметка',
-          onTap: onComment,
-        ),
         if (canEditDelivery)
           ClientTrackQuickAction(
             icon: Icons.local_shipping_outlined,
@@ -7911,6 +7959,7 @@ typedef _AssemblyDeliverySaver =
     });
 
 class _TrackGroupCard extends StatefulWidget {
+  final bool trackUsage;
   final TrackAssembly? assembly;
   final List<TrackItem> tracks;
   final List<TrackStatus> trackStatuses;
@@ -7952,11 +8001,9 @@ class _TrackGroupCard extends StatefulWidget {
   final Map<String, String> questionStatus;
   final Map<String, String> questionAnswers;
   final Map<String, _ProductInfo> productInfos;
-  final Map<String, String> groupComments;
   final Map<String, String> groupQuestions;
   final Map<String, DateTime> groupQuestionCreatedAt;
   final Map<String, DateTime> groupQuestionUpdatedAt;
-  final ValueChanged<TrackAssembly> onEditGroupComment;
   final ValueChanged<TrackAssembly> onAskGroupQuestion;
   final ValueChanged<TrackAssembly> onSelectDelivery;
   final _AssemblyDeliverySaver onSaveDelivery;
@@ -7976,6 +8023,7 @@ class _TrackGroupCard extends StatefulWidget {
   final Set<String> trainingTargets;
 
   const _TrackGroupCard({
+    required this.trackUsage,
     this.trainingTargets = const {},
     required this.assembly,
     required this.tracks,
@@ -8009,11 +8057,9 @@ class _TrackGroupCard extends StatefulWidget {
     required this.questionStatus,
     required this.questionAnswers,
     required this.productInfos,
-    required this.groupComments,
     required this.groupQuestions,
     required this.groupQuestionCreatedAt,
     required this.groupQuestionUpdatedAt,
-    required this.onEditGroupComment,
     required this.onAskGroupQuestion,
     required this.onSelectDelivery,
     required this.onSaveDelivery,
@@ -8096,12 +8142,6 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
   @override
   Widget build(BuildContext context) {
     final df = DateFormat('dd MMM yyyy', 'ru');
-    // Используем комментарий из локального кэша или из данных сборки
-    final groupComment = widget.assembly != null
-        ? (widget.groupComments[widget.assembly!.id.toString()] ??
-              widget.assembly!.comment ??
-              '')
-        : '';
     final groupQuestion = widget.assembly != null
         ? (widget.groupQuestions[widget.assembly!.id.toString()] ?? '')
         : '';
@@ -8498,8 +8538,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                       ),
                     ),
                   ],
-                  if (groupComment.trim().isNotEmpty ||
-                      groupQuestion.trim().isNotEmpty) ...[
+                  if (groupQuestion.trim().isNotEmpty) ...[
                     const SizedBox(height: 10),
                     Container(
                       width: double.infinity,
@@ -8511,22 +8550,6 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (groupComment.trim().isNotEmpty) ...[
-                            const Text(
-                              'Заметка',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: Colors.black87,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              groupComment,
-                              style: const TextStyle(color: Colors.black54),
-                            ),
-                            if (groupQuestion.trim().isNotEmpty)
-                              const SizedBox(height: 10),
-                          ],
                           if (groupQuestion.trim().isNotEmpty) ...[
                             Container(
                               width: double.infinity,
@@ -8668,25 +8691,18 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _ActionChipButton(
-                        label: 'Добавить заметку',
+                  if (widget.assembly!.canEditDelivery) ...[
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: _ActionChipButton(
+                        icon: Icons.local_shipping_outlined,
+                        label: 'Доставка',
                         onPressed: () =>
-                            widget.onEditGroupComment(widget.assembly!),
+                            widget.onSelectDelivery(widget.assembly!),
                       ),
-                      if (widget.assembly!.canEditDelivery)
-                        _ActionChipButton(
-                          icon: Icons.local_shipping_outlined,
-                          label: 'Доставка',
-                          onPressed: () =>
-                              widget.onSelectDelivery(widget.assembly!),
-                        ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -8745,7 +8761,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
               final canRequestReturn =
                   track.status == 'На складе' &&
                   track.statusCode == 'in_warehouse' &&
-                  !widget.returnRequestedTracks.contains(track.code);
+                  !_isReturnRequested(track, widget.returnRequestedTracks);
               final availableFillInfo =
                   track.status == 'В ожидании' ||
                   track.status == 'На складе' ||
@@ -9045,7 +9061,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     final canRequestReturn =
         track.status == 'На складе' &&
         track.statusCode == 'in_warehouse' &&
-        !widget.returnRequestedTracks.contains(track.code);
+        !_isReturnRequested(track, widget.returnRequestedTracks);
 
     final activePhoto = track.activePhotoRequest;
     final visibleQuestions = track.questions
@@ -9091,9 +9107,10 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     final photoDone =
         photoMediaUrls.isNotEmpty || activePhoto?.status == 'completed';
     final photoPending = activePhoto != null && !photoDone;
-    final returnRequested =
-        widget.returnRequestedTracks.contains(track.code) ||
-        track.statusCode == 'return_requested';
+    final returnRequested = _isReturnRequested(
+      track,
+      widget.returnRequestedTracks,
+    );
     final statusColor =
         parseHexColor(track.statusColor) ?? context.brandPrimary;
     final indicatorMuted = AppColors.textSecondary;
@@ -9192,6 +9209,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
           label: 'Возврат',
           onTap: () => widget.onReturnRequest(track),
         ),
+      if (track.isPending && !embeddedInAssembly)
+        ClientTrackQuickAction(
+          icon: Icons.delete_outline_rounded,
+          label: 'Удалить',
+          onTap: () => widget.onDeleteTrack(track),
+          destructive: true,
+        ),
     ];
 
     return ClientTrackCompactCard(
@@ -9234,7 +9258,6 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
       canEditDelivery: assembly.canEditDelivery,
       onOpen: (tab) =>
           _showAssemblyDetailSheet(context, assembly, initialTab: tab),
-      onComment: () => widget.onEditGroupComment(assembly),
       onDelivery: () => widget.onSelectDelivery(assembly),
     );
   }
@@ -9248,9 +9271,6 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     final createdAt = _assemblyCreatedAt();
     final updatedAt = _assemblyUpdatedAt();
     final dateFormat = DateFormat('dd.MM.yyyy', 'ru');
-    final comment =
-        (widget.groupComments[assembly.id.toString()] ?? assembly.comment ?? '')
-            .trim();
     var isConfirmingReceipt = false;
 
     await showBlurredModalBottomSheet<void>(
@@ -9326,30 +9346,6 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                 value: assembly.name?.trim().isNotEmpty == true
                     ? assembly.name!.trim()
                     : '—',
-              ),
-              const SizedBox(height: 12),
-              _TrackFilterSectionCard(
-                icon: Icons.sticky_note_2_outlined,
-                title: 'Комментарий пользователя',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _TaskDetailBlock(
-                      title: 'Заметка',
-                      text: comment.isEmpty
-                          ? 'Комментарий не добавлен'
-                          : comment,
-                      muted: comment.isEmpty,
-                    ),
-                    const SizedBox(height: 10),
-                    _TrackSheetSecondaryButton(
-                      label: comment.isEmpty
-                          ? 'Добавить комментарий'
-                          : 'Изменить комментарий',
-                      onTap: () => widget.onEditGroupComment(assembly),
-                    ),
-                  ],
-                ),
               ),
               if (assembly.tariffName != null ||
                   assembly.packagingTypes.isNotEmpty ||
@@ -9826,6 +9822,9 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
       WidgetsBinding.instance.addPostFrameCallback((_) => callback());
     }
 
+    if (widget.trackUsage) {
+      AnalyticsService.logTrackDetailsOpened(inAssembly: embeddedInAssembly);
+    }
     await showBlurredModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,

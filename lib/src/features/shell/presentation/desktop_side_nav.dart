@@ -16,7 +16,6 @@ import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../clients/application/client_codes_controller.dart';
-import '../../garage/application/garage_providers.dart';
 import '../../self_buyout/data/self_buyout_service.dart';
 import '../../clients/presentation/client_switcher_sheet.dart';
 import '../../notifications/application/notifications_controller.dart';
@@ -162,14 +161,8 @@ class _DesktopSideNavState extends ConsumerState<DesktopSideNav> {
         ref.watch(selfBuyoutAvailabilityProvider).asData?.value.available ??
         false;
     final marketplaceAvailable =
-        ref
-            .watch(shopAvailabilityProvider)
-            .asData
-            ?.value
-            .hasBrowsablePlatform ??
+        ref.watch(shopAvailabilityProvider).asData?.value.otcommerceAvailable ??
         false;
-    final garageAvailable =
-        ref.watch(garageAvailabilityProvider).asData?.value.available ?? false;
     final partnerProgramAvailable =
         ref.watch(clientPartnerProgramProvider).asData?.value != null;
     final serviceItems = <_SideNavEntry>[
@@ -217,13 +210,6 @@ class _DesktopSideNavState extends ConsumerState<DesktopSideNav> {
           label: 'Самовыкуп',
           route: '/self-buyout',
           trainingTargetId: 'menu.self-buyout',
-        ),
-      if (garageAvailable)
-        const _SideNavEntry(
-          icon: Icons.garage_rounded,
-          selectedIcon: Icons.garage_rounded,
-          label: 'Гараж',
-          route: '/garage',
         ),
       _SideNavEntry(
         icon: Icons.shopping_bag_rounded,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+
 import '../../../core/ui/app_toast.dart';
+import '../../../core/utils/company_link_launcher.dart';
 import '../../../core/utils/locale_text.dart';
 
 /// Assistance remains separate from verification: opening company contacts
@@ -46,9 +47,10 @@ class AuthVerificationHelp extends StatelessWidget {
       );
       if (!context.mounted || open != true) return;
       try {
-        final launched = await launchUrl(
+        final launched = await launchCompanyLink(
           uri,
-          mode: LaunchMode.externalApplication,
+          source: CompanyLinkSource.verificationHelp,
+          destination: CompanyLinkDestination.website,
         );
         if (!context.mounted) return;
         if (!launched) {

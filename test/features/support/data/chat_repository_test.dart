@@ -58,10 +58,7 @@ void main() {
         );
 
         // Act & Assert
-        expect(
-          () => repository.getConversation(),
-          throwsA(isA<Exception>()),
-        );
+        expect(() => repository.getConversation(), throwsA(isA<Exception>()));
       });
 
       test('should throw exception when data is null', () async {
@@ -75,10 +72,7 @@ void main() {
         );
 
         // Act & Assert
-        expect(
-          () => repository.getConversation(),
-          throwsA(isA<Exception>()),
-        );
+        expect(() => repository.getConversation(), throwsA(isA<Exception>()));
       });
 
       test('should handle DioException and rethrow', () async {
@@ -128,16 +122,13 @@ void main() {
           content: 'Test message',
         );
 
-        when(() => mockApiClient.post(
-              '/client/chat',
-              data: any(named: 'data'),
-            )).thenAnswer(
+        when(
+          () => mockApiClient.post('/client/chat', data: any(named: 'data')),
+        ).thenAnswer(
           (_) async => Response(
             requestOptions: RequestOptions(path: '/client/chat'),
             statusCode: 201,
-            data: {
-              'message': mockMessage.toJson(),
-            },
+            data: {'message': mockMessage.toJson()},
           ),
         );
 
@@ -146,55 +137,49 @@ void main() {
 
         // Assert
         expect(result.content, 'Test message');
-        verify(() => mockApiClient.post(
-              '/client/chat',
-              data: {
-                'content': 'Test message',
-                'contentType': 'text',
-              },
-            )).called(1);
+        verify(
+          () => mockApiClient.post(
+            '/client/chat',
+            data: {'content': 'Test message', 'contentType': 'text'},
+          ),
+        ).called(1);
       });
 
       test('should send message with attachments', () async {
         // Arrange
         final mockMessage = MockData.createMockMessage(id: 1);
 
-        when(() => mockApiClient.post(
-              '/client/chat',
-              data: any(named: 'data'),
-            )).thenAnswer(
+        when(
+          () => mockApiClient.post('/client/chat', data: any(named: 'data')),
+        ).thenAnswer(
           (_) async => Response(
             requestOptions: RequestOptions(path: '/client/chat'),
             statusCode: 201,
-            data: {
-              'message': mockMessage.toJson(),
-            },
+            data: {'message': mockMessage.toJson()},
           ),
         );
 
         // Act
-        await repository.sendMessage(
-          'Test',
-          attachmentIds: [1, 2],
-        );
+        await repository.sendMessage('Test', attachmentIds: [1, 2]);
 
         // Assert
-        verify(() => mockApiClient.post(
-              '/client/chat',
-              data: {
-                'content': 'Test',
-                'contentType': 'text',
-                'attachmentIds': [1, 2],
-              },
-            )).called(1);
+        verify(
+          () => mockApiClient.post(
+            '/client/chat',
+            data: {
+              'content': 'Test',
+              'contentType': 'text',
+              'attachmentIds': [1, 2],
+            },
+          ),
+        ).called(1);
       });
 
       test('should throw exception when status code is not 201', () async {
         // Arrange
-        when(() => mockApiClient.post(
-              '/client/chat',
-              data: any(named: 'data'),
-            )).thenAnswer(
+        when(
+          () => mockApiClient.post('/client/chat', data: any(named: 'data')),
+        ).thenAnswer(
           (_) async => Response(
             requestOptions: RequestOptions(path: '/client/chat'),
             statusCode: 500,
@@ -203,18 +188,14 @@ void main() {
         );
 
         // Act & Assert
-        expect(
-          () => repository.sendMessage('Test'),
-          throwsA(isA<Exception>()),
-        );
+        expect(() => repository.sendMessage('Test'), throwsA(isA<Exception>()));
       });
 
       test('should handle DioException', () async {
         // Arrange
-        when(() => mockApiClient.post(
-              '/client/chat',
-              data: any(named: 'data'),
-            )).thenThrow(
+        when(
+          () => mockApiClient.post('/client/chat', data: any(named: 'data')),
+        ).thenThrow(
           DioException(
             requestOptions: RequestOptions(path: '/client/chat'),
             type: DioExceptionType.badResponse,
@@ -232,33 +213,26 @@ void main() {
         // Arrange
         final mockMessage = MockData.createMockMessage(id: 1);
 
-        when(() => mockApiClient.post(
-              '/client/chat',
-              data: any(named: 'data'),
-            )).thenAnswer(
+        when(
+          () => mockApiClient.post('/client/chat', data: any(named: 'data')),
+        ).thenAnswer(
           (_) async => Response(
             requestOptions: RequestOptions(path: '/client/chat'),
             statusCode: 201,
-            data: {
-              'message': mockMessage.toJson(),
-            },
+            data: {'message': mockMessage.toJson()},
           ),
         );
 
         // Act
-        await repository.sendMessage(
-          'Test',
-          contentType: 'image',
-        );
+        await repository.sendMessage('Test', contentType: 'image');
 
         // Assert
-        verify(() => mockApiClient.post(
-              '/client/chat',
-              data: {
-                'content': 'Test',
-                'contentType': 'image',
-              },
-            )).called(1);
+        verify(
+          () => mockApiClient.post(
+            '/client/chat',
+            data: {'content': 'Test', 'contentType': 'image'},
+          ),
+        ).called(1);
       });
     });
 
@@ -270,10 +244,12 @@ void main() {
           MockData.createMockMessage(id: 4, conversationId: 1),
         ];
 
-        when(() => mockApiClient.get(
-              '/client/chat',
-              queryParameters: any(named: 'queryParameters'),
-            )).thenAnswer(
+        when(
+          () => mockApiClient.get(
+            '/client/chat',
+            queryParameters: any(named: 'queryParameters'),
+          ),
+        ).thenAnswer(
           (_) async => Response(
             requestOptions: RequestOptions(path: '/client/chat'),
             statusCode: 200,
@@ -290,10 +266,12 @@ void main() {
         // Assert
         expect(result.length, 2);
         expect(result.every((m) => m.id > 2), true);
-        verify(() => mockApiClient.get(
-              '/client/chat',
-              queryParameters: {'afterMessageId': '2'},
-            )).called(1);
+        verify(
+          () => mockApiClient.get(
+            '/client/chat',
+            queryParameters: {'afterMessageId': '2'},
+          ),
+        ).called(1);
       });
 
       test('should filter messages with ID <= afterMessageId', () async {
@@ -304,10 +282,12 @@ void main() {
           MockData.createMockMessage(id: 4, conversationId: 1),
         ];
 
-        when(() => mockApiClient.get(
-              '/client/chat',
-              queryParameters: any(named: 'queryParameters'),
-            )).thenAnswer(
+        when(
+          () => mockApiClient.get(
+            '/client/chat',
+            queryParameters: any(named: 'queryParameters'),
+          ),
+        ).thenAnswer(
           (_) async => Response(
             requestOptions: RequestOptions(path: '/client/chat'),
             statusCode: 200,
@@ -329,10 +309,12 @@ void main() {
 
       test('should return empty list on error', () async {
         // Arrange
-        when(() => mockApiClient.get(
-              '/client/chat',
-              queryParameters: any(named: 'queryParameters'),
-            )).thenThrow(
+        when(
+          () => mockApiClient.get(
+            '/client/chat',
+            queryParameters: any(named: 'queryParameters'),
+          ),
+        ).thenThrow(
           DioException(
             requestOptions: RequestOptions(path: '/client/chat'),
             type: DioExceptionType.connectionTimeout,
@@ -348,17 +330,16 @@ void main() {
 
       test('should handle null messages array', () async {
         // Arrange
-        when(() => mockApiClient.get(
-              '/client/chat',
-              queryParameters: any(named: 'queryParameters'),
-            )).thenAnswer(
+        when(
+          () => mockApiClient.get(
+            '/client/chat',
+            queryParameters: any(named: 'queryParameters'),
+          ),
+        ).thenAnswer(
           (_) async => Response(
             requestOptions: RequestOptions(path: '/client/chat'),
             statusCode: 200,
-            data: {
-              'conversation': {},
-              'messages': null,
-            },
+            data: {'conversation': {}, 'messages': null},
           ),
         );
 
@@ -371,17 +352,16 @@ void main() {
 
       test('should handle empty messages array', () async {
         // Arrange
-        when(() => mockApiClient.get(
-              '/client/chat',
-              queryParameters: any(named: 'queryParameters'),
-            )).thenAnswer(
+        when(
+          () => mockApiClient.get(
+            '/client/chat',
+            queryParameters: any(named: 'queryParameters'),
+          ),
+        ).thenAnswer(
           (_) async => Response(
             requestOptions: RequestOptions(path: '/client/chat'),
             statusCode: 200,
-            data: {
-              'conversation': {},
-              'messages': [],
-            },
+            data: {'conversation': {}, 'messages': []},
           ),
         );
 
@@ -392,6 +372,5 @@ void main() {
         expect(result, isEmpty);
       });
     });
-
   });
 }

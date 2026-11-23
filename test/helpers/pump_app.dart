@@ -7,10 +7,7 @@ import 'package:twoalogisticcabineuser/src/core/persistence/shared_preferences_p
 /// Extension для упрощения тестирования виджетов
 extension PumpApp on WidgetTester {
   /// Оборачивает виджет в MaterialApp с необходимыми провайдерами
-  Future<void> pumpApp(
-    Widget widget, {
-    List overrides = const [],
-  }) async {
+  Future<void> pumpApp(Widget widget, {List overrides = const []}) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
 
@@ -20,9 +17,7 @@ extension PumpApp on WidgetTester {
           sharedPreferencesProvider.overrideWithValue(prefs),
           ...overrides,
         ],
-        child: MaterialApp(
-          home: widget,
-        ),
+        child: MaterialApp(home: widget),
       ),
     );
   }

@@ -18,7 +18,8 @@ Future<bool> downloadFileImpl({
     // Get share position from button key (for iPad)
     Rect? sharePositionOrigin;
     if (shareButtonKey != null) {
-      final renderBox = shareButtonKey.currentContext?.findRenderObject() as RenderBox?;
+      final renderBox =
+          shareButtonKey.currentContext?.findRenderObject() as RenderBox?;
       if (renderBox != null) {
         final position = renderBox.localToGlobal(Offset.zero);
         sharePositionOrigin = Rect.fromLTWH(
@@ -30,10 +31,9 @@ Future<bool> downloadFileImpl({
       }
     }
 
-    final result = await Share.shareXFiles(
-      [XFile(tempFile.path)],
-      sharePositionOrigin: sharePositionOrigin,
-    );
+    final result = await Share.shareXFiles([
+      XFile(tempFile.path),
+    ], sharePositionOrigin: sharePositionOrigin);
 
     return result.status == ShareResultStatus.success;
   } catch (e) {

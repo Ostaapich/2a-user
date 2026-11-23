@@ -14,7 +14,10 @@ final invoicesRepositoryProvider = Provider<InvoicesRepository>((ref) {
   return FakeInvoicesRepository();
 });
 
-final invoicesListProvider = FutureProvider.family<List<InvoiceItem>, String>((ref, clientCode) async {
+final invoicesListProvider = FutureProvider.family<List<InvoiceItem>, String>((
+  ref,
+  clientCode,
+) async {
   final repo = ref.watch(invoicesRepositoryProvider);
   return repo.fetchInvoices(clientCode: clientCode);
 });
@@ -26,22 +29,10 @@ class FakeInvoicesRepository implements InvoicesRepository {
     final rng = Random(clientCode.hashCode ^ 0xC0FFEE);
     final now = DateTime.now();
 
-    const statuses = <String>[
-      'Новый',
-      'Требует оплаты',
-      'Оплачен',
-    ];
+    const statuses = <String>['Новый', 'Требует оплаты', 'Оплачен'];
 
-    const deliveryTypes = <String>[
-      'Авто',
-      'Авиа',
-      'Ж/Д',
-    ];
-    const tariffTypes = <String>[
-      'Сборный груз',
-      'Спец. тариф',
-      'Крупный ОПТ',
-    ];
+    const deliveryTypes = <String>['Авто', 'Авиа', 'Ж/Д'];
+    const tariffTypes = <String>['Сборный груз', 'Спец. тариф', 'Крупный ОПТ'];
     const packagingOptions = <String>[
       'Коробка',
       'Картонные уголки',
@@ -63,10 +54,16 @@ class FakeInvoicesRepository implements InvoicesRepository {
 
       final tariffCost = (weight * (6 + rng.nextDouble() * 4));
       final insuranceEnabled = rng.nextInt(4) == 0;
-      final insuranceCost = insuranceEnabled ? (tariffCost * (0.02 + rng.nextDouble() * 0.03)) : 0.0;
+      final insuranceCost = insuranceEnabled
+          ? (tariffCost * (0.02 + rng.nextDouble() * 0.03))
+          : 0.0;
 
-      final packagingTypes = packagingOptions.where((_) => rng.nextBool()).toList(growable: false);
-      final packagingCost = packagingTypes.isEmpty ? 0.0 : (2 + packagingTypes.length * (1.5 + rng.nextDouble() * 2));
+      final packagingTypes = packagingOptions
+          .where((_) => rng.nextBool())
+          .toList(growable: false);
+      final packagingCost = packagingTypes.isEmpty
+          ? 0.0
+          : (2 + packagingTypes.length * (1.5 + rng.nextDouble() * 2));
 
       final uvCost = rng.nextInt(5) == 0 ? (3 + rng.nextDouble() * 6) : 0.0;
       final totalUsd = tariffCost + insuranceCost + packagingCost + uvCost;
@@ -78,14 +75,17 @@ class FakeInvoicesRepository implements InvoicesRepository {
         final seed = (clientCode.hashCode + i * 100 + j) & 0x7fffffff;
         return 'https://picsum.photos/seed/inv_$seed/900/700';
       });
-      
+
       final status = statuses[rng.nextInt(statuses.length)];
-      
+
       // Генерируем упаковки с ценами
-      final packagingItems = packagingTypes.map((name) => 
-        PackagingItem(name: name, cost: 1.5 + rng.nextDouble() * 3)
-      ).toList();
-      
+      final packagingItems = packagingTypes
+          .map(
+            (name) =>
+                PackagingItem(name: name, cost: 1.5 + rng.nextDouble() * 3),
+          )
+          .toList();
+
       return InvoiceItem(
         id: 'i_${clientCode}_$i',
         invoiceNumber: number,
@@ -98,7 +98,9 @@ class FakeInvoicesRepository implements InvoicesRepository {
         weight: weight,
         volume: volume,
         calculationMethod: rng.nextBool() ? 'weight' : 'volume',
-        transshipmentCost: rng.nextInt(3) == 0 ? 10 + rng.nextDouble() * 20 : null,
+        transshipmentCost: rng.nextInt(3) == 0
+            ? 10 + rng.nextDouble() * 20
+            : null,
         insuranceCost: insuranceEnabled ? insuranceCost : null,
         packagings: packagingItems,
         packagingCostTotal: packagingTypes.isEmpty ? null : packagingCost,
@@ -107,7 +109,10 @@ class FakeInvoicesRepository implements InvoicesRepository {
         totalCostRub: totalRub,
         scalePhotoUrls: photoUrls,
       );
-    }).toList()
-      ..sort((a, b) => (b.sendDate ?? DateTime(2000)).compareTo(a.sendDate ?? DateTime(2000)));
+    }).toList()..sort(
+      (a, b) => (b.sendDate ?? DateTime(2000)).compareTo(
+        a.sendDate ?? DateTime(2000),
+      ),
+    );
   }
 }

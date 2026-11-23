@@ -14,7 +14,10 @@ final tracksRepositoryProvider = Provider<TracksRepository>((ref) {
   return FakeTracksRepository();
 });
 
-final tracksListProvider = FutureProvider.family<List<TrackItem>, String>((ref, clientCode) async {
+final tracksListProvider = FutureProvider.family<List<TrackItem>, String>((
+  ref,
+  clientCode,
+) async {
   final repo = ref.watch(tracksRepositoryProvider);
   return repo.fetchTracks(clientCode: clientCode);
 });
@@ -41,16 +44,25 @@ class FakeTracksRepository implements TracksRepository {
     final rng = Random(clientCode.hashCode ^ 0xABCD1234);
     final now = DateTime.now();
 
-    String pic(String seed, {int w = 900, int h = 700}) => 'https://picsum.photos/seed/$seed/$w/$h';
+    String pic(String seed, {int w = 900, int h = 700}) =>
+        'https://picsum.photos/seed/$seed/$w/$h';
 
     final assemblies = List.generate(2, (gi) {
       final id = rng.nextInt(10000);
-      final number = 'ASM-${(clientCode.hashCode ^ gi ^ rng.nextInt(1 << 20)).toRadixString(16)}';
+      final number =
+          'ASM-${(clientCode.hashCode ^ gi ^ rng.nextInt(1 << 20)).toRadixString(16)}';
       final _ = now.subtract(Duration(days: 10 + gi * 6 + rng.nextInt(5)));
       final status = ['assembling', 'sent', 'arrived'][rng.nextInt(3)];
-      final statusName = ['На сборке', 'Отправлен', 'Прибыл на терминал'][rng.nextInt(3)];
+      final statusName = [
+        'На сборке',
+        'Отправлен',
+        'Прибыл на терминал',
+      ][rng.nextInt(3)];
 
-      final groupScalePhotos = List.generate(1 + rng.nextInt(3), (pi) => pic('scale_${number}_$pi'));
+      final groupScalePhotos = List.generate(
+        1 + rng.nextInt(3),
+        (pi) => pic('scale_${number}_$pi'),
+      );
 
       return (
         id: id,
@@ -68,8 +80,11 @@ class FakeTracksRepository implements TracksRepository {
 
     for (final g in assemblies) {
       for (var i = 0; i < 3; i++) {
-        final code = 'TRK-${clientCode.replaceAll(' ', '')}-${200000 + rng.nextInt(900000)}';
-        final date = now.subtract(Duration(days: rng.nextInt(40), hours: rng.nextInt(24)));
+        final code =
+            'TRK-${clientCode.replaceAll(' ', '')}-${200000 + rng.nextInt(900000)}';
+        final date = now.subtract(
+          Duration(days: rng.nextInt(40), hours: rng.nextInt(24)),
+        );
         items.add(
           TrackItem(
             code: code,
@@ -88,7 +103,9 @@ class FakeTracksRepository implements TracksRepository {
     for (var i = 0; i < 14; i++) {
       final code = 'TRK-${clientCode.replaceAll(' ', '')}-${100000 + i}';
       final status = _statuses[rng.nextInt(_statuses.length)];
-      final date = now.subtract(Duration(days: rng.nextInt(40), hours: rng.nextInt(24)));
+      final date = now.subtract(
+        Duration(days: rng.nextInt(40), hours: rng.nextInt(24)),
+      );
       final hasPhotoRequest = rng.nextInt(10) == 0;
       items.add(
         TrackItem(

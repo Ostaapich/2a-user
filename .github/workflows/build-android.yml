@@ -16,6 +16,8 @@ jobs:
     name: Build Android APK/AAB
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      SENTRY_DSN: ${{ secrets.SENTRY_DSN || inputs.sentry_dsn || 'https://98a0571e1550242f4574ec83627361b8@sentry.cp.2a-logistic.com/2' }}
 
     steps:
       - name: Checkout repository
@@ -57,22 +59,10 @@ jobs:
           EOF
 
       - name: Build APK
-        run: |
-          SENTRY_DSN="${{ secrets.SENTRY_DSN || inputs.sentry_dsn }}"
-          if [ -n "$SENTRY_DSN" ]; then
-            flutter build apk --release --dart-define=SENTRY_DSN="$SENTRY_DSN"
-          else
-            flutter build apk --release
-          fi
+        run: flutter build apk --release --dart-define=SENTRY_DSN="$SENTRY_DSN"
 
       - name: Build AAB
-        run: |
-          SENTRY_DSN="${{ secrets.SENTRY_DSN || inputs.sentry_dsn }}"
-          if [ -n "$SENTRY_DSN" ]; then
-            flutter build appbundle --release --dart-define=SENTRY_DSN="$SENTRY_DSN"
-          else
-            flutter build appbundle --release
-          fi
+        run: flutter build appbundle --release --dart-define=SENTRY_DSN="$SENTRY_DSN"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

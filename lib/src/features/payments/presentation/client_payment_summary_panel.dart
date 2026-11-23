@@ -90,8 +90,7 @@ class ClientPaymentSummaryPanel extends StatelessWidget {
               Text(
                 tr(
                   context,
-                  ru:
-                      'Оплата принята. Доплачивать прощённую недостачу не требуется.',
+                  ru: 'Оплата принята. Доплачивать прощённую недостачу не требуется.',
                   zh: '付款已接受，无需补交已免除的差额。',
                 ),
                 style: TextStyle(

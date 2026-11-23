@@ -10,11 +10,11 @@ import 'package:excel/excel.dart' as xls;
 import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
+import '../../../core/utils/company_link_launcher.dart';
 import '../../../core/utils/file_download_helper.dart';
 
 import '../../../core/ui/animated_hero_glow_backdrop.dart';
@@ -811,10 +811,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
-  Future<void> _openCompanyLink(Uri uri) async {
+  Future<void> _openCompanyLink(
+    Uri uri, {
+    CompanyLinkDestination? destination,
+  }) async {
     try {
-      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!opened && mounted) {
+      final opened = await launchCompanyLink(
+        uri,
+        source: CompanyLinkSource.profile,
+        destination: destination,
+      );
+      if (!mounted) return;
+      if (!opened) {
         _showStyledSnackBar(
           context,
           'Не удалось открыть ссылку',
@@ -1798,7 +1806,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     const SizedBox(height: 3),
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: () => _openCompanyLink(_webUri(companyWebsite)),
+                      onTap: () => _openCompanyLink(
+                        _webUri(companyWebsite),
+                        destination: CompanyLinkDestination.website,
+                      ),
                       child: Text(
                         _linkDisplayValue(companyWebsite),
                         maxLines: 1,
@@ -1850,6 +1861,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   value: _linkDisplayValue(telegramManagerUrl),
                   onTap: () => _openCompanyLink(
                     _messengerUri(telegramManagerUrl, isTelegram: true),
+                    destination: CompanyLinkDestination.telegramContact,
                   ),
                 ),
               if (telegramChannelUrl != null)
@@ -1859,6 +1871,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   value: _linkDisplayValue(telegramChannelUrl),
                   onTap: () => _openCompanyLink(
                     _messengerUri(telegramChannelUrl, isTelegram: true),
+                    destination: CompanyLinkDestination.telegramChannel,
                   ),
                 ),
               if (whatsappUrl != null)
@@ -1866,21 +1879,30 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   icon: Icons.chat_bubble_outline_rounded,
                   label: 'WhatsApp',
                   value: _linkDisplayValue(whatsappUrl),
-                  onTap: () => _openCompanyLink(_messengerUri(whatsappUrl)),
+                  onTap: () => _openCompanyLink(
+                    _messengerUri(whatsappUrl),
+                    destination: CompanyLinkDestination.whatsapp,
+                  ),
                 ),
               if (vkUrl != null)
                 _buildSocialChip(
                   icon: Icons.groups_2_rounded,
                   label: 'VK',
                   value: _linkDisplayValue(vkUrl),
-                  onTap: () => _openCompanyLink(_webUri(vkUrl)),
+                  onTap: () => _openCompanyLink(
+                    _webUri(vkUrl),
+                    destination: CompanyLinkDestination.vk,
+                  ),
                 ),
               if (companyWebsite != null)
                 _buildSocialChip(
                   icon: Icons.language_rounded,
                   label: 'Сайт',
                   value: _linkDisplayValue(companyWebsite),
-                  onTap: () => _openCompanyLink(_webUri(companyWebsite)),
+                  onTap: () => _openCompanyLink(
+                    _webUri(companyWebsite),
+                    destination: CompanyLinkDestination.website,
+                  ),
                 ),
             ],
           ),

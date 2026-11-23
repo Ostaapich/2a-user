@@ -14,6 +14,8 @@ import '../../features/notifications/application/notifications_controller.dart';
 import '../../features/notifications/domain/notification_item.dart';
 import '../../features/notifications/presentation/notifications_bell_button.dart';
 import '../../features/shell/presentation/desktop_side_nav.dart';
+import '../../features/otcommerce/presentation/otcommerce_bottom_navigation.dart';
+import '../../features/otcommerce/presentation/otcommerce_pricing_scope.dart';
 
 class AppScaffold extends ConsumerWidget {
   final String title;
@@ -35,6 +37,10 @@ class AppScaffold extends ConsumerWidget {
         ? SystemUiOverlayStyle.light
         : SystemUiOverlayStyle.dark;
     final useSideNavigation = AppLayout.useSideNavigation(context);
+    final path = GoRouter.maybeOf(context) == null
+        ? null
+        : GoRouterState.of(context).uri.path;
+    final inStore = path == '/shop' || (path?.startsWith('/shop/') ?? false);
     final sideNavExpanded = ref.watch(desktopSideNavExpandedProvider);
     final sideNavWidth = AppLayout.sideNavWidthFor(sideNavExpanded);
 
@@ -47,7 +53,11 @@ class AppScaffold extends ConsumerWidget {
           onTap: () => FocusScope.of(context).unfocus(),
           child: Stack(
             children: [
-              const Positioned.fill(child: AppBackground()),
+              Positioned.fill(
+                child: inStore
+                    ? const ColoredBox(color: Color(0xFFF5F5F7))
+                    : const AppBackground(),
+              ),
               AnimatedPadding(
                 duration: const Duration(milliseconds: 260),
                 curve: Curves.easeOutCubic,
@@ -62,7 +72,10 @@ class AppScaffold extends ConsumerWidget {
                     // Preserve the keyboard inset already consumed by Scaffold.
                     context: bodyContext,
                     removeTop: true,
-                    child: AppLayout.constrainContent(bodyContext, child),
+                    child: AppLayout.constrainContent(
+                      bodyContext,
+                      inStore ? OtcommercePricingScope(child: child) : child,
+                    ),
                   ),
                 ),
               ),
@@ -76,12 +89,35 @@ class AppScaffold extends ConsumerWidget {
                   width: sideNavWidth,
                   child: const DesktopSideNav(),
                 ),
-              if (!useSideNavigation)
+              if (!inStore && !useSideNavigation)
                 Positioned(
                   top: 0,
-                  left: 0,
+                  left: useSideNavigation ? sideNavWidth : 0,
                   right: 0,
                   child: AppFloatingTopBar(title: title, showBack: showBack),
+                ),
+              if (inStore && MediaQuery.viewInsetsOf(context).bottom == 0)
+                Positioned(
+                  left: useSideNavigation ? sideNavWidth : 0,
+                  right: 0,
+                  bottom: 0,
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        14 * AppLayout.compactScale(context),
+                        0,
+                        14 * AppLayout.compactScale(context),
+                        AppLayout.bottomBarBottomMarginFor(context),
+                      ),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 560),
+                          child: const OtcommerceBottomNavigation(),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -215,7 +251,16 @@ class _ActionsPill extends ConsumerWidget {
                 tooltip: tr(context, ru: 'Чат поддержки', zh: '客服聊天'),
                 icon: CupertinoIcons.chat_bubble_2,
                 hasBadge: hasUnreadSupportChat,
-                onTap: () => context.go('/support'),
+                onTap: () {
+                  final path = GoRouterState.of(context).uri.path;
+                  if (path == '/shop' || path.startsWith('/shop/')) {
+                    if (path != '/shop/support') {
+                      context.push('/shop/support');
+                    }
+                    return;
+                  }
+                  context.go('/support');
+                },
               ),
             ],
           ),

@@ -2,10 +2,7 @@ class AddTracksResult {
   final int added;
   final List<SkippedTrack> skipped;
 
-  const AddTracksResult({
-    required this.added,
-    required this.skipped,
-  });
+  const AddTracksResult({required this.added, required this.skipped});
 }
 
 class SkippedTrack {
@@ -14,4 +11,3 @@ class SkippedTrack {
 
   const SkippedTrack({required this.code, required this.reason});
 }
-

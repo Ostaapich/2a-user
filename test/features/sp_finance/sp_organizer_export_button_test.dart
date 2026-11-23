@@ -315,7 +315,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('add item sheet groups all enabled import sources', (
+  testWidgets('add item sheet groups imports and hides the retired Garage', (
     tester,
   ) async {
     await _pump(
@@ -345,19 +345,8 @@ void main() {
     expect(find.text('Добавить из трека'), findsOneWidget);
     expect(find.text('Из бланка выкупа'), findsOneWidget);
     expect(find.text('Из прошлой закупки'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('garage-import-entry')),
-      160,
-      scrollable: find
-          .descendant(
-            of: find.byKey(const ValueKey('add-item-form-list')),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.pump();
-    expect(find.byKey(const ValueKey('garage-import-entry')), findsOneWidget);
-    expect(find.text('Из Garage'), findsOneWidget);
+    expect(find.byKey(const ValueKey('garage-import-entry')), findsNothing);
+    expect(find.text('Из Garage'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -387,7 +376,6 @@ void main() {
         const ValueKey('previous-purchase-import-entry'),
         'Товар из прошлой закупки',
       ),
-      (const ValueKey('garage-import-entry'), 'Добавить из Garage'),
     ];
 
     for (final (entryKey, title) in cases) {

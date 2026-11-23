@@ -18,6 +18,8 @@ class AssemblyCreateResult {
     this.assemblies = const [],
     this.errorCode,
     this.message,
+    this.blockedTrackIds = const {},
+    this.returnRequestedTrackIds = const {},
   });
 
   final List<Assembly> assemblies;
@@ -25,6 +27,8 @@ class AssemblyCreateResult {
   final Assembly? assembly;
   final String? errorCode;
   final String? message;
+  final Set<int> blockedTrackIds;
+  final Set<int> returnRequestedTrackIds;
 
   bool get isSuccess => assembly != null;
 
@@ -47,9 +51,25 @@ class AssemblyCreateResult {
     final message = structuredMessage?.isNotEmpty == true
         ? structuredMessage
         : (error?.isNotEmpty == true ? error : null);
-    return AssemblyCreateResult.failure(
+    final details = data['details'];
+    final trackIds = details is Map ? details['trackIds'] : null;
+    final tracks = details is Map ? details['tracks'] : null;
+    final blockedTracks = tracks is List
+        ? tracks.whereType<Map>()
+        : const <Map>[];
+    return AssemblyCreateResult._(
       errorCode: code?.isNotEmpty == true ? code : null,
       message: message,
+      blockedTrackIds: Set.unmodifiable({
+        if (trackIds is List) ...trackIds.whereType<int>(),
+        ...blockedTracks.map((track) => track['id']).whereType<int>(),
+      }),
+      returnRequestedTrackIds: Set.unmodifiable(
+        blockedTracks
+            .where((track) => track['returnRequested'] == true)
+            .map((track) => track['id'])
+            .whereType<int>(),
+      ),
     );
   }
 }
@@ -434,23 +454,6 @@ class AssembliesApiService {
       return response.statusCode == 200;
     } on DioException catch (e) {
       debugPrint('Error removing tracks from assembly: $e');
-      return false;
-    }
-  }
-
-  /// Добавить комментарий к сборке
-  Future<bool> addAssemblyComment({
-    required int assemblyId,
-    required String comment,
-  }) async {
-    try {
-      final response = await _apiClient.patch(
-        '/assemblies/$assemblyId',
-        data: {'comment': comment},
-      );
-      return response.statusCode == 200;
-    } on DioException catch (e) {
-      debugPrint('Error adding assembly comment: $e');
       return false;
     }
   }

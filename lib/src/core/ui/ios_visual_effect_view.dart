@@ -50,7 +50,10 @@ class IOSVisualEffectBlur extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.08),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.5), width: 1.0),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.5),
+            width: 1.0,
+          ),
           borderRadius: borderRadius,
         ),
         child: SizedBox(height: height, width: width, child: child),

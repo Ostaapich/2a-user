@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_bottom_navigation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -73,6 +74,15 @@ void main() {
         'Ещё',
       ]) {
         expect(find.text(label), findsOneWidget);
+        final button = find.widgetWithText(AppBottomNavButton, label);
+        final frame = find.descendant(
+          of: button,
+          matching: find.byType(AnimatedContainer),
+        );
+        expect(
+          tester.getRect(find.text(label)).top,
+          greaterThan(tester.getRect(frame).bottom),
+        );
       }
       for (final tooltip in ['Уведомления', 'Чат поддержки']) {
         final size = tester.getSize(find.byTooltip(tooltip).first);

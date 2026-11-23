@@ -20,6 +20,32 @@ Page<void> _withTestChild(Page<dynamic> configuredPage, Widget child) {
 }
 
 void main() {
+  testWidgets('retired garage links redirect to home', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    final container = ProviderContainer(
+      overrides: [authProvider.overrideWith(_Auth.new)],
+    );
+    addTearDown(container.dispose);
+    final router = container.read(routerProvider);
+    addTearDown(router.dispose);
+    await t.pumpWidget(const MaterialApp(home: Scaffold()));
+    final context = t.element(find.byType(Scaffold));
+    for (final path in [
+      '/garage',
+      '/garage/vehicles/new',
+      '/garage/requests/17/edit',
+      '/garage/orders/42?from=notification',
+    ]) {
+      final matches = await router.configuration.applyTopLegacyRedirect(
+        context,
+        router.configuration.findMatch(Uri.parse(path)),
+        redirectHistory: [],
+      );
+      expect(matches.isError, isFalse);
+      expect(matches.uri.path, '/');
+    }
+  });
+
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
     for (final redirectPath in ['/splash', '/login']) {
       testWidgets('shell survives rapid $redirectPath redirect on $platform', (

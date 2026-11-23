@@ -4,6 +4,7 @@ import FirebaseCore
 import FirebaseMessaging
 import Vision
 import AVFoundation
+import AppMetricaPush
 
 @main
 @objc class AppDelegate: FlutterAppDelegate {
@@ -20,6 +21,21 @@ import AVFoundation
     }
 
     GeneratedPluginRegistrant.register(with: self)
+    AppMetricaPushIntegration.rememberLaunch(launchOptions)
+    if let registrar = self.registrar(forPlugin: "com.twoalogistic.user.appmetrica_push") {
+      let channel = FlutterMethodChannel(
+        name: "com.twoalogistic.user/appmetrica_push",
+        binaryMessenger: registrar.messenger()
+      )
+      channel.setMethodCallHandler { call, result in
+        guard call.method == "activate" else {
+          result(FlutterMethodNotImplemented)
+          return
+        }
+        AppMetricaPushIntegration.activate()
+        result(nil)
+      }
+    }
     if let registrar = self.registrar(forPlugin: "com.twoalogistic.user.notification_badge") {
       let channel = FlutterMethodChannel(
         name: "com.twoalogistic.user/notification_badge",
@@ -96,7 +112,7 @@ import AVFoundation
       }
     }
 
-    #if SCREEN_TRANSLATION_LIVE
+    #if SCREEN_TRANSLATION_LIVE && !targetEnvironment(simulator)
     if let registrar = self.registrar(forPlugin: "com.twoalogistic.user.screen_translation") {
       ScreenTranslationLiveBridge.install(messenger: registrar.messenger())
     }
@@ -105,7 +121,7 @@ import AVFoundation
     // Регистрация для удалённых уведомлений
     application.registerForRemoteNotifications()
 
-    #if DEBUG || SCREEN_TRANSLATION_STAGE0
+    #if (DEBUG || SCREEN_TRANSLATION_STAGE0) && !targetEnvironment(simulator)
     ScreenTranslationDebugPresenter.install()
     #endif
 
@@ -147,6 +163,7 @@ import AVFoundation
                             didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
     print("📱 APNs device token received")
     Messaging.messaging().apnsToken = deviceToken
+    AppMetricaPushIntegration.didRegister(deviceToken)
     super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: deviceToken)
   }
 
@@ -157,7 +174,64 @@ import AVFoundation
   }
 }
 
-class SceneDelegate: FlutterSceneDelegate {}
+class SceneDelegate: FlutterSceneDelegate {
+  override func scene(
+    _ scene: UIScene,
+    willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions
+  ) {
+    super.scene(scene, willConnectTo: session, options: connectionOptions)
+    AppMetricaPushIntegration.handleSceneConnection(connectionOptions)
+  }
+}
+
+private enum AppMetricaPushIntegration {
+  private static var active = false
+  private static var launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+  private static var sceneOptions: UIScene.ConnectionOptions?
+
+  static func rememberLaunch(_ options: [UIApplication.LaunchOptionsKey: Any]?) {
+    guard let payload = options?[.remoteNotification] as? [AnyHashable: Any],
+          AppMetricaPush.isNotificationRelated(toSDK: payload) else { return }
+    launchOptions = options
+  }
+
+  static func activate() {
+    guard !active else { return }
+    active = true
+    let center = UNUserNotificationCenter.current()
+    let delegate = AppMetricaPush.userNotificationCenterDelegate
+    delegate.nextDelegate = center.delegate
+    center.delegate = delegate
+
+    if let sceneOptions {
+      AppMetricaPush.handleSceneWillConnectToSession(with: sceneOptions)
+    } else {
+      AppMetricaPush.handleApplicationDidFinishLaunching(options: launchOptions)
+    }
+    sceneOptions = nil
+    launchOptions = nil
+    if let token = Messaging.messaging().apnsToken {
+      didRegister(token)
+    }
+  }
+
+  static func didRegister(_ token: Data) {
+    guard active else { return }
+    // Runner is signed with the production APNs entitlement in all configurations.
+    AppMetricaPush.setDeviceTokenFrom(token, pushEnvironment: .production)
+  }
+
+  static func handleSceneConnection(_ options: UIScene.ConnectionOptions) {
+    guard let payload = options.notificationResponse?.notification.request.content.userInfo,
+          AppMetricaPush.isNotificationRelated(toSDK: payload) else { return }
+    if active {
+      AppMetricaPush.handleSceneWillConnectToSession(with: options)
+    } else {
+      sceneOptions = options
+    }
+  }
+}
 
 // MARK: - UIVisualEffectView PlatformView
 

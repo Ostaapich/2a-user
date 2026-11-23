@@ -83,8 +83,8 @@ class ClientCarrierTrackingPanel extends ConsumerWidget {
                     child: Text(
                       tr(
                         context,
-                        ru: 'Этапы доставки по накладным',
-                        zh: '按运单查看运输进度',
+                        ru: 'Статус обновляется, когда перевозчик передаёт новые данные.',
+                        zh: '物流状态将在收到承运商的最新信息后更新。',
                       ),
                       style: _secondary,
                     ),

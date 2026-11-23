@@ -1,0 +1,89 @@
+{
+  "provider": "poizon",
+  "id": "10012823545",
+  "title": "Nike Nike, спортивный белый рюкзак для отдыха подходит для мужчин и женщин, для влюбленных",
+  "originalTitle": "Nike 耐克 旅游运动休闲 织物双肩包 男女同款情侣款 白色",
+  "vendorId": "Poizon",
+  "vendorName": "Poizon",
+  "categoryId": "50",
+  "brandName": "Nike",
+  "externalUrl": "https://dewu.com/product-detail.html?sourceName=pc&spuId=12823545",
+  "priceTiers": [],
+  "mainImageUrl": null,
+  "imageUrls": [],
+  "priceCny": 299,
+  "quantity": null,
+  "fakeQuantity": true,
+  "expired": false,
+  "features": [
+    "FakeQuantity"
+  ],
+  "isSellAllowed": true,
+  "minOrderQuantity": 1,
+  "orderQuantityStep": 1,
+  "attributes": [
+    {
+      "propertyId": "季節",
+      "valueId": "通用",
+      "name": "Время года",
+      "value": "Универсальный",
+      "originalName": "季節",
+      "originalValue": "通用",
+      "isConfigurator": false,
+      "imageUrl": null
+    },
+    {
+      "propertyId": "材料",
+      "valueId": "织物",
+      "name": "Материал",
+      "value": "Ткань",
+      "originalName": "材料",
+      "originalValue": "织物",
+      "isConfigurator": false,
+      "imageUrl": null
+    },
+    {
+      "propertyId": "颜色",
+      "valueId": "白色",
+      "name": "Цвет",
+      "value": "Белый",
+      "originalName": "颜色",
+      "originalValue": "白色",
+      "isConfigurator": true,
+      "imageUrl": null
+    },
+    {
+      "propertyId": "Season",
+      "valueId": "通用",
+      "name": "Season",
+      "value": "Универсальный",
+      "originalName": "Season",
+      "originalValue": "通用",
+      "isConfigurator": false,
+      "imageUrl": null
+    }
+  ],
+  "configuredItems": [
+    {
+      "id": "692996985",
+      "priceCny": 388,
+      "quantity": null,
+      "options": [
+        {
+          "propertyId": "颜色",
+          "valueId": "白色",
+          "name": "Цвет",
+          "value": "Белый",
+          "originalName": "颜色",
+          "originalValue": "白色"
+        }
+      ]
+    }
+  ],
+  "descriptionHtml": null,
+  "availableFields": {
+    "attributes": true,
+    "configuredItems": true,
+    "description": true
+  }
+}

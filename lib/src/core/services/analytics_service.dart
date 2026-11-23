@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:appmetrica_plugin/appmetrica_plugin.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import '../config/appmetrica_config.dart';
 
 import 'workflow_event_contract.dart';
@@ -17,6 +18,8 @@ class AnalyticsService {
   AnalyticsService._();
 
   static bool _initialized = false;
+  static const int _startupProductEventLimit = 64;
+  static final _startupProductEvents = <(String, Map<String, Object>)>[];
   static WorkflowEventQueue? _browserQueue;
   static Future<WorkflowEventQueue>? _browserQueueLoading;
   static ApiClient? _browserApi;
@@ -292,15 +295,35 @@ class AnalyticsService {
       );
 
       _initialized = true;
+      unawaited(_initializePush());
+      for (final (name, fields) in _startupProductEvents) {
+        unawaited(logEvent(name, fields));
+      }
+      _startupProductEvents.clear();
 
       if (kDebugMode) {
         debugPrint('📊 AppMetrica: Инициализация успешна');
         debugPrint('📊 AppMetrica: App ID - ${AppMetricaSettings.appId}');
       }
     } catch (e) {
+      _startupProductEvents.clear();
       if (kDebugMode) {
         debugPrint('📊 AppMetrica: Ошибка инициализации - $e');
       }
+    }
+  }
+
+  static Future<void> _initializePush() async {
+    if (defaultTargetPlatform != TargetPlatform.android &&
+        defaultTargetPlatform != TargetPlatform.iOS) {
+      return;
+    }
+    try {
+      await const MethodChannel(
+        'com.twoalogistic.user/appmetrica_push',
+      ).invokeMethod<void>('activate');
+    } catch (error) {
+      debugPrint('AppMetrica Push activation failed: ${error.runtimeType}');
     }
   }
 
@@ -441,9 +464,22 @@ class AnalyticsService {
     await logEvent('logout');
   }
 
-  /// Событие: Просмотр экрана
-  static Future<void> logScreenView(String screenName) async {
-    await logEvent('screen_view', {'screen_name': screenName});
+  /// Buffers product events until the SDK is activated by app startup.
+  static void _logProductEvent(String name, Map<String, Object> fields) {
+    if (kIsWeb || !AppMetricaSettings.enabled) return;
+    if (!_initialized) {
+      if (_startupProductEvents.length == _startupProductEventLimit) {
+        _startupProductEvents.removeAt(0);
+      }
+      _startupProductEvents.add((name, fields));
+      return;
+    }
+    unawaited(logEvent(name, fields));
+  }
+
+  /// The screen name must come from the static router configuration.
+  static void logScreenView(String screenName) {
+    _logProductEvent('screen_view', {'screen_name': screenName});
   }
 
   /// Событие: Клик по элементу
@@ -458,10 +494,15 @@ class AnalyticsService {
   }
 
   /// Событие: Поиск треков
-  static Future<void> logTrackSearch(String query, int resultsCount) async {
-    await logEvent('track_search', {
-      'query': query,
-      'results_count': resultsCount,
+  static void logTrackSearch({required bool assemblies}) {
+    _logProductEvent('track_search', {
+      'scope': assemblies ? 'assemblies' : 'tracks',
+    });
+  }
+
+  static void logTrackDetailsOpened({required bool inAssembly}) {
+    _logProductEvent('track_details_opened', {
+      'scope': inAssembly ? 'assembly' : 'single',
     });
   }
 
@@ -471,8 +512,8 @@ class AnalyticsService {
   }
 
   /// Событие: Запрос фотоотчета
-  static Future<void> logPhotoReportRequest() async {
-    await logEvent('photo_report_request');
+  static void logPhotoReportRequest(WorkflowStage stage) {
+    _logProductEvent('photo_report_request', {'stage': stage.name});
   }
 
   /// Событие: Задан вопрос

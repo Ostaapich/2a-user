@@ -481,7 +481,6 @@ void main() {
                 'track-import-entry',
                 'previous-purchase-import-entry',
                 'purchase-blank-import-entry',
-                'garage-import-entry',
               ]) {
                 final action = find.byKey(ValueKey(key));
                 await Scrollable.ensureVisible(
@@ -492,6 +491,10 @@ void main() {
                 expect(action.hitTestable(), findsOneWidget);
                 expect(t.widget<InkWell>(action).onTap, isNotNull);
               }
+              expect(
+                find.byKey(const ValueKey('garage-import-entry')),
+                findsNothing,
+              );
               await _capture(t, boundary, '$name-imports');
             }
             final directory = Platform.environment['ROOT06_RENDER_DIR'];

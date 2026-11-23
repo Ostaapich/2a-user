@@ -40,10 +40,7 @@ void main() {
     });
 
     test('should copy state with new values', () {
-      const original = AuthState(
-        isLoggedIn: false,
-        isLoading: false,
-      );
+      const original = AuthState(isLoggedIn: false, isLoading: false);
 
       final updated = original.copyWith(
         isLoggedIn: true,
@@ -153,11 +150,7 @@ void main() {
     });
 
     test('should handle zero clientId', () {
-      const state = AuthState(
-        isLoggedIn: true,
-        clientId: 0,
-        isLoading: false,
-      );
+      const state = AuthState(isLoggedIn: true, clientId: 0, isLoading: false);
 
       expect(state.clientId, 0);
     });
@@ -181,14 +174,9 @@ void main() {
         'id': 1,
         'fullName': 'Test Client',
         'email': 'test@example.com',
-        'agent': {
-          'domain': 'testdomain',
-          'name': 'Test Agent',
-        },
+        'agent': {'domain': 'testdomain', 'name': 'Test Agent'},
         'nested': {
-          'deep': {
-            'value': 123,
-          },
+          'deep': {'value': 123},
         },
       };
 
@@ -204,41 +192,30 @@ void main() {
     });
 
     test('should handle long email addresses', () {
-      const longEmail = 'very.long.email.address.with.many.dots@subdomain.example.com';
-      const state = AuthState(
-        userEmail: longEmail,
-        isLoading: false,
-      );
+      const longEmail =
+          'very.long.email.address.with.many.dots@subdomain.example.com';
+      const state = AuthState(userEmail: longEmail, isLoading: false);
 
       expect(state.userEmail, longEmail);
     });
 
     test('should handle unicode in client name', () {
       const unicodeName = 'Иван Петров 李明 محمد';
-      const state = AuthState(
-        clientName: unicodeName,
-        isLoading: false,
-      );
+      const state = AuthState(clientName: unicodeName, isLoading: false);
 
       expect(state.clientName, unicodeName);
     });
 
     test('should handle special characters in domain', () {
       const domain = 'test-domain_123.example';
-      const state = AuthState(
-        userDomain: domain,
-        isLoading: false,
-      );
+      const state = AuthState(userDomain: domain, isLoading: false);
 
       expect(state.userDomain, domain);
     });
 
     test('should handle very long error messages', () {
       final longError = 'Error: ${'a' * 500}';
-      final state = AuthState(
-        error: longError,
-        isLoading: false,
-      );
+      final state = AuthState(error: longError, isLoading: false);
 
       expect(state.error, longError);
       expect(state.error!.length, greaterThan(500));
@@ -256,9 +233,7 @@ void main() {
           'id': 42,
           'fullName': 'John Doe',
           'email': 'client@example.com',
-          'agent': {
-            'domain': 'domain123',
-          },
+          'agent': {'domain': 'domain123'},
         },
       );
 
@@ -273,10 +248,7 @@ void main() {
     });
 
     test('should handle real-world logged out state', () {
-      const state = AuthState(
-        isLoggedIn: false,
-        isLoading: false,
-      );
+      const state = AuthState(isLoggedIn: false, isLoading: false);
 
       expect(state.isLoggedIn, false);
       expect(state.userEmail, null);
@@ -301,10 +273,7 @@ void main() {
     });
 
     test('should handle loading state', () {
-      const state = AuthState(
-        isLoggedIn: false,
-        isLoading: true,
-      );
+      const state = AuthState(isLoggedIn: false, isLoading: true);
 
       expect(state.isLoggedIn, false);
       expect(state.isLoading, true);

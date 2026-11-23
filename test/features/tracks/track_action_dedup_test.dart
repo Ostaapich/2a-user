@@ -161,6 +161,18 @@ void main() {
           widget.actions.map((action) => action.label),
           containsAll(['Перенести', 'Заметка']),
         );
+        if (mode == 'tracks') {
+          final delete = find.descendant(
+            of: card,
+            matching: find.text('Удалить'),
+          );
+          await _reveal(t, delete);
+          await t.tap(delete);
+          await t.pumpAndSettle();
+          expect(find.text('Удалить трек?'), findsOneWidget);
+          await t.tap(find.text('Нет'));
+          await t.pumpAndSettle();
+        }
         if (mode != 'embedded') {
           final warehouse = _card(assemblyTrainingTrackCodes.first);
           await _reveal(t, warehouse);
@@ -170,6 +182,10 @@ void main() {
                 .actions
                 .map((action) => action.label),
             containsAll(['Перенести', 'Заметка', 'Возврат']),
+          );
+          expect(
+            find.descendant(of: warehouse, matching: find.text('Удалить')),
+            findsNothing,
           );
         }
         expect(t.takeException(), isNull);

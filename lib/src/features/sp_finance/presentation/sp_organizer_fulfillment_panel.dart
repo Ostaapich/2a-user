@@ -794,8 +794,8 @@ class _FulfillmentEmpty extends ConsumerWidget {
                   : canLink
                   ? tr(
                       context,
-                      ru: 'Нажмите «Связать», чтобы добавить существующий самовыкуп, Garage, трек, сборку или счёт $companyName.',
-                      zh: '点击“关联”以添加现有自主采购、Garage、运单、集货或$companyName账单。',
+                      ru: 'Нажмите «Связать», чтобы добавить существующий самовыкуп, трек, сборку или счёт $companyName.',
+                      zh: '点击“关联”以添加现有自主采购、运单、集货或$companyName账单。',
                     )
                   : tr(
                       context,

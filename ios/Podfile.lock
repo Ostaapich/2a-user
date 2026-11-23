@@ -86,6 +86,10 @@ PODS:
   - AppMetricaProtobuf (5.16.0)
   - AppMetricaProtobufUtils (5.16.0):
     - AppMetricaProtobuf (= 5.16.0)
+  - AppMetricaPush (3.2.0):
+    - AppMetricaCore (~> 5.9)
+    - AppMetricaCoreExtension (~> 5.9)
+    - AppMetricaCoreUtils (~> 5.9)
   - AppMetricaScreenshot (5.16.0):
     - AppMetricaCore (= 5.16.0)
     - AppMetricaCoreExtension (= 5.16.0)
@@ -280,6 +284,7 @@ PODS:
 DEPENDENCIES:
   - app_tracking_transparency (from `.symlinks/plugins/app_tracking_transparency/ios`)
   - appmetrica_plugin (from `.symlinks/plugins/appmetrica_plugin/ios`)
+  - AppMetricaPush (= 3.2.0)
   - device_info_plus (from `.symlinks/plugins/device_info_plus/ios`)
   - file_picker (from `.symlinks/plugins/file_picker/ios`)
   - firebase_core (from `.symlinks/plugins/firebase_core/ios`)
@@ -325,6 +330,7 @@ SPEC REPOS:
     - AppMetricaPlatform
     - AppMetricaProtobuf
     - AppMetricaProtobufUtils
+    - AppMetricaPush
     - AppMetricaScreenshot
     - AppMetricaStorageUtils
     - AppMetricaSynchronization
@@ -420,6 +426,7 @@ SPEC CHECKSUMS:
   AppMetricaPlatform: 16237b1e9877d7d9dcb1e3c088f366b8160fa8f5
   AppMetricaProtobuf: bcbc3129457aeeaae860c6d818f4ea416bffc0ce
   AppMetricaProtobufUtils: a54dfffbae870daad8a73d2bd8f0d328da94717b
+  AppMetricaPush: fb01cba820a21bbd1575026cf8108d045d8b563d
   AppMetricaScreenshot: 4582401cf9e5c85bd22b2c0adbae96249c9a6eb0
   AppMetricaStorageUtils: defb3063fbf63c18aab8d54d87269348325816dc
   AppMetricaSynchronization: 459495f1c9bc10754375ef2b84e427085b3060a6
@@ -465,6 +472,6 @@ SPEC CHECKSUMS:
   url_launcher_ios: 7a95fa5b60cc718a708b8f2966718e93db0cef1b
   video_player_avfoundation: dd410b52df6d2466a42d28550e33e4146928280a
 
-PODFILE CHECKSUM: 832255a407b2e3f3a2c09259dff22f94bca6321a
+PODFILE CHECKSUM: 521c7b847152dcbcb4850458accb9ece9c9d8a02
 
-COCOAPODS: 1.16.2
+COCOAPODS: 1.17.0

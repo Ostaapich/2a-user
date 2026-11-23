@@ -45,7 +45,9 @@ class GlassSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveBorder = border ?? Border.all(color: Colors.white.withValues(alpha: 0.45), width: 0.8);
+    final effectiveBorder =
+        border ??
+        Border.all(color: Colors.white.withValues(alpha: 0.45), width: 0.8);
 
     return Container(
       margin: margin,
@@ -216,10 +218,7 @@ class GlassSurface extends StatelessWidget {
                       ),
                     ),
                   ),
-                Padding(
-                  padding: padding,
-                  child: child,
-                ),
+                Padding(padding: padding, child: child),
               ],
             ),
           ),
@@ -237,10 +236,7 @@ class _NoisePainter extends CustomPainter {
   final int seed;
   final double opacity;
 
-  const _NoisePainter({
-    required this.seed,
-    required this.opacity,
-  });
+  const _NoisePainter({required this.seed, required this.opacity});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -254,7 +250,10 @@ class _NoisePainter extends CustomPainter {
     final dark = <Offset>[];
 
     for (var i = 0; i < pointCount; i++) {
-      final p = Offset(rnd.nextDouble() * size.width, rnd.nextDouble() * size.height);
+      final p = Offset(
+        rnd.nextDouble() * size.width,
+        rnd.nextDouble() * size.height,
+      );
       (rnd.nextBool() ? light : dark).add(p);
     }
 

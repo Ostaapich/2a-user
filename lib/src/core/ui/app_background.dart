@@ -56,10 +56,7 @@ class _Blob extends StatelessWidget {
   final double size;
   final List<Color> colors;
 
-  const _Blob({
-    required this.size,
-    required this.colors,
-  });
+  const _Blob({required this.size, required this.colors});
 
   @override
   Widget build(BuildContext context) {
@@ -69,10 +66,7 @@ class _Blob extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: colors,
-            stops: const [0, 1],
-          ),
+          gradient: RadialGradient(colors: colors, stops: const [0, 1]),
         ),
       ),
     );

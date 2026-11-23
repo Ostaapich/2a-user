@@ -7,8 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 bool _isDesktop() {
   if (kIsWeb) return false;
   return defaultTargetPlatform == TargetPlatform.windows ||
-         defaultTargetPlatform == TargetPlatform.linux ||
-         defaultTargetPlatform == TargetPlatform.macOS;
+      defaultTargetPlatform == TargetPlatform.linux ||
+      defaultTargetPlatform == TargetPlatform.macOS;
 }
 
 /// Используем SharedPreferences на Web и Desktop
@@ -26,20 +26,18 @@ class SecureStorageKeys {
 class SecureStorageService {
   FlutterSecureStorage? _storage;
   SharedPreferences? _prefs;
-  
+
   SecureStorageService() {
     // На Web и Desktop используем SharedPreferences
     // FlutterSecureStorage используется только на мобильных платформах
     if (!_useSharedPreferences) {
       _storage = const FlutterSecureStorage(
         aOptions: AndroidOptions(),
-        iOptions: IOSOptions(
-          accessibility: KeychainAccessibility.first_unlock,
-        ),
+        iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
       );
     }
   }
-  
+
   Future<SharedPreferences> get _sharedPrefs async {
     _prefs ??= await SharedPreferences.getInstance();
     return _prefs!;
@@ -110,7 +108,9 @@ class SecureStorageService {
       await prefs.setString(SecureStorageKeys.userId, userId.toString());
     } else {
       await _storage?.write(
-          key: SecureStorageKeys.userId, value: userId.toString());
+        key: SecureStorageKeys.userId,
+        value: userId.toString(),
+      );
     }
   }
 
@@ -152,7 +152,7 @@ class SecureStorageService {
   Future<void> migrateFromSharedPreferences() async {
     // На Web и Desktop миграция не нужна - уже используем SharedPreferences
     if (_useSharedPreferences) return;
-    
+
     final prefs = await SharedPreferences.getInstance();
 
     // Migrate token

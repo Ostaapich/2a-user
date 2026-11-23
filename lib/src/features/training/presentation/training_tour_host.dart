@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../garage/application/garage_providers.dart';
 import '../../partner_program/data/client_partner_program_provider.dart';
 import '../../self_buyout/data/self_buyout_service.dart';
 import '../../shop/data/shop_availability_provider.dart';
@@ -112,10 +111,6 @@ class _ActiveTrainingTour extends ConsumerWidget {
           data.available ||
           const {'rate_stale', 'no_rate', 'rate_invalid'}.contains(data.reason),
     ),
-    'garage' => trainingAccess(
-      ref.watch(garageAvailabilityProvider),
-      (data) => data.available,
-    ),
     'shop' => trainingAccess(
       ref.watch(shopAvailabilityProvider),
       (data) => data.hasBrowsablePlatform,
@@ -132,8 +127,6 @@ class _ActiveTrainingTour extends ConsumerWidget {
     switch (step.capability) {
       case 'self_buyout':
         ref.invalidate(selfBuyoutAvailabilityProvider);
-      case 'garage':
-        ref.invalidate(garageAvailabilityProvider);
       case 'shop':
         ref.invalidate(shopAvailabilityProvider);
       case 'partner_program':

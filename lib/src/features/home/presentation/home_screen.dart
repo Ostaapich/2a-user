@@ -725,81 +725,104 @@ class _StaleDataBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const warning = Color(0xFFF59E0B);
+    final accent = context.brandPrimary;
+    final radius = BorderRadius.circular(22);
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF7ED),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: warning.withValues(alpha: 0.35)),
+        color: Colors.white,
+        borderRadius: radius,
+        border: Border.all(color: Colors.black.withValues(alpha: .04)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: .05),
+            offset: const Offset(0, 8),
+            blurRadius: 22,
+          ),
+        ],
       ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Padding(
-              padding: EdgeInsets.only(top: 2),
-              child: Icon(Icons.sync_problem_rounded, color: warning, size: 22),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Данные могут быть не свежими',
-                    style: TextStyle(
-                      color: Color(0xFF7C2D12),
-                      fontFamily: 'Gilroy',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      height: 1.2,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    message,
-                    style: const TextStyle(
-                      color: Color(0xFF9A3412),
-                      fontFamily: 'Gilroy',
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      height: 1.25,
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: onRefresh,
-                    style: TextButton.styleFrom(
-                      foregroundColor: const Color(0xFF9A3412),
-                      padding: EdgeInsets.zero,
-                      minimumSize: const Size(0, 32),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
-                    label: const Text(
-                      'Обновить',
-                      style: TextStyle(
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 14, 8, 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: .09),
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: Icon(
+                  Icons.sync_problem_rounded,
+                  color: accent,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr(context, ru: 'Данные могли устареть', zh: '数据可能已过时'),
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
                         fontFamily: 'Gilroy',
-                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        height: 1.15,
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 5),
+                    Text(
+                      tr(context, ru: message, zh: '当前显示已保存的数据。刷新后可查看最新数据。'),
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontFamily: 'Gilroy',
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1.25,
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: onRefresh,
+                      style: TextButton.styleFrom(
+                        foregroundColor: accent,
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(0, 44),
+                        visualDensity: VisualDensity.standard,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: Text(
+                        tr(context, ru: 'Обновить', zh: '刷新'),
+                        style: const TextStyle(
+                          fontFamily: 'Gilroy',
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            IconButton(
-              onPressed: onDismiss,
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              icon: const Icon(
-                Icons.close_rounded,
-                color: Color(0xFF9A3412),
-                size: 20,
+              IconButton(
+                onPressed: onDismiss,
+                tooltip: tr(context, ru: 'Закрыть', zh: '关闭'),
+                visualDensity: VisualDensity.standard,
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                icon: const Icon(
+                  Icons.close_rounded,
+                  color: AppColors.textSecondary,
+                  size: 20,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

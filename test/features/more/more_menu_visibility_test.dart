@@ -398,6 +398,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          shopAvailabilityProvider.overrideWithValue(const AsyncLoading()),
           activeClientCodeProvider.overrideWithValue(null),
           clientProfileProvider.overrideWithValue(const AsyncData(null)),
           selfBuyoutAvailabilityProvider.overrideWithValue(

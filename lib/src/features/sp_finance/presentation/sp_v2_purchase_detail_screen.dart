@@ -28,7 +28,6 @@ import '../data/sp_v2_models.dart';
 import '../data/sp_v2_provider.dart';
 import '../data/sp_v2_repository.dart';
 import 'sp_finance_ui.dart';
-import 'sp_organizer_garage_import_sheet.dart';
 import 'sp_organizer_previous_purchase_import_sheet.dart';
 import 'sp_organizer_purchase_blank_import_sheet.dart';
 import 'sp_organizer_purchase_kind.dart';
@@ -7180,12 +7179,10 @@ class _AddItemSheetState extends ConsumerState<_AddItemSheet> {
         capabilities?.purchaseBlankImport == true;
     final previousPurchaseImportEnabled =
         capabilities?.previousPurchaseImport == true;
-    final garageImportEnabled = capabilities?.garageImport == true;
     final hasImports =
         trackImportEnabled ||
         purchaseBlankImportEnabled ||
-        previousPurchaseImportEnabled ||
-        garageImportEnabled;
+        previousPurchaseImportEnabled;
     final currency = widget.purchase.currency;
     final priceSuffix = _currencySymbol(currency);
 
@@ -7268,17 +7265,6 @@ class _AddItemSheetState extends ConsumerState<_AddItemSheet> {
                           ),
                           const SizedBox(height: 9),
                         ],
-                        if (garageImportEnabled)
-                          _ItemImportEntry(
-                            valueKey: 'garage-import-entry',
-                            icon: Icons.garage_outlined,
-                            title: commerceText(context, 'Из Garage'),
-                            subtitle: commerceText(
-                              context,
-                              'Карточка, фото, количество и цена покупки перенесутся автоматически.',
-                            ),
-                            onTap: _openGarageImport,
-                          ),
                       ],
                     ),
                   ],
@@ -7801,13 +7787,6 @@ class _AddItemSheetState extends ConsumerState<_AddItemSheet> {
 
   Future<void> _openPreviousPurchaseImport() => _openImportSheet(
     () => showSpOrganizerPreviousPurchaseImportSheet(
-      context: context,
-      purchaseId: widget.purchase.id,
-    ),
-  );
-
-  Future<void> _openGarageImport() => _openImportSheet(
-    () => showSpOrganizerGarageImportSheet(
       context: context,
       purchaseId: widget.purchase.id,
     ),

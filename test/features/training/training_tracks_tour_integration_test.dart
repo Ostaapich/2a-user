@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
-import 'package:twoalogisticcabineuser/src/features/tracks/presentation/widgets/track_sheet_surface.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/data/assemblies_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/presentation/tracks_screen.dart';
 import 'package:twoalogisticcabineuser/src/features/training/data/assembly_training_session.dart';
@@ -225,70 +224,6 @@ void main() {
       await h.finish(tester);
     });
   }
-
-  testWidgets(
-    'failed assembly note save keeps form and never publishes optimistic cache',
-    (tester) async {
-      final h = _Harness();
-      await h.pump(tester, ['assembly:0'], created: true);
-      h.controller.stop();
-      await h.tick(tester);
-      final switcher = h.registry.contextFor('tracks.view.switch-to-groups');
-      if (switcher != null) {
-        h.registry.activationFor('tracks.view.switch-to-groups', switcher)!();
-        await h.tick(tester);
-      }
-      await h.waitForTarget(tester, 'assembly.open');
-      await h.tap(tester, 'assembly.open');
-      final edit = find.text('Добавить комментарий');
-      await tester.ensureVisible(edit);
-      await tester.tap(edit);
-      await h.tick(tester);
-      Finder noteSurface() => find
-          .ancestor(
-            of: find.text('Заметка по сборке'),
-            matching: find.byWidgetPredicate(
-              (widget) => widget is TrackSheetSurface,
-            ),
-          )
-          .first;
-      Finder noteField() =>
-          find.descendant(of: noteSurface(), matching: find.byType(TextField));
-      await tester.enterText(noteField(), 'UNSAVED NOTE');
-      tester.testTextInput.hide();
-      await h.tick(tester);
-      await tester.tap(find.text('Сохранить заметку'));
-      await h.tick(tester);
-      expect(find.text('Заметка по сборке'), findsOneWidget);
-      expect(
-        tester.widget<TextField>(noteField()).controller!.text,
-        'UNSAVED NOTE',
-      );
-      expect(
-        h.session.rejectedRequests,
-        contains('PATCH /assemblies/$assemblyTrainingAssemblyId'),
-      );
-      AppToast.hide();
-      await tester.tap(
-        find.descendant(of: noteSurface(), matching: find.text('Отмена')),
-      );
-      await h.tick(tester);
-      expect(find.text('Не сохранять изменения?'), findsOneWidget);
-      expect(
-        tester.widget<TextField>(noteField()).controller!.text,
-        'UNSAVED NOTE',
-      );
-      await tester.tap(find.text('Не сохранять'));
-      await h.tick(tester);
-      await tester.tap(find.text('Добавить комментарий'));
-      await h.tick(tester);
-      expect(
-        tester.widget<TextField>(noteField()).controller!.text,
-        isNot('UNSAVED NOTE'),
-      );
-      await h.finish(tester);
-    },
-  );
 
   testWidgets(
     'failed quick delivery save keeps selected method and form available',

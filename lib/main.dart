@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:io' if (dart.library.html) 'src/core/platform/platform_stub.dart';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb, kReleaseMode;
+import 'package:flutter/foundation.dart'
+    show debugPrint, kIsWeb, kReleaseMode, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -74,9 +75,13 @@ void _installGlobalErrorLogging() {
   };
 }
 
-SentryEvent? _filterSentryEvent(SentryEvent event, Hint hint) {
-  if (!SentryConfig.enabled) return null;
+final _sentryTrackCard = RegExp(r'client-track-card-[A-Za-z0-9_.%-]+');
 
+String? _redactSentryTrackCard(String? value) =>
+    value?.replaceAll(_sentryTrackCard, 'client-track-card-:id');
+
+@visibleForTesting
+SentryEvent? filterSentryEvent(SentryEvent event, Hint hint) {
   final keepHttpError = hint.get('keep_http_error') == true;
   final exType = event.exceptions?.firstOrNull?.type ?? '';
   final exValue = event.exceptions?.firstOrNull?.value ?? '';
@@ -110,35 +115,14 @@ SentryEvent? _filterSentryEvent(SentryEvent event, Hint hint) {
     return null;
   }
 
-  // Ошибки файловой системы — stale пути, удалённые кеш-файлы и т.п.
-  // Обычно приходят из FileImage._loadAsync для превью фото из кеша.
-  const fileErrors = {'PathNotFoundException', 'FileSystemException'};
-  if (fileErrors.contains(exType)) return null;
-
-  const noisyStackMarkers = [
-    '_HttpParser',
-    '_RawSecureSocket',
-    '_NativeSocket',
-    'secure_socket.dart',
-    'socket_patch.dart',
-    'http_impl.dart',
-    'http_parser.dart',
-    'FileImage._loadAsync',
-  ];
-  final hasNoisyStack = noisyStackMarkers.any(joinedFrames.contains);
-
-  // Flutter иногда заворачивает ошибку в DiagnosticsProperty. Не режем все такие
-  // события подряд, иначе потеряем реальные layout/assert ошибки. Фильтруем
-  // только когда значение или стек явно указывают на сетевой/файловый слой.
-  if (exValue.contains('DiagnosticsProperty') && hasNoisyStack) return null;
-
+  // A stale FileImage can disappear between caching and decoding. Keep other
+  // filesystem failures, including errors writing data and permission errors.
   if (!keepHttpError &&
-      (exValue.contains('No such file or directory') ||
-          exValue.contains('Cannot open file'))) {
+      joinedFrames.contains('FileImage._loadAsync') &&
+      (exType == 'PathNotFoundException' ||
+          exValue.contains('No such file or directory'))) {
     return null;
   }
-
-  if (!keepHttpError && hasNoisyStack) return null;
 
   // Не отправляем PII и auth headers.
   if (event.user != null) {
@@ -146,9 +130,36 @@ SentryEvent? _filterSentryEvent(SentryEvent event, Hint hint) {
     event.user!.username = null;
     event.user!.ipAddress = null;
   }
-  if (event.request?.headers != null) {
-    event.request!.headers.remove('authorization');
-    event.request!.headers.remove('Authorization');
+  final request = event.request;
+  if (request != null) {
+    const sensitiveHeaders = {'authorization', 'cookie', 'set-cookie'};
+    request.headers = {
+      for (final entry in request.headers.entries)
+        if (!sensitiveHeaders.contains(entry.key.toLowerCase()))
+          entry.key: entry.value,
+    };
+    request.cookies = null;
+  }
+
+  event.culprit = _redactSentryTrackCard(event.culprit);
+  event.transaction = _redactSentryTrackCard(event.transaction);
+  final httpFailure = event.contexts['http_failure'];
+  if (httpFailure is Map && httpFailure['route'] is String) {
+    event.contexts['http_failure'] = {
+      ...httpFailure,
+      'route': _redactSentryTrackCard(httpFailure['route'] as String),
+    };
+  }
+  for (final breadcrumb in event.breadcrumbs ?? const <Breadcrumb>[]) {
+    breadcrumb.message = _redactSentryTrackCard(breadcrumb.message);
+    final data = breadcrumb.data;
+    if (data == null) continue;
+    breadcrumb.data = data.map(
+      (key, value) => MapEntry(
+        key,
+        value is String ? _redactSentryTrackCard(value) : value,
+      ),
+    );
   }
 
   event.tags ??= {};
@@ -176,7 +187,6 @@ bool _isClientNetworkNoise(
     'WebSocketException',
     'DioException',
     'HTTPClientError',
-    'OSError',
   };
   if (networkErrorTypes.contains(exceptionType)) return true;
 
@@ -331,6 +341,7 @@ void _handleUncaughtZoneError(Object error, StackTrace stackTrace) {
 }
 
 Future<void>? _bootstrapPending;
+Future<bool>? _sentryStartup;
 
 Future<void> _bootstrapApp() => _bootstrapPending ??= _bootstrapAppOnce()
     .whenComplete(() => _bootstrapPending = null);
@@ -349,6 +360,7 @@ Future<void> _bootstrapAppOnce() async {
       100 * 1024 * 1024; // 100 МБ
 
   runApp(const StartupScreen());
+  final sentryStartup = _sentryStartup ??= _initializeSentry();
   // ATT remains before analytics, but neither delays the first visible frame.
   // A stuck ATT request skips analytics rather than bypassing consent ordering.
   if (!_analyticsStartupStarted) {
@@ -370,49 +382,66 @@ Future<void> _bootstrapAppOnce() async {
     sharedPreferences = await SharedPreferences.getInstance().timeout(
       const Duration(seconds: 10),
     );
-  } catch (e) {
-    debugPrint('Essential local storage unavailable: $e');
-    runApp(StartupScreen(onRetry: () => unawaited(_bootstrapApp())));
-    return;
-  }
-  final packageInfo = await _loadPackageInfo();
-
-  var launched = false;
-  void launchApp({bool withSentry = false}) {
-    if (launched) return; // A late Sentry appRunner must not reset navigation.
-    launched = true;
-    _installGlobalErrorLogging();
-    runApp(
-      ProviderScope(
-        overrides: [
-          sharedPreferencesProvider.overrideWithValue(sharedPreferences),
-        ],
-        child: withSentry ? SentryWidget(child: const App()) : const App(),
-      ),
+  } catch (error, stackTrace) {
+    ClientLogService.instance.error(
+      'Essential local storage unavailable',
+      error: error,
+      stackTrace: stackTrace,
     );
-  }
-
-  // Инициализация Sentry для error tracking (только в release с DSN)
-  if (!SentryConfig.enabled) {
-    // В debug без DSN — запускаем без Sentry чтобы не спамить native логи
-    launchApp();
+    runApp(StartupScreen(onRetry: () => unawaited(_bootstrapApp())));
+    unawaited(_reportStorageStartupFailure(sentryStartup, error, stackTrace));
     return;
   }
+
+  final withSentry = await sentryStartup;
+  _installGlobalErrorLogging();
+  runApp(
+    ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(sharedPreferences),
+      ],
+      child: withSentry ? SentryWidget(child: const App()) : const App(),
+    ),
+  );
+}
+
+Future<void> _reportStorageStartupFailure(
+  Future<bool> sentryStartup,
+  Object error,
+  StackTrace stackTrace,
+) async {
+  await sentryStartup;
+  if (!Sentry.isEnabled) return;
+  await Sentry.captureException(
+    StateError('Essential local storage unavailable'),
+    stackTrace: stackTrace,
+    withScope: (scope) async {
+      await scope.setTag('startup.phase', 'local_storage');
+      await scope.setTag('startup.error_type', error.runtimeType.toString());
+    },
+  );
+}
+
+Future<bool> _initializeSentry() async {
+  if (!SentryConfig.enabled) return false;
+  final packageInfo = await _loadPackageInfo();
   try {
     await SentryFlutter.init((options) {
       options.dsn = SentryConfig.dsn;
-      options.environment = SentryConfig.environment;
-      if (packageInfo != null) {
-        options.release = SentryConfig.release(
-          packageName: packageInfo.packageName,
-          version: packageInfo.version,
-          buildNumber: packageInfo.buildNumber,
-        );
-        options.dist = SentryConfig.dist(buildNumber: packageInfo.buildNumber);
-      } else {
-        options.release = '${SentryConfig.appName}@unknown';
-        options.dist = 'unknown';
+      if (kIsWeb) {
+        // Use the Dart SDK's default HTTP transport even if the browser SDK
+        // cannot load from its CDN. The browser integration still handles JS.
+        options.transport = SentryOptions().transport;
       }
+      options.environment = SentryConfig.environment;
+      options.release = SentryConfig.release(
+        packageName: packageInfo?.packageName ?? SentryConfig.appName,
+        version: packageInfo?.version ?? 'unknown',
+        buildNumber: packageInfo?.buildNumber ?? 'unknown',
+      );
+      options.dist = SentryConfig.dist(
+        buildNumber: packageInfo?.buildNumber ?? 'unknown',
+      );
       options.sampleRate = SentryConfig.sampleRate;
       options.tracesSampleRate = SentryConfig.tracesSampleRate;
       options.maxBreadcrumbs = SentryConfig.maxBreadcrumbs;
@@ -427,12 +456,15 @@ Future<void> _bootstrapAppOnce() async {
       options.replay.onErrorSampleRate = SentryConfig.replayOnErrorSampleRate;
       options.privacy.maskAllText = true;
       options.privacy.maskAllImages = true;
-      options.beforeSend = _filterSentryEvent;
-    }, appRunner: () => launchApp(withSentry: true)).timeout(
-      const Duration(seconds: 10),
+      options.beforeSend = filterSentryEvent;
+    }).timeout(const Duration(seconds: 10));
+    return Sentry.isEnabled;
+  } catch (error, stackTrace) {
+    ClientLogService.instance.error(
+      'Sentry startup failed',
+      error: error,
+      stackTrace: stackTrace,
     );
-  } catch (e) {
-    debugPrint('Sentry startup failed (non-blocking): $e');
-    launchApp();
+    return false;
   }
 }

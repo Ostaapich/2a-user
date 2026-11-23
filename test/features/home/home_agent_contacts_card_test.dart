@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:twoalogisticcabineuser/src/core/services/analytics_service.dart';
 import 'package:twoalogisticcabineuser/src/features/home/presentation/home_agent_contacts_card.dart';
 import 'package:twoalogisticcabineuser/src/features/profile/data/profile_provider.dart';
 
@@ -35,6 +39,87 @@ void main() {
     expect(find.text('VK'), findsOneWidget);
     expect(find.text('Сайт'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reports one AppMetrica event for each company link tap', (
+    tester,
+  ) async {
+    const pigeon = 'dev.flutter.pigeon.appmetrica_plugin';
+    const appMetrica = '$pigeon.AppMetricaPigeon';
+    const codec = StandardMessageCodec();
+    final messenger = tester.binding.defaultBinaryMessenger;
+    for (final channel in [
+      '$appMetrica.activate',
+      '$appMetrica.handlePluginInitFinished',
+      '$pigeon.InitialDeepLinkHolderPigeon.getInitialDeeplink',
+    ]) {
+      messenger.setMockMessageHandler(
+        channel,
+        (_) async => codec.encodeMessage(<Object?>[null]),
+      );
+    }
+    final events = <List<Object?>>[];
+    messenger.setMockDecodedMessageHandler(
+      const BasicMessageChannel<Object?>(
+        '$appMetrica.reportEventWithJson',
+        codec,
+      ),
+      (message) async {
+        final args = message as List<Object?>;
+        events.add([args[0], jsonDecode(args[1] as String)]);
+        return <Object?>[null];
+      },
+    );
+    final urls = <String>[];
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/url_launcher'),
+      (call) async {
+        expect(call.method, 'launch');
+        final url = call.arguments['url'] as String;
+        urls.add(url);
+        if (url == 'https://vk.com/company') {
+          throw PlatformException(code: 'unavailable');
+        }
+        return url != 'https://example.com/';
+      },
+    );
+
+    final originalErrorHandler = FlutterError.onError;
+    try {
+      await AnalyticsService.initialize();
+    } finally {
+      FlutterError.onError = originalErrorHandler;
+    }
+    await _pumpCard(tester, populatedAgent);
+
+    for (final label in [
+      'Telegram-канал',
+      'Telegram',
+      'WhatsApp',
+      'Сайт',
+      'VK',
+      'Телефон',
+      'Email',
+    ]) {
+      await tester.tap(find.byKey(ValueKey('home-contact-$label')));
+      await tester.pump();
+    }
+    await tester.pump(const Duration(seconds: 3));
+
+    expect(urls, hasLength(7));
+    expect(events, [
+      for (final (destination, result) in [
+        ('telegramChannel', 'opened'),
+        ('telegramContact', 'opened'),
+        ('whatsapp', 'opened'),
+        ('website', 'failed'),
+        ('vk', 'failed'),
+      ])
+        [
+          'company_link_click',
+          {'source': 'home', 'destination': destination, 'result': result},
+        ],
+    ]);
   });
 
   testWidgets('uses Chinese labels when the system language is Chinese', (

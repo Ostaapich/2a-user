@@ -1,0 +1,261 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
+import 'package:twoalogisticcabineuser/src/features/clients/domain/client_codes_state.dart';
+import 'package:twoalogisticcabineuser/src/features/clients/presentation/client_switcher_sheet.dart';
+import 'package:twoalogisticcabineuser/src/features/otcommerce/data/otcommerce_store_api.dart';
+import 'package:twoalogisticcabineuser/src/features/otcommerce/domain/otcommerce_store.dart';
+import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_cart_view.dart';
+
+OtcommerceCartLine line(int quantity) => OtcommerceCartLine.fromJson({
+  'id': 'line-1',
+  'product': {
+    'id': '123',
+    'provider': '1688',
+    'title': 'Товар в корзине',
+    'priceCny': 20,
+    'imageUrls': <String>[],
+    'configuredItems': <dynamic>[],
+  },
+  'configurationId': null,
+  'quantity': quantity,
+  'selected': true,
+  'revision': quantity,
+});
+
+class _Store implements OtcommerceStoreApi {
+  var quantity = 1;
+  var reads = 0, writes = 0, removes = 0, quotes = 0;
+  Completer<void>? updatePending;
+  Completer<List<OtcommerceCartLine>>? refreshPending;
+  @override
+  Future<List<OtcommerceCartLine>> cart(int codeId) async {
+    reads++;
+    if (reads > 1 && refreshPending != null) return refreshPending!.future;
+    return [line(quantity)];
+  }
+
+  @override
+  Future<void> update(
+    int codeId,
+    OtcommerceCartLine line, {
+    int? quantity,
+    bool? selected,
+  }) async {
+    writes++;
+    await updatePending?.future;
+    this.quantity = quantity ?? this.quantity;
+  }
+
+  @override
+  Future<void> remove(int codeId, OtcommerceCartLine line) async {
+    removes++;
+  }
+
+  @override
+  Future<Map<String, dynamic>> quote(int codeId) async {
+    quotes++;
+    return {
+      'groups': <dynamic>[],
+      'issues': <dynamic>[],
+      'canSubmit': false,
+      'totalRub': '0.00',
+    };
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Codes extends ClientCodesController {
+  @override
+  Future<ClientCodesState> build() async =>
+      const ClientCodesState(codes: [], activeCode: null);
+}
+
+void main() {
+  Future<void> mount(
+    WidgetTester tester,
+    _Store api, {
+    bool hasScope = true,
+  }) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final router = GoRouter(
+      initialLocation: '/shop/basket',
+      routes: [
+        GoRoute(
+          path: '/shop/basket',
+          builder: (_, _) => const Scaffold(
+            body: SingleChildScrollView(
+              padding: EdgeInsets.all(16),
+              child: OtcommerceCartView(),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/shop/products/:provider/:itemId',
+          name: 'otcommerce-product',
+          builder: (context, state) => Scaffold(
+            body: Column(
+              children: [
+                Text('Открыт товар ${state.pathParameters['itemId']}'),
+                TextButton(
+                  onPressed: () => context.pop(),
+                  child: const Text('Вернуться'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          otcommerceIdentityProvider.overrideWithValue('test:cart'),
+          otcommerceCartScopeProvider.overrideWithValue(
+            hasScope ? (identity: 'test:cart', codeId: 84) : null,
+          ),
+          otcommerceStoreApiProvider.overrideWithValue(api),
+          clientCodesControllerProvider.overrideWith(_Codes.new),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('cart keeps content and busy row until fresh revision arrives', (
+    tester,
+  ) async {
+    final api = _Store()
+      ..updatePending = Completer<void>()
+      ..refreshPending = Completer<List<OtcommerceCartLine>>();
+    await mount(tester, api);
+    await tester.tap(find.byTooltip('Увеличить'));
+    await tester.pump();
+    expect(api.writes, 1);
+    expect(find.text('Товар в корзине'), findsOneWidget);
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byWidgetPredicate(
+              (widget) => widget is IconButton && widget.tooltip == 'Увеличить',
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    api.updatePending!.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(api.reads, 2);
+    expect(find.text('Товар в корзине'), findsOneWidget);
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byWidgetPredicate(
+              (widget) => widget is IconButton && widget.tooltip == 'Увеличить',
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    api.refreshPending!.complete([line(2)]);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byWidgetPredicate(
+              (widget) => widget is IconButton && widget.tooltip == 'Увеличить',
+            ),
+          )
+          .onPressed,
+      isNotNull,
+    );
+    expect(find.text('2'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('wholesale cart quantity uses one confirmed update', (
+    tester,
+  ) async {
+    final api = _Store();
+    await mount(tester, api);
+    await tester.tap(find.byKey(const ValueKey('cart-quantity-line-1')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('quantity-editor-input')),
+      '120',
+    );
+    await tester.pump();
+    expect(api.writes, 0);
+    await tester.tap(find.text('Применить'));
+    await tester.pumpAndSettle();
+    expect(api.writes, 1);
+    expect(api.quantity, 120);
+    expect(find.text('120'), findsOneWidget);
+  });
+  testWidgets('basket product opens pushed detail and returns to basket', (
+    tester,
+  ) async {
+    await mount(tester, _Store());
+    await tester.tap(find.byKey(const ValueKey('cart-product-title-line-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Открыт товар 123'), findsOneWidget);
+    await tester.tap(find.text('Вернуться'));
+    await tester.pumpAndSettle();
+    expect(find.text('Товар в корзине'), findsOneWidget);
+  });
+  testWidgets(
+    'cart opens checkout and respects a server response without submission readiness',
+    (tester) async {
+      final api = _Store();
+      await mount(tester, api);
+      await tester.ensureVisible(find.text('Оформить заказ'));
+      expect(find.text('Отправка заказа пока недоступна.'), findsNothing);
+      expect(find.text('Перейти к оформлению'), findsNothing);
+      await tester.tap(find.text('Оформить заказ'));
+      await tester.pumpAndSettle();
+      expect(api.quotes, 1);
+      expect(find.text('Оформление заказа'), findsOneWidget);
+      expect(
+        find.textContaining('Оформление заказа пока недоступно.'),
+        findsOneWidget,
+      );
+      expect(find.text('Оплатить'), findsNothing);
+    },
+  );
+  testWidgets('cart removal needs an explicit confirmation', (tester) async {
+    final api = _Store();
+    await mount(tester, api);
+    await tester.tap(find.byTooltip('Удалить'));
+    await tester.pumpAndSettle();
+    expect(api.removes, 0);
+    await tester.tap(find.text('Оставить'));
+    await tester.pumpAndSettle();
+    expect(api.removes, 0);
+    await tester.tap(find.byTooltip('Удалить'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Убрать'));
+    await tester.pumpAndSettle();
+    expect(api.removes, 1);
+  });
+  testWidgets('missing scope has a working inline client selection', (
+    tester,
+  ) async {
+    await mount(tester, _Store(), hasScope: false);
+    expect(find.textContaining('верхнем меню'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('cart-select-client')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ClientSwitcherSheet), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

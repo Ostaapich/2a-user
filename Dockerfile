@@ -15,6 +15,7 @@ ARG FLUTTER_REVISION=7c7929adb0767c020659a422ae86df9ec0d5f82a
 
 USER root
 WORKDIR /workspace
+COPY --from=getsentry/sentry-cli:2.52.0 /bin/sentry-cli /usr/local/bin/sentry-cli
 
 RUN git config --global --add safe.directory /sdks/flutter
 RUN git -C /sdks/flutter fetch --depth=1 origin \
@@ -35,7 +36,7 @@ RUN --mount=type=secret,id=SENTRY_AUTH_TOKEN \
       { \
         find lib web assets .coolify/2a-shared -type f -print0 | \
           LC_ALL=C sort -z | xargs -0 sha256sum; \
-        sha256sum pubspec.yaml pubspec.lock; \
+        sha256sum pubspec.yaml pubspec.lock tools/embed_sentry_web_sources.dart; \
         printf '%s\n' \
           "flutter=$FLUTTER_REVISION" \
           "api=$API_BASE_URL" \
@@ -61,19 +62,19 @@ RUN --mount=type=secret,id=SENTRY_AUTH_TOKEN \
       echo "ERROR: SENTRY_AUTH_TOKEN build secret is required for a production web build." >&2; \
       exit 1; \
     fi && \
+    mkdir -p build/sentry-web && \
+    cp build/web/main.dart.js build/web/main.dart.js.map build/sentry-web/ && \
+    dart tools/embed_sentry_web_sources.dart build/sentry-web/main.dart.js.map && \
+    sentry-cli sourcemaps inject build/sentry-web && \
+    dart tools/embed_sentry_web_sources.dart --verify build/sentry-web/main.dart.js.map && \
     export SENTRY_AUTH_TOKEN="$(cat /run/secrets/SENTRY_AUTH_TOKEN)" && \
-    SENTRY_URL="$SENTRY_URL" \
-    SENTRY_PROJECT="$SENTRY_PROJECT" \
-    SENTRY_ORG="$SENTRY_ORG" \
-    SENTRY_RELEASE="$RESOLVED_SENTRY_RELEASE" \
-    SENTRY_DIST="$RESOLVED_SENTRY_DIST" \
-      dart run sentry_dart_plugin \
-        --sentry-define=url="$SENTRY_URL" \
-        --sentry-define=project="$SENTRY_PROJECT" \
-        --sentry-define=org="$SENTRY_ORG" \
-        --sentry-define=release="$RESOLVED_SENTRY_RELEASE" \
-        --sentry-define=dist="$RESOLVED_SENTRY_DIST" \
-        --sentry-define=commits=false && \
+    SENTRY_URL="$SENTRY_URL" sentry-cli releases new \
+      --org "$SENTRY_ORG" --project "$SENTRY_PROJECT" "$RESOLVED_SENTRY_RELEASE" && \
+    SENTRY_URL="$SENTRY_URL" sentry-cli sourcemaps upload \
+      --org "$SENTRY_ORG" --project "$SENTRY_PROJECT" \
+      --release "$RESOLVED_SENTRY_RELEASE" --dist "$RESOLVED_SENTRY_DIST" \
+      --wait build/sentry-web && \
+    cp build/sentry-web/main.dart.js build/web/main.dart.js && \
     sed -i '/^[[:space:]]*\/\/# sourceMappingURL=.*$/d' build/web/main.dart.js && \
     find build/web -type f -name '*.map' -delete
 

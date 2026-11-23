@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_toast.dart';
+import '../../../core/utils/company_link_launcher.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../profile/data/profile_provider.dart';
 
@@ -143,7 +143,7 @@ class HomeAgentContactsCard extends StatelessWidget {
                         width: itemWidth,
                         child: _HomeContactTile(
                           contact: contact,
-                          onTap: () => _openLink(context, contact.uri),
+                          onTap: () => _openLink(context, contact),
                         ),
                       ),
                   ],
@@ -186,6 +186,7 @@ class HomeAgentContactsCard extends StatelessWidget {
           label: 'Telegram',
           value: _linkDisplayValue(telegramManager),
           uri: _messengerUri(telegramManager, isTelegram: true),
+          destination: CompanyLinkDestination.telegramContact,
         ),
       if (telegramChannel != null)
         _HomeContact(
@@ -193,6 +194,7 @@ class HomeAgentContactsCard extends StatelessWidget {
           label: tr(context, ru: 'Telegram-канал', zh: 'Telegram 频道'),
           value: _linkDisplayValue(telegramChannel),
           uri: _messengerUri(telegramChannel, isTelegram: true),
+          destination: CompanyLinkDestination.telegramChannel,
         ),
       if (whatsapp != null)
         _HomeContact(
@@ -200,6 +202,7 @@ class HomeAgentContactsCard extends StatelessWidget {
           label: 'WhatsApp',
           value: _linkDisplayValue(whatsapp),
           uri: _messengerUri(whatsapp),
+          destination: CompanyLinkDestination.whatsapp,
         ),
       if (vk != null)
         _HomeContact(
@@ -207,6 +210,7 @@ class HomeAgentContactsCard extends StatelessWidget {
           label: 'VK',
           value: _linkDisplayValue(vk),
           uri: _webUri(vk),
+          destination: CompanyLinkDestination.vk,
         ),
       if (website != null)
         _HomeContact(
@@ -214,13 +218,18 @@ class HomeAgentContactsCard extends StatelessWidget {
           label: tr(context, ru: 'Сайт', zh: '网站'),
           value: _linkDisplayValue(website),
           uri: _webUri(website),
+          destination: CompanyLinkDestination.website,
         ),
     ];
   }
 
-  Future<void> _openLink(BuildContext context, Uri uri) async {
+  Future<void> _openLink(BuildContext context, _HomeContact contact) async {
     try {
-      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      final opened = await launchCompanyLink(
+        contact.uri,
+        source: CompanyLinkSource.home,
+        destination: contact.destination,
+      );
       if (!context.mounted || opened) return;
       AppToast.show(
         context,
@@ -370,10 +379,12 @@ class _HomeContact {
     required this.label,
     required this.value,
     required this.uri,
+    this.destination,
   });
 
   final IconData icon;
   final String label;
   final String value;
   final Uri uri;
+  final CompanyLinkDestination? destination;
 }

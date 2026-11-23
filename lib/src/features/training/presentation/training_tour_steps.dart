@@ -129,7 +129,6 @@ const _destinations = <String, List<(String, String, String?)>>{
   'purchases': [
     ('/purchase-blanks', 'purchase.create', null),
     ('/shop', 'shop.product.open', 'shop'),
-    ('/garage', 'garage.request.create', 'garage'),
     ('/purchase-blanks', 'purchase.request.open', null),
   ],
   'organizer': [
@@ -422,13 +421,6 @@ List<TrainingTourPreparation> _preparations(
         '选择可用平台以搜索商品。',
       ),
     ],
-    'purchases:2' => [
-      hint(
-        'garage.vehicle.create',
-        'Сначала нужен автомобиль. Здесь открывается его добавление; создавайте запись только для своего автомобиля.',
-        '需要先添加车辆。此按钮打开添加表单，请填写自己的车辆。',
-      ),
-    ],
     'organizer:1' || 'organizer:2' || 'organizer:3' => [
       hint(
         'organizer.open',
@@ -471,7 +463,7 @@ String? _missingMessage(BuildContext context, String lessonId, int index) {
         );
 }
 
-/// Builds the full 12-lesson, 55-step tour without changing application state.
+/// Builds the full 12-lesson, 54-step tour without changing application state.
 /// Fails on structural content drift rather than silently omitting a lesson or
 /// assigning a new step the destination of another step.
 List<TrainingTourStep> trainingTourSteps(BuildContext context) {
@@ -522,8 +514,8 @@ List<TrainingTourStep> trainingTourSteps(BuildContext context) {
       );
     }
   }
-  if (steps.length != 55) {
-    throw StateError('Expected 55 training tour steps, got ${steps.length}.');
+  if (steps.length != 54) {
+    throw StateError('Expected 54 training tour steps, got ${steps.length}.');
   }
   return List.unmodifiable(steps);
 }

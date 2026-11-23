@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -7,7 +8,36 @@ import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/shop/data/shop_availability_provider.dart';
 
+class _Auth extends AuthNotifier {
+  @override
+  AuthState build() =>
+      const AuthState(isLoggedIn: true, clientId: 1, userDomain: 'site');
+  void select(int id) =>
+      state = AuthState(isLoggedIn: true, clientId: id, userDomain: 'site');
+}
+
 void main() {
+  test(
+    'same client code does not reuse another account availability',
+    () async {
+      final service = _ImmediateAvailability();
+      final container = ProviderContainer(
+        overrides: [
+          authProvider.overrideWith(_Auth.new),
+          activeClientCodeProvider.overrideWithValue('SAME'),
+          shopAvailabilityServiceProvider.overrideWithValue(service),
+        ],
+      );
+      addTearDown(container.dispose);
+      final sub = container.listen(shopAvailabilityProvider, (_, _) {});
+      addTearDown(sub.close);
+      await container.read(shopAvailabilityProvider.future);
+      expect(service.calls, 1);
+      (container.read(authProvider.notifier) as _Auth).select(2);
+      await container.read(shopAvailabilityProvider.future);
+      expect(service.calls, 2);
+    },
+  );
   test('1688 catalog is available only when API grants the capability', () {
     final availability = MarketplaceAvailability.fromJson({
       'available': true,
@@ -91,6 +121,7 @@ void main() {
       final service = _DeferredShopAvailabilityService();
       final container = ProviderContainer(
         overrides: [
+          authProvider.overrideWith(_Auth.new),
           activeClientCodeProvider.overrideWithValue('A-001'),
           shopAvailabilityServiceProvider.overrideWithValue(service),
           shopAvailabilityRefreshIntervalProvider.overrideWithValue(
@@ -148,5 +179,15 @@ class _DeferredShopAvailabilityService extends ShopAvailabilityService {
 
   void complete(MarketplaceAvailability value) {
     _result.complete(value);
+  }
+}
+
+class _ImmediateAvailability extends ShopAvailabilityService {
+  _ImmediateAvailability() : super(_FailingApiClient());
+  int calls = 0;
+  @override
+  Future<MarketplaceAvailability> getAvailability() async {
+    calls++;
+    return MarketplaceAvailability.unavailable;
   }
 }

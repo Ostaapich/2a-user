@@ -54,4 +54,3 @@ class EmptyState extends StatelessWidget {
     );
   }
 }
-

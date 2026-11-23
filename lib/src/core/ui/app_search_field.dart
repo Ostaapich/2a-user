@@ -18,6 +18,7 @@ class AppSearchField extends StatelessWidget {
     this.autofocus = false,
     this.focusNode,
     this.hasError = false,
+    this.trailingAction,
   });
 
   final TextEditingController controller;
@@ -32,6 +33,9 @@ class AppSearchField extends StatelessWidget {
   final FocusNode? focusNode;
   final bool hasError;
 
+  /// Optional feature action inside the field, after the ordinary clear action.
+  final Widget? trailingAction;
+
   @override
   Widget build(
     BuildContext context,
@@ -45,6 +49,24 @@ class AppSearchField extends StatelessWidget {
       focusedBorderColor: hasError ? const Color(0xFFE53935) : null,
       builder: (context, frameFocusNode) {
         final inputFocusNode = focusNode ?? frameFocusNode;
+        final clearAction = value.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: tr(context, ru: 'Очистить поиск', zh: '清除搜索'),
+                onPressed: () {
+                  controller.clear();
+                  if (onClear != null) {
+                    onClear!();
+                  } else {
+                    onChanged('');
+                  }
+                },
+                icon: const Icon(
+                  Icons.close_rounded,
+                  size: 20,
+                  color: AppColors.textSecondary,
+                ),
+              );
         final field = TextField(
           controller: controller,
           focusNode: inputFocusNode,
@@ -78,23 +100,14 @@ class AppSearchField extends StatelessWidget {
                     color: context.brandPrimary,
                     size: 22,
                   ),
-            suffixIcon: value.text.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: tr(context, ru: 'Очистить поиск', zh: '清除搜索'),
-                    onPressed: () {
-                      controller.clear();
-                      if (onClear != null) {
-                        onClear!();
-                      } else {
-                        onChanged('');
-                      }
-                    },
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      size: 20,
-                      color: AppColors.textSecondary,
-                    ),
+            suffixIcon: trailingAction == null
+                ? clearAction
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (clearAction != null) clearAction,
+                      trailingAction!,
+                    ],
                   ),
             border: InputBorder.none,
             enabledBorder: InputBorder.none,

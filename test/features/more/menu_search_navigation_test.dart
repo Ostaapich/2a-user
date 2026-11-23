@@ -4,14 +4,12 @@ import '../../helpers/keyboard_acceptance.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_keyboard_dismiss.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_input_decoration.dart';
-import 'package:twoalogisticcabineuser/src/features/garage/domain/garage_models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/self_buyout/data/self_buyout_models.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
-import 'package:twoalogisticcabineuser/src/features/garage/application/garage_providers.dart';
 import 'package:twoalogisticcabineuser/src/features/more/presentation/more_sheet.dart';
 import 'package:twoalogisticcabineuser/src/features/partner_program/data/client_partner_program_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/profile/data/profile_provider.dart';
@@ -46,8 +44,8 @@ const _destinations = <String, List<String>>{
   '/payment-chat': ['Чат по оплатам', 'оплатить', '账单'],
   '/support': ['Чат поддержки', 'менеджеру', '客服'],
   '/self-buyout': ['Самовыкуп', 'самостоятельный выкуп', '自助采购'],
-  '/garage': ['Гараж', 'запчасти', '汽配'],
   '/purchase-blanks': ['Выкуп по бланку', 'бланки', '采购单'],
+  '/shop': ['Магазин', 'заказы магазина', '商城订单'],
   '/sp-finance': ['Совместные покупки', 'закупки совместные', '团购'],
   '/search-nocode': ['Поиск трека без кода', 'потерянный трек', '未认领'],
   '/tariffs': ['Тарифы', 'тарифах', '运费'],
@@ -104,16 +102,6 @@ Future<GoRouter> _pumpMenu(
               firstExchangeActive: false,
               showFirstExchangeOnboarding: false,
               requiresAlipayExperienceAnswer: false,
-            ),
-          ),
-        ),
-        garageAvailabilityProvider.overrideWithValue(
-          AsyncData(
-            GarageAvailability(
-              available: services,
-              reason: null,
-              processorAgentId: null,
-              vinLookupConfigured: false,
             ),
           ),
         ),

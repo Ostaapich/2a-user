@@ -6,6 +6,10 @@ log() {
   echo "Sentry dSYM: $*"
 }
 
+warn() {
+  echo "warning: Sentry dSYM: $*"
+}
+
 write_stamp() {
   if [ -n "${SCRIPT_OUTPUT_FILE_0:-}" ]; then
     mkdir -p "$(dirname "${SCRIPT_OUTPUT_FILE_0}")"
@@ -52,8 +56,7 @@ if [ "${CONFIGURATION:-}" != "Release" ]; then
 fi
 
 if [ -z "${DWARF_DSYM_FOLDER_PATH:-}" ]; then
-  log "skip, DWARF_DSYM_FOLDER_PATH is empty"
-  write_stamp
+  warn "upload skipped because DWARF_DSYM_FOLDER_PATH is empty"
   exit 0
 fi
 
@@ -68,8 +71,7 @@ elif [ -d "${DWARF_DSYM_FOLDER_PATH}" ]; then
 fi
 
 if [ -z "${upload_path}" ]; then
-  log "skip, dSYM folder was not found"
-  write_stamp
+  warn "upload skipped because the dSYM folder was not found"
   exit 0
 fi
 
@@ -79,15 +81,13 @@ if [ -z "${sentry_token}" ]; then
 fi
 
 if [ -z "${sentry_token}" ]; then
-  log "skip, SENTRY_AUTH_TOKEN is empty and Keychain item 2a-user-sentry-auth-token was not found"
-  write_stamp
+  warn "upload skipped because neither SENTRY_AUTH_TOKEN nor Keychain item 2a-user-sentry-auth-token is available"
   exit 0
 fi
 
 sentry_cli="$(find_sentry_cli || true)"
 if [ -z "${sentry_cli}" ]; then
-  log "skip, sentry-cli was not found. Install it with: brew install getsentry/tools/sentry-cli"
-  write_stamp
+  warn "upload skipped because sentry-cli was not found"
   exit 0
 fi
 
@@ -96,8 +96,7 @@ sentry_project="${SENTRY_PROJECT:-2a-user}"
 sentry_url="${SENTRY_URL:-https://sentry.cp.2a-logistic.com}"
 
 if [ -z "${sentry_url}" ]; then
-  log "skip, SENTRY_URL is empty; runtime errors are sent through the Sentry SDK DSN"
-  write_stamp
+  warn "upload skipped because SENTRY_URL is empty"
   exit 0
 fi
 
@@ -110,8 +109,7 @@ if SENTRY_AUTH_TOKEN="${sentry_token}" SENTRY_URL="${sentry_url}" \
     --include-sources \
     "${upload_path}"; then
   log "upload completed"
+  write_stamp
 else
-  log "warning, upload failed; Archive is left successful"
+  warn "upload failed; retry before distributing this build"
 fi
-
-write_stamp

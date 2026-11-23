@@ -1,3 +1,5 @@
+import '../features/otcommerce/presentation/otcommerce_access_gate.dart';
+import '../features/otcommerce/presentation/otcommerce_orders_screen.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -6,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../core/logging/client_log_service.dart';
+import '../core/services/analytics_service.dart';
 import '../core/ui/app_layout.dart';
 import '../core/utils/locale_text.dart';
 import '../features/auth/data/auth_provider.dart';
@@ -19,11 +22,6 @@ import '../features/auth/presentation/login_screen.dart';
 import '../features/auth/presentation/partner_link_screen.dart';
 import '../features/auth/presentation/register_screen.dart';
 import '../features/home/presentation/home_screen.dart';
-import '../features/garage/presentation/garage_order_detail_screen.dart';
-import '../features/garage/presentation/garage_request_detail_screen.dart';
-import '../features/garage/presentation/garage_request_form_screen.dart';
-import '../features/garage/presentation/garage_screen.dart';
-import '../features/garage/presentation/garage_vehicle_form_screen.dart';
 import '../features/invoices/presentation/invoices_screen.dart';
 import '../features/news/presentation/news_detail_screen.dart';
 import '../features/news/presentation/news_list_screen.dart';
@@ -41,7 +39,12 @@ import '../features/shop/presentation/purchase_list_detail_screen.dart';
 import '../features/shop/presentation/purchase_list_screen.dart';
 import '../features/shop/presentation/purchase_lists_screen.dart';
 import '../features/shop/presentation/shop_item_detail_screen.dart';
-import '../features/shop/presentation/shop_screen.dart';
+import '../features/otcommerce/presentation/otcommerce_shop_screen.dart';
+import '../features/otcommerce/presentation/otcommerce_support_screen.dart';
+import '../features/otcommerce/presentation/otcommerce_product_page.dart';
+import '../features/otcommerce/presentation/otcommerce_seller_screen.dart';
+import '../features/otcommerce/domain/otcommerce_product.dart';
+import '../features/otcommerce/domain/otcommerce_store.dart';
 import '../features/sp_finance/presentation/sp_assembly_detail_screen.dart';
 import '../features/sp_finance/presentation/sp_track_edit_screen.dart';
 import '../features/sp_finance/presentation/sp_organizer_analytics_screen.dart';
@@ -65,6 +68,7 @@ import '../features/training/presentation/training_entry_screen.dart';
 import '../features/training/presentation/training_modal_ownership.dart';
 import '../features/training/presentation/assembly_practice_screen.dart';
 import '../features/training/presentation/training_target.dart';
+import 'screen_view_tracking.dart';
 import 'widgets/app_scaffold.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
@@ -80,7 +84,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   // изменении authState (включая фоновое обновление clientData), что сбрасывает
   // navigation stack в initialLocation '/'. Вместо этого читаем authState прямо
   // внутри redirect через ref.read — он вызывается refreshListenable'ом.
-  return GoRouter(
+  final router = GoRouter(
     navigatorKey: _rootNavigatorKey,
     initialLocation: '/',
     observers: [
@@ -93,6 +97,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       final authState = ref.read(authProvider);
       final isLoading = authState.isLoading;
       final isLoggedIn = authState.isLoggedIn;
+      final path = state.uri.path.toLowerCase();
+      if (path == '/garage' || path.startsWith('/garage/')) {
+        if (isLoading) return '/splash';
+        return isLoggedIn ? '/' : '/login';
+      }
       final registrationDraft = ref.read(registrationDraftStoreProvider);
       registrationDraft.authenticated = isLoggedIn;
       if (isLoggedIn) registrationDraft.clear();
@@ -256,6 +265,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                   return TrainingTarget(
                     id: 'route.tracks',
                     child: TracksScreen(
+                      trackUsage: true,
                       initialViewMode: query['view'] == 'groups'
                           ? ViewMode.groups
                           : null,
@@ -323,6 +333,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        name: 'training-assembly',
         path: '/training/assembly',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => AppScaffold(
@@ -547,12 +558,178 @@ final routerProvider = Provider<GoRouter>((ref) {
           state,
           const AppScaffold(
             title: 'Маркетплейсы',
-            child: MarketplaceAccessGate(
-              child: TrainingTarget(id: 'route.shop', child: ShopScreen()),
+            child: TrainingTarget(
+              id: 'route.shop',
+              child: OtcommerceAccessGate(child: OtcommerceShopScreen()),
             ),
           ),
         ),
         routes: [
+          GoRoute(
+            name: 'otcommerce-favorites',
+            path: 'favorites',
+            parentNavigatorKey: _rootNavigatorKey,
+            pageBuilder: (context, state) => _adaptivePage(
+              context,
+              state,
+              AppScaffold(
+                title: tr(context, ru: 'Избранное', zh: '收藏'),
+                child: const OtcommerceAccessGate(
+                  child: OtcommerceShopScreen(
+                    section: OtcommerceStoreTab.favorites,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          GoRoute(
+            name: 'otcommerce-basket',
+            path: 'basket',
+            parentNavigatorKey: _rootNavigatorKey,
+            pageBuilder: (context, state) => _adaptivePage(
+              context,
+              state,
+              AppScaffold(
+                title: tr(context, ru: 'Корзина', zh: '购物车'),
+                child: const OtcommerceAccessGate(
+                  child: OtcommerceShopScreen(section: OtcommerceStoreTab.cart),
+                ),
+              ),
+            ),
+          ),
+          GoRoute(
+            name: 'otcommerce-support',
+            path: 'support',
+            parentNavigatorKey: _rootNavigatorKey,
+            pageBuilder: (context, state) => _adaptivePage(
+              context,
+              state,
+              AppScaffold(
+                title: 'Чат поддержки',
+                child: OtcommerceSupportScreen(
+                  initialMessage: state.extra as String?,
+                ),
+              ),
+            ),
+          ),
+          GoRoute(
+            name: 'otcommerce-product',
+            path: 'products/:provider/:itemId',
+            parentNavigatorKey: _rootNavigatorKey,
+            pageBuilder: (context, state) {
+              final providerCode = state.pathParameters['provider'];
+              final itemId = state.pathParameters['itemId'] ?? '';
+              final provider = OtcommerceMarketplace.values
+                  .where((value) => value.code == providerCode)
+                  .firstOrNull;
+              if (provider == null ||
+                  !RegExp(r'^\d{1,100}$').hasMatch(itemId)) {
+                return _adaptivePage(
+                  context,
+                  state,
+                  _InvalidLinkScreen(
+                    reason: tr(
+                      context,
+                      ru: 'Некорректная ссылка на товар',
+                      zh: '商品链接无效',
+                    ),
+                  ),
+                );
+              }
+              return _adaptivePage(
+                context,
+                state,
+                AppScaffold(
+                  title: tr(context, ru: 'Товар', zh: '商品'),
+                  child: OtcommerceAccessGate(
+                    provider: provider.code,
+                    child: OtcommerceProductPage(
+                      provider: provider,
+                      itemId: itemId,
+                      preview: state.extra is OtcommerceProduct
+                          ? state.extra as OtcommerceProduct
+                          : null,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+          GoRoute(
+            name: 'otcommerce-seller',
+            path: 'seller/:provider/:itemId',
+            parentNavigatorKey: _rootNavigatorKey,
+            pageBuilder: (context, state) {
+              final providerCode = state.pathParameters['provider'];
+              final itemId = state.pathParameters['itemId'] ?? '';
+              final provider = OtcommerceMarketplace.values
+                  .where((value) => value.code == providerCode)
+                  .firstOrNull;
+              if (provider == null ||
+                  !RegExp(r'^\d{1,100}$').hasMatch(itemId)) {
+                return _adaptivePage(
+                  context,
+                  state,
+                  _InvalidLinkScreen(
+                    reason: tr(
+                      context,
+                      ru: 'Некорректная ссылка на магазин продавца',
+                      zh: '卖家店铺链接无效',
+                    ),
+                  ),
+                );
+              }
+              return _adaptivePage(
+                context,
+                state,
+                AppScaffold(
+                  title: tr(context, ru: 'Магазин продавца', zh: '卖家店铺'),
+                  child: OtcommerceAccessGate(
+                    provider: provider.code,
+                    child: OtcommerceSellerScreen(
+                      provider: provider,
+                      itemId: itemId,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+          GoRoute(
+            name: 'otcommerce-orders',
+            path: 'orders',
+            parentNavigatorKey: _rootNavigatorKey,
+            pageBuilder: (context, state) => _adaptivePage(
+              context,
+              state,
+              AppScaffold(
+                title: tr(context, ru: 'Заказы', zh: '订单'),
+                child: const OtcommerceOrdersScreen(),
+              ),
+            ),
+            routes: [
+              GoRoute(
+                name: 'otcommerce-order-detail',
+                path: ':id',
+                parentNavigatorKey: _rootNavigatorKey,
+                pageBuilder: (context, state) {
+                  final id = int.tryParse(state.pathParameters['id'] ?? '');
+                  return _adaptivePage(
+                    context,
+                    state,
+                    AppScaffold(
+                      title: tr(context, ru: 'Заказ', zh: '订单'),
+                      child: id == null || id <= 0
+                          ? const _InvalidLinkScreen(
+                              reason: 'Некорректный номер заказа',
+                            )
+                          : OtcommerceOrdersScreen(orderId: id),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
           GoRoute(
             name: 'shop-item',
             path: 'item/:itemId',
@@ -895,145 +1072,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
-      GoRoute(
-        name: 'garage',
-        path: '/garage',
-        parentNavigatorKey: _rootNavigatorKey,
-        pageBuilder: (context, state) => _adaptivePage(
-          context,
-          state,
-          const AppScaffold(
-            title: 'Гараж',
-            child: TrainingTarget(id: 'route.garage', child: GarageScreen()),
-          ),
-        ),
-        routes: [
-          GoRoute(
-            name: 'garage-vehicle-create',
-            path: 'vehicles/new',
-            parentNavigatorKey: _rootNavigatorKey,
-            pageBuilder: (context, state) => _adaptivePage(
-              context,
-              state,
-              const AppScaffold(
-                title: 'Новый автомобиль',
-                child: GarageVehicleFormScreen(),
-              ),
-            ),
-          ),
-          GoRoute(
-            name: 'garage-vehicle-edit',
-            path: 'vehicles/:id/edit',
-            parentNavigatorKey: _rootNavigatorKey,
-            pageBuilder: (context, state) {
-              final id = int.tryParse(state.pathParameters['id'] ?? '');
-              if (id == null) {
-                return _adaptivePage(
-                  context,
-                  state,
-                  const _InvalidLinkScreen(
-                    reason: 'Некорректный ID автомобиля',
-                  ),
-                );
-              }
-              return _adaptivePage(
-                context,
-                state,
-                AppScaffold(
-                  title: 'Автомобиль',
-                  child: GarageVehicleFormScreen(vehicleId: id),
-                ),
-              );
-            },
-          ),
-          GoRoute(
-            name: 'garage-request-create',
-            path: 'requests/new',
-            parentNavigatorKey: _rootNavigatorKey,
-            pageBuilder: (context, state) => _adaptivePage(
-              context,
-              state,
-              AppScaffold(
-                title: 'Новая заявка',
-                child: GarageRequestFormScreen(
-                  initialVehicleId: int.tryParse(
-                    state.uri.queryParameters['vehicleId'] ?? '',
-                  ),
-                ),
-              ),
-            ),
-          ),
-          GoRoute(
-            name: 'garage-request-edit',
-            path: 'requests/:id/edit',
-            parentNavigatorKey: _rootNavigatorKey,
-            pageBuilder: (context, state) {
-              final id = int.tryParse(state.pathParameters['id'] ?? '');
-              if (id == null) {
-                return _adaptivePage(
-                  context,
-                  state,
-                  const _InvalidLinkScreen(reason: 'Некорректный ID заявки'),
-                );
-              }
-              return _adaptivePage(
-                context,
-                state,
-                AppScaffold(
-                  title: 'Редактирование заявки',
-                  child: GarageRequestFormScreen(requestId: id),
-                ),
-              );
-            },
-          ),
-          GoRoute(
-            name: 'garage-request-detail',
-            path: 'requests/:id',
-            parentNavigatorKey: _rootNavigatorKey,
-            pageBuilder: (context, state) {
-              final id = int.tryParse(state.pathParameters['id'] ?? '');
-              if (id == null) {
-                return _adaptivePage(
-                  context,
-                  state,
-                  const _InvalidLinkScreen(reason: 'Некорректный ID заявки'),
-                );
-              }
-              return _adaptivePage(
-                context,
-                state,
-                AppScaffold(
-                  title: 'Заявка Гаража',
-                  child: GarageRequestDetailScreen(requestId: id),
-                ),
-              );
-            },
-          ),
-          GoRoute(
-            name: 'garage-order-detail',
-            path: 'orders/:id',
-            parentNavigatorKey: _rootNavigatorKey,
-            pageBuilder: (context, state) {
-              final id = int.tryParse(state.pathParameters['id'] ?? '');
-              if (id == null) {
-                return _adaptivePage(
-                  context,
-                  state,
-                  const _InvalidLinkScreen(reason: 'Некорректный ID заказа'),
-                );
-              }
-              return _adaptivePage(
-                context,
-                state,
-                AppScaffold(
-                  title: 'Заказ Гаража',
-                  child: GarageOrderDetailScreen(orderId: id),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
       // Purchase Blanks routes
       GoRoute(
         name: 'self-buyout',
@@ -1100,6 +1138,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  ref.onDispose(trackScreenViews(router, AnalyticsService.logScreenView));
+  return router;
 });
 
 Page<void> _adaptivePage(

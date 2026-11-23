@@ -138,11 +138,7 @@ class SpOrganizerCapabilities {
   bool get hasOrganizerTools =>
       organizerV2 && (customersDirectory || products || analytics);
   bool get hasFulfillmentLinkActions =>
-      selfBuyoutLinks ||
-      garageImport ||
-      trackLinks ||
-      assemblyLinks ||
-      invoiceLinks;
+      selfBuyoutLinks || trackLinks || assemblyLinks || invoiceLinks;
 
   static const unavailable = SpOrganizerCapabilities(
     contractVersion: 1,

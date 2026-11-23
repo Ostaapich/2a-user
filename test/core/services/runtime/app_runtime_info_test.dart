@@ -15,6 +15,9 @@ void main() {
     final device = headers['X-Device']!;
 
     expect(device, 's MacBook Air Mac14,15');
-    expect(device.codeUnits.every((unit) => unit >= 0x20 && unit <= 0x7E), true);
+    expect(
+      device.codeUnits.every((unit) => unit >= 0x20 && unit <= 0x7E),
+      true,
+    );
   });
 }

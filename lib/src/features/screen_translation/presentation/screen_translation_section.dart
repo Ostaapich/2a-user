@@ -10,6 +10,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../auth/data/auth_provider.dart';
+import 'android_screen_translation.dart';
 
 /// Read only platform metadata; auth and translation sessions stay uninitialized.
 final screenTranslationIOSVersionProvider = FutureProvider<String?>((
@@ -28,6 +29,7 @@ class ScreenTranslationSection extends ConsumerWidget {
   const ScreenTranslationSection({
     super.key,
     this.enabled = featureEnabled,
+    this.androidEnabled = androidFeatureEnabled,
     this.actionBuilder,
   });
 
@@ -39,7 +41,13 @@ class ScreenTranslationSection extends ConsumerWidget {
   static bool available({bool enabled = featureEnabled}) =>
       enabled && !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
+  static const androidFeatureEnabled = bool.fromEnvironment(
+    'SCREEN_TRANSLATION_ANDROID_ENABLED',
+    defaultValue: true,
+  );
+
   final bool enabled;
+  final bool androidEnabled;
 
   /// Reuses the session owner in a menu without removing it during native launch.
   /// Disabled/platform-unsupported builds receive no action and initialize no auth.
@@ -52,6 +60,16 @@ class ScreenTranslationSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      final sdk = androidEnabled
+          ? ref.watch(screenTranslationAndroidSdkProvider).asData?.value
+          : null;
+      if (sdk != null && sdk >= 26) {
+        return AndroidScreenTranslationAction(actionBuilder: actionBuilder);
+      }
+      return actionBuilder?.call(context, null, false) ??
+          const SizedBox.shrink();
+    }
     if (!available(enabled: enabled)) {
       return actionBuilder?.call(context, null, false) ??
           const SizedBox.shrink();

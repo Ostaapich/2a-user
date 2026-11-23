@@ -1,3 +1,4 @@
+import '../../shop/data/shop_availability_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,7 +14,6 @@ import '../domain/menu_search.dart';
 import '../../../core/ui/sheet_handle.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../clients/application/client_codes_controller.dart';
-import '../../garage/application/garage_providers.dart';
 import '../../partner_program/data/client_partner_program_provider.dart';
 import '../../self_buyout/data/self_buyout_service.dart';
 import '../../screen_translation/presentation/screen_translation_section.dart';
@@ -80,8 +80,9 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
       selfBuyoutAvailability?.reason,
     );
     final showSelfBuyout = selfBuyoutAvailable || selfBuyoutWaitingForRates;
-    final showGarage =
-        ref.watch(garageAvailabilityProvider).asData?.value.available ?? false;
+    final showStore =
+        ref.watch(shopAvailabilityProvider).asData?.value.otcommerceAvailable ??
+        false;
     final showPartnerProgram =
         ref.watch(clientPartnerProgramProvider).asData?.value != null;
     final showManualUpdateCheck = shouldShowManualUpdateMenu(
@@ -192,15 +193,6 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
                                   // native presentation; popping it would stop capture.
                                   onTap: launchTranslation,
                                 ),
-                              if (showGarage)
-                                _QuickActionData(
-                                  searchEntry: MenuSearchEntry.garage,
-                                  icon: Icons.garage_rounded,
-                                  title: 'Гараж',
-                                  subtitle: 'Запчасти и заказы',
-                                  color: const Color(0xFF3B82F6),
-                                  onTap: () => _go(context, '/garage'),
-                                ),
                             ],
                           ),
                     ),
@@ -209,6 +201,15 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
                       query: _menuQuery,
                       title: tr(context, ru: 'Покупки и доставка', zh: '采购与运输'),
                       children: [
+                        _MoreMenuTile(
+                          searchEntry: MenuSearchEntry.marketplace,
+                          icon: Icons.storefront_rounded,
+                          title: tr(context, ru: 'Магазин', zh: '商城'),
+                          subtitle: showStore
+                              ? '1688 · Taobao · Poizon'
+                              : tr(context, ru: 'Мои заказы', zh: '我的订单'),
+                          onTap: () => _go(context, '/shop'),
+                        ),
                         _MoreMenuTile(
                           searchEntry: MenuSearchEntry.purchaseBlanks,
                           icon: Icons.description_rounded,

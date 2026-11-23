@@ -1,6 +1,5 @@
 import '../../../core/ui/scroll_to_top_button.dart';
 import 'package:twoalogisticcabineuser/src/features/training/presentation/training_target.dart';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
@@ -12,7 +11,7 @@ import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.da
 import '../../../app/widgets/app_scaffold.dart';
 import '../../../core/logging/client_log_service.dart';
 import '../../../core/ui/app_background.dart';
-import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/app_bottom_navigation.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/utils/locale_text.dart';
 import '../application/shell_branch_provider.dart';
@@ -474,50 +473,9 @@ class _PixsoBottomNavState extends State<_PixsoBottomNav> {
 
 class _BottomNavSurface extends StatelessWidget {
   final Widget child;
-
   const _BottomNavSurface({required this.child});
-
   @override
-  Widget build(BuildContext context) {
-    final scale = _compactShellScale(context);
-    final radius = 24 * scale;
-    return Container(
-      height: _bottomNavigationHeight * scale,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.14),
-            blurRadius: 28,
-            spreadRadius: -10,
-            offset: const Offset(0, 14),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.97),
-              borderRadius: BorderRadius.circular(radius),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.80)),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Colors.white.withValues(alpha: 0.99),
-                  const Color(0xFFF8FAFC).withValues(alpha: 0.96),
-                ],
-              ),
-            ),
-            child: child,
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AppBottomNavSurface(child: child);
 }
 
 class _BottomNavButton extends StatelessWidget {
@@ -527,7 +485,6 @@ class _BottomNavButton extends StatelessWidget {
   final bool isSelected;
   final double size;
   final VoidCallback onTap;
-
   const _BottomNavButton({
     required this.icon,
     required this.label,
@@ -536,85 +493,13 @@ class _BottomNavButton extends StatelessWidget {
     required this.size,
     required this.onTap,
   });
-
   @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: isSelected,
-      label: label,
-      child: Tooltip(
-        message: label,
-        child: Material(
-          type: MaterialType.transparency,
-          borderRadius: BorderRadius.circular(17),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(17),
-            onTap: onTap,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              width: size,
-              height: size < 44 ? 44 : size,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                gradient: isSelected ? context.brandGradient : null,
-                color: isSelected ? null : Colors.white.withValues(alpha: 0.34),
-                borderRadius: BorderRadius.circular(17),
-                border: Border.all(
-                  color: isSelected
-                      ? Colors.white.withValues(alpha: 0.22)
-                      : Colors.black.withValues(alpha: 0.035),
-                ),
-                boxShadow: isSelected
-                    ? [
-                        BoxShadow(
-                          color: context.brandPrimary.withValues(alpha: 0.18),
-                          blurRadius: 12,
-                          spreadRadius: -5,
-                          offset: const Offset(0, 6),
-                        ),
-                      ]
-                    : null,
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 160),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    transitionBuilder: (child, animation) => FadeTransition(
-                      opacity: animation,
-                      child: ScaleTransition(scale: animation, child: child),
-                    ),
-                    child: Icon(
-                      icon,
-                      key: ValueKey('${icon.codePoint}-$isSelected'),
-                      size: 21,
-                      color: isSelected ? Colors.white : context.brandPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  ExcludeSemantics(
-                    child: Text(
-                      visibleLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 9.5,
-                        height: 1.05,
-                        fontWeight: FontWeight.w700,
-                        color: isSelected ? Colors.white : context.brandPrimary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AppBottomNavButton(
+    icon: icon,
+    label: label,
+    visibleLabel: visibleLabel,
+    isSelected: isSelected,
+    size: size,
+    onTap: onTap,
+  );
 }

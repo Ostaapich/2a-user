@@ -66,7 +66,7 @@ void main() {
   setUpAll(loadKeyboardAcceptanceFonts);
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     testWidgets(
-      'failed assembly request preserves live form and retries same intention ${platform.name}',
+      'assembly form swipes closed from tracks and groups, restores draft and retries ${platform.name}',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         final prefs = await SharedPreferences.getInstance();
@@ -111,6 +111,13 @@ void main() {
         );
         await tester.pumpAndSettle();
         Future<void> tapTarget(String id) async {
+          if (id.startsWith('tracks.view.')) {
+            tester
+                .widget<CustomScrollView>(find.byType(CustomScrollView).first)
+                .controller!
+                .jumpTo(0);
+            await tester.pumpAndSettle();
+          }
           var targetContext = registry.contextFor(id);
           if (targetContext == null) {
             final target = find.byWidgetPredicate(
@@ -133,7 +140,10 @@ void main() {
             targetContext = registry.contextFor(id);
           }
           expect(targetContext, isNotNull, reason: id);
-          final finder = find.byWidget(targetContext!.widget);
+          final finder = find.byWidget(
+            targetContext!.widget,
+            skipOffstage: false,
+          );
           await tester.ensureVisible(finder);
           await tester.tap(finder);
           await tester.pumpAndSettle();
@@ -167,6 +177,39 @@ void main() {
         await tester.enterText(description, 'Сохранённое описание');
         tester.testTextInput.hide();
         await tester.pumpAndSettle();
+
+        Future<void> dismissDraftBySwipe() async {
+          await tester.drag(find.text('Создать сборку'), const Offset(0, 600));
+          await tester.pumpAndSettle();
+          expect(find.text('Создать сборку'), findsNothing);
+          expect(api.attempts, isEmpty);
+          expect(sandbox.assemblyCreated, false);
+          expect(tester.takeException(), isNull);
+        }
+
+        void expectDraftDescription() {
+          expect(
+            tester
+                .widgetList<TextField>(
+                  find.byType(TextField, skipOffstage: false),
+                )
+                .any(
+                  (field) => field.controller?.text == 'Сохранённое описание',
+                ),
+            isTrue,
+          );
+        }
+
+        // Both page tabs use this form; dismissal must save, not submit, a draft.
+        await dismissDraftBySwipe();
+        await tapTarget('tracks.view.groups');
+        await tapTarget('assembly.submit');
+        expect(find.text('Создать сборку'), findsOneWidget);
+        await dismissDraftBySwipe();
+        await tapTarget('tracks.view.switch-to-singles');
+        await tapTarget('assembly.submit');
+        expectDraftDescription();
+
         await tapTarget('assembly.insurance');
         expect(await exerciseCurrentRouteEditors(tester), 2);
         await tapTarget('assembly.insurance');

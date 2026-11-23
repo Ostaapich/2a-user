@@ -224,8 +224,9 @@ class Payment {
           : null,
       currency: json['currency'] as String? ?? 'RUB',
       status: PaymentStatus.fromString(json['status'] as String? ?? 'pending'),
-      provider:
-          PaymentProvider.fromString(json['provider'] as String? ?? 'pally'),
+      provider: PaymentProvider.fromString(
+        json['provider'] as String? ?? 'pally',
+      ),
       method: PaymentMethod.fromString(json['method'] as String?),
       payerPhone: json['payerPhone'] as String?,
       payerEmail: json['payerEmail'] as String?,

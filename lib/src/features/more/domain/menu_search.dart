@@ -5,8 +5,8 @@ enum MenuSearchEntry {
   support,
   selfBuyout,
   translator,
-  garage,
   purchaseBlanks,
+  marketplace,
   jointPurchases,
   unlinkedTrack,
   tariffs,
@@ -30,10 +30,11 @@ const menuSearchAliases = <MenuSearchEntry, String>{
       'Самовыкуп самостоятельный выкуп оплатить юань юани alipay алипей 1688 taobao 自助采购 自购 自主采购 人民币 支付宝',
   MenuSearchEntry.translator:
       'Переводчик перевод экрана перевести китайский translate translator 翻译器 翻译 屏幕翻译',
-  MenuSearchEntry.garage:
-      'Гараж запчасти заказы автомобиль автомобили машина авто детали garage car 汽配 汽车 配件 车库',
   MenuSearchEntry.purchaseBlanks:
       'Выкуп по бланку заявки выкуп товаров по ссылкам ссылки заказать покупка бланки форма procurement 代购 采购单 采购申请 商品链接',
+  MenuSearchEntry.marketplace:
+      'Магазин маркетплейсы товары каталог 1688 taobao poizon shop marketplace 商城 商品 淘宝 得物 '
+      'Заказы магазина мои заказы корзина история заказов store orders 商城订单 订单记录 购物车',
   MenuSearchEntry.jointPurchases:
       'Совместные покупки закупки СП организатор финансы участие совместная закупка joint group 团购 拼单 合购 组织者',
   MenuSearchEntry.unlinkedTrack:

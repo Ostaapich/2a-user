@@ -78,10 +78,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     final url = Uri.parse(_paymentResult!.paymentUrl);
 
     if (await canLaunchUrl(url)) {
-      await launchUrl(
-        url,
-        mode: LaunchMode.externalApplication,
-      );
+      await launchUrl(url, mode: LaunchMode.externalApplication);
     } else {
       setState(() {
         _errorMessage = 'Не удалось открыть страницу оплаты';
@@ -92,22 +89,21 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Оплата'),
-        centerTitle: true,
-      ),
+      appBar: AppBar(title: const Text('Оплата'), centerTitle: true),
       body: TutorialScreenWrapper(
         screenKey: 'payment',
         steps: const [
           TutorialStep(
             icon: Icons.payment_rounded,
             title: 'Оплата счёта',
-            description: 'Экран формирует платёж на указанную сумму и автоматически открывает страницу оплаты в браузере.',
+            description:
+                'Экран формирует платёж на указанную сумму и автоматически открывает страницу оплаты в браузере.',
           ),
           TutorialStep(
             icon: Icons.open_in_new_rounded,
             title: 'Перейти к оплате',
-            description: 'Нажмите кнопку «Перейти к оплате», чтобы открыть форму оплаты картой или через СБП.',
+            description:
+                'Нажмите кнопку «Перейти к оплате», чтобы открыть форму оплаты картой или через СБП.',
           ),
         ],
         child: _buildBody(),
@@ -136,11 +132,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(
-                Icons.error_outline,
-                size: 64,
-                color: Colors.red,
-              ),
+              const Icon(Icons.error_outline, size: 64, color: Colors.red),
               const SizedBox(height: 16),
               Text(
                 _errorMessage!,
@@ -170,11 +162,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(
-                Icons.payment,
-                size: 64,
-                color: Colors.orange,
-              ),
+              const Icon(Icons.payment, size: 64, color: Colors.orange),
               const SizedBox(height: 24),
               Text(
                 'Сумма: ${widget.amount.toStringAsFixed(2)} ₽',
@@ -186,10 +174,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
               const SizedBox(height: 8),
               Text(
                 'Заказ: ${_paymentResult!.orderId}',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: Colors.grey[600],
-                ),
+                style: TextStyle(fontSize: 14, color: Colors.grey[600]),
               ),
               const SizedBox(height: 32),
               const Text(
@@ -230,10 +215,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                     Text(
                       'После оплаты вы будете автоматически возвращены в приложение',
                       textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.grey,
-                      ),
+                      style: TextStyle(fontSize: 14, color: Colors.grey),
                     ),
                   ],
                 ),
@@ -268,10 +250,7 @@ Future<bool?> showPaymentConfirmationDialog(
           ],
           Text(
             'Сумма: ${amount.toStringAsFixed(2)} ₽',
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
           const Text(

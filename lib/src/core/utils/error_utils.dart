@@ -54,7 +54,8 @@ class ErrorUtils {
       return const ErrorInfo(
         titleRu: 'Нет подключения к интернету',
         titleZh: '无网络连接',
-        messageRu: 'Проверьте подключение к Wi-Fi или мобильной сети и попробуйте снова.',
+        messageRu:
+            'Проверьте подключение к Wi-Fi или мобильной сети и попробуйте снова.',
         messageZh: '请检查Wi-Fi或移动网络连接，然后重试。',
         icon: Icons.wifi_off_rounded,
       );
@@ -65,7 +66,8 @@ class ErrorUtils {
       return const ErrorInfo(
         titleRu: 'Превышено время ожидания',
         titleZh: '连接超时',
-        messageRu: 'Сервер не отвечает. Проверьте подключение к интернету или попробуйте позже.',
+        messageRu:
+            'Сервер не отвечает. Проверьте подключение к интернету или попробуйте позже.',
         messageZh: '服务器未响应。请检查网络连接或稍后重试。',
         icon: Icons.access_time_rounded,
       );
@@ -123,7 +125,8 @@ class ErrorUtils {
         return const ErrorInfo(
           titleRu: 'Превышено время ожидания',
           titleZh: '连接超时',
-          messageRu: 'Сервер не отвечает. Проверьте подключение к интернету или попробуйте позже.',
+          messageRu:
+              'Сервер не отвечает. Проверьте подключение к интернету или попробуйте позже.',
           messageZh: '服务器未响应。请检查网络连接或稍后重试。',
           icon: Icons.access_time_rounded,
         );
@@ -132,7 +135,8 @@ class ErrorUtils {
         return const ErrorInfo(
           titleRu: 'Нет подключения к интернету',
           titleZh: '无网络连接',
-          messageRu: 'Проверьте подключение к Wi-Fi или мобильной сети и попробуйте снова.',
+          messageRu:
+              'Проверьте подключение к Wi-Fi или мобильной сети и попробуйте снова.',
           messageZh: '请检查Wi-Fi或移动网络连接，然后重试。',
           icon: Icons.wifi_off_rounded,
         );
@@ -193,11 +197,13 @@ class ErrorUtils {
       case DioExceptionType.unknown:
         // Дополнительная проверка на сетевые ошибки
         final errorMsg = error.message?.toLowerCase() ?? '';
-        if (_isConnectionError(errorMsg) || errorMsg.contains('socketexception')) {
+        if (_isConnectionError(errorMsg) ||
+            errorMsg.contains('socketexception')) {
           return const ErrorInfo(
             titleRu: 'Нет подключения к интернету',
             titleZh: '无网络连接',
-            messageRu: 'Проверьте подключение к Wi-Fi или мобильной сети и попробуйте снова.',
+            messageRu:
+                'Проверьте подключение к Wi-Fi или мобильной сети и попробуйте снова.',
             messageZh: '请检查Wi-Fi или移动网络连接，然后重试。',
             icon: Icons.wifi_off_rounded,
           );
@@ -206,7 +212,8 @@ class ErrorUtils {
         return const ErrorInfo(
           titleRu: 'Не удалось загрузить данные',
           titleZh: '无法加载数据',
-          messageRu: 'Произошла ошибка при загрузке данных. Попробуйте ещё раз.',
+          messageRu:
+              'Произошла ошибка при загрузке данных. Попробуйте ещё раз.',
           messageZh: '加载数据时出错。请重试。',
           icon: Icons.error_outline_rounded,
         );

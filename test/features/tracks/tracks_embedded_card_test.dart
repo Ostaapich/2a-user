@@ -185,7 +185,7 @@ void main() {
       );
       expect(
         find.byKey(const ValueKey('client-track-action-Заметка')),
-        findsOneWidget,
+        findsNothing,
       );
 
       await tester.tap(find.byKey(const ValueKey('client-track-indicator-2')));
@@ -243,46 +243,34 @@ void main() {
   });
 
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
-    testWidgets(
-      'assembly delivery every input and comment aboveIME ${platform.name}',
-      (tester) async {
-        await initializeDateFormatting('ru');
-        tester.view.devicePixelRatio = 1;
-        tester.view.physicalSize = const Size(390, 844);
-        addTearDown(tester.view.resetDevicePixelRatio);
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetViewInsets);
-        const assembly = TrackAssembly(
-          id: 43,
-          number: 'ASM-KEYBOARD',
-          status: 'ready_for_pickup',
-          deliveryMethod: 'transport_company',
-          recipientName: 'Клиент',
-          recipientPhone: '+79991234567',
-          recipientCity: 'Москва',
-          transportCompanyName: 'СДЭК',
-          trackCount: 1,
-        );
-        await _pumpEmbeddedAssembly(tester, assembly, platform: platform);
-        await tester.tap(
-          find.byKey(const ValueKey('client-track-indicator-2')),
-        );
-        await tester.pumpAndSettle();
-        expect(await exerciseCurrentRouteEditors(tester), 4);
-        expect(find.text('Сохранить доставку'), findsOneWidget);
-        Navigator.of(tester.element(find.byType(EditableText).first)).pop();
-        await tester.pumpAndSettle();
-        final note = find.byKey(const ValueKey('client-track-action-Заметка'));
-        await tester.ensureVisible(note);
-        await tester.tap(note);
-        await tester.pumpAndSettle();
-        expect(await exerciseCurrentRouteEditors(tester), 1);
-        final cancel = find.text('Отмена');
-        await tester.ensureVisible(cancel);
-        await tester.tap(cancel);
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
-      },
-    );
+    testWidgets('assembly delivery inputs stay above IME ${platform.name}', (
+      tester,
+    ) async {
+      await initializeDateFormatting('ru');
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetViewInsets);
+      const assembly = TrackAssembly(
+        id: 43,
+        number: 'ASM-KEYBOARD',
+        status: 'ready_for_pickup',
+        deliveryMethod: 'transport_company',
+        recipientName: 'Клиент',
+        recipientPhone: '+79991234567',
+        recipientCity: 'Москва',
+        transportCompanyName: 'СДЭК',
+        trackCount: 1,
+      );
+      await _pumpEmbeddedAssembly(tester, assembly, platform: platform);
+      await tester.tap(find.byKey(const ValueKey('client-track-indicator-2')));
+      await tester.pumpAndSettle();
+      expect(await exerciseCurrentRouteEditors(tester), 4);
+      expect(find.text('Сохранить доставку'), findsOneWidget);
+      Navigator.of(tester.element(find.byType(EditableText).first)).pop();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
   }
 }

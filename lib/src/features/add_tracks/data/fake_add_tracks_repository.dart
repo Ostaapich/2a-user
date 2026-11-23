@@ -42,4 +42,3 @@ class FakeAddTracksRepository implements AddTracksRepository {
     return AddTracksResult(added: added, skipped: skipped);
   }
 }
-
