@@ -44,22 +44,8 @@ String? authenticatedMediaPath(String value) {
   final attachment = RegExp(
     r'^/(?:api/)?support/attachments/[0-9]+$',
   ).hasMatch(path);
-  final playback =
-      path == '/api/assembly-scan-media/playback' ||
-      path == '/assembly-scan-media/playback';
-  if (!upload && !attachment && !playback) return null;
+  if (!upload && !attachment) return null;
   final apiPath = path.startsWith('/api/') ? path.substring(4) : path;
-  // The authenticated proxy avoids storage redirects while preserving the
-  // signed playback token and the legacy player contract for other clients.
-  if (playback) {
-    return Uri(
-      path: apiPath,
-      queryParameters: {
-        ...uri.queryParametersAll,
-        'proxy': ['1'],
-      },
-    ).toString();
-  }
   return Uri(path: apiPath, query: uri.hasQuery ? uri.query : null).toString();
 }
 

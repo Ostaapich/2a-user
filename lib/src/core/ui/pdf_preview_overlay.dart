@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -126,8 +127,8 @@ class _PdfPreviewOverlayState extends State<_PdfPreviewOverlay> {
               Text(
                 tr(context, ru: 'Открываем PDF...', zh: '正在打开 PDF...'),
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Color(0xFF2F2F2F),
+                style: TextStyle(
+                  color: context.appForeground(const Color(0xFF2F2F2F)),
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
                 ),
@@ -167,8 +168,8 @@ class _PdfPreviewOverlayState extends State<_PdfPreviewOverlay> {
                 Text(
                   tr(context, ru: 'Не удалось открыть PDF', zh: '无法打开 PDF'),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Color(0xFF2F2F2F),
+                  style: TextStyle(
+                    color: context.appForeground(const Color(0xFF2F2F2F)),
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                   ),
@@ -225,8 +226,8 @@ class _PdfPreviewOverlayState extends State<_PdfPreviewOverlay> {
                 Text(
                   tr(context, ru: 'Не удалось загрузить PDF', zh: '无法加载 PDF'),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Color(0xFF2F2F2F),
+                  style: TextStyle(
+                    color: context.appForeground(const Color(0xFF2F2F2F)),
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                   ),
@@ -350,7 +351,7 @@ class _PdfPreviewOverlayState extends State<_PdfPreviewOverlay> {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(18),
                   child: ColoredBox(
-                    color: Colors.white,
+                    color: context.appSurface(Colors.white),
                     child: _buildPdfDocument(context),
                   ),
                 ),

@@ -97,14 +97,14 @@ class _OtcommercePriceFilterState extends State<OtcommercePriceFilter> {
                   ),
                   selected: _provider == provider,
                   selectedColor: context.brandPrimary.withValues(alpha: .10),
-                  backgroundColor: const Color(0xFFF0F0F3),
+                  backgroundColor: context.appInset(const Color(0xFFF0F0F3)),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
                   side: BorderSide(
                     color: _provider == provider
                         ? context.brandPrimary
-                        : const Color(0xFFE7E7EC),
+                        : context.appBorder(const Color(0xFFE7E7EC)),
                   ),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
@@ -133,8 +133,8 @@ class _OtcommercePriceFilterState extends State<OtcommercePriceFilter> {
                     context,
                     labelText: tr(context, ru: 'От', zh: '最低'),
                     suffixText: '₽',
-                    fillColor: const Color(0xFFF5F5F7),
-                    borderColor: const Color(0xFFE7E7EC),
+                    fillColor: context.appBackground(const Color(0xFFF5F5F7)),
+                    borderColor: context.appBorder(const Color(0xFFE7E7EC)),
                     radius: 12,
                   ).copyWith(errorText: minError, errorMaxLines: 3),
                 ),
@@ -151,8 +151,8 @@ class _OtcommercePriceFilterState extends State<OtcommercePriceFilter> {
                     context,
                     labelText: tr(context, ru: 'До', zh: '最高'),
                     suffixText: '₽',
-                    fillColor: const Color(0xFFF5F5F7),
-                    borderColor: const Color(0xFFE7E7EC),
+                    fillColor: context.appBackground(const Color(0xFFF5F5F7)),
+                    borderColor: context.appBorder(const Color(0xFFE7E7EC)),
                     radius: 12,
                   ).copyWith(errorText: maxError, errorMaxLines: 3),
                 ),
@@ -162,10 +162,7 @@ class _OtcommercePriceFilterState extends State<OtcommercePriceFilter> {
           const SizedBox(height: 8),
           Text(
             tr(context, ru: 'Без комиссии и доставки', zh: '不含服务费和运费'),
-            style: const TextStyle(
-              fontSize: 12,
-              color: AppColors.textSecondary,
-            ),
+            style: TextStyle(fontSize: 12, color: context.appSecondaryInk),
           ),
           const SizedBox(height: 20),
           FilledButton(

@@ -144,7 +144,7 @@ void main() {
       '/sp-finance/products/-1': 'Некорректный ID товара СП',
       '/sp-finance/assemblies/0': 'Некорректный ID сборки',
       '/sp-finance/tracks/0?assemblyId=1': 'Некорректный ID трека',
-      '/sp-finance/tracks/1?assemblyId=0': 'Не указана сборка для трека.',
+      '/sp-finance/tracks/1?assemblyId=0': 'Не удалось открыть трек',
     };
     for (final entry in cases.entries) {
       router.go(entry.key);

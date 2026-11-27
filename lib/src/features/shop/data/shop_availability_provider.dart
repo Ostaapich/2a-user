@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
-import '../../clients/application/client_codes_controller.dart';
 
 class MarketplaceCapabilities {
   const MarketplaceCapabilities({
@@ -185,12 +184,14 @@ final shopAvailabilityRefreshIntervalProvider = Provider<Duration>((ref) {
 final shopAvailabilityProvider =
     FutureProvider.autoDispose<MarketplaceAvailability>((ref) async {
       // Agent visibility must not leak across accounts with identical client codes.
-      ref.watch(
+      final (loggedIn, clientId, _) = ref.watch(
         authProvider.select(
           (auth) => (auth.isLoggedIn, auth.clientId, auth.userDomain),
         ),
       );
-      ref.watch(activeClientCodeProvider);
+      if (!loggedIn || clientId == null) {
+        return MarketplaceAvailability.unavailable;
+      }
 
       final service = ref.watch(shopAvailabilityServiceProvider);
       final refreshInterval = ref.read(shopAvailabilityRefreshIntervalProvider);
@@ -204,10 +205,13 @@ final shopAvailabilityProvider =
       // На desktop боковое меню живёт постоянно. Периодический revalidation
       // применяет изменение agent settings без повторного входа и без
       // подключения к общему realtime-emitter с большим blast radius.
+      // Keep the same in-flight request through shell route transitions.
+      final keepAlive = ref.keepAlive();
       final availability = await service.getAvailability();
       if (disposed || !ref.mounted) return availability;
 
       refreshTimer = Timer(refreshInterval, () {
+        keepAlive.close();
         if (ref.mounted) ref.invalidateSelf();
       });
 

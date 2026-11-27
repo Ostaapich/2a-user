@@ -15,10 +15,10 @@ class PaymentOperatorSleepingNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = onGradient ? Colors.white : AppColors.textPrimary;
+    final foreground = onGradient ? Colors.white : context.appInk;
     final secondary = onGradient
         ? Colors.white.withValues(alpha: 0.88)
-        : AppColors.textSecondary;
+        : context.appSecondaryInk;
     final background = onGradient
         ? Colors.white.withValues(alpha: 0.15)
         : const Color(0xFFFFF3E8);

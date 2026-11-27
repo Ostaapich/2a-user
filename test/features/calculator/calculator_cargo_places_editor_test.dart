@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/cargo_design.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_keyboard_dismiss.dart';
 import 'package:twoalogisticcabineuser/src/features/calculator/domain/calculator_cargo_places.dart';
 import 'package:twoalogisticcabineuser/src/features/calculator/presentation/calculator_cargo_places_editor.dart';
@@ -67,6 +68,37 @@ Future<void> tap(WidgetTester tester, String key) async {
 
 void main() {
   setUpAll(loadKeyboardAcceptanceFonts);
+
+  testWidgets('Pixso per-box dimensions and subtract icon at 440 dp', (
+    tester,
+  ) async {
+    final events = <CargoPlacesTotals?>[];
+    await host(tester, events, width: 440);
+    await tap(tester, 'cargo-place-add');
+    final button = find.byKey(const ValueKey('cargo-place-remove-0'));
+    final icon = find.descendant(of: button, matching: find.byType(CargoIcon));
+    expect(tester.widget<CargoIcon>(icon).name, 'helpMinus');
+    expect(tester.getSize(icon), const Size(17, 17));
+    expect(tester.getSize(button).width, closeTo(95, 1));
+    expect(tester.getSize(button).height, 42);
+    final shape = tester
+        .widget<OutlinedButton>(button)
+        .style!
+        .shape!
+        .resolve({});
+    expect(
+      (shape! as RoundedRectangleBorder).borderRadius,
+      BorderRadius.circular(10),
+    );
+    expect(tester.getSize(field(0, 'length')), const Size(188, 48));
+    expect(
+      tester.getTopLeft(field(0, 'length')).dy - tester.getTopLeft(button).dy,
+      71,
+    );
+    await tap(tester, 'cargo-place-remove-0');
+    expect(button, findsNothing);
+    expect(find.text('Место 1'), findsOneWidget);
+  });
   testWidgets(
     'no build callback, all fields required, comma decimals and invalid paste never partially aggregate',
     (tester) async {
@@ -75,7 +107,7 @@ void main() {
       expect(events, isEmpty);
       expect(
         tester
-            .widget<IconButton>(
+            .widget<OutlinedButton>(
               find.byKey(const ValueKey('cargo-place-remove-0')),
             )
             .onPressed,

@@ -1,3 +1,5 @@
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
+import 'add_track_error.dart';
 import '../../../core/services/analytics_service.dart';
 import 'package:flutter/material.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
@@ -109,7 +111,7 @@ class _AddTracksScreenState extends ConsumerState<AddTracksScreen> {
               builder: (_) {
                 final w = Container(
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: context.appSurface(Colors.white),
                     borderRadius: BorderRadius.circular(20),
                     boxShadow: const [
                       BoxShadow(
@@ -293,7 +295,7 @@ class _AddTracksScreenState extends ConsumerState<AddTracksScreen> {
 
       if (!mounted) return;
 
-      final errorMessage = e.toString().replaceFirst('Exception: ', '');
+      final errorMessage = trackErrorMessage(context, e);
       setState(() => _error = errorMessage);
 
       // Показать SnackBar с ошибкой
@@ -311,7 +313,7 @@ class _AddTracksScreenState extends ConsumerState<AddTracksScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Ошибка: $errorMessage',
+                    errorMessage,
                     style: const TextStyle(fontSize: 13),
                   ),
                 ),
@@ -377,7 +379,7 @@ class _ResultCard extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.appSurface(Colors.white),
         borderRadius: BorderRadius.circular(20),
         boxShadow: const [
           BoxShadow(
@@ -503,7 +505,7 @@ class _ResultCard extends StatelessWidget {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      s.reason,
+                                      skippedTrackReason(context, s),
                                       style: TextStyle(
                                         color: Colors.red.shade700,
                                         fontSize: 12,

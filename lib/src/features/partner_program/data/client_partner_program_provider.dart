@@ -140,4 +140,4 @@ final clientPartnerProgramProvider =
       return ClientPartnerProgramData.fromJson(
         Map<String, dynamic>.from(body['data'] as Map),
       );
-    });
+    }, retry: (_, _) => null);

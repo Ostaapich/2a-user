@@ -145,8 +145,11 @@ void main() {
           expect(external.hasFocus, isFalse);
           tester.view.resetViewInsets();
           await _frames(tester);
-          await tester.ensureVisible(find.byTooltip('Очистить поиск'));
-          await tester.tap(find.byTooltip('Очистить поиск'));
+          final clear = width == 320
+              ? find.widgetWithText(OutlinedButton, 'Очистить поиск')
+              : find.byTooltip('Очистить поиск');
+          await tester.ensureVisible(clear);
+          await tester.tap(clear);
           await _frames(tester);
           expect(tester.widget<TextField>(field).controller!.text, isEmpty);
           expect(repository.queries.last, '');

@@ -51,7 +51,7 @@ class GarageInvoiceCard extends ConsumerWidget {
                 ),
                 child: Icon(
                   Icons.receipt_long_rounded,
-                  color: context.brandPrimary,
+                  color: context.brandInk,
                 ),
               ),
               const SizedBox(width: 11),
@@ -61,8 +61,8 @@ class GarageInvoiceCard extends ConsumerWidget {
                   children: [
                     Text(
                       'Счёт ${invoice.invoiceNumber}',
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: context.appInk,
                         fontFamily: 'Gilroy',
                         fontSize: 17,
                         fontWeight: FontWeight.w900,
@@ -71,8 +71,8 @@ class GarageInvoiceCard extends ConsumerWidget {
                     const SizedBox(height: 3),
                     Text(
                       'Заказ ${order.orderNumber}',
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
+                      style: TextStyle(
+                        color: context.appSecondaryInk,
                         fontFamily: 'Gilroy',
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,

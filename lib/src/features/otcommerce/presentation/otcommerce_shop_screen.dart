@@ -1,9 +1,11 @@
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:dio/dio.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/utils/error_utils.dart';
@@ -526,7 +528,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: context.appSurface(Colors.white),
       builder: (sheetContext) {
         _catalogRoute = ModalRoute.of(sheetContext);
         return OtcommerceCategorySheet(
@@ -772,7 +774,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
                 child: Row(
                   children: [
                     Material(
-                      color: Colors.white,
+                      color: context.appSurface(Colors.white),
                       borderRadius: BorderRadius.circular(14),
                       clipBehavior: Clip.antiAlias,
                       child: SizedBox(
@@ -801,10 +803,12 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
                               ? tr(context, ru: 'Избранное', zh: '收藏')
                               : tr(context, ru: 'Корзина', zh: '购物车') +
                                     (cartCount != null ? ' · $cartCount' : ''),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 22,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF202024),
+                            color: context.appForeground(
+                              const Color(0xFF202024),
+                            ),
                           ),
                         ),
                       ),
@@ -818,6 +822,13 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
                       ),
                   ],
                 ),
+              ),
+            ),
+          if (_tab == OtcommerceStoreTab.cart)
+            block(
+              const Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: StorePurchaseListLink(),
               ),
             ),
           if (!pinned) const SliverToBoxAdapter(child: SizedBox(height: 18)),
@@ -1111,8 +1122,9 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
           clipBehavior: Clip.none,
           children: [
             Positioned.fill(
-              child: RefreshIndicator(
+              child: AppRefreshIndicator(
                 onRefresh: _refresh,
+                top: pinned ? _headerHeight + 22 : null,
                 child: CustomScrollView(
                   key: const PageStorageKey('otcommerce-store'),
                   controller: _scroll,

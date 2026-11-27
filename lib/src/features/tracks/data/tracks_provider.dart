@@ -873,7 +873,7 @@ final tracksSimpleListProvider = FutureProvider.family<List<TrackItem>, String>(
   },
 );
 
-/// Провайдер для дайджеста - последние 10 треков отсортированные по дате создания
+/// Последние обновлённые треки для ленты на главной.
 final tracksDigestProvider = FutureProvider.family<List<TrackItem>, String>((
   ref,
   clientCode,
@@ -882,10 +882,11 @@ final tracksDigestProvider = FutureProvider.family<List<TrackItem>, String>((
   final apiClient = ref.read(apiClientProvider);
 
   try {
+    const sortBy = 'updatedAt';
     final queryParams = {
       'clientCode': clientCode,
       'take': 10,
-      'sortBy': 'createdAt',
+      'sortBy': sortBy,
     };
     final data = await StaleDataCache.getJson(
       ref: ref,
@@ -900,7 +901,7 @@ final tracksDigestProvider = FutureProvider.family<List<TrackItem>, String>((
         .map((json) => TrackItem.fromJson(json as Map<String, dynamic>))
         .toList();
 
-    return _sortTracksByCreatedAtDesc(tracks);
+    return _sortTracksDesc(tracks, sortBy);
   } catch (e) {
     debugPrint('Error loading tracks digest: $e');
     rethrow;

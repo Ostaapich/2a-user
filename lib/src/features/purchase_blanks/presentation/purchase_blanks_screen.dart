@@ -1,17 +1,16 @@
-import 'package:twoalogisticcabineuser/src/features/training/presentation/training_target.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
-import '../../../core/ui/animated_hero_glow_backdrop.dart';
-import '../../../core/ui/app_colors.dart';
-import '../../../core/ui/app_layout.dart';
-import '../../../core/ui/empty_state.dart';
-import '../../../core/ui/scroll_to_top_button.dart';
+import '../../../core/ui/app_toast.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../../core/utils/locale_text.dart';
+import '../../help/presentation/help_ui.dart';
+import '../../profile/presentation/cargo_profile_ui.dart';
+import '../../training/presentation/training_target.dart';
 import '../data/purchase_blank_model.dart';
 import '../data/purchase_blanks_provider.dart';
-import 'purchase_blank_ui.dart';
+import 'procurement_ui.dart';
 import 'widgets/blank_status_badge.dart';
 
 class PurchaseBlanksScreen extends ConsumerStatefulWidget {
@@ -23,427 +22,362 @@ class PurchaseBlanksScreen extends ConsumerStatefulWidget {
 }
 
 class _PurchaseBlanksScreenState extends ConsumerState<PurchaseBlanksScreen> {
-  final ScrollController _scrollController = ScrollController();
-  PurchaseBlankStatus? _selectedStatus;
+  final _scroll = ScrollController();
+  PurchaseBlankStatus? _status;
+  bool _initialLoad = true;
+  bool _creating = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(purchaseBlanksProvider.notifier).loadBlanks();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await _reload();
+      if (mounted) setState(() => _initialLoad = false);
     });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _reload() => ref.read(purchaseBlanksProvider.notifier).reload();
+
+  Future<void> _createBlank() async {
+    if (_creating) return;
+    setState(() => _creating = true);
+    try {
+      final blank = await ref
+          .read(purchaseBlanksProvider.notifier)
+          .createBlank();
+      if (!mounted) return;
+      if (blank == null) {
+        await _reload();
+        if (!mounted) return;
+        AppToast.showFromSnackBar(
+          context,
+          SnackBar(
+            content: Text(
+              tr(
+                context,
+                ru: 'Не удалось подтвердить создание. Проверьте список бланков.',
+                zh: '无法确认是否已创建，请查看表单列表。',
+              ),
+            ),
+          ),
+        );
+        return;
+      }
+      context.push('/purchase-blanks/${blank.id}');
+    } finally {
+      if (mounted) setState(() => _creating = false);
+    }
+  }
+
+  Future<void> _showFilter() async {
+    final choice = await showCargoProfileSheet<(PurchaseBlankStatus?,)>(
+      context,
+      (_) => _StatusFilter(initial: _status),
+    );
+    if (!mounted || choice == null) return;
+    setState(() => _status = choice.$1);
   }
 
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(purchaseBlanksProvider);
-    final topPad = AppLayout.topBarTotalHeight(context);
-    final bottomPad = AppLayout.bottomScrollPadding(context);
-
-    // Загрузка
-    if (state.isLoading && state.blanks.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    // Ошибка
-    if (state.error != null && state.blanks.isEmpty) {
-      return EmptyState(
-        icon: Icons.error_outline,
-        title: 'Ошибка загрузки',
-        message: state.error!,
-      );
-    }
-
-    final blanks = _selectedStatus == null
-        ? state.blanks
-        : state.blanks.where((b) => b.status == _selectedStatus).toList();
-
-    return Stack(
+    final design = CargoDesign(context);
+    final loading = (_initialLoad || state.isLoading) && state.blanks.isEmpty;
+    final failed = state.error != null && state.blanks.isEmpty;
+    final empty = state.blanks.isEmpty && !loading && !failed;
+    final selected = state.blanks
+        .where((blank) => _status == null || blank.status == _status)
+        .toList();
+    final onCreate = _creating ? null : _createBlank;
+    final icon = CargoIcon(
+      'procurementPlus',
+      width: empty ? 18 : 17,
+      height: empty ? 18 : 17,
+      color: empty ? design.onAccent : design.ink,
+    );
+    return HelpPageList(
+      controller: _scroll,
+      onRefresh: _reload,
       children: [
-        RefreshIndicator(
-          onRefresh: () => ref.read(purchaseBlanksProvider.notifier).reload(),
-          color: context.brandPrimary,
-          child: ListView(
-            controller: _scrollController,
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(
-              16,
-              topPad * 0.7 + 16,
-              16,
-              bottomPad + 16,
-            ),
-            children: [
-              _buildHeader(context),
-              const SizedBox(height: 15),
-              _buildFilters(context),
-              const SizedBox(height: 15),
-              if (state.blanks.isEmpty)
-                _buildEmptyCard(
-                  context,
-                  title: 'Нет бланков',
-                  message: 'Создайте первый бланк на выкуп товара',
-                )
-              else if (blanks.isEmpty)
-                _buildEmptyCard(
-                  context,
-                  title: 'По фильтру ничего нет',
-                  message: 'Выберите другой статус или создайте новый бланк',
-                )
-              else
-                ...blanks.map(
-                  (blank) => Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: _BlankCard(
-                      blank: blank,
-                      trainingTarget: identical(blank, blanks.first),
-                    ),
+        ProcurementHeader(tr(context, ru: 'Выкуп по бланку', zh: '表单代购')),
+        const SizedBox(height: 17),
+        if (loading || failed || empty)
+          HelpStateCard(
+            icon: 'procurementBlank',
+            title: loading
+                ? tr(context, ru: 'Загружаем бланки', zh: '正在加载表单')
+                : failed
+                ? tr(context, ru: 'Не удалось загрузить бланки', zh: '无法加载表单')
+                : tr(context, ru: 'Бланков пока нет', zh: '暂无表单'),
+            message: loading
+                ? null
+                : failed
+                ? tr(
+                    context,
+                    ru: 'Проверьте подключение к интернету.',
+                    zh: '请检查网络连接。',
+                  )
+                : tr(
+                    context,
+                    ru: 'Создайте бланк, чтобы передать менеджеру ссылки на товары.',
+                    zh: '创建表单，将商品链接发送给客服。',
                   ),
-                ),
-            ],
-          ),
-        ),
-        ScrollToTopButton(controller: _scrollController),
-      ],
-    );
-  }
-
-  Widget _buildHeader(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const PurchaseBlankPageHeader(title: 'Выкуп по бланку'),
-        const SizedBox(height: 12),
-        _PurchaseBlanksHero(onCreate: _createBlank),
-      ],
-    );
-  }
-
-  Widget _buildFilters(BuildContext context) {
-    final allStatuses = [null, ...PurchaseBlankStatus.values];
-    final labels = {
-      null: 'Все',
-      PurchaseBlankStatus.newBlank: 'Новые',
-      PurchaseBlankStatus.submitted: 'Отправлены',
-      PurchaseBlankStatus.inProgress: 'В работе',
-      PurchaseBlankStatus.completed: 'Выполнены',
-      PurchaseBlankStatus.cancelled: 'Отменены',
-    };
-
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: PurchaseBlankUi.cardDecoration(),
-      child: SizedBox(
-        height: 40,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: allStatuses.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 8),
-          itemBuilder: (context, i) {
-            final status = allStatuses[i];
-            final isSelected = _selectedStatus == status;
-            final color = status?.color ?? context.brandPrimary;
-
-            return Material(
-              type: MaterialType.transparency,
-              borderRadius: BorderRadius.circular(14),
-              child: InkWell(
-                onTap: () => setState(() => _selectedStatus = status),
-                borderRadius: BorderRadius.circular(14),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  height: 40,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: isSelected ? color : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: isSelected
-                          ? color
-                          : Colors.black.withValues(alpha: 0.035),
-                    ),
-                  ),
-                  child: Text(
-                    labels[status] ?? '',
-                    style: TextStyle(
-                      color: isSelected ? Colors.white : AppColors.textPrimary,
-                      fontFamily: 'Gilroy',
-                      fontSize: 13,
-                      height: 15 / 13,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEmptyCard(
-    BuildContext context, {
-    required String title,
-    required String message,
-  }) {
-    return Container(
-      decoration: PurchaseBlankUi.cardDecoration(),
-      padding: const EdgeInsets.all(18),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: context.brandPrimary.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Icon(
-              Icons.description_rounded,
-              color: context.brandPrimary,
-              size: 24,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            loading: loading,
+            onRetry: failed ? _reload : null,
+          )
+        else ...[
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 46),
+            child: Row(
+              spacing: 10,
               children: [
-                Text(title, style: PurchaseBlankUi.sectionTitleStyle),
-                const SizedBox(height: 4),
-                Text(
-                  message,
-                  style: PurchaseBlankUi.bodyStyle.copyWith(
-                    color: PurchaseBlankUi.mutedTextColor,
+                Expanded(
+                  child: OutlinedButton(
+                    style:
+                        procurementOutline(
+                          context,
+                          height: 42,
+                          radius: 11,
+                          size: 13,
+                        ).copyWith(
+                          padding: const WidgetStatePropertyAll(
+                            EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                        ),
+                    onPressed: _showFilter,
+                    child: Row(
+                      spacing: 7,
+                      children: [
+                        CargoIcon(
+                          'procurementFilter',
+                          width: 19,
+                          height: 19,
+                          color: design.ink,
+                        ),
+                        Expanded(
+                          child: Text(
+                            _status?.localizedLabel(context) ??
+                                tr(context, ru: 'Все статусы', zh: '全部状态'),
+                          ),
+                        ),
+                        CargoIcon(
+                          'procurementDown',
+                          width: 17,
+                          height: 17,
+                          color: design.ink,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                TrainingTarget(
+                  id: 'purchase.create',
+                  child: OutlinedButton.icon(
+                    style: procurementOutline(
+                      context,
+                      height: 42,
+                      radius: 10,
+                      size: 13,
+                    ),
+                    onPressed: onCreate,
+                    icon: icon,
+                    label: Text(tr(context, ru: 'Новый бланк', zh: '新建表单')),
                   ),
                 ),
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _createBlank() async {
-    final blank = await ref.read(purchaseBlanksProvider.notifier).createBlank();
-    if (blank != null && mounted) {
-      context.push('/purchase-blanks/${blank.id}');
-    }
-  }
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
-}
-
-class _PurchaseBlanksHero extends StatelessWidget {
-  final VoidCallback onCreate;
-
-  const _PurchaseBlanksHero({required this.onCreate});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        gradient: context.brandGradient,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: context.brandPrimary.withValues(alpha: 0.22),
-            blurRadius: 28,
-            spreadRadius: -12,
-            offset: const Offset(0, 16),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Stack(
-          children: [
-            const Positioned.fill(child: AnimatedHeroGlowBackdrop()),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 58,
-                        height: 58,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.22),
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.assignment_rounded,
-                          color: Colors.white,
-                          size: 30,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Быстрый выкуп товаров',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontFamily: 'Gilroy',
-                                fontSize: 22,
-                                height: 1.04,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: -0.25,
-                              ),
-                            ),
-                            SizedBox(height: 7),
-                            Text(
-                              'Добавьте ссылки, количество и цену — менеджер проверит бланк и оформит выкуп.',
-                              style: TextStyle(
-                                color: Color(0xE6FFFFFF),
-                                fontFamily: 'Gilroy',
-                                fontSize: 13,
-                                height: 1.2,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: TrainingTarget(
-                      id: 'purchase.create',
-                      child: FilledButton.icon(
-                        onPressed: onCreate,
-                        icon: const Icon(Icons.add_rounded, size: 21),
-                        label: const Text(
-                          'Создать новый бланк',
-                          style: TextStyle(
-                            fontFamily: 'Gilroy',
-                            fontSize: 15,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: context.brandPrimary,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+          for (final (index, blank) in selected.indexed) ...[
+            const SizedBox(height: 17),
+            _BlankCard(blank: blank, trainingTarget: index == 0),
+          ],
+          if (selected.isEmpty) ...[
+            const SizedBox(height: 17),
+            HelpStateCard(
+              icon: 'procurementBlank',
+              title: tr(
+                context,
+                ru: 'Бланков с этим статусом нет',
+                zh: '此状态下没有表单',
+              ),
+              message: tr(
+                context,
+                ru: 'Выберите другой статус.',
+                zh: '请选择其他状态。',
               ),
             ),
           ],
-        ),
+        ],
+        if (empty) ...[
+          const SizedBox(height: 17),
+          TrainingTarget(
+            id: 'purchase.create',
+            child: FilledButton.icon(
+              style: procurementFilled(context),
+              onPressed: onCreate,
+              icon: icon,
+              label: Text(tr(context, ru: 'Создать бланк', zh: '创建表单')),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _StatusFilter extends StatefulWidget {
+  const _StatusFilter({required this.initial});
+  final PurchaseBlankStatus? initial;
+
+  @override
+  State<_StatusFilter> createState() => _StatusFilterState();
+}
+
+class _StatusFilterState extends State<_StatusFilter> {
+  late PurchaseBlankStatus? _selected = widget.initial;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    return CargoProfileSheet(
+      title: tr(context, ru: 'Статус бланка', zh: '表单状态'),
+      footer: ProcurementActions(
+        cancelLabel: tr(context, ru: 'Сбросить', zh: '重置'),
+        confirmLabel: tr(context, ru: 'Показать бланки', zh: '显示表单'),
+        onCancel: () => Navigator.of(context).pop((null,)),
+        onConfirm: () => Navigator.of(context).pop((_selected,)),
+      ),
+      child: CargoProfileCard(
+        children: [
+          for (final status in [null, ...PurchaseBlankStatus.values]) ...[
+            if (status != null) const CargoProfileDivider(),
+            Semantics(
+              selected: _selected == status,
+              button: true,
+              child: Material(
+                color: _selected == status ? design.inset : design.surface,
+                child: InkWell(
+                  onTap: () => setState(() => _selected = status),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 42),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      child: Row(
+                        spacing: 9,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              status?.localizedLabel(context) ??
+                                  tr(context, ru: 'Все статусы', zh: '全部状态'),
+                              style: design.text(
+                                14,
+                                FontWeight.w700,
+                                lineHeight: 19,
+                              ),
+                            ),
+                          ),
+                          Container(
+                            width: 20,
+                            height: 20,
+                            decoration: BoxDecoration(
+                              color: _selected == status
+                                  ? design.accent
+                                  : design.surface,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: _selected == status
+                                    ? design.accent
+                                    : design.border,
+                              ),
+                            ),
+                            child: _selected == status
+                                ? CargoIcon(
+                                    'procurementCheck',
+                                    width: 14,
+                                    height: 14,
+                                    color: design.onAccent,
+                                  )
+                                : null,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
 }
 
-// ── Карточка бланка ─────────────────────────────────────────
-
 class _BlankCard extends StatelessWidget {
-  final PurchaseBlank blank;
-
-  final bool trainingTarget;
-
   const _BlankCard({required this.blank, required this.trainingTarget});
+
+  final PurchaseBlank blank;
+  final bool trainingTarget;
 
   @override
   Widget build(BuildContext context) {
-    final dateFormat = DateFormat('dd.MM.yyyy HH:mm');
-    final requestNumber = Text(
-      'Бланк #${blank.id}',
-      style: const TextStyle(
-        color: AppColors.textPrimary,
-        fontFamily: 'Gilroy',
-        fontSize: 18,
-        height: 22 / 18,
-        fontWeight: FontWeight.w900,
-      ),
+    final design = CargoDesign(context);
+    final id = '№${blank.id}';
+    final title = Text(
+      tr(context, ru: 'Бланк $id', zh: '表单 $id'),
+      style: design.text(18, FontWeight.w800, lineHeight: 23),
     );
-
-    return Container(
-      decoration: PurchaseBlankUi.cardDecoration(),
-      child: Material(
-        type: MaterialType.transparency,
-        borderRadius: BorderRadius.circular(24),
-        child: InkWell(
+    return CargoProfileCard(
+      hasEdgeCutouts: true,
+      radius: 16,
+      children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(16),
           onTap: () => context.push('/purchase-blanks/${blank.id}'),
-          borderRadius: BorderRadius.circular(24),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: Row(
+                  spacing: 8,
                   children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: context.brandPrimary.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        Icons.assignment_rounded,
-                        color: context.brandPrimary,
-                        size: 24,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 2,
                         children: [
-                          trainingTarget
-                              ? TrainingTarget(
-                                  id: 'purchase.request.open',
-                                  child: requestNumber,
-                                )
-                              : requestNumber,
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.add_circle_outline_rounded,
-                                size: 15,
-                                color: AppColors.textSecondary,
-                              ),
-                              const SizedBox(width: 5),
-                              Flexible(
-                                child: Text(
-                                  dateFormat.format(blank.createdAt),
-                                  style: const TextStyle(
-                                    color: AppColors.textSecondary,
-                                    fontFamily: 'Gilroy',
-                                    fontSize: 12,
-                                    height: 14 / 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ],
+                          if (trainingTarget)
+                            TrainingTarget(
+                              id: 'purchase.request.open',
+                              child: title,
+                            )
+                          else
+                            title,
+                          Text(
+                            procurementDate(
+                              context,
+                              blank.createdAt,
+                              withTime: true,
+                            ),
+                            style: design.text(
+                              12,
+                              FontWeight.w700,
+                              color: design.secondary,
+                              lineHeight: 16,
+                            ),
                           ),
                         ],
                       ),
@@ -451,170 +385,30 @@ class _BlankCard extends StatelessWidget {
                     BlankStatusBadge(status: blank.status, compact: true),
                   ],
                 ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: Colors.black.withValues(alpha: 0.025),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      _StatItem(
-                        icon: Icons.shopping_bag_rounded,
-                        label: 'Товаров',
-                        value: '${blank.itemsCount}',
-                      ),
-                      const SizedBox(width: 12),
-                      _StatItem(
-                        icon: Icons.currency_yuan_rounded,
-                        label: 'Сумма ¥',
-                        value: blank.clientTotalCny > 0
-                            ? '¥${blank.clientTotalCny.toStringAsFixed(2)}'
-                            : '—',
-                      ),
-                      if (blank.totalAmountRub != null) ...[
-                        const SizedBox(width: 12),
-                        _StatItem(
-                          icon: Icons.currency_ruble_rounded,
-                          label: 'Итого ₽',
-                          value: '₽${blank.totalAmountRub!.toStringAsFixed(0)}',
-                        ),
-                      ],
-                    ],
+              ),
+              CargoPerforation(
+                background: procurementPageBackground(design),
+                height: 10,
+                lineInset: 12,
+                strokeWidth: 1,
+              ),
+              ProcurementMetrics([
+                (
+                  tr(context, ru: 'Товары', zh: '商品'),
+                  procurementPositions(context, blank.itemsCount),
+                ),
+                (
+                  tr(context, ru: 'Сумма', zh: '金额'),
+                  procurementAmount(
+                    context,
+                    blank.totalAmountCny ?? blank.clientTotalCny,
                   ),
                 ),
-                if (blank.employeeComment != null &&
-                    blank.employeeComment!.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.blue.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: Colors.blue.withValues(alpha: 0.16),
-                      ),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.comment_rounded,
-                          size: 16,
-                          color: Colors.blue.shade700,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            blank.employeeComment!,
-                            style: TextStyle(
-                              fontFamily: 'Gilroy',
-                              fontSize: 12.5,
-                              height: 1.22,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.blue.shade700,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Text(
-                      'Открыть бланк',
-                      style: TextStyle(
-                        color: context.brandPrimary,
-                        fontFamily: 'Gilroy',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      color: context.brandPrimary,
-                      size: 22,
-                    ),
-                  ],
-                ),
-              ],
-            ),
+              ]),
+            ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _StatItem extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-
-  const _StatItem({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 28,
-            height: 28,
-            decoration: BoxDecoration(
-              color: context.brandPrimary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Icon(icon, size: 15, color: context.brandPrimary),
-          ),
-          const SizedBox(width: 7),
-          Flexible(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontFamily: 'Gilroy',
-                    fontSize: 10,
-                    height: 12 / 10,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontFamily: 'Gilroy',
-                    fontSize: 13,
-                    height: 15 / 13,
-                    fontWeight: FontWeight.w900,
-                    color: AppColors.textPrimary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }

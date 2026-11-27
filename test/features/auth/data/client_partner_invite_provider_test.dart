@@ -124,10 +124,7 @@ void main() {
     expect(state.registrationIdempotencyKey, key);
     expect(state.hasPendingInvite, isTrue);
     expect(state.blocksRegistration, isTrue);
-    expect(
-      state.error,
-      'Ссылка больше не активна. Попросите партнёра отправить новую.',
-    );
+    expect(state.failure, ClientPartnerInviteFailure.expired);
   });
 
   test('повторяет проверку после сетевой ошибки без смены ключа', () async {

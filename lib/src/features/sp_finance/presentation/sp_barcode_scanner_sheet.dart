@@ -4,21 +4,28 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import 'sp_finance_ui.dart';
+import 'sp_workflow_ui.dart';
 
 typedef SpBarcodeScannerLauncher =
     Future<String?> Function(BuildContext context);
 
-Future<String?> showSpBarcodeScannerSheet(BuildContext context) {
+Future<String?> showSpBarcodeScannerSheet(
+  BuildContext context, {
+  bool track = false,
+}) {
   return showSpFinanceModalSheet<String>(
     context: context,
-    builder: (_) => const _SpBarcodeScannerSheet(),
+    builder: (_) => _SpBarcodeScannerSheet(track: track),
   );
 }
 
 class _SpBarcodeScannerSheet extends StatefulWidget {
-  const _SpBarcodeScannerSheet();
+  const _SpBarcodeScannerSheet({required this.track});
+
+  final bool track;
 
   @override
   State<_SpBarcodeScannerSheet> createState() => _SpBarcodeScannerSheetState();
@@ -118,8 +125,154 @@ class _SpBarcodeScannerSheetState extends State<_SpBarcodeScannerSheet> {
     }
   }
 
+  Widget _trackScan() {
+    final design = CargoDesign(context);
+    String t(String ru, String zh) => tr(context, ru: ru, zh: zh);
+    return ValueListenableBuilder<MobileScannerState>(
+      valueListenable: _controller,
+      builder: (context, state, _) {
+        final unavailable = state.error != null;
+        return SpFinanceModalSurface(
+          title: unavailable
+              ? t('Нет доступа к камере', '无法访问相机')
+              : t('Сканировать трек', '扫描运单'),
+          icon: Icons.qr_code_scanner,
+          showCloseButton: false,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+          body: SingleChildScrollView(
+            child: unavailable
+                ? DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: design.dark
+                          ? design.inset
+                          : const Color(0xFFFFF0D1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 10,
+                        children: [
+                          Container(
+                            width: 31,
+                            height: 31,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: design.surface,
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Icon(
+                              Icons.info_outline,
+                              size: 18,
+                              color: design.statusInk('in_assembly'),
+                            ),
+                          ),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: 2,
+                              children: [
+                                Text(
+                                  t('Камера закрыта для приложения', '相机权限未开启'),
+                                  style: design.text(
+                                    15,
+                                    FontWeight.w800,
+                                    lineHeight: 19,
+                                    color: design.statusInk('in_assembly'),
+                                  ),
+                                ),
+                                Text(
+                                  t(
+                                    'Разрешите доступ в настройках или введите трек-номер вручную.',
+                                    '请在设置中授权或手动输入运单号。',
+                                  ),
+                                  style: design.text(
+                                    13,
+                                    FontWeight.w600,
+                                    lineHeight: 18,
+                                    color: design.secondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 12,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: SizedBox(
+                          height: 212,
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final window = Rect.fromLTWH(
+                                24,
+                                30,
+                                constraints.maxWidth - 48,
+                                154,
+                              );
+                              return Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  ColoredBox(
+                                    color: const Color(0xFF25231F),
+                                    child: MobileScanner(
+                                      controller: _controller,
+                                      scanWindow: window,
+                                      onDetect: _onDetect,
+                                      errorBuilder: (_, _) =>
+                                          const SizedBox.expand(),
+                                    ),
+                                  ),
+                                  IgnorePointer(
+                                    child: CustomPaint(
+                                      painter: _TrackScanCorners(
+                                        window,
+                                        design.accent,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                      Text(
+                        t(
+                          'Наведите камеру на штрихкод посылки.',
+                          '将相机对准包裹条形码。',
+                        ),
+                        style: design.text(
+                          14,
+                          FontWeight.w600,
+                          lineHeight: 19,
+                          color: design.secondary,
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+          footer: SpWorkflowButton(
+            t('Ввести номер вручную', '手动输入运单号'),
+            icon: 'profileEdit',
+            outline: !unavailable,
+            onPressed: () => _accept(''),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.track) return _trackScan();
     return SafeArea(
       top: false,
       child: Container(
@@ -135,14 +288,17 @@ class _SpBarcodeScannerSheetState extends State<_SpBarcodeScannerSheet> {
               padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.qr_code_scanner_rounded,
-                    color: context.brandPrimary,
-                  ),
+                  Icon(Icons.qr_code_scanner_rounded, color: context.brandInk),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      tr(context, ru: 'Сканировать штрихкод', zh: '扫描条形码'),
+                      widget.track
+                          ? tr(context, ru: 'Сканировать трек', zh: '扫描运单')
+                          : tr(
+                              context,
+                              ru: 'Сканировать штрихкод',
+                              zh: '扫描条形码',
+                            ),
                       style: const TextStyle(
                         color: Colors.white,
                         fontFamily: 'Gilroy',
@@ -249,4 +405,30 @@ class _SpBarcodeScannerSheetState extends State<_SpBarcodeScannerSheet> {
       ),
     );
   }
+}
+
+class _TrackScanCorners extends CustomPainter {
+  const _TrackScanCorners(this.window, this.color);
+  final Rect window;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 2;
+    for (final (corner, dx, dy) in [
+      (window.topLeft, 24.0, 24.0),
+      (window.topRight, -24.0, 24.0),
+      (window.bottomLeft, 24.0, -24.0),
+      (window.bottomRight, -24.0, -24.0),
+    ]) {
+      canvas.drawLine(corner, corner.translate(dx, 0), paint);
+      canvas.drawLine(corner, corner.translate(0, dy), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TrackScanCorners oldDelegate) =>
+      window != oldDelegate.window || color != oldDelegate.color;
 }

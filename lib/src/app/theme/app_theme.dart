@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/ui/agent_palette.dart';
 import '../../core/ui/app_colors.dart';
 import '../../core/ui/app_input_decoration.dart';
 
@@ -13,22 +14,97 @@ class AppTheme {
   }
 
   /// Создать тему с динамическими цветами бренда
-  static ThemeData lightWithColors(BrandColors brand) {
+  static ThemeData lightWithColors(BrandColors brand) =>
+      _withColors(brand, Brightness.light);
+
+  static ThemeData darkWithColors(BrandColors brand) =>
+      _withColors(brand, Brightness.dark);
+
+  static ThemeData _withColors(BrandColors legacy, Brightness brightness) {
+    final palette = AgentPalette.forPreset(legacy.themePreset, brightness);
+    final brand = palette == null ? legacy : BrandColors.fromPalette(palette);
+    final dark = brightness == Brightness.dark;
+    final surface =
+        palette?.surface ?? (dark ? const Color(0xFF262420) : Colors.white);
+    final ink =
+        palette?.ink ??
+        (dark ? const Color(0xFFF7F3EC) : AppColors.textPrimary);
+    final secondary =
+        palette?.secondary ??
+        (dark ? const Color(0xFFCEC9BB) : AppColors.textSecondary);
+    final border =
+        palette?.border ??
+        (dark ? const Color(0xFF565146) : Colors.white.withValues(alpha: 0.70));
+    final accentInk = palette?.foregroundOn(surface) ?? brand.primary;
     final base = ThemeData(
       useMaterial3: true,
       fontFamily: 'Gilroy',
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: brand.primary,
-        brightness: Brightness.light,
-      ).copyWith(primary: brand.primary, secondary: brand.primaryLight),
+      extensions: [if (palette != null) palette],
+      colorScheme:
+          ColorScheme.fromSeed(
+            seedColor: brand.primary,
+            brightness: brightness,
+          ).copyWith(
+            primary: brand.primary,
+            secondary: brand.primaryLight,
+            onPrimary: palette?.onPrimary,
+            onSecondary: palette?.onPrimary,
+            surface: palette != null || dark ? surface : null,
+            surfaceContainerLowest: palette?.background,
+            surfaceContainerLow: palette?.inset,
+            surfaceContainer: palette?.inset,
+            surfaceContainerHigh: palette?.muted,
+            surfaceContainerHighest: palette?.muted,
+            onSurface: palette != null || dark ? ink : null,
+            onSurfaceVariant: palette != null || dark ? secondary : null,
+            outline: palette != null || dark ? border : null,
+            outlineVariant: palette?.border,
+          ),
     );
 
     return base.copyWith(
-      scaffoldBackgroundColor: Colors.transparent,
-      textTheme: base.textTheme.apply(fontFamily: 'Gilroy'),
+      scaffoldBackgroundColor: palette?.background ?? Colors.transparent,
+      textTheme: base.textTheme.apply(
+        fontFamily: 'Gilroy',
+        bodyColor: palette?.ink,
+        displayColor: palette?.ink,
+      ),
       primaryTextTheme: base.primaryTextTheme.apply(fontFamily: 'Gilroy'),
-      cupertinoOverrideTheme: const CupertinoThemeData(
-        textTheme: CupertinoTextThemeData(
+      dialogTheme: palette == null
+          ? null
+          : DialogThemeData(
+              backgroundColor: surface,
+              surfaceTintColor: Colors.transparent,
+            ),
+      bottomSheetTheme: palette == null
+          ? null
+          : BottomSheetThemeData(
+              backgroundColor: surface,
+              modalBackgroundColor: surface,
+              surfaceTintColor: Colors.transparent,
+              dragHandleColor: border,
+            ),
+      popupMenuTheme: palette == null
+          ? null
+          : PopupMenuThemeData(
+              color: surface,
+              surfaceTintColor: Colors.transparent,
+            ),
+      progressIndicatorTheme: palette == null
+          ? null
+          : ProgressIndicatorThemeData(color: accentInk),
+      textSelectionTheme: palette == null
+          ? null
+          : TextSelectionThemeData(
+              cursorColor: accentInk,
+              selectionHandleColor: accentInk,
+              selectionColor: accentInk.withValues(alpha: .24),
+            ),
+      cupertinoOverrideTheme: CupertinoThemeData(
+        primaryColor: palette == null ? null : accentInk,
+        barBackgroundColor: palette?.surface,
+        scaffoldBackgroundColor: palette?.background,
+        textTheme: const CupertinoTextThemeData(
           textStyle: TextStyle(fontFamily: 'Gilroy'),
           actionTextStyle: TextStyle(fontFamily: 'Gilroy'),
           navTitleTextStyle: TextStyle(fontFamily: 'Gilroy'),
@@ -37,10 +113,10 @@ class AppTheme {
           dateTimePickerTextStyle: TextStyle(fontFamily: 'Gilroy'),
         ),
       ),
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
-        foregroundColor: AppColors.textPrimary,
+        foregroundColor: ink,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
@@ -54,42 +130,50 @@ class AppTheme {
             fontFamily: 'Gilroy',
             fontSize: 12,
             fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-            color: isSelected ? brand.primary : AppColors.textSecondary,
+            color: isSelected ? accentInk : secondary,
           );
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final isSelected = states.contains(WidgetState.selected);
           return IconThemeData(
             size: 24,
-            color: isSelected ? brand.primary : AppColors.textSecondary,
+            color: isSelected ? accentInk : secondary,
           );
         }),
       ),
       cardTheme: CardThemeData(
-        color: Colors.white.withValues(alpha: 0.72),
+        color:
+            palette?.surface ??
+            (dark ? surface : Colors.white.withValues(alpha: 0.72)),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: BorderSide(
-            color: Colors.white.withValues(alpha: 0.45),
+            color:
+                palette?.border ??
+                (dark ? border : Colors.white.withValues(alpha: 0.45)),
             width: 0.8,
           ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.75),
+        fillColor:
+            palette?.surface ??
+            (dark ? surface : Colors.white.withValues(alpha: 0.75)),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
           vertical: 12,
         ),
-        border: appInputBorder(Colors.white.withValues(alpha: 0.70)),
-        enabledBorder: appInputBorder(Colors.white.withValues(alpha: 0.70)),
-        focusedBorder: appInputBorder(brand.primary, width: 1.5),
+        border: appInputBorder(border),
+        enabledBorder: appInputBorder(border),
+        focusedBorder: appInputBorder(accentInk, width: 1.5),
         errorBorder: appInputBorder(const Color(0xFFE53935)),
         focusedErrorBorder: appInputBorder(const Color(0xFFE53935), width: 1.5),
-        disabledBorder: appInputBorder(Colors.white.withValues(alpha: 0.45)),
+        disabledBorder: appInputBorder(
+          dark ? border : Colors.white.withValues(alpha: 0.45),
+        ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: ButtonStyle(
@@ -105,7 +189,9 @@ class AppTheme {
             }
             return brand.primary;
           }),
-          foregroundColor: WidgetStateProperty.all(Colors.white),
+          foregroundColor: WidgetStateProperty.all(
+            palette?.onPrimary ?? Colors.white,
+          ),
           shape: WidgetStateProperty.all(
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           ),
@@ -132,7 +218,7 @@ class AppTheme {
         style: ButtonStyle(
           backgroundColor: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.disabled)) {
-              return Colors.white.withValues(alpha: 0.5);
+              return surface.withValues(alpha: 0.5);
             }
             if (states.contains(WidgetState.pressed)) {
               return brand.primary.withValues(alpha: 0.1);
@@ -140,13 +226,13 @@ class AppTheme {
             if (states.contains(WidgetState.hovered)) {
               return brand.primary.withValues(alpha: 0.05);
             }
-            return Colors.white;
+            return surface;
           }),
           foregroundColor: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.disabled)) {
               return brand.primary.withValues(alpha: 0.5);
             }
-            return brand.primary;
+            return accentInk;
           }),
           side: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.disabled)) {
@@ -155,7 +241,7 @@ class AppTheme {
                 width: 1.5,
               );
             }
-            return BorderSide(color: brand.primary, width: 1.5);
+            return BorderSide(color: accentInk, width: 1.5);
           }),
           shape: WidgetStateProperty.all(
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -178,7 +264,7 @@ class AppTheme {
             if (states.contains(WidgetState.disabled)) {
               return brand.primary.withValues(alpha: 0.5);
             }
-            return brand.primary;
+            return accentInk;
           }),
           textStyle: WidgetStateProperty.all(
             const TextStyle(

@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
@@ -49,7 +50,7 @@ class IOSVisualEffectBlur extends StatelessWidget {
       borderRadius: borderRadius,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.08),
+          color: context.appSurface(Colors.white).withValues(alpha: 0.08),
           border: Border.all(
             color: Colors.white.withValues(alpha: 0.5),
             width: 1.0,

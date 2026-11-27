@@ -111,10 +111,10 @@ class _GarageRequestStatusProgressState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Текущий статус',
                           style: TextStyle(
-                            color: AppColors.textSecondary,
+                            color: context.appSecondaryInk,
                             fontFamily: 'Gilroy',
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
@@ -136,8 +136,8 @@ class _GarageRequestStatusProgressState
                           Text(
                             _formatStatusDate(currentDate),
                             key: const ValueKey('garage-current-status-date'),
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
+                            style: TextStyle(
+                              color: context.appSecondaryInk,
                               fontFamily: 'Gilroy',
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
@@ -227,7 +227,7 @@ class _StatusStageRow extends StatelessWidget {
                         ? color
                         : state == _StatusStageState.completed
                         ? color.withValues(alpha: 0.13)
-                        : const Color(0xFFE4E7EC),
+                        : context.appBorder(const Color(0xFFE4E7EC)),
                     shape: BoxShape.circle,
                     border: Border.all(
                       color: current
@@ -248,7 +248,7 @@ class _StatusStageRow extends StatelessWidget {
                         ? Colors.white
                         : state == _StatusStageState.completed
                         ? color
-                        : AppColors.textSecondary,
+                        : context.appSecondaryInk,
                   ),
                 ),
                 if (!isLast)
@@ -257,7 +257,7 @@ class _StatusStageRow extends StatelessWidget {
                     height: 25,
                     color: state == _StatusStageState.completed
                         ? color.withValues(alpha: 0.28)
-                        : const Color(0xFFE4E7EC),
+                        : context.appBorder(const Color(0xFFE4E7EC)),
                   ),
               ],
             ),
@@ -274,10 +274,10 @@ class _StatusStageRow extends StatelessWidget {
                       definition.nameRu,
                       style: TextStyle(
                         color: future
-                            ? AppColors.textSecondary
+                            ? context.appSecondaryInk
                             : current
                             ? color
-                            : AppColors.textPrimary,
+                            : context.appInk,
                         fontFamily: 'Gilroy',
                         fontSize: 12.5,
                         fontWeight: current ? FontWeight.w900 : FontWeight.w700,
@@ -295,8 +295,8 @@ class _StatusStageRow extends StatelessWidget {
                       'garage-status-stage-${definition.code}-date',
                     ),
                     textAlign: TextAlign.right,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
+                    style: TextStyle(
+                      color: context.appSecondaryInk,
                       fontFamily: 'Gilroy',
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
@@ -384,7 +384,7 @@ Color _segmentColor(
   if (index < currentIndex || (currentIndex < 0 && index <= lastReachedIndex)) {
     return context.brandPrimary.withValues(alpha: 0.55);
   }
-  return const Color(0xFFE4E7EC);
+  return context.appBorder(const Color(0xFFE4E7EC));
 }
 
 _StatusStageState _stageState({

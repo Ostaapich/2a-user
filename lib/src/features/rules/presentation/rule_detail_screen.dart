@@ -1,22 +1,19 @@
+import '../../photos/presentation/photo_viewer_screen.dart';
 import 'package:twoalogisticcabineuser/src/core/media/authenticated_media.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:photo_view/photo_view.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:go_router/go_router.dart';
+import '../../help/presentation/help_ui.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/network/api_config.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_toast.dart';
-import '../../../core/ui/app_layout.dart';
-import '../../../core/ui/blurred_media_backdrop.dart';
-import '../../../core/ui/scroll_to_top_button.dart';
 import '../../../core/ui/searchable_document.dart';
-import '../../../core/ui/tutorial_card.dart';
-import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/rules_provider.dart';
-import 'rules_ui.dart';
 
 class RuleDetailScreen extends ConsumerStatefulWidget {
   final String slug;
@@ -37,150 +34,70 @@ class _RuleDetailScreenState extends ConsumerState<RuleDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final asyncItem = ref.watch(ruleItemProvider(widget.slug));
-    final topPad = AppLayout.topBarTotalHeight(context);
-    final bottomPad = AppLayout.bottomScrollPadding(context);
-
-    Future<void> onRefresh() async {
-      ref.invalidate(ruleItemProvider(widget.slug));
-      await ref.read(ruleItemProvider(widget.slug).future);
-    }
-
-    Widget buildFrame({required List<Widget> children}) {
-      return Stack(
-        children: [
-          RefreshIndicator(
-            onRefresh: onRefresh,
-            color: context.brandPrimary,
-            child: ListView(
-              controller: _scrollController,
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(
-                16,
-                topPad * 0.7 + 16,
-                16,
-                bottomPad + 16,
-              ),
-              children: children,
-            ),
-          ),
-          ScrollToTopButton(controller: _scrollController),
-        ],
-      );
-    }
-
-    List<Widget> baseHeader() {
-      return [
-        RulesPageHeader(
-          title: tr(context, ru: 'Правило', zh: '规则'),
-          fallbackRoute: '/rules',
+    final provider = ruleItemProvider(widget.slug);
+    final state = ref.watch(provider);
+    final item = state.value;
+    final design = CargoDesign(context);
+    final rules = ref.watch(rulesListProvider).value;
+    final index = rules?.indexWhere((rule) => rule.slug == widget.slug) ?? -1;
+    final next = rules != null && index >= 0 && index + 1 < rules.length
+        ? rules[index + 1]
+        : null;
+    return HelpPageList(
+      controller: _scrollController,
+      onRefresh: () async {
+        ref.invalidate(provider);
+        await ref.read(provider.future);
+      },
+      children: [
+        HelpPageHeader(
+          item?.title ?? tr(context, ru: 'Правило', zh: '规则'),
+          fallback: '/rules',
         ),
         const SizedBox(height: 12),
-        RulesHeroCard(
-          icon: Icons.rule_rounded,
-          title: tr(context, ru: 'Правила оказания услуг', zh: '服务规则'),
-          subtitle: tr(
-            context,
-            ru: 'Получаем актуальный текст условия.',
-            zh: '正在获取最新规则内容。',
-          ),
-        ),
-        const SizedBox(height: 14),
-      ];
-    }
-
-    return asyncItem.when(
-      loading: () => buildFrame(
-        children: [
-          ...baseHeader(),
-          RulesStateCard(
-            icon: Icons.rule_rounded,
-            title: tr(context, ru: 'Загружаем правило', zh: '正在加载规则'),
-            message: tr(
-              context,
-              ru: 'Получаем актуальный текст правила.',
-              zh: '正在获取规则内容。',
+        if (item == null)
+          HelpStateCard(
+            title: state.hasError
+                ? tr(context, ru: 'Не удалось загрузить правило', zh: '无法加载内容')
+                : state.isLoading
+                ? tr(context, ru: 'Загружаем правило', zh: '正在加载内容')
+                : tr(context, ru: 'Правило не найдено', zh: '未找到内容'),
+            loading: state.isLoading && !state.hasError,
+            onRetry: state.hasError ? () => ref.invalidate(provider) : null,
+          )
+        else ...[
+          if (item.order > 0 || index >= 0) ...[
+            Text(
+              tr(
+                context,
+                ru: 'Пункт ${item.order > 0 ? item.order : index + 1}',
+                zh: '第 ${item.order > 0 ? item.order : index + 1} 条',
+              ),
+              style: design.text(
+                13,
+                FontWeight.w700,
+                color: design.secondary,
+                lineHeight: 18,
+              ),
             ),
-            isLoading: true,
+            const SizedBox(height: 12),
+          ],
+          _RuleContentCard(
+            content: item.content,
+            onImageTap: (url) =>
+                _openImageFullscreen(context, _normalizeImageUrl(url)),
           ),
+          if (next != null) ...[
+            const SizedBox(height: 12),
+            HelpLinkRow(
+              title: tr(context, ru: 'Следующий пункт', zh: '下一条'),
+              titleSize: 15,
+              subtitle: next.title,
+              onTap: () => context.pushReplacement('/rules/${next.slug}'),
+            ),
+          ],
         ],
-      ),
-      error: (e, _) {
-        final errorInfo = ErrorUtils.getErrorInfo(e);
-        return buildFrame(
-          children: [
-            ...baseHeader(),
-            RulesStateCard(
-              icon: errorInfo.icon,
-              title: errorInfo.title,
-              message: errorInfo.message,
-              isError: true,
-            ),
-          ],
-        );
-      },
-      data: (item) {
-        if (item == null) {
-          return buildFrame(
-            children: [
-              ...baseHeader(),
-              RulesStateCard(
-                icon: Icons.article_outlined,
-                title: tr(context, ru: 'Правило не найдено', zh: '未找到规则'),
-                message: tr(
-                  context,
-                  ru: 'Правило могло быть удалено или снято с публикации.',
-                  zh: '该规则可能已被删除或取消发布。',
-                ),
-                isError: true,
-              ),
-            ],
-          );
-        }
-
-        final orderLabel = item.order > 0
-            ? tr(context, ru: 'Пункт ${item.order}', zh: '第 ${item.order} 条')
-            : tr(context, ru: 'Актуальное правило', zh: '最新规则');
-
-        return TutorialScreenWrapper(
-          screenKey: 'rule_detail',
-          steps: const [
-            TutorialStep(
-              icon: Icons.rule_rounded,
-              title: 'Текст правила',
-              description:
-                  'Здесь отображается полное содержание правила. Прокрутите вниз, чтобы прочитать его целиком.',
-            ),
-            TutorialStep(
-              icon: Icons.image_rounded,
-              title: 'Изображения',
-              description:
-                  'Нажмите на любое изображение в правиле, чтобы открыть его на весь экран и увеличить.',
-            ),
-          ],
-          child: buildFrame(
-            children: [
-              RulesPageHeader(
-                title: tr(context, ru: 'Правило', zh: '规则'),
-                fallbackRoute: '/rules',
-              ),
-              const SizedBox(height: 12),
-              RulesHeroCard(
-                icon: Icons.rule_rounded,
-                title: item.title,
-                subtitle: orderLabel,
-                titleMaxLines: null,
-              ),
-              const SizedBox(height: 14),
-              _RuleContentCard(
-                content: item.content,
-                onImageTap: (imageUrl) =>
-                    _openImageFullscreen(context, _normalizeImageUrl(imageUrl)),
-              ),
-            ],
-          ),
-        );
-      },
+      ],
     );
   }
 
@@ -191,11 +108,7 @@ class _RuleDetailScreenState extends ConsumerState<RuleDetailScreen> {
   }
 
   void _openImageFullscreen(BuildContext context, String imageUrl) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => _FullscreenImageViewer(imageUrl: imageUrl),
-      ),
-    );
+    PhotoViewerScreen.openImage(context, imageUrl: imageUrl);
   }
 }
 
@@ -209,95 +122,82 @@ class _RuleContentCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasContent = content.trim().isNotEmpty;
 
-    return Container(
-      decoration: RulesUi.cardDecoration(),
-      padding: const EdgeInsets.all(16),
-      child: hasContent
-          ? SearchableDocument(
-              contentIdentity: content,
-              child: MarkdownBody(
-                data: content,
-                selectable: true,
-                styleSheet: _markdownStyleSheet(context),
-                onTapLink: (text, href, title) async {
-                  final uri = Uri.tryParse(href ?? '');
-                  var opened = false;
-                  try {
-                    if (uri != null &&
-                        const {
-                          'https',
-                          'http',
-                          'mailto',
-                          'tel',
-                        }.contains(uri.scheme)) {
-                      opened = await launchUrl(
-                        uri,
-                        mode: LaunchMode.externalApplication,
-                      );
-                    }
-                  } catch (_) {
-                    /* A missing handler is actionable in the reader. */
-                  }
-                  if (!context.mounted) return;
-                  if (!opened) {
-                    AppToast.show(
-                      context,
-                      tr(
-                        context,
-                        ru: 'Не удалось открыть ссылку. Попробуйте открыть её в браузере.',
-                        zh: '无法打开链接，请尝试在浏览器中打开。',
-                      ),
-                      isError: true,
-                    );
-                  }
-                },
-                imageBuilder: (uri, title, alt) {
-                  final raw = uri.toString();
-                  final imageUrl =
-                      raw.startsWith('http://') || raw.startsWith('https://')
-                      ? raw
-                      : ApiConfig.getMediaUrl(raw);
-                  return _RuleMarkdownImage(
-                    imageUrl: imageUrl,
-                    onTap: () => onImageTap(imageUrl),
-                  );
-                },
-              ),
-            )
-          : Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: RulesUi.softDecoration(),
-              child: Text(
+    final design = CargoDesign(context);
+    if (!hasContent) {
+      return Container(
+        decoration: design.box(radius: 15),
+        padding: const EdgeInsets.all(14),
+        child: Text(
+          tr(context, ru: 'Текст пока не опубликован.', zh: '内容尚未发布。'),
+          style: design.text(14, FontWeight.w600, color: design.secondary),
+        ),
+      );
+    }
+    return SearchableDocument(
+      cargo: true,
+      contentIdentity: content,
+      child: Container(
+        decoration: design.box(radius: 15),
+        padding: const EdgeInsets.all(14),
+        child: MarkdownBody(
+          data: content,
+          selectable: true,
+          styleSheet: _markdownStyleSheet(context),
+          onTapLink: (text, href, title) async {
+            final uri = Uri.tryParse(href ?? '');
+            var opened = false;
+            try {
+              if (uri != null &&
+                  const {
+                    'https',
+                    'http',
+                    'mailto',
+                    'tel',
+                  }.contains(uri.scheme)) {
+                opened = await launchUrl(
+                  uri,
+                  mode: LaunchMode.externalApplication,
+                );
+              }
+            } catch (_) {
+              /* A missing handler is actionable in the reader. */
+            }
+            if (!context.mounted) return;
+            if (!opened) {
+              AppToast.show(
+                context,
                 tr(
                   context,
-                  ru: 'Текст правила пока не заполнен.',
-                  zh: '规则内容暂未填写。',
+                  ru: 'Не удалось открыть ссылку. Попробуйте открыть её в браузере.',
+                  zh: '无法打开链接，请尝试在浏览器中打开。',
                 ),
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontFamily: 'Gilroy',
-                  fontSize: 13.5,
-                  height: 1.2,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
+                isError: true,
+              );
+            }
+          },
+          imageBuilder: (uri, title, alt) {
+            final raw = uri.toString();
+            final imageUrl =
+                raw.startsWith('http://') || raw.startsWith('https://')
+                ? raw
+                : ApiConfig.getMediaUrl(raw);
+            return _RuleMarkdownImage(
+              imageUrl: imageUrl,
+              onTap: () => onImageTap(imageUrl),
+            );
+          },
+        ),
+      ),
     );
   }
 
   MarkdownStyleSheet _markdownStyleSheet(BuildContext context) {
-    const base = TextStyle(
-      color: AppColors.textPrimary,
-      fontFamily: 'Gilroy',
-      fontSize: 15,
-      height: 1.5,
-      fontWeight: FontWeight.w600,
-    );
+    final design = CargoDesign(context);
+    final base = design.text(15, FontWeight.w600, lineHeight: 23);
 
     return MarkdownStyleSheet(
       p: base,
-      pPadding: const EdgeInsets.only(bottom: 10),
+      pPadding: EdgeInsets.zero,
       strong: base.copyWith(fontWeight: FontWeight.w900),
       em: base.copyWith(fontStyle: FontStyle.italic),
       a: base.copyWith(
@@ -313,9 +213,9 @@ class _RuleContentCard extends StatelessWidget {
       ),
       h1Padding: const EdgeInsets.only(top: 8, bottom: 10),
       h2: base.copyWith(
-        fontSize: 20,
-        height: 1.15,
-        fontWeight: FontWeight.w900,
+        fontSize: 17,
+        height: 22 / 17,
+        fontWeight: FontWeight.w800,
         letterSpacing: -0.2,
       ),
       h2Padding: const EdgeInsets.only(top: 10, bottom: 8),
@@ -326,8 +226,8 @@ class _RuleContentCard extends StatelessWidget {
         fontWeight: FontWeight.w900,
       ),
       listIndent: 22,
-      blockSpacing: 8,
-      blockquote: base.copyWith(color: AppColors.textSecondary),
+      blockSpacing: 11,
+      blockquote: base.copyWith(color: design.secondary),
       blockquotePadding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       blockquoteDecoration: BoxDecoration(
         color: context.brandPrimary.withValues(alpha: 0.07),
@@ -342,7 +242,7 @@ class _RuleContentCard extends StatelessWidget {
       ),
       codeblockPadding: const EdgeInsets.all(12),
       codeblockDecoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: context.appInset(const Color(0xFFF8FAFC)),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
       ),
@@ -383,55 +283,14 @@ class _RuleMarkdownImage extends StatelessWidget {
               ),
               errorWidget: (_, _, _) => Container(
                 height: 170,
-                color: const Color(0xFFF8FAFC),
+                color: context.appInset(const Color(0xFFF8FAFC)),
                 child: Icon(
                   Icons.broken_image_rounded,
-                  color: context.brandPrimary.withValues(alpha: 0.45),
+                  color: context.brandInk.withValues(alpha: 0.45),
                   size: 38,
                 ),
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FullscreenImageViewer extends StatelessWidget {
-  final String imageUrl;
-
-  const _FullscreenImageViewer({required this.imageUrl});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 8),
-          child: IconButton(
-            icon: const Icon(Icons.close_rounded),
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-        ),
-      ),
-      body: BlurredMediaBackdrop(
-        imageUrl: imageUrl,
-        child: PhotoView(
-          imageProvider: authenticatedImageProvider(context, imageUrl),
-          minScale: PhotoViewComputedScale.contained,
-          maxScale: PhotoViewComputedScale.covered * 3,
-          backgroundDecoration: const BoxDecoration(color: Colors.transparent),
-          loadingBuilder: (context, event) => const Center(
-            child: CircularProgressIndicator(color: Colors.white),
-          ),
-          errorBuilder: (context, error, stackTrace) => const Center(
-            child: Icon(Icons.broken_image, color: Colors.white54, size: 64),
           ),
         ),
       ),

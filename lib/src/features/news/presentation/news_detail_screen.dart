@@ -1,23 +1,19 @@
+import '../../photos/presentation/photo_viewer_screen.dart';
 import 'package:twoalogisticcabineuser/src/core/media/authenticated_media.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:photo_view/photo_view.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../help/presentation/help_ui.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/network/api_config.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_toast.dart';
-import '../../../core/ui/app_layout.dart';
-import '../../../core/ui/blurred_media_backdrop.dart';
-import '../../../core/ui/scroll_to_top_button.dart';
 import '../../../core/ui/searchable_document.dart';
-import '../../../core/ui/tutorial_card.dart';
-import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/news_provider.dart';
-import 'news_ui.dart';
 
 class NewsDetailScreen extends ConsumerStatefulWidget {
   final String slug;
@@ -39,169 +35,74 @@ class _NewsDetailScreenState extends ConsumerState<NewsDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final asyncItem = ref.watch(newsItemProvider(widget.slug));
-    final topPad = AppLayout.topBarTotalHeight(context);
-    final bottomPad = AppLayout.bottomScrollPadding(context);
-
-    Future<void> onRefresh() async {
-      ref.invalidate(newsItemProvider(widget.slug));
-      await ref.read(newsItemProvider(widget.slug).future);
-    }
-
-    Widget buildFrame({required List<Widget> children}) {
-      return Stack(
-        children: [
-          RefreshIndicator(
-            onRefresh: onRefresh,
-            color: context.brandPrimary,
-            child: ListView(
-              controller: _scrollController,
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(
-                16,
-                topPad * 0.7 + 16,
-                16,
-                bottomPad + 16,
-              ),
-              children: children,
-            ),
-          ),
-          ScrollToTopButton(controller: _scrollController),
-        ],
-      );
-    }
-
-    List<Widget> baseHeader() {
-      return [
-        NewsPageHeader(
-          title: tr(context, ru: 'Новость', zh: '新闻'),
+    final provider = newsItemProvider(widget.slug);
+    final state = ref.watch(provider);
+    final item = state.value;
+    final design = CargoDesign(context);
+    return HelpPageList(
+      controller: _scrollController,
+      onRefresh: () async {
+        ref.invalidate(provider);
+        await ref.read(provider.future);
+      },
+      children: [
+        HelpPageHeader(
+          item?.title ?? tr(context, ru: 'Новость', zh: '新闻'),
+          fallback: '/news',
         ),
         const SizedBox(height: 12),
-        NewsHeroCard(
-          icon: Icons.article_rounded,
-          title: tr(context, ru: 'Новость компании', zh: '公司新闻'),
-          subtitle: tr(
-            context,
-            ru: 'Загружаем публикацию и важные детали.',
-            zh: '正在加载新闻内容和重要信息。',
+        if (item == null)
+          HelpStateCard(
+            title: state.hasError
+                ? tr(context, ru: 'Не удалось загрузить новость', zh: '无法加载内容')
+                : state.isLoading
+                ? tr(context, ru: 'Загружаем новость', zh: '正在加载内容')
+                : tr(context, ru: 'Статья не найдена', zh: '未找到内容'),
+            loading: state.isLoading && !state.hasError,
+            onRetry: state.hasError ? () => ref.invalidate(provider) : null,
+          )
+        else ...[
+          Text(
+            (isZh(context)
+                    ? DateFormat.yMMMMd('zh')
+                    : DateFormat('d MMMM yyyy', 'ru'))
+                .format(item.publishedAt.toLocal()),
+            style: design.text(
+              13,
+              FontWeight.w700,
+              color: design.secondary,
+              lineHeight: 18,
+            ),
           ),
-          chips: [
-            NewsHeroChip(
-              icon: Icons.newspaper_rounded,
-              label: tr(context, ru: 'публикация', zh: '新闻'),
+          const SizedBox(height: 12),
+          if (item.imageUrl case final imageUrl? when imageUrl.isNotEmpty) ...[
+            _ArticleCoverImage(
+              imageUrl: imageUrl,
+              onTap: () =>
+                  _openImageFullscreen(context, imageUrl, title: item.title),
             ),
+            const SizedBox(height: 12),
           ],
-        ),
-        const SizedBox(height: 14),
-      ];
-    }
-
-    return asyncItem.when(
-      loading: () => buildFrame(
-        children: [
-          ...baseHeader(),
-          NewsStateCard(
-            icon: Icons.article_rounded,
-            title: tr(context, ru: 'Загружаем новость', zh: '正在加载新闻'),
-            message: tr(
-              context,
-              ru: 'Получаем текст публикации.',
-              zh: '正在获取文章内容。',
-            ),
-            isLoading: true,
+          _ArticleContentCard(
+            content: item.content,
+            onImageTap: (url) =>
+                _openImageFullscreen(context, url, title: item.title),
           ),
         ],
-      ),
-      error: (e, _) {
-        final errorInfo = ErrorUtils.getErrorInfo(e);
-        return buildFrame(
-          children: [
-            ...baseHeader(),
-            NewsStateCard(
-              icon: errorInfo.icon,
-              title: errorInfo.title,
-              message: errorInfo.message,
-              isError: true,
-            ),
-          ],
-        );
-      },
-      data: (item) {
-        if (item == null) {
-          return buildFrame(
-            children: [
-              ...baseHeader(),
-              NewsStateCard(
-                icon: Icons.article_outlined,
-                title: tr(context, ru: 'Статья не найдена', zh: '未找到文章'),
-                message: tr(
-                  context,
-                  ru: 'Новость могла быть удалена или снята с публикации.',
-                  zh: '该新闻可能已被删除或取消发布。',
-                ),
-                isError: true,
-              ),
-            ],
-          );
-        }
-
-        final locale = isZh(context) ? 'zh' : 'ru';
-        final df = DateFormat('dd MMM yyyy', locale);
-        final publishedDate = df.format(item.publishedAt);
-
-        return TutorialScreenWrapper(
-          screenKey: 'news_detail',
-          steps: const [
-            TutorialStep(
-              icon: Icons.article_rounded,
-              title: 'Статья',
-              description:
-                  'Здесь отображается полный текст новости с датой публикации и обложкой.',
-            ),
-            TutorialStep(
-              icon: Icons.image_rounded,
-              title: 'Фото в статье',
-              description:
-                  'Нажмите на любое изображение в статье, чтобы открыть его на весь экран и увеличить.',
-            ),
-          ],
-          child: buildFrame(
-            children: [
-              NewsPageHeader(
-                title: tr(context, ru: 'Новость', zh: '新闻'),
-              ),
-              const SizedBox(height: 12),
-              NewsHeroCard(
-                icon: Icons.article_rounded,
-                title: item.title,
-                subtitle: publishedDate,
-                titleMaxLines: null,
-              ),
-              const SizedBox(height: 14),
-              if (item.imageUrl != null) ...[
-                _ArticleCoverImage(
-                  imageUrl: item.imageUrl!,
-                  onTap: () => _openImageFullscreen(context, item.imageUrl!),
-                ),
-                const SizedBox(height: 14),
-              ],
-              _ArticleContentCard(
-                content: item.content,
-                onImageTap: (imageUrl) =>
-                    _openImageFullscreen(context, imageUrl),
-              ),
-            ],
-          ),
-        );
-      },
+      ],
     );
   }
 
-  void _openImageFullscreen(BuildContext context, String imageUrl) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => _FullscreenImageViewer(imageUrl: imageUrl),
-      ),
+  void _openImageFullscreen(
+    BuildContext context,
+    String imageUrl, {
+    required String title,
+  }) {
+    PhotoViewerScreen.openImage(
+      context,
+      imageUrl: imageUrl,
+      title: title,
+      articlePhoto: true,
     );
   }
 }
@@ -216,52 +117,24 @@ class _ArticleCoverImage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: Colors.transparent,
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(13),
       child: InkWell(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(13),
         onTap: onTap,
         child: Container(
-          height: 220,
+          height: 228,
           clipBehavior: Clip.antiAlias,
-          decoration: NewsUi.cardDecoration(),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              AuthenticatedCachedImage(
-                imageUrl: imageUrl,
-                fit: BoxFit.cover,
-                placeholder: (_, _) => Container(
-                  color: const Color(0xFFF5F5F5),
-                  child: Center(
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: context.brandPrimary,
-                    ),
-                  ),
-                ),
-                errorWidget: (_, _, _) => const _ArticleImageError(),
-              ),
-              Positioned(
-                right: 12,
-                top: 12,
-                child: Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.38),
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.18),
-                    ),
-                  ),
-                  child: const Icon(
-                    Icons.open_in_full_rounded,
-                    color: Colors.white,
-                    size: 20,
-                  ),
-                ),
-              ),
-            ],
+          decoration: CargoDesign(context).box(radius: 13),
+          child: Semantics(
+            button: true,
+            label: tr(context, ru: 'Открыть фотографию', zh: '打开照片'),
+            child: AuthenticatedCachedImage(
+              imageUrl: imageUrl,
+              fit: BoxFit.cover,
+              placeholder: (_, _) =>
+                  ColoredBox(color: CargoDesign(context).inset),
+              errorWidget: (_, _, _) => const _ArticleImageError(),
+            ),
           ),
         ),
       ),
@@ -275,7 +148,7 @@ class _ArticleImageError extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: const Color(0xFFF8FAFC),
+      color: context.appInset(const Color(0xFFF8FAFC)),
       child: Center(
         child: Container(
           width: 58,
@@ -286,7 +159,7 @@ class _ArticleImageError extends StatelessWidget {
           ),
           child: Icon(
             Icons.image_not_supported_rounded,
-            color: context.brandPrimary,
+            color: context.brandInk,
             size: 30,
           ),
         ),
@@ -305,77 +178,69 @@ class _ArticleContentCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasContent = content.trim().isNotEmpty;
 
-    return Container(
-      decoration: NewsUi.cardDecoration(),
-      padding: const EdgeInsets.all(16),
-      child: hasContent
-          ? SearchableDocument(
-              contentIdentity: content,
-              child: MarkdownBody(
-                data: content,
-                selectable: true,
-                styleSheet: _markdownStyleSheet(context),
-                onTapLink: (text, href, title) async {
-                  final uri = Uri.tryParse(href ?? '');
-                  var opened = false;
-                  try {
-                    if (uri != null &&
-                        const {
-                          'https',
-                          'http',
-                          'mailto',
-                          'tel',
-                        }.contains(uri.scheme)) {
-                      opened = await launchUrl(
-                        uri,
-                        mode: LaunchMode.externalApplication,
-                      );
-                    }
-                  } catch (_) {
-                    /* A missing handler is actionable in the reader. */
-                  }
-                  if (!context.mounted) return;
-                  if (!opened) {
-                    AppToast.show(
-                      context,
-                      tr(
-                        context,
-                        ru: 'Не удалось открыть ссылку. Попробуйте открыть её в браузере.',
-                        zh: '无法打开链接，请尝试在浏览器中打开。',
-                      ),
-                      isError: true,
-                    );
-                  }
-                },
-                imageBuilder: (uri, title, alt) {
-                  final raw = uri.toString();
-                  final imageUrl = _normalizeImageUrl(raw);
-                  return _ArticleMarkdownImage(
-                    imageUrl: imageUrl,
-                    onTap: () => onImageTap(imageUrl),
-                  );
-                },
-              ),
-            )
-          : Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: NewsUi.softDecoration(),
-              child: Text(
+    final design = CargoDesign(context);
+    if (!hasContent) {
+      return Container(
+        decoration: design.box(radius: 15),
+        padding: const EdgeInsets.all(14),
+        child: Text(
+          tr(context, ru: 'Текст пока не опубликован.', zh: '内容尚未发布。'),
+          style: design.text(14, FontWeight.w600, color: design.secondary),
+        ),
+      );
+    }
+    return SearchableDocument(
+      cargo: true,
+      contentIdentity: content,
+      child: Container(
+        decoration: design.box(radius: 15),
+        padding: const EdgeInsets.all(14),
+        child: MarkdownBody(
+          data: content,
+          selectable: true,
+          styleSheet: _markdownStyleSheet(context),
+          onTapLink: (text, href, title) async {
+            final uri = Uri.tryParse(href ?? '');
+            var opened = false;
+            try {
+              if (uri != null &&
+                  const {
+                    'https',
+                    'http',
+                    'mailto',
+                    'tel',
+                  }.contains(uri.scheme)) {
+                opened = await launchUrl(
+                  uri,
+                  mode: LaunchMode.externalApplication,
+                );
+              }
+            } catch (_) {
+              /* A missing handler is actionable in the reader. */
+            }
+            if (!context.mounted) return;
+            if (!opened) {
+              AppToast.show(
+                context,
                 tr(
                   context,
-                  ru: 'Текст новости пока не заполнен.',
-                  zh: '新闻内容暂未填写。',
+                  ru: 'Не удалось открыть ссылку. Попробуйте открыть её в браузере.',
+                  zh: '无法打开链接，请尝试在浏览器中打开。',
                 ),
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontFamily: 'Gilroy',
-                  fontSize: 13.5,
-                  height: 1.2,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
+                isError: true,
+              );
+            }
+          },
+          imageBuilder: (uri, title, alt) {
+            final raw = uri.toString();
+            final imageUrl = _normalizeImageUrl(raw);
+            return _ArticleMarkdownImage(
+              imageUrl: imageUrl,
+              onTap: () => onImageTap(imageUrl),
+            );
+          },
+        ),
+      ),
     );
   }
 
@@ -386,17 +251,12 @@ class _ArticleContentCard extends StatelessWidget {
   }
 
   MarkdownStyleSheet _markdownStyleSheet(BuildContext context) {
-    const base = TextStyle(
-      color: AppColors.textPrimary,
-      fontFamily: 'Gilroy',
-      fontSize: 15,
-      height: 1.5,
-      fontWeight: FontWeight.w600,
-    );
+    final design = CargoDesign(context);
+    final base = design.text(15, FontWeight.w600, lineHeight: 23);
 
     return MarkdownStyleSheet(
       p: base,
-      pPadding: const EdgeInsets.only(bottom: 10),
+      pPadding: EdgeInsets.zero,
       strong: base.copyWith(fontWeight: FontWeight.w900),
       em: base.copyWith(fontStyle: FontStyle.italic),
       a: base.copyWith(
@@ -425,8 +285,8 @@ class _ArticleContentCard extends StatelessWidget {
         fontWeight: FontWeight.w900,
       ),
       listIndent: 22,
-      blockSpacing: 8,
-      blockquote: base.copyWith(color: AppColors.textSecondary),
+      blockSpacing: 11,
+      blockquote: base.copyWith(color: design.secondary),
       blockquotePadding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       blockquoteDecoration: BoxDecoration(
         color: context.brandPrimary.withValues(alpha: 0.07),
@@ -441,7 +301,7 @@ class _ArticleContentCard extends StatelessWidget {
       ),
       codeblockPadding: const EdgeInsets.all(12),
       codeblockDecoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: context.appInset(const Color(0xFFF8FAFC)),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
       ),
@@ -482,55 +342,14 @@ class _ArticleMarkdownImage extends StatelessWidget {
               ),
               errorWidget: (_, _, _) => Container(
                 height: 170,
-                color: const Color(0xFFF8FAFC),
+                color: context.appInset(const Color(0xFFF8FAFC)),
                 child: Icon(
                   Icons.broken_image_rounded,
-                  color: context.brandPrimary.withValues(alpha: 0.45),
+                  color: context.brandInk.withValues(alpha: 0.45),
                   size: 38,
                 ),
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FullscreenImageViewer extends StatelessWidget {
-  final String imageUrl;
-
-  const _FullscreenImageViewer({required this.imageUrl});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 8),
-          child: IconButton(
-            icon: const Icon(Icons.close_rounded),
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-        ),
-      ),
-      body: BlurredMediaBackdrop(
-        imageUrl: imageUrl,
-        child: PhotoView(
-          imageProvider: authenticatedImageProvider(context, imageUrl),
-          minScale: PhotoViewComputedScale.contained,
-          maxScale: PhotoViewComputedScale.covered * 3,
-          backgroundDecoration: const BoxDecoration(color: Colors.transparent),
-          loadingBuilder: (context, event) => const Center(
-            child: CircularProgressIndicator(color: Colors.white),
-          ),
-          errorBuilder: (context, error, stackTrace) => const Center(
-            child: Icon(Icons.broken_image, color: Colors.white54, size: 64),
           ),
         ),
       ),

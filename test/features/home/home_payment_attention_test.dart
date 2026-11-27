@@ -28,7 +28,6 @@ import 'package:twoalogisticcabineuser/src/features/payments/data/invoice_paymen
 import 'package:twoalogisticcabineuser/src/features/payments/data/bank_qr_payment.dart';
 import 'package:twoalogisticcabineuser/src/features/payments/presentation/invoice_payment_method_sheet.dart';
 import 'package:twoalogisticcabineuser/src/features/payments/presentation/bank_qr_payment_screen.dart';
-import 'package:twoalogisticcabineuser/src/features/tracks/presentation/widgets/track_sheet_surface.dart';
 import 'package:twoalogisticcabineuser/src/features/photos/data/photos_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/profile/data/profile_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/referral/data/referral_provider.dart';
@@ -411,12 +410,14 @@ void main() {
         await tester.tap(pay);
         await _frames(tester);
         expect(find.byType(InvoicePaymentMethodSheet), findsOneWidget);
-        await tester.tap(find.text('Оплатить в рублях'));
+        await tester.tap(
+          find.byKey(const ValueKey('invoice.payment.method.bank_qr')),
+        );
         await _frames(tester);
         await tester.tap(
           find.descendant(
             of: find.byType(InvoicePaymentMethodSheet),
-            matching: find.byType(TrackSheetPrimaryButton),
+            matching: find.byKey(const ValueKey('invoice.payment.submit')),
           ),
         );
         await _frames(tester);
@@ -445,10 +446,10 @@ void main() {
         await _frames(tester);
         expect(find.byType(BankQrPaymentSheet), findsNothing);
         expect(find.byType(InvoicePaymentMethodSheet), findsOneWidget);
-        final tile = tester.widget<TrackSheetOptionTile>(
-          find.byType(TrackSheetOptionTile).first,
+        final tile = tester.widget<Semantics>(
+          find.byKey(const ValueKey('invoice.payment.method.bank_qr')),
         );
-        expect(tile.selected, isTrue);
+        expect(tile.properties.selected, isTrue);
         expect(paymentApi.selections, 1);
         expect(tester.takeException(), isNull);
       },
@@ -481,9 +482,10 @@ void main() {
       expect(find.byType(InvoicePaymentMethodSheet), findsOneWidget);
       expect(
         tester
-            .widget<TrackSheetOptionTile>(
-              find.byType(TrackSheetOptionTile).first,
+            .widget<Semantics>(
+              find.byKey(const ValueKey('invoice.payment.method.bank_qr')),
             )
+            .properties
             .selected,
         isTrue,
       );
@@ -656,13 +658,13 @@ void main() {
       );
     }
   }
-  for (final width in [320.0, 390.0]) {
+  for (final width in [320.0, 390.0, 440.0, 768.0]) {
     testWidgets(
       'actual Home payment card opens list then existing invoice detail without route change $width',
       (tester) async {
         final api = _Api();
         final host = await _host(tester, api, width: width, realHome: true);
-        expect(find.text('Требуют оплаты: 7'), findsOneWidget);
+        expect(find.text('7 счетов к оплате'), findsOneWidget);
         await _open(tester);
         expect(
           find.byKey(const ValueKey('home-payment-invoices-sheet')),
@@ -688,21 +690,22 @@ void main() {
           'clientCode': 'TEST',
           'skip': 0,
           'take': 50,
+          'projection': 'client_list',
           'status': 'unpaid',
         });
         await tester.tap(find.text('INV-1'));
         await _frames(tester);
         expect(find.text('Счёт INV-1'), findsOneWidget);
-        expect(find.text('Разбивка суммы и данные для оплаты'), findsOneWidget);
+        expect(find.text('К оплате'), findsOneWidget);
         expect(host.router.routeInformationProvider.value.uri.path, '/');
         expect(find.text('INVOICE_ROUTE'), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );
   }
-  for (final width in [320.0, 390.0]) {
+  for (final width in [320.0, 390.0, 440.0, 768.0]) {
     testWidgets(
-      'actual Home warehouse address/phone share row and preserve copy values $width',
+      'actual Home warehouse label keeps both copy actions usable $width',
       (tester) async {
         String? copied;
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -742,8 +745,9 @@ void main() {
           realHome: true,
           profile: profile,
         );
-        final address = find.text('Адрес склада');
-        final phone = find.text('Телефон склада');
+        final address = find.text('Скопировать адрес');
+        final check = find.text('Проверить адрес');
+        final phone = find.text('Скопировать');
         await tester.scrollUntilVisible(
           address,
           200,
@@ -758,36 +762,43 @@ void main() {
           isNull,
           reason: 'A passive tour must not invoke the native image picker',
         );
-        for (final label in [address, phone]) {
+        for (final label in [address, check, phone]) {
           final paragraph = tester.renderObject<RenderParagraph>(label);
-          debugPrint(
-            'warehouse label width=$width allocated=${paragraph.size.width} intrinsic=${paragraph.getMaxIntrinsicWidth(double.infinity)}',
+          final text = paragraph.text.toPlainText();
+          final lines = paragraph
+              .getBoxesForSelection(
+                TextSelection(baseOffset: 0, extentOffset: text.length),
+              )
+              .map((box) => box.top)
+              .toSet();
+          expect(lines, hasLength(1), reason: text);
+        }
+        final addressButton = find.widgetWithText(
+          OutlinedButton,
+          'Скопировать адрес',
+        );
+        final phoneButton = find.widgetWithText(TextButton, 'Скопировать');
+        if (width == 320) {
+          expect(
+            tester.getCenter(check).dy,
+            greaterThan(tester.getCenter(address).dy),
+          );
+        } else {
+          expect(
+            tester.getCenter(check).dx,
+            greaterThan(tester.getCenter(address).dx),
+          );
+          expect(
+            tester.getCenter(check).dy,
+            closeTo(tester.getCenter(address).dy, 1),
           );
         }
         expect(
-          tester.renderObject<RenderParagraph>(address).didExceedMaxLines,
-          isFalse,
+          tester.getCenter(phoneButton).dy,
+          greaterThan(tester.getCenter(addressButton).dy),
         );
-        expect(
-          tester.renderObject<RenderParagraph>(phone).didExceedMaxLines,
-          isFalse,
-        );
-        final addressButton = find
-            .ancestor(of: address, matching: find.byType(InkWell))
-            .first;
-        final phoneButton = find
-            .ancestor(of: phone, matching: find.byType(InkWell))
-            .first;
-        expect(
-          tester.getCenter(addressButton).dy,
-          closeTo(tester.getCenter(phoneButton).dy, .01),
-        );
-        expect(tester.getSize(addressButton).height, 44);
-        expect(tester.getSize(phoneButton).height, 44);
-        expect(
-          tester.getSize(addressButton).width,
-          closeTo(tester.getSize(phoneButton).width, .01),
-        );
+        expect(tester.getSize(addressButton).height, greaterThanOrEqualTo(44));
+        expect(tester.getSize(phoneButton).height, greaterThanOrEqualTo(44));
         await tester.tap(addressButton);
         await _frames(tester);
         expect(copied, '浙江义乌测试仓(不要隐藏代码 TEST)');

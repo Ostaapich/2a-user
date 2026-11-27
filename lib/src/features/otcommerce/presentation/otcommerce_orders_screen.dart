@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/utils/locale_text.dart';
@@ -197,7 +198,7 @@ class _OrdersState extends ConsumerState<_OrdersBody> {
     margin: const EdgeInsets.only(bottom: 12),
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: context.appSurface(Colors.white),
       borderRadius: BorderRadius.circular(16),
     ),
     child: child,
@@ -217,7 +218,7 @@ class _OrdersState extends ConsumerState<_OrdersBody> {
   @override
   Widget build(BuildContext context) {
     final scope = ref.watch(otcommerceCartScopeProvider);
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: () => _load(reset: true),
       child: ListView(
         controller: _scroll,
@@ -232,7 +233,7 @@ class _OrdersState extends ConsumerState<_OrdersBody> {
           Row(
             children: [
               Material(
-                color: Colors.white,
+                color: context.appSurface(Colors.white),
                 borderRadius: BorderRadius.circular(14),
                 child: SizedBox(
                   width: 44,
@@ -279,7 +280,7 @@ class _OrdersState extends ConsumerState<_OrdersBody> {
                   trailing: Text(
                     _amount(order['totalRub'], '₽'),
                     style: TextStyle(
-                      color: context.brandPrimary,
+                      color: context.brandInk,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -324,7 +325,7 @@ class _OrdersState extends ConsumerState<_OrdersBody> {
             Text(
               _status(context, paid ? 'paid' : order['status']),
               style: TextStyle(
-                color: context.brandPrimary,
+                color: context.brandInk,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -412,7 +413,7 @@ class _OrdersState extends ConsumerState<_OrdersBody> {
                     child: QrImageView(
                       data: _payment!['qrPayload'].toString(),
                       size: 230,
-                      backgroundColor: Colors.white,
+                      backgroundColor: context.appSurface(Colors.white),
                     ),
                   ),
                 TextButton.icon(
@@ -504,8 +505,8 @@ class _OrdersState extends ConsumerState<_OrdersBody> {
                   for (final raw in item['options'] as List? ?? [])
                     Text(
                       '${raw['name']}: ${raw['value']}',
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
+                      style: TextStyle(
+                        color: context.appSecondaryInk,
                         fontSize: 12,
                       ),
                     ),

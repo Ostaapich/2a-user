@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 
 /// Ephemeral activity, deliberately separate from saved chat messages.
@@ -41,6 +41,7 @@ class _SupportAiTypingIndicatorState extends State<SupportAiTypingIndicator>
   @override
   Widget build(BuildContext context) {
     final label = tr(context, ru: 'Помощник печатает', zh: '助手正在输入');
+    final design = CargoDesign(context);
     return Semantics(
       liveRegion: true,
       label: '$label…',
@@ -49,51 +50,37 @@ class _SupportAiTypingIndicatorState extends State<SupportAiTypingIndicator>
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Container(
-              width: 30,
-              height: 30,
+              width: 32,
+              height: 32,
+              alignment: Alignment.center,
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [context.brandPrimary, context.brandSecondary],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(12),
+                color: design.muted,
+                borderRadius: BorderRadius.circular(8),
               ),
-              child: const Icon(
-                Icons.support_agent_rounded,
-                color: Colors.white,
-                size: 17,
+              child: CargoIcon(
+                'supportChatAvatar',
+                width: 20,
+                color: design.ink,
               ),
             ),
             const SizedBox(width: 8),
             Flexible(
               child: Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 15,
-                  vertical: 11,
+                  horizontal: 12,
+                  vertical: 9,
                 ),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(22),
-                    topRight: Radius.circular(22),
-                    bottomLeft: Radius.circular(6),
-                    bottomRight: Radius.circular(22),
-                  ),
-                  border: Border.all(
-                    color: Colors.black.withValues(alpha: 0.035),
-                  ),
-                ),
+                decoration: design.box(radius: 13),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Flexible(
                       child: Text(
                         label,
-                        style: const TextStyle(
-                          fontFamily: 'Gilroy',
-                          fontSize: 13,
-                          color: AppColors.textSecondary,
+                        style: design.text(
+                          13,
+                          FontWeight.w600,
+                          color: design.secondary,
                         ),
                       ),
                     ),
@@ -119,8 +106,8 @@ class _SupportAiTypingIndicatorState extends State<SupportAiTypingIndicator>
                               child: Container(
                                 width: 5,
                                 height: 5,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.textSecondary,
+                                decoration: BoxDecoration(
+                                  color: design.secondary,
                                   shape: BoxShape.circle,
                                 ),
                               ),

@@ -18,8 +18,6 @@ Future<bool?> showGarageVehicleFormModal(
 }) {
   return showGarageModalSheet<bool>(
     context: context,
-    isDismissible: false,
-    enableDrag: false,
     child: GarageVehicleFormScreen(vehicleId: vehicleId, modal: true),
   );
 }

@@ -12,6 +12,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:app_tracking_transparency/app_tracking_transparency.dart';
 
 import 'src/app/app.dart';
+import 'src/app/router.dart';
 import 'src/core/config/sentry_config.dart';
 import 'src/core/logging/client_log_service.dart';
 import 'src/core/persistence/shared_preferences_provider.dart';
@@ -342,12 +343,14 @@ void _handleUncaughtZoneError(Object error, StackTrace stackTrace) {
 
 Future<void>? _bootstrapPending;
 Future<bool>? _sentryStartup;
+String? _initialWebLocation;
 
 Future<void> _bootstrapApp() => _bootstrapPending ??= _bootstrapAppOnce()
     .whenComplete(() => _bootstrapPending = null);
 
 Future<void> _bootstrapAppOnce() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (kIsWeb) _initialWebLocation ??= webBootLocation(Uri.base);
 
   if (kReleaseMode) {
     debugPrint = (String? message, {int? wrapWidth}) {};
@@ -399,6 +402,7 @@ Future<void> _bootstrapAppOnce() async {
     ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(sharedPreferences),
+        initialWebLocationProvider.overrideWithValue(_initialWebLocation),
       ],
       child: withSentry ? SentryWidget(child: const App()) : const App(),
     ),

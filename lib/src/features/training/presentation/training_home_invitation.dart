@@ -100,7 +100,7 @@ class _TrainingInvitationCardState extends State<TrainingInvitationCard> {
                   ),
                   child: Icon(
                     Icons.school_rounded,
-                    color: context.brandPrimary,
+                    color: context.brandInk,
                     size: 22,
                   ),
                 ),

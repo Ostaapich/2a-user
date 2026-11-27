@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_config.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_cached_media_image.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/startup_screen.dart';
+import 'package:twoalogisticcabineuser/src/features/splash/presentation/splash_screen.dart';
 
 void main() {
   testWidgets('thumbnail falls back once to original with caller options', (
@@ -55,10 +56,10 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(const StartupScreen());
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(SplashScreen), findsOneWidget);
     var retries = 0;
     await tester.pumpWidget(StartupScreen(onRetry: () => retries++));
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(SplashScreen), findsNothing);
     await tester.tap(find.byType(FilledButton));
     expect(retries, 1);
   });

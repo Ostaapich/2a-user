@@ -11,7 +11,12 @@ final homeTracksCountProvider = FutureProvider.family<int, String>((
   code,
 ) async {
   if (ref.watch(demoModeProvider)) return 0;
-  final query = {'clientCode': code, 'take': 1, 'statuses': 'in_warehouse'};
+  final query = {
+    'clientCode': code,
+    'take': 1,
+    'projection': 'count',
+    'statuses': 'in_warehouse',
+  };
   final data = await StaleDataCache.getJson(
     ref: ref,
     cacheKey: StaleDataCache.buildKey('home_tracks_count', query),
@@ -28,7 +33,12 @@ final homePendingTracksCountProvider = FutureProvider.family<int, String>((
   code,
 ) async {
   if (ref.watch(demoModeProvider)) return 0;
-  final query = {'clientCode': code, 'take': 1, 'statuses': 'pending'};
+  final query = {
+    'clientCode': code,
+    'take': 1,
+    'projection': 'count',
+    'statuses': 'pending',
+  };
   final data = await StaleDataCache.getJson(
     ref: ref,
     cacheKey: StaleDataCache.buildKey('home_pending_tracks_count', query),
@@ -47,6 +57,7 @@ final homeAssembliesCountProvider = FutureProvider.family<int, String>((
   final query = {
     'clientCode': code,
     'take': 1,
+    'projection': 'count',
     'statuses': 'new,in_warehouse,in_assembly,shipped',
   };
   final data = await StaleDataCache.getJson(
@@ -58,3 +69,32 @@ final homeAssembliesCountProvider = FutureProvider.family<int, String>((
   );
   return (data['pagination'] as Map<String, dynamic>?)?['total'] as int? ?? 0;
 });
+
+enum HomeAssemblyStage {
+  warehouse('in_warehouse'),
+  shipped('shipped'),
+  arrived('arrived_terminal');
+
+  const HomeAssemblyStage(this.status);
+  final String status;
+}
+
+final homeAssemblyStageCountProvider = FutureProvider.autoDispose
+    .family<int, (String, HomeAssemblyStage)>((ref, args) async {
+      if (ref.watch(demoModeProvider)) return 0;
+      final (code, stage) = args;
+      final api = ref.watch(apiClientProvider);
+      final query = {
+        'clientCode': code,
+        'take': 1,
+        'projection': 'count',
+        'statuses': stage.status,
+      };
+      final data = await StaleDataCache.getJson(
+        ref: ref,
+        cacheKey: StaleDataCache.buildKey('home_assembly_stage_count', query),
+        label: 'количество сборок',
+        request: () => api.get('/assemblies', queryParameters: query),
+      );
+      return (data['pagination'] as Map<String, dynamic>)['total'] as int;
+    });

@@ -233,7 +233,7 @@ class PaginatedPhotosState {
   final bool isLoading;
   final bool hasMore;
   final int total;
-  final String? error;
+  final Object? error;
   final String? date;
   final String search;
   final String clientCode;
@@ -254,7 +254,7 @@ class PaginatedPhotosState {
     bool? isLoading,
     bool? hasMore,
     int? total,
-    String? error,
+    Object? error,
     bool clearError = false,
   }) {
     return PaginatedPhotosState(
@@ -556,7 +556,7 @@ class PaginatedPhotosNotifier {
         message: 'Ошибка загрузки первой страницы фотоотчётов',
         data: {'date': _state.date, 'error': e.toString()},
       );
-      _update(_state.copyWith(error: e.toString(), isLoading: false));
+      _update(_state.copyWith(error: e, isLoading: false));
     }
   }
 
@@ -605,7 +605,7 @@ class PaginatedPhotosNotifier {
         message: 'Ошибка загрузки следующей страницы фотоотчётов',
         data: {'date': _state.date, 'error': e.toString()},
       );
-      _update(_state.copyWith(error: e.toString(), isLoading: false));
+      _update(_state.copyWith(error: e, isLoading: false));
     }
   }
 

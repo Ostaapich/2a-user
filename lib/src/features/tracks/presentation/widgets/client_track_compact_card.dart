@@ -3,10 +3,18 @@ import 'package:flutter/material.dart';
 import '../../../../core/ui/app_colors.dart';
 import '../../../training/presentation/training_target.dart';
 
+import '../../../../core/ui/cargo_design.dart';
+import '../../../../core/utils/locale_text.dart';
+import 'track_sheet_surface.dart';
+
+part 'client_track_cargo_ticket.dart';
+
 Widget _trainingTarget(String? id, Widget child, {VoidCallback? onActivate}) =>
     id == null
     ? child
     : TrainingTarget(id: id, onActivate: onActivate, child: child);
+
+enum ClientTrackPhotoState { requested, ready }
 
 class ClientTrackIndicator {
   final IconData icon;
@@ -16,6 +24,7 @@ class ClientTrackIndicator {
   final Color color;
   final int tabIndex;
   final String? trainingTargetId;
+  final ClientTrackPhotoState? photoState;
 
   const ClientTrackIndicator({
     required this.icon,
@@ -25,6 +34,7 @@ class ClientTrackIndicator {
     required this.color,
     required this.tabIndex,
     this.trainingTargetId,
+    this.photoState,
   });
 }
 
@@ -63,6 +73,9 @@ class ClientTrackCompactCard extends StatelessWidget {
   final String? trainingOpenId;
   final String? trainingStatusId;
   final String? trainingSelectionId;
+  final bool cargoStyle;
+  final bool cargoAssembly;
+  final VoidCallback? onOpenStatus;
 
   const ClientTrackCompactCard({
     super.key,
@@ -84,10 +97,14 @@ class ClientTrackCompactCard extends StatelessWidget {
     this.trainingOpenId,
     this.trainingStatusId,
     this.trainingSelectionId,
+    this.cargoStyle = false,
+    this.cargoAssembly = false,
+    this.onOpenStatus,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (cargoStyle) return _ClientTrackCargoTicket(card: this);
     final accent = context.brandPrimary;
     final displayProductName = productName.trim();
     final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
@@ -167,13 +184,13 @@ class ClientTrackCompactCard extends StatelessWidget {
                                           trackNumber,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontFamily: 'Gilroy',
                                             fontSize: 16,
                                             height: 1.1,
                                             fontWeight: FontWeight.w900,
                                             letterSpacing: 0.1,
-                                            color: AppColors.textPrimary,
+                                            color: context.appInk,
                                           ),
                                         ),
                                         onActivate: () => onOpenDetails(0),
@@ -201,7 +218,7 @@ class ClientTrackCompactCard extends StatelessWidget {
                                         fontSize: 11.5,
                                         height: 1.05,
                                         fontWeight: FontWeight.w700,
-                                        color: AppColors.textPrimary.withValues(
+                                        color: context.appInk.withValues(
                                           alpha: 0.68,
                                         ),
                                       ),
@@ -260,6 +277,13 @@ class ClientTrackCompactCard extends StatelessWidget {
 }
 
 class ClientTrackDetailTabs extends StatelessWidget {
+  static const labels = [
+    'Основное',
+    'До склада',
+    'Фото',
+    'Вопросы',
+    'Возвраты',
+  ];
   final int selectedIndex;
   final ValueChanged<int> onSelected;
   final List<int> visibleIndices;
@@ -271,120 +295,24 @@ class ClientTrackDetailTabs extends StatelessWidget {
     this.visibleIndices = const [0, 1, 2, 3, 4],
   });
 
-  static const labels = [
-    'Основное',
-    'Доставка до склада',
-    'Фотоотчёт',
-    'Вопросы',
-    'Возвраты',
-  ];
-
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF5F5F7),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        child: Row(
-          children: [
-            for (
-              var position = 0;
-              position < visibleIndices.length;
-              position++
-            ) ...[
-              if (position > 0) const SizedBox(width: 6),
-              Builder(
-                builder: (_) {
-                  final index = visibleIndices[position];
-                  return _DetailTabButton(
-                    index: index,
-                    label: labels[index],
-                    selected: selectedIndex == index,
-                    onTap: () => onSelected(index),
-                  );
-                },
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DetailTabButton extends StatelessWidget {
-  final int index;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _DetailTabButton({
-    required this.index,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      excludeSemantics: true,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        height: 44,
-        constraints: const BoxConstraints(minWidth: 104),
-        decoration: BoxDecoration(
-          gradient: selected ? context.brandGradient : null,
-          color: selected ? null : Colors.transparent,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: selected
-              ? [
-                  BoxShadow(
-                    color: context.brandPrimary.withValues(alpha: 0.18),
-                    blurRadius: 14,
-                    spreadRadius: -8,
-                    offset: const Offset(0, 7),
-                  ),
-                ]
-              : null,
-        ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(14),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
+    final localized = isZh(context)
+        ? const ['基本', '入仓物流', '照片', '问题', '退货']
+        : labels;
+    return CargoTrackTabs(
+      tabs: [
+        for (final index in visibleIndices)
+          (
+            index: index,
+            label: localized[index],
             key: ValueKey('client-track-detail-tab-$index'),
-            onTap: selected ? null : onTap,
-            borderRadius: BorderRadius.circular(14),
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontFamily: 'Gilroy',
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w900,
-                    color: selected ? Colors.white : AppColors.textSecondary,
-                  ),
-                ),
-              ),
-            ),
+            target: null,
           ),
-        ),
-      ),
+      ],
+      selected: selectedIndex,
+      onSelected: onSelected,
+      compactIndex: 2,
     );
   }
 }
@@ -393,19 +321,24 @@ class _SelectionButton extends StatelessWidget {
   final bool selected;
   final Color accent;
   final VoidCallback onTap;
+  final bool cargo;
 
   const _SelectionButton({
     required this.selected,
     required this.accent,
     required this.onTap,
+    this.cargo = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     return Semantics(
       button: true,
       checked: selected,
-      label: selected ? 'Убрать трек из выбора' : 'Выбрать трек для сборки',
+      label: selected
+          ? tr(context, ru: 'Убрать трек из выбора', zh: '取消选择运单')
+          : tr(context, ru: 'Выбрать трек для сборки', zh: '选择用于集运的运单'),
       child: InkResponse(
         key: const ValueKey('client-track-selection'),
         onTap: onTap,
@@ -413,14 +346,22 @@ class _SelectionButton extends StatelessWidget {
         child: SizedBox(
           width: 44,
           height: 44,
-          child: Center(
+          child: Align(
+            alignment: cargo ? Alignment.centerLeft : Alignment.center,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 160),
-              width: 30,
-              height: 30,
+              width: cargo ? 24 : 30,
+              height: cargo ? 24 : 30,
               decoration: BoxDecoration(
-                color: selected ? accent : const Color(0xFFF5F5F7),
-                borderRadius: BorderRadius.circular(10),
+                color: selected
+                    ? accent
+                    : cargo
+                    ? design.inset
+                    : const Color(0xFFF5F5F7),
+                borderRadius: BorderRadius.circular(cargo ? 7 : 10),
+                border: cargo
+                    ? Border.all(color: selected ? accent : design.border)
+                    : null,
               ),
               child: selected
                   ? const Icon(
@@ -428,10 +369,12 @@ class _SelectionButton extends StatelessWidget {
                       size: 17,
                       color: Colors.white,
                     )
+                  : cargo
+                  ? null
                   : Icon(
                       Icons.add_rounded,
                       size: 17,
-                      color: AppColors.textSecondary.withValues(alpha: 0.72),
+                      color: context.appSecondaryInk.withValues(alpha: 0.72),
                     ),
             ),
           ),
@@ -469,7 +412,7 @@ class _CopyButton extends StatelessWidget {
               child: Icon(
                 Icons.copy_rounded,
                 size: 14,
-                color: context.brandPrimary,
+                color: context.brandInk,
               ),
             ),
           ),
@@ -735,7 +678,7 @@ class _QuickActionButton extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                         color: action.destructive
                             ? color
-                            : AppColors.textPrimary.withValues(alpha: 0.76),
+                            : context.appInk.withValues(alpha: 0.76),
                       ),
                     ),
                   ],

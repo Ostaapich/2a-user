@@ -1,135 +1,81 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/branding/company_branding_provider.dart';
+import '../../../core/utils/locale_text.dart';
+import '../../auth/presentation/auth_pixso.dart';
 
-import '../../../core/ui/app_colors.dart';
-
-class SplashScreen extends ConsumerStatefulWidget {
+class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
 
   @override
-  ConsumerState<SplashScreen> createState() => _SplashScreenState();
-}
-
-class _SplashScreenState extends ConsumerState<SplashScreen>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-  late Animation<double> _opacityAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      duration: const Duration(milliseconds: 1500),
-      vsync: this,
-    );
-
-    _scaleAnimation = Tween<double>(begin: 0.8, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.6, curve: Curves.easeOutBack),
-      ),
-    );
-
-    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.4, curve: Curves.easeOut),
-      ),
-    );
-
-    _controller.forward();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final companyName = ref.watch(companyNameProvider);
+    final palette = AuthPalette.of(context);
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F8F8),
-      body: Center(
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, child) {
-            return Opacity(
-              opacity: _opacityAnimation.value,
-              child: Transform.scale(
-                scale: _scaleAnimation.value,
-                child: child,
-              ),
-            );
-          },
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Logo
-              Container(
-                constraints: BoxConstraints(
-                  minHeight: 100,
-                  maxWidth: (MediaQuery.sizeOf(context).width - 48)
-                      .clamp(0, 360)
-                      .toDouble(),
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 20,
-                ),
-                decoration: BoxDecoration(
-                  gradient: context.brandGradient,
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: [
-                    BoxShadow(
-                      color: context.brandPrimary.withValues(alpha: 0.3),
-                      blurRadius: 30,
-                      offset: const Offset(0, 10),
+      backgroundColor: palette.background,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final scale = math.min(1.0, constraints.maxWidth / 440);
+          final top = (constraints.maxHeight / 2 - 100).clamp(
+            MediaQuery.paddingOf(context).top,
+            math.max(
+              MediaQuery.paddingOf(context).top,
+              constraints.maxHeight - 207,
+            ),
+          );
+          return Align(
+            alignment: Alignment.topCenter,
+            child: SingleChildScrollView(
+              padding: EdgeInsets.only(top: top.toDouble()),
+              child: Column(
+                children: [
+                  Container(
+                    constraints: BoxConstraints(
+                      minHeight: 100 * scale,
+                      maxWidth: 345.56 * scale,
                     ),
-                  ],
-                ),
-                child: Text(
-                  companyName,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 40,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -1,
+                    alignment: Alignment.center,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 12 * scale,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      color: palette.surface,
+                      border: Border.all(color: palette.border),
+                    ),
+                    child: Text(
+                      tr(context, ru: 'Личный кабинет', zh: '个人中心'),
+                      textAlign: TextAlign.center,
+                      style: authText(
+                        context,
+                        40 * scale,
+                        57.2 * scale,
+                        weight: FontWeight.w900,
+                      ).copyWith(letterSpacing: -1),
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 32),
-
-              // Loading indicator
-              SizedBox(
-                width: 32,
-                height: 32,
-                child: CircularProgressIndicator(
-                  strokeWidth: 3,
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    context.brandPrimary.withValues(alpha: 0.7),
+                  const SizedBox(height: 34),
+                  const AuthGlyph('splash', size: 35),
+                  const SizedBox(height: 11),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      tr(context, ru: 'Загрузка...', zh: '正在加载…'),
+                      style: authText(
+                        context,
+                        14,
+                        20,
+                        weight: FontWeight.w500,
+                        color: palette.muted,
+                      ).copyWith(letterSpacing: .25),
+                    ),
                   ),
-                ),
+                ],
               ),
-              const SizedBox(height: 16),
-
-              // Loading text
-              const Text(
-                'Загрузка...',
-                style: TextStyle(
-                  color: Color(0xFF999999),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }

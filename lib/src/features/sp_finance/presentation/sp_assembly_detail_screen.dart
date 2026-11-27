@@ -1,9 +1,14 @@
 import 'package:twoalogisticcabineuser/src/core/media/authenticated_media.dart';
 import 'package:flutter/material.dart';
+import '../../../core/ui/app_refresh_indicator.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../help/presentation/help_ui.dart';
+import '../../photos/domain/photo_item.dart';
+import '../../photos/presentation/photo_viewer_screen.dart';
+import '../../purchase_blanks/presentation/procurement_ui.dart';
 import '../../../core/network/api_config.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_layout.dart';
@@ -14,6 +19,7 @@ import '../../../core/utils/locale_text.dart';
 import '../../assemblies/domain/box.dart';
 import '../data/sp_models.dart';
 import '../data/sp_provider.dart';
+import '../../profile/presentation/cargo_profile_ui.dart';
 import 'sp_finance_ui.dart';
 
 /// Показывает стилизованный SnackBar в едином дизайне приложения
@@ -33,7 +39,7 @@ void _showStyledSnackBar(
             Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.2),
+                color: context.appSurface(Colors.white).withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Icon(
@@ -100,7 +106,6 @@ class _SpAssemblyDetailScreenState
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(spAssembliesControllerProvider);
-    final topPad = AppLayout.topBarTotalHeight(context);
     final bottomPad = AppLayout.bottomScrollPadding(context);
     final assembly = _firstWhereOrNull<SpAssembly>(
       state.assemblies,
@@ -110,75 +115,32 @@ class _SpAssemblyDetailScreenState
       if (state.isLoading) {
         return const Center(child: CircularProgressIndicator());
       }
-      return Column(
+      final failed = state.error != null;
+      return ListView(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          cargoProfilePagePadding(context).top,
+          16,
+          bottomPad,
+        ),
         children: [
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                topPad * 0.7 + 16,
-                16,
-                bottomPad,
-              ),
-              children: [
-                SpPageHeader(
-                  title: tr(
-                    context,
-                    ru: state.error == null
-                        ? 'Сборка не найдена'
-                        : 'Не удалось загрузить сборку',
-                    zh: state.error == null ? '未找到集运' : '无法加载集运',
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: SpFinanceUi.cardDecoration(),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: context.brandPrimary.withValues(alpha: 0.10),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Icon(
-                          Icons.info_outline_rounded,
-                          color: context.brandPrimary,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: Text(
-                          'Сборка больше не найдена. Обновите список СП и попробуйте открыть её снова.',
-                          style: TextStyle(
-                            color: AppColors.textSecondary,
-                            fontFamily: 'Gilroy',
-                            fontSize: 13,
-                            height: 1.24,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          SpPageHeader(
+            title: tr(context, ru: 'Сборка закупки', zh: '采购集运'),
           ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: OutlinedButton.icon(
-              onPressed: () => ref
-                  .read(spAssembliesControllerProvider.notifier)
-                  .loadAssemblies(),
-              icon: const Icon(Icons.refresh_rounded),
-              label: Text(
-                tr(context, ru: 'Обновить данные сборки', zh: '刷新集运数据'),
-              ),
+          const SizedBox(height: 17),
+          HelpStateCard(
+            icon: 'procurementBlank',
+            title: failed
+                ? tr(context, ru: 'Не удалось загрузить сборку', zh: '无法加载集运')
+                : tr(context, ru: 'Сборка не найдена', zh: '未找到集运'),
+            message: tr(
+              context,
+              ru: 'Обновите данные или вернитесь к закупкам.',
+              zh: '刷新数据或返回采购。',
             ),
+            onRetry: () => ref
+                .read(spAssembliesControllerProvider.notifier)
+                .loadAssemblies(),
           ),
         ],
       );
@@ -220,8 +182,7 @@ class _SpAssemblyDetailScreenState
       ],
       child: Stack(
         children: [
-          RefreshIndicator(
-            color: context.brandPrimary,
+          AppRefreshIndicator(
             onRefresh: () async {
               await ref
                   .read(spAssembliesControllerProvider.notifier)
@@ -232,12 +193,18 @@ class _SpAssemblyDetailScreenState
               physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.fromLTRB(
                 16,
-                topPad * 0.7 + 16,
+                cargoProfilePagePadding(context).top,
                 16,
                 bottomPad + 16,
               ),
               children: [
-                SpPageHeader(title: assembly.displayName),
+                SpPageHeader(
+                  title: tr(
+                    context,
+                    ru: 'Сборка ${assembly.assemblyNumber ?? assembly.displayName}',
+                    zh: '集运 ${assembly.assemblyNumber ?? assembly.displayName}',
+                  ),
+                ),
                 const SizedBox(height: 15),
                 _AssemblySummaryCard(assembly: assembly),
                 const SizedBox(height: 15),
@@ -247,9 +214,9 @@ class _SpAssemblyDetailScreenState
                   _BoxesSection(assembly: assembly),
                   const SizedBox(height: 15),
                 ],
-                _ParticipantsSection(assembly: assembly),
-                const SizedBox(height: 15),
                 _TracksSection(assembly: assembly),
+                const SizedBox(height: 17),
+                _ParticipantsSection(assembly: assembly),
               ],
             ),
           ),
@@ -281,108 +248,33 @@ class _AssemblySummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final stats = assembly.stats;
-    final paidCount = stats.participants.where((p) => p.isPaid).length;
-    final totalParticipants = stats.participants.length;
-    final unfilledTracks = stats.tracksTotal - stats.tracksWithSP;
-    final createdDate = DateFormat('dd.MM.yyyy').format(assembly.createdAt);
-    final statusText = assembly.statusDisplayName;
-
-    return SpAnimatedHeroSurface(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.22),
-                  ),
-                ),
-                child: const Icon(
-                  Icons.groups_rounded,
-                  color: Colors.white,
-                  size: 30,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Совместная покупка',
-                      style: TextStyle(
-                        color: Color(0xE6FFFFFF),
-                        fontFamily: 'Gilroy',
-                        fontSize: 12.5,
-                        height: 1,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      assembly.displayName,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontFamily: 'Gilroy',
-                        fontSize: 24,
-                        height: 1.04,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      'Создана $createdDate',
-                      style: const TextStyle(
-                        color: Color(0xE6FFFFFF),
-                        fontFamily: 'Gilroy',
-                        fontSize: 13,
-                        height: 1.2,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              SpHeroChip(label: statusText),
-              SpHeroChip(
-                icon: Icons.people_rounded,
-                label: '$totalParticipants участников',
-              ),
-              SpHeroChip(
-                icon: paidCount == totalParticipants && totalParticipants > 0
-                    ? Icons.check_circle_rounded
-                    : Icons.payments_rounded,
-                label: 'Оплата $paidCount/$totalParticipants',
-              ),
-              SpHeroChip(
-                icon: unfilledTracks > 0
-                    ? Icons.warning_rounded
-                    : Icons.verified_rounded,
-                label: unfilledTracks > 0
-                    ? 'Без СП: $unfilledTracks'
-                    : 'Треки заполнены',
-              ),
-            ],
-          ),
-        ],
+    final design = CargoDesign(context);
+    return ProcurementTicket(
+      title: assembly.displayName,
+      subtitle: assembly.name == null ? null : assembly.assemblyNumber,
+      status: Text(
+        (Localizations.localeOf(context).languageCode == 'zh'
+                ? assembly.statusNameZh
+                : assembly.statusNameRu) ??
+            assembly.statusDisplayName,
+        style: design.text(
+          13,
+          FontWeight.w700,
+          color: design.secondary,
+          lineHeight: 17,
+        ),
       ),
+      metrics: [
+        (
+          tr(context, ru: 'Участники', zh: '参与者'),
+          '${stats.participants.length}',
+        ),
+        (tr(context, ru: 'Треки', zh: '运单'), '${stats.tracksTotal}'),
+        (
+          tr(context, ru: 'Места', zh: '件数'),
+          '${assembly.boxes.isEmpty ? assembly.invoices.firstOrNull?.placesCount ?? 0 : assembly.boxes.length}',
+        ),
+      ],
     );
   }
 }
@@ -406,11 +298,9 @@ class _InlineStatusChip extends StatelessWidget {
         children: [
           Text(
             label,
-            style: SpFinanceUi.labelStyle.copyWith(
-              color: color,
-              fontWeight: FontWeight.w700,
-              fontSize: 10,
-            ),
+            style: SpFinanceUi.labelStyle(
+              context,
+            ).copyWith(color: color, fontWeight: FontWeight.w700, fontSize: 10),
           ),
         ],
       ),
@@ -426,100 +316,50 @@ class _StatsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final stats = assembly.stats;
-
-    // Получаем данные из счета
-    final invoice = assembly.invoices.isNotEmpty ? assembly.invoices[0] : null;
-    final deliveryCostRub = invoice?.deliveryCostRub ?? 0;
-    final grossWeightKg = stats.grossWeightKg ?? invoice?.weight ?? 0;
-    final netWeightKg = stats.totalNetWeightKg;
-
-    // Расчет стоимости за кг
-    final costPerKgGross = grossWeightKg > 0
-        ? deliveryCostRub / grossWeightKg
-        : 0.0;
-    final costPerKgNet = netWeightKg > 0 ? deliveryCostRub / netWeightKg : 0.0;
-
-    // Проверка на нераспределенные треки
-    final hasUndistributed = stats.tracksWithSP < stats.tracksTotal;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: SpFinanceUi.cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _SectionHeader(
-            icon: Icons.analytics_rounded,
-            title: 'Финансы и вес',
-            trailing: hasUndistributed ? 'есть нераспределённые' : null,
-            trailingColor: Colors.orange.shade700,
-          ),
-          const SizedBox(height: 12),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final itemWidth = (constraints.maxWidth - 10) / 2;
-              return Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  _MetricTile(
-                    width: itemWidth,
-                    icon: Icons.people_rounded,
-                    label: 'Участники',
-                    value: '${stats.participants.length}',
-                  ),
-                  _MetricTile(
-                    width: itemWidth,
-                    icon: Icons.shopping_bag_rounded,
-                    label: 'Треки СП',
-                    value: '${stats.tracksWithSP}/${stats.tracksTotal}',
-                    color: hasUndistributed ? Colors.orange.shade700 : null,
-                  ),
-                  _MetricTile(
-                    width: itemWidth,
-                    icon: Icons.local_shipping_rounded,
-                    label: 'Доставка',
-                    value: '${deliveryCostRub.toStringAsFixed(0)} ₽',
-                  ),
-                  _MetricTile(
-                    width: itemWidth,
-                    icon: Icons.scale_rounded,
-                    label: 'Чистый вес',
-                    value: '${netWeightKg.toStringAsFixed(2)} кг',
-                  ),
-                  _MetricTile(
-                    width: itemWidth,
-                    icon: Icons.inventory_2_rounded,
-                    label: 'Грязный вес',
-                    value: '${grossWeightKg.toStringAsFixed(2)} кг',
-                  ),
-                  _MetricTile(
-                    width: itemWidth,
-                    icon: Icons.price_change_rounded,
-                    label: 'Цена/кг чист.',
-                    value: '${costPerKgNet.toStringAsFixed(2)} ₽',
-                  ),
-                  _MetricTile(
-                    width: itemWidth,
-                    icon: Icons.price_change_outlined,
-                    label: 'Цена/кг гряз.',
-                    value: '${costPerKgGross.toStringAsFixed(2)} ₽',
-                  ),
-                  _MetricTile(
-                    width: itemWidth,
-                    icon: Icons.trending_up_rounded,
-                    label: 'Прибыль',
-                    value: '${stats.totalProfitRub.toStringAsFixed(0)} ₽',
-                    color: stats.totalProfitRub >= 0
-                        ? Colors.green.shade700
-                        : Colors.red.shade700,
-                  ),
-                ],
-              );
-            },
-          ),
-        ],
+    final invoice = assembly.invoices.firstOrNull;
+    final paid = stats.participants
+        .where((participant) => participant.isPaid)
+        .length;
+    String label(String ru, String zh) => tr(context, ru: ru, zh: zh);
+    String weight(double? value) => value == null
+        ? '—'
+        : '${procurementAmount(context, value, symbol: '', decimals: 1)} ${label('кг', '千克')}';
+    final total = assembly.totalShippingCostRub ?? invoice?.deliveryCostRub;
+    final values = [
+      (
+        label('Доставка', '运费'),
+        total == null ? '—' : procurementRubles(context, total),
       ),
+      (label('Чистый вес', '净重'), weight(stats.totalNetWeightKg)),
+      (
+        label('Вес с упаковкой', '毛重'),
+        weight(stats.grossWeightKg ?? invoice?.weight),
+      ),
+      (
+        label('Оплата участников', '参与者付款'),
+        label(
+          '$paid из ${stats.participants.length}',
+          '$paid / ${stats.participants.length}',
+        ),
+      ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 17,
+      children: [
+        Text(
+          label('Финансы и вес', '费用与重量'),
+          style: CargoDesign(context).text(19, FontWeight.w800, lineHeight: 24),
+        ),
+        CargoProfileCard(
+          children: [
+            for (final (index, value) in values.indexed) ...[
+              if (index > 0) const CargoProfileDivider(),
+              CargoProfileDatum(value.$1, value.$2),
+            ],
+          ],
+        ),
+      ],
     );
   }
 }
@@ -528,13 +368,11 @@ class _SectionHeader extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? trailing;
-  final Color? trailingColor;
 
   const _SectionHeader({
     required this.icon,
     required this.title,
     this.trailing,
-    this.trailingColor,
   });
 
   @override
@@ -548,14 +386,16 @@ class _SectionHeader extends StatelessWidget {
             color: context.brandPrimary.withValues(alpha: 0.10),
             borderRadius: BorderRadius.circular(15),
           ),
-          child: Icon(icon, size: 22, color: context.brandPrimary),
+          child: Icon(icon, size: 22, color: context.brandInk),
         ),
         const SizedBox(width: 12),
-        Expanded(child: Text(title, style: SpFinanceUi.sectionTitleStyle)),
+        Expanded(
+          child: Text(title, style: SpFinanceUi.sectionTitleStyle(context)),
+        ),
         if (trailing != null)
           Builder(
             builder: (context) {
-              final color = trailingColor ?? context.brandPrimary;
+              final color = context.brandPrimary;
               return Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
@@ -584,77 +424,6 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-class _MetricTile extends StatelessWidget {
-  final double width;
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color? color;
-
-  const _MetricTile({
-    required this.width,
-    required this.icon,
-    required this.label,
-    required this.value,
-    this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final resolvedColor = color ?? context.brandPrimary;
-    return SizedBox(
-      width: width,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: SpFinanceUi.softDecoration(context),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: resolvedColor.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: Icon(icon, size: 15, color: resolvedColor),
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: SpFinanceUi.labelStyle.copyWith(fontSize: 11),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                value,
-                maxLines: 1,
-                style: TextStyle(
-                  color: resolvedColor,
-                  fontFamily: 'Gilroy',
-                  fontSize: 18,
-                  height: 22 / 18,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _ParticipantsSection extends StatelessWidget {
   final SpAssembly assembly;
 
@@ -668,7 +437,7 @@ class _ParticipantsSection extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -819,7 +588,7 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
       padding: const EdgeInsets.only(bottom: 12),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.appSurface(Colors.white),
           borderRadius: BorderRadius.circular(22),
           border: Border.all(color: statusColor.withValues(alpha: 0.14)),
           boxShadow: [
@@ -889,15 +658,17 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
                         children: [
                           Text(
                             widget.participant.name,
-                            style: SpFinanceUi.bodyStyle.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
+                            style: SpFinanceUi.bodyStyle(
+                              context,
+                            ).copyWith(fontWeight: FontWeight.w600),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             '${widget.participant.trackCount} треков • ${widget.participant.weight.toStringAsFixed(2)} кг',
-                            style: SpFinanceUi.labelStyle.copyWith(
-                              color: SpFinanceUi.mutedTextColor,
+                            style: SpFinanceUi.labelStyle(context).copyWith(
+                              color:
+                                  CargoDesign(context).palette?.secondary ??
+                                  SpFinanceUi.mutedTextColor,
                             ),
                           ),
                           const SizedBox(height: 5),
@@ -926,8 +697,10 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
                         ),
                         Text(
                           'прибыль',
-                          style: SpFinanceUi.labelStyle.copyWith(
-                            color: SpFinanceUi.mutedTextColor,
+                          style: SpFinanceUi.labelStyle(context).copyWith(
+                            color:
+                                CargoDesign(context).palette?.secondary ??
+                                SpFinanceUi.mutedTextColor,
                             fontSize: 10,
                           ),
                         ),
@@ -960,8 +733,10 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
                             flex: 2,
                             child: Text(
                               'Трек',
-                              style: SpFinanceUi.labelStyle.copyWith(
-                                color: SpFinanceUi.mutedTextColor,
+                              style: SpFinanceUi.labelStyle(context).copyWith(
+                                color:
+                                    CargoDesign(context).palette?.secondary ??
+                                    SpFinanceUi.mutedTextColor,
                                 fontSize: 10,
                               ),
                             ),
@@ -969,8 +744,10 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
                           Expanded(
                             child: Text(
                               'Цена',
-                              style: SpFinanceUi.labelStyle.copyWith(
-                                color: SpFinanceUi.mutedTextColor,
+                              style: SpFinanceUi.labelStyle(context).copyWith(
+                                color:
+                                    CargoDesign(context).palette?.secondary ??
+                                    SpFinanceUi.mutedTextColor,
                                 fontSize: 10,
                               ),
                               textAlign: TextAlign.right,
@@ -979,8 +756,10 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
                           Expanded(
                             child: Text(
                               'Доставка',
-                              style: SpFinanceUi.labelStyle.copyWith(
-                                color: SpFinanceUi.mutedTextColor,
+                              style: SpFinanceUi.labelStyle(context).copyWith(
+                                color:
+                                    CargoDesign(context).palette?.secondary ??
+                                    SpFinanceUi.mutedTextColor,
                                 fontSize: 10,
                               ),
                               textAlign: TextAlign.right,
@@ -1001,15 +780,15 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
                       children: [
                         Text(
                           'Итого товары:',
-                          style: SpFinanceUi.bodyStyle.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: SpFinanceUi.bodyStyle(
+                            context,
+                          ).copyWith(fontWeight: FontWeight.w600),
                         ),
                         Text(
                           '${totalClientPrice.toStringAsFixed(2)} ₽',
-                          style: SpFinanceUi.bodyStyle.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: SpFinanceUi.bodyStyle(
+                            context,
+                          ).copyWith(fontWeight: FontWeight.w700),
                         ),
                       ],
                     ),
@@ -1019,15 +798,15 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
                       children: [
                         Text(
                           'Итого доставка:',
-                          style: SpFinanceUi.bodyStyle.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: SpFinanceUi.bodyStyle(
+                            context,
+                          ).copyWith(fontWeight: FontWeight.w600),
                         ),
                         Text(
                           '${totalShippingWithExpenses.toStringAsFixed(2)} ₽',
-                          style: SpFinanceUi.bodyStyle.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: SpFinanceUi.bodyStyle(
+                            context,
+                          ).copyWith(fontWeight: FontWeight.w700),
                         ),
                       ],
                     ),
@@ -1037,13 +816,13 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
                       children: [
                         Text(
                           'ВСЕГО:',
-                          style: SpFinanceUi.bodyStyle.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: SpFinanceUi.bodyStyle(
+                            context,
+                          ).copyWith(fontWeight: FontWeight.w700),
                         ),
                         Text(
                           '${(totalClientPrice + totalShippingWithExpenses).toStringAsFixed(2)} ₽',
-                          style: SpFinanceUi.bodyStyle.copyWith(
+                          style: SpFinanceUi.bodyStyle(context).copyWith(
                             fontWeight: FontWeight.w700,
                             color: context.brandPrimary,
                           ),
@@ -1100,8 +879,8 @@ class _TrackInfoRow extends StatelessWidget {
             flex: 2,
             child: Text(
               track.trackNumber,
-              style: const TextStyle(
-                color: SpFinanceUi.textColor,
+              style: TextStyle(
+                color: context.appForeground(SpFinanceUi.textColor),
                 fontFamily: 'Gilroy',
                 fontWeight: FontWeight.w600,
                 fontSize: 11,
@@ -1114,7 +893,7 @@ class _TrackInfoRow extends StatelessWidget {
           Expanded(
             child: Text(
               '${clientPrice.toStringAsFixed(2)} ₽',
-              style: SpFinanceUi.labelStyle.copyWith(fontSize: 11),
+              style: SpFinanceUi.labelStyle(context).copyWith(fontSize: 11),
               textAlign: TextAlign.right,
             ),
           ),
@@ -1122,7 +901,7 @@ class _TrackInfoRow extends StatelessWidget {
           Expanded(
             child: Text(
               '${shipping.toStringAsFixed(2)} ₽',
-              style: SpFinanceUi.labelStyle.copyWith(fontSize: 11),
+              style: SpFinanceUi.labelStyle(context).copyWith(fontSize: 11),
               textAlign: TextAlign.right,
             ),
           ),
@@ -1146,7 +925,7 @@ class _TracksSection extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1162,8 +941,10 @@ class _TracksSection extends StatelessWidget {
                 padding: const EdgeInsets.all(24),
                 child: Text(
                   'Нет треков в сборке',
-                  style: SpFinanceUi.bodyStyle.copyWith(
-                    color: SpFinanceUi.mutedTextColor,
+                  style: SpFinanceUi.bodyStyle(context).copyWith(
+                    color:
+                        CargoDesign(context).palette?.secondary ??
+                        SpFinanceUi.mutedTextColor,
                   ),
                 ),
               ),
@@ -1273,7 +1054,7 @@ class _TrackCard extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(13),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.appSurface(Colors.white),
             borderRadius: BorderRadius.circular(24),
             border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
             boxShadow: [
@@ -1312,8 +1093,8 @@ class _TrackCard extends StatelessWidget {
                           track.trackNumber,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
+                          style: TextStyle(
+                            color: context.appInk,
                             fontFamily: 'Gilroy',
                             fontSize: 17,
                             height: 1.1,
@@ -1334,16 +1115,16 @@ class _TrackCard extends StatelessWidget {
                     width: 34,
                     height: 34,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
+                      color: context.appInset(const Color(0xFFF8FAFC)),
                       borderRadius: BorderRadius.circular(13),
                       border: Border.all(
                         color: Colors.black.withValues(alpha: 0.025),
                       ),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.chevron_right_rounded,
                       size: 20,
-                      color: AppColors.textSecondary,
+                      color: context.appSecondaryInk,
                     ),
                   ),
                 ],
@@ -1434,12 +1215,12 @@ class _TrackMetaPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = color ?? AppColors.textSecondary;
+    final accent = color ?? context.appSecondaryInk;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.appSurface(Colors.white),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
       ),
@@ -1497,7 +1278,7 @@ class _FinanceItem extends StatelessWidget {
         decoration: BoxDecoration(
           color: isBold
               ? color.withValues(alpha: 0.075)
-              : const Color(0xFFF8FAFC),
+              : context.appInset(const Color(0xFFF8FAFC)),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: isBold
@@ -1512,7 +1293,9 @@ class _FinanceItem extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: SpFinanceUi.labelStyle.copyWith(fontSize: 10.5, height: 1),
+              style: SpFinanceUi.labelStyle(
+                context,
+              ).copyWith(fontSize: 10.5, height: 1),
             ),
             const SizedBox(height: 6),
             Text(
@@ -1543,255 +1326,79 @@ class _BoxesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: SpFinanceUi.cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _SectionHeader(
-            icon: Icons.inventory_2_outlined,
-            title: tr(context, ru: 'Коробки', zh: '箱子'),
-            trailing: '${assembly.boxes.length} шт.',
-          ),
-          const SizedBox(height: 16),
-          // Отображаем каждую коробку
-          ...assembly.boxes.asMap().entries.map((entry) {
-            final index = entry.key;
-            final box = entry.value;
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: index < assembly.boxes.length - 1 ? 12 : 0,
-              ),
-              child: _buildBoxCard(context, box),
-            );
-          }),
-        ],
-      ),
+    final design = CargoDesign(context);
+    String label(String ru, String zh) => tr(context, ru: ru, zh: zh);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 17,
+      children: [
+        Text(
+          label('Коробки', '箱子'),
+          style: design.text(19, FontWeight.w800, lineHeight: 24),
+        ),
+        for (final box in assembly.boxes) _buildBoxCard(context, box),
+      ],
     );
   }
 
   Widget _buildBoxCard(BuildContext context, Box box) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: context.brandPrimary.withValues(alpha: 0.10)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Заголовок с номером коробки
-          Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: context.brandPrimary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                child: Center(
-                  child: Text(
-                    '#${box.number}',
-                    style: TextStyle(
-                      fontFamily: 'Gilroy',
-                      fontWeight: FontWeight.w700,
-                      fontSize: 15,
-                      height: 18 / 15,
-                      color: context.brandPrimary,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  box.displayName(context),
-                  style: const TextStyle(
-                    color: SpFinanceUi.textColor,
-                    fontFamily: 'Gilroy',
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
-                    height: 19 / 16,
-                  ),
-                ),
-              ),
-            ],
+    final design = CargoDesign(context);
+    String label(String ru, String zh) => tr(context, ru: ru, zh: zh);
+    final gallery = [
+      for (final photo in box.photos)
+        if (photo.url.isNotEmpty)
+          PhotoItem(
+            url: ApiConfig.getMediaUrl(photo.url),
+            date: assembly.createdAt,
           ),
-          const SizedBox(height: 14),
-
-          // Параметры коробки в сетке 2x2
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildBoxParam(
-                        context,
-                        icon: Icons.straighten,
-                        label: tr(context, ru: 'Габариты', zh: '尺寸'),
-                        value: box.dimensionsDisplay,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildBoxParam(
-                        context,
-                        icon: Icons.scale,
-                        label: tr(context, ru: 'Вес', zh: '重量'),
-                        value: box.weightDisplay,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildBoxParam(
-                        context,
-                        icon: Icons.inventory_2_outlined,
-                        label: tr(context, ru: 'Объём', zh: '体积'),
-                        value: box.volumeDisplay,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildBoxParam(
-                        context,
-                        icon: Icons.compress,
-                        label: tr(context, ru: 'Плотность', zh: '密度'),
-                        value: box.densityDisplay,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-
-          // Фото на весах
-          if (box.photos.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Text(
-              tr(
-                context,
-                ru: 'Фото на весах (${box.photos.length})',
-                zh: '称重照片 (${box.photos.length})',
-              ),
-              style: const TextStyle(
-                fontFamily: 'Gilroy',
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-                height: 15 / 13,
-                color: Colors.black54,
-              ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 90,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: box.photos.length,
-                itemBuilder: (context, index) {
-                  final photo = box.photos[index];
-                  final photoUrl = ApiConfig.getMediaUrl(photo.url);
-
-                  return Padding(
-                    padding: EdgeInsets.only(
-                      right: index < box.photos.length - 1 ? 10 : 0,
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: () {
-                            // TODO: Добавить просмотр фото
-                          },
-                          child: Container(
-                            width: 90,
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.03),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: AuthenticatedCachedImage(
-                              imageUrl: photoUrl,
-                              fit: BoxFit.cover,
-                              placeholder: (_, _) => Container(
-                                color: Colors.black.withValues(alpha: 0.06),
-                                child: const Center(
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                ),
-                              ),
-                              errorWidget: (_, _, _) => Container(
-                                color: Colors.black.withValues(alpha: 0.06),
-                                child: const Center(
-                                  child: Icon(
-                                    Icons.broken_image_outlined,
-                                    size: 24,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBoxParam(
-    BuildContext context, {
-    required IconData icon,
-    required String label,
-    required String value,
-  }) {
+    ];
+    final title = box.displayName(context);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Icon(icon, size: 15, color: Colors.black45),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: const TextStyle(
-                fontFamily: 'Gilroy',
-                fontSize: 12,
-                height: 14 / 12,
-                color: Colors.black54,
-                fontWeight: FontWeight.w500,
-              ),
+        ProcurementTicket(
+          title: title,
+          subtitle: gallery.isEmpty
+              ? label('Фото на весах пока нет', '暂无称重照片')
+              : label(
+                  'Фото на весах · ${gallery.length}',
+                  '称重照片 · ${gallery.length}',
+                ),
+          onOpen: gallery.isEmpty
+              ? null
+              : () => PhotoViewerScreen.openFullscreen(
+                  context,
+                  item: gallery.first,
+                  gallery: gallery,
+                  initialIndex: 0,
+                  title: title,
+                ),
+          leading: Container(
+            width: 52,
+            height: 52,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: design.inset,
+              border: Border.all(color: design.border),
+              borderRadius: BorderRadius.circular(10),
             ),
+            child: gallery.isEmpty
+                ? Icon(Icons.inventory_2_outlined, size: 20, color: design.ink)
+                : AuthenticatedCachedImage(
+                    imageUrl: gallery.first.url,
+                    fit: BoxFit.cover,
+                    errorWidget: (_, _, _) =>
+                        Icon(Icons.broken_image_outlined, color: design.ink),
+                  ),
+          ),
+          metrics: [
+            (label('Габариты', '尺寸'), box.dimensionsDisplay),
+            (label('Вес', '重量'), box.weightDisplay),
+            (label('Объём', '体积'), box.volumeDisplay),
           ],
-        ),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: const TextStyle(
-            fontFamily: 'Gilroy',
-            fontSize: 14,
-            height: 17 / 14,
-            fontWeight: FontWeight.w700,
-            color: SpFinanceUi.textColor,
+          footer: CargoProfileDatum(
+            label('Плотность', '密度'),
+            box.densityDisplay,
           ),
         ),
       ],

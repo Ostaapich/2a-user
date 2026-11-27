@@ -1,3 +1,4 @@
+import '../../../core/ui/agent_palette.dart';
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -23,6 +24,8 @@ enum ClientPartnerInvitePhase {
   error,
 }
 
+enum ClientPartnerInviteFailure { invalid, expired, unavailable }
+
 class ClientPartnerInviteState {
   const ClientPartnerInviteState({
     this.phase = ClientPartnerInvitePhase.loading,
@@ -33,9 +36,10 @@ class ClientPartnerInviteState {
     this.agentDomain,
     this.colorPrimary,
     this.colorSecondary,
+    this.clientThemePreset,
     this.prefix,
     this.shortCode,
-    this.error,
+    this.failure,
   });
 
   final ClientPartnerInvitePhase phase;
@@ -46,9 +50,10 @@ class ClientPartnerInviteState {
   final String? agentDomain;
   final String? colorPrimary;
   final String? colorSecondary;
+  final int? clientThemePreset;
   final String? prefix;
   final String? shortCode;
-  final String? error;
+  final ClientPartnerInviteFailure? failure;
 
   bool get hasPendingInvite =>
       token != null && registrationIdempotencyKey != null;
@@ -70,10 +75,12 @@ class ClientPartnerInviteState {
     String? agentDomain,
     String? colorPrimary,
     String? colorSecondary,
+    int? clientThemePreset,
+    bool clearClientThemePreset = false,
     String? prefix,
     String? shortCode,
-    String? error,
-    bool clearError = false,
+    ClientPartnerInviteFailure? failure,
+    bool clearFailure = false,
   }) => ClientPartnerInviteState(
     phase: phase ?? this.phase,
     token: token ?? this.token,
@@ -84,9 +91,12 @@ class ClientPartnerInviteState {
     agentDomain: agentDomain ?? this.agentDomain,
     colorPrimary: colorPrimary ?? this.colorPrimary,
     colorSecondary: colorSecondary ?? this.colorSecondary,
+    clientThemePreset: clearClientThemePreset
+        ? null
+        : clientThemePreset ?? this.clientThemePreset,
     prefix: prefix ?? this.prefix,
     shortCode: shortCode ?? this.shortCode,
-    error: clearError ? null : (error ?? this.error),
+    failure: clearFailure ? null : (failure ?? this.failure),
   );
 }
 
@@ -143,7 +153,7 @@ class ClientPartnerInviteNotifier extends Notifier<ClientPartnerInviteState> {
     if (!_inviteTokenPattern.hasMatch(token)) {
       state = const ClientPartnerInviteState(
         phase: ClientPartnerInvitePhase.error,
-        error: 'Партнёрская ссылка недействительна',
+        failure: ClientPartnerInviteFailure.invalid,
       );
       return false;
     }
@@ -178,17 +188,20 @@ class ClientPartnerInviteNotifier extends Notifier<ClientPartnerInviteState> {
     final validationGeneration = ++_validationGeneration;
     state = state.copyWith(
       phase: ClientPartnerInvitePhase.validating,
-      clearError: true,
+      clearFailure: true,
     );
     try {
       final response = await _apiClient.get<Map<String, dynamic>>(
         '/public/client-partner-invites/${Uri.encodeComponent(token)}',
       );
       final data = response.data?['data'];
-      if (data is! Map) throw StateError('Некорректный ответ сервера');
+      if (data is! Map) {
+        throw const FormatException('Invalid client partner invite response');
+      }
       if (!_isCurrentValidation(validationGeneration, token, idempotencyKey)) {
         return false;
       }
+      final preset = AgentPalette.fromAgentData(data);
       state = state.copyWith(
         phase: ClientPartnerInvitePhase.valid,
         partnerName: data['partnerName'] as String?,
@@ -196,9 +209,11 @@ class ClientPartnerInviteNotifier extends Notifier<ClientPartnerInviteState> {
         agentDomain: data['agentDomain'] as String?,
         colorPrimary: data['colorPrimary'] as String?,
         colorSecondary: data['colorSecondary'] as String?,
+        clientThemePreset: preset,
+        clearClientThemePreset: preset == null,
         prefix: data['prefix'] as String?,
         shortCode: data['shortCode'] as String?,
-        clearError: true,
+        clearFailure: true,
       );
       return true;
     } catch (error) {
@@ -207,7 +222,7 @@ class ClientPartnerInviteNotifier extends Notifier<ClientPartnerInviteState> {
       }
       state = state.copyWith(
         phase: ClientPartnerInvitePhase.error,
-        error: _messageFromError(error),
+        failure: _failureFromError(error),
       );
       return false;
     }
@@ -253,17 +268,19 @@ class ClientPartnerInviteNotifier extends Notifier<ClientPartnerInviteState> {
     await prefs.setString(_inviteIdempotencyKey, idempotencyKey);
   }
 
-  String _messageFromError(Object error) {
+  ClientPartnerInviteFailure _failureFromError(Object error) {
     if (error is DioException) {
-      final data = error.response?.data;
-      if (data is Map && data['error'] is String) {
-        return data['error'] as String;
+      final response = error.response;
+      final data = response?.data;
+      final code = data is Map ? data['code'] : null;
+      if (response?.statusCode == 410 || code == 'INVITE_UNAVAILABLE') {
+        return ClientPartnerInviteFailure.expired;
       }
-      if (error.response?.statusCode == 410) {
-        return 'Ссылка больше не активна. Попросите партнёра отправить новую.';
+      if (response?.statusCode == 404 || code == 'INVITE_INVALID') {
+        return ClientPartnerInviteFailure.invalid;
       }
     }
-    return 'Не удалось проверить партнёрскую ссылку';
+    return ClientPartnerInviteFailure.unavailable;
   }
 }
 

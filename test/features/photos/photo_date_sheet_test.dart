@@ -7,14 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:twoalogisticcabineuser/src/app/theme/app_theme.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:twoalogisticcabineuser/src/features/photos/presentation/photo_date_sheet.dart';
-import 'package:twoalogisticcabineuser/src/features/tracks/presentation/widgets/track_sheet_surface.dart';
 
 void main() {
   setUpAll(() async {
     await loadKeyboardAcceptanceFonts();
+    await initializeDateFormatting('ru');
     await (FontLoader(
       'MaterialIcons',
     )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
@@ -79,28 +80,25 @@ void main() {
           });
         }
 
-        final surface = t.widget<TrackSheetSurface>(
-          find.byType(TrackSheetSurface),
+        expect(find.byType(PhotoDateSheet), findsOneWidget);
+        expect(find.text('Дата фотоотчётов'), findsOneWidget);
+        expect(find.text('Ноябрь 2026'), findsOneWidget);
+        final next = find.byWidgetPredicate(
+          (widget) =>
+              widget is IconButton && widget.tooltip == 'Следующий месяц',
         );
-        expect(surface.title, 'Выбор даты');
-        expect(surface.icon, Icons.calendar_month_rounded);
-        final theme = t.widget<DatePickerTheme>(find.byType(DatePickerTheme));
-        expect(theme.data.backgroundColor, Colors.white);
-        expect(theme.data.surfaceTintColor, Colors.transparent);
-        final context = t.element(find.byType(CalendarDatePicker));
-        expect(
-          theme.data.dayBackgroundColor!.resolve({WidgetState.selected}),
-          context.brandPrimary,
-        );
-        final calendar = find.byType(CalendarDatePicker);
-        await t.ensureVisible(calendar);
+        expect(t.widget<IconButton>(next).onPressed, isNull);
+        await t.tap(find.byTooltip('Предыдущий месяц'));
         await t.pumpAndSettle();
-        final day = find.text('15').last;
+        expect(find.text('Октябрь 2026'), findsOneWidget);
+        await t.tap(find.byTooltip('Следующий месяц'));
+        await t.pumpAndSettle();
+        final day = find.text('15');
         await t.ensureVisible(day);
         await t.pumpAndSettle();
         await t.tap(day);
         await t.pumpAndSettle();
-        final action = find.text(apply ? 'Применить' : 'Отмена');
+        final action = find.text(apply ? 'Показать' : 'Отмена');
         expect(t.getRect(action).bottom, lessThanOrEqualTo(size.height - 34));
         await t.tap(action);
         await t.pumpAndSettle();

@@ -72,7 +72,7 @@ class PurchaseBlankPageHeader extends StatelessWidget {
     return Row(
       children: [
         Material(
-          color: Colors.white,
+          color: context.appSurface(Colors.white),
           borderRadius: BorderRadius.circular(16),
           child: InkWell(
             onTap: () {
@@ -100,10 +100,10 @@ class PurchaseBlankPageHeader extends StatelessWidget {
                   ),
                 ],
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.arrow_back_ios_new_rounded,
                 size: 18,
-                color: AppColors.textPrimary,
+                color: context.appInk,
               ),
             ),
           ),
@@ -114,8 +114,8 @@ class PurchaseBlankPageHeader extends StatelessWidget {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.appInk,
               fontFamily: 'Gilroy',
               fontSize: 26,
               height: 1.05,
@@ -144,7 +144,7 @@ class PurchaseBlankHeroChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.16),
+        color: context.appSurface(Colors.white).withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: Colors.white.withValues(alpha: 0.20)),
       ),

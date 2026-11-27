@@ -136,27 +136,10 @@ void main() {
           '//api.2a-logistic.com/uploads/a.jpg',
           'data:image/png;base64,abc',
           '/api/employees',
+          '/api/assembly-scan-media/playback',
         ]) {
           expect(authenticatedMediaPath(value), isNull, reason: value);
         }
-      },
-    );
-    test(
-      'signed scan playback opts into a redirect-free authenticated proxy',
-      () {
-        final path = authenticatedMediaPath(
-          'https://api.2a-logistic.com/api/assembly-scan-media/playback?token=signed%2Bvalue&proxy=0',
-        );
-        final uri = Uri.parse(path!);
-        expect(uri.path, '/assembly-scan-media/playback');
-        expect(uri.queryParameters['token'], 'signed+value');
-        expect(uri.queryParameters['proxy'], '1');
-        expect(
-          authenticatedMediaPath(
-            'https://evil.test/api/assembly-scan-media/playback?token=x',
-          ),
-          isNull,
-        );
       },
     );
     test('traversal and encoded separators cannot escape media routes', () {

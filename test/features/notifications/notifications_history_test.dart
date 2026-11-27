@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
 import '../../helpers/keyboard_acceptance.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:flutter/material.dart';
@@ -12,9 +15,12 @@ import 'package:twoalogisticcabineuser/src/features/notifications/data/notificat
 import 'package:twoalogisticcabineuser/src/features/notifications/domain/notification_item.dart';
 
 class _Repo implements NotificationsRepository {
-  _Repo({this.total = 90, this.unread = 90});
+  _Repo({this.total = 90, this.unread = 90, this.notifications});
+  final List<NotificationItem>? notifications;
   final int total;
   final int unread;
+  final pageGates = <int, Completer<void>>{};
+  Object? failure;
   bool loadedRead = false;
   int markAllCalls = 0;
   final pages = <int>[];
@@ -25,17 +31,22 @@ class _Repo implements NotificationsRepository {
     int limit = 50,
   }) async {
     pages.add(page);
+    await pageGates[page]?.future;
+    if (failure case final error?) throw error;
     return NotificationsPage(
-      items: [
-        NotificationItem(
-          id: '$page',
-          type: NotificationType.news,
-          title: 'News',
-          message: 'Body',
-          createdAt: DateTime.utc(2026),
-          isRead: loadedRead,
-        ),
-      ],
+      items:
+          notifications ??
+          [
+            if (total != 0)
+              NotificationItem(
+                id: '$page',
+                type: NotificationType.news,
+                title: page == 1 ? 'News' : 'Older news',
+                message: 'Body',
+                createdAt: DateTime.utc(2026),
+                isRead: loadedRead,
+              ),
+          ],
       total: total,
       unreadCount: unread,
       page: page,
@@ -64,7 +75,7 @@ void main() {
     await initializeDateFormatting('ru');
     await loadKeyboardAcceptanceFonts();
   });
-  for (final width in [320.0, 390.0, 768.0]) {
+  for (final width in [320.0, 390.0, 440.0, 768.0]) {
     testWidgets('notification header has clear mark-all action at $width px', (
       tester,
     ) async {
@@ -85,9 +96,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Прочитать всё'), findsOneWidget);
       final heading = find.text('Уведомления');
-      final subtitle = find.text('343 новых из 750');
+      final subtitle = find.text('343 непрочитанных');
       expect(subtitle, findsOneWidget);
-      final action = find.byTooltip('Прочитать всё');
+      final action = find.widgetWithText(OutlinedButton, 'Прочитать всё');
       final headingGroup = find
           .ancestor(of: heading, matching: find.byType(Column))
           .first;
@@ -95,7 +106,7 @@ void main() {
       final actionRect = tester.getRect(action);
       expect(actionRect.center.dy, closeTo(groupRect.center.dy, .1));
       expect(actionRect.left, greaterThanOrEqualTo(groupRect.right));
-      expect(actionRect.height, greaterThanOrEqualTo(44));
+      expect(actionRect.height, closeTo(42, .1));
       await tester.tap(action);
       await tester.pumpAndSettle();
       expect(repo.markAllCalls, 1);
@@ -104,6 +115,118 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets('self-buyout events show their titles and open the service', (
+    tester,
+  ) async {
+    final now = DateTime(2026, 11, 26, 12);
+    final repo = _Repo(
+      total: 2,
+      unread: 1,
+      notifications: [
+        NotificationItem(
+          id: '1',
+          type: NotificationType.selfBuyout,
+          title: 'Чек отклонён',
+          message: 'Загрузите читаемый чек.',
+          createdAt: now,
+          isRead: false,
+          route: '/self-buyout',
+        ),
+        NotificationItem(
+          id: '2',
+          type: NotificationType.selfBuyout,
+          title: 'Оплата подтверждена',
+          message: 'Заявка в работе.',
+          createdAt: now.subtract(const Duration(minutes: 20)),
+          isRead: true,
+          route: '/self-buyout',
+        ),
+      ],
+    );
+    String? route;
+    await tester.pumpApp(
+      Scaffold(
+        body: NotificationsSheet(
+          clientCode: '2A-01',
+          onNavigate: (value) => route = value,
+        ),
+      ),
+      overrides: [
+        activeClientCodeProvider.overrideWithValue('2A-01'),
+        notificationsRepositoryProvider.overrideWithValue(repo),
+      ],
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1 непрочитанное'), findsOneWidget);
+    expect(find.text('Загрузите читаемый чек.'), findsOneWidget);
+    expect(find.text('11:40'), findsOneWidget);
+    await tester.tap(find.text('Чек отклонён'));
+    await tester.pumpAndSettle();
+    expect(route, '/self-buyout');
+  });
+
+  Future<void> pumpSheet(WidgetTester tester, _Repo repo) => tester.pumpApp(
+    Scaffold(
+      body: NotificationsSheet(clientCode: '2A-01', onNavigate: (_) {}),
+    ),
+    overrides: [
+      activeClientCodeProvider.overrideWithValue('2A-01'),
+      notificationsRepositoryProvider.overrideWithValue(repo),
+    ],
+  );
+
+  for (final (type, title) in [
+    (DioExceptionType.connectionError, 'Нет подключения к интернету'),
+    (DioExceptionType.receiveTimeout, 'Сервер не ответил вовремя'),
+    (DioExceptionType.badResponse, 'Не удалось загрузить уведомления'),
+  ]) {
+    testWidgets('shows and recovers from $type in the notification center', (
+      tester,
+    ) async {
+      final request = RequestOptions(path: '/notifications');
+      final repo = _Repo(total: 0, unread: 0)
+        ..failure = DioException(
+          type: type,
+          requestOptions: request,
+          response: Response<void>(requestOptions: request, statusCode: 500),
+        );
+      await pumpSheet(tester, repo);
+      await tester.pump();
+      expect(find.text(title), findsOneWidget);
+      repo.failure = null;
+      await tester.tap(find.text('Повторить'));
+      await tester.pumpAndSettle();
+      expect(find.text('Пока нет уведомлений'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  testWidgets(
+    'notification history retains visible items during loading, failure and retry',
+    (tester) async {
+      final gate = Completer<void>();
+      final repo = _Repo()..pageGates[2] = gate;
+      await pumpSheet(tester, repo);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Загрузить ещё'));
+      await tester.pump();
+      expect(find.text('Загружаем историю…'), findsOneWidget);
+      expect(find.text('News'), findsOneWidget);
+      gate.completeError(StateError('synthetic history failure'));
+      await tester.pumpAndSettle();
+      expect(find.text('Не удалось загрузить историю'), findsOneWidget);
+      expect(find.text('News'), findsOneWidget);
+      repo.pageGates.remove(2);
+      await tester.tap(find.text('Повторить'));
+      await tester.pumpAndSettle();
+      expect(find.text('Older news'), findsOneWidget);
+      expect(find.text('Загрузить ещё'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   test('history loads older rows and polling keeps all loaded pages', () async {
     final repo = _Repo();

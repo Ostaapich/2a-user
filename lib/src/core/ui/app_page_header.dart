@@ -29,12 +29,12 @@ class AppPageHeader extends StatelessWidget {
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'Gilroy',
                 fontSize: 24,
                 height: 29 / 24,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF2F2F2F),
+                color: context.appForeground(const Color(0xFF2F2F2F)),
                 letterSpacing: 0,
               ),
             ),
@@ -68,7 +68,9 @@ class AppPageHeaderAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isActive ? context.brandPrimary : const Color(0xFF2F2F2F);
+    final color = isActive
+        ? context.brandPrimary
+        : context.appForeground(const Color(0xFF2F2F2F));
     return Tooltip(
       message: tooltip,
       child: Material(
@@ -108,7 +110,7 @@ class _PageBackButton extends StatelessWidget {
         child: Icon(
           CupertinoIcons.chevron_left,
           size: 20,
-          color: Color(0xFF2F2F2F),
+          color: context.appForeground(const Color(0xFF2F2F2F)),
         ),
       ),
     );

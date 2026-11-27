@@ -231,7 +231,7 @@ class _DiscoverySectionState extends ConsumerState<_DiscoverySection> {
                 ? '暂未找到相似商品。'
                 : '暂无该卖家的其他商品。',
           ),
-          style: const TextStyle(color: AppColors.textSecondary),
+          style: TextStyle(color: context.appSecondaryInk),
         ),
       if (_partial && _items.isNotEmpty)
         Padding(
@@ -242,17 +242,14 @@ class _DiscoverySectionState extends ConsumerState<_DiscoverySection> {
               ru: 'Часть подборки временно недоступна.',
               zh: '部分推荐暂时不可用。',
             ),
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 12,
-            ),
+            style: TextStyle(color: context.appSecondaryInk, fontSize: 12),
           ),
         ),
       if (_error != null) ...[
         const SizedBox(height: 10),
         Text(
           ErrorUtils.getErrorInfo(_error).getMessage(context),
-          style: const TextStyle(color: AppColors.textSecondary),
+          style: TextStyle(color: context.appSecondaryInk),
         ),
         Align(
           alignment: Alignment.centerLeft,
@@ -345,7 +342,7 @@ class _DiscoveryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: Colors.white,
+    color: context.appSurface(Colors.white),
     borderRadius: BorderRadius.circular(18),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
@@ -372,7 +369,7 @@ class _DiscoveryCard extends StatelessWidget {
               otcommercePrice(context, item.priceCny),
               maxLines: 1,
               style: TextStyle(
-                color: context.brandPrimary,
+                color: context.brandInk,
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
               ),

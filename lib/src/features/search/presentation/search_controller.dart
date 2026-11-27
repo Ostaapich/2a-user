@@ -173,6 +173,40 @@ class SearchController extends AsyncNotifier<NoCodeCatalogState> {
     return repo.uploadBindingPhoto(bytes, fileName);
   }
 
+  Future<bool?> checkBindingAvailability(
+    int trackId,
+    String trackNumber,
+  ) async {
+    try {
+      final page = await ref
+          .read(searchRepositoryProvider)
+          .fetchNoCodeTracks(query: trackNumber, take: _pageSize);
+      if (!ref.mounted) return null;
+      final checked = page.items
+          .where((item) => item.id == trackId)
+          .firstOrNull;
+      if (checked == null && page.hasMore) return null;
+      final current = state.value;
+      if (current != null) {
+        final items = current.items
+            .where((item) => item.id != trackId || checked != null)
+            .map((item) => item.id == trackId ? checked! : item)
+            .toList();
+        state = AsyncData(
+          current.copyWith(
+            items: items,
+            total: checked == null && items.length < current.items.length
+                ? current.total - 1
+                : current.total,
+          ),
+        );
+      }
+      return checked?.showBindButton ?? false;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<TrackBindingRequestResult> requestBinding({
     required int trackId,
     required String trackNumber,

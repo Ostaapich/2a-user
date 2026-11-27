@@ -83,9 +83,9 @@ void main() {
       },
     );
 
-    expect(find.text('Настройки уведомлений'), findsOneWidget);
+    expect(find.text('Треки'), findsOneWidget);
     expect(find.text('Добавлен новый трек'), findsOneWidget);
-    expect(find.text('Создан новый счёт'), findsOneWidget);
+    expect(find.text('Создан новый счёт'), findsNothing);
     expect(find.text('Всегда включено'), findsNothing);
     expect(find.text('Можно отключить'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -98,6 +98,10 @@ void main() {
     expect(changedValue, isFalse);
 
     changedKey = null;
+    await tester.tap(find.text('Счета и оплата'));
+    await tester.pumpAndSettle();
+    expect(find.text('Создан новый счёт'), findsOneWidget);
+    expect(find.text('Добавлен новый трек'), findsNothing);
     await tester.tap(
       find.byKey(const Key('client-push-preference-invoice_created')),
     );
@@ -160,8 +164,10 @@ void main() {
   ) async {
     await _pumpCard(tester, const Locale('zh'));
 
-    expect(find.text('通知设置'), findsOneWidget);
+    expect(find.text('运单'), findsOneWidget);
     expect(find.text('已添加新运单'), findsOneWidget);
+    await tester.tap(find.text('账单与付款'));
+    await tester.pumpAndSettle();
     expect(find.text('已创建新账单'), findsOneWidget);
     expect(find.text('始终开启'), findsNothing);
     expect(find.text('可关闭'), findsNothing);

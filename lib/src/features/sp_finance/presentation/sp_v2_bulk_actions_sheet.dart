@@ -3,6 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/unsaved_changes_guard.dart';
+import '../../../core/utils/locale_text.dart';
+import '../../../core/utils/error_utils.dart';
+import '../../help/presentation/help_ui.dart';
+import '../../purchase_blanks/presentation/procurement_ui.dart';
 import '../../../core/ui/app_toast.dart';
 import '../data/sp_v2_models.dart';
 import '../data/sp_v2_provider.dart';
@@ -21,7 +26,7 @@ class SpV2BulkActionsSheet extends ConsumerStatefulWidget {
 }
 
 class _SpV2BulkActionsSheetState extends ConsumerState<SpV2BulkActionsSheet> {
-  late final Future<SpV2BulkOptions> _optionsFuture;
+  late Future<SpV2BulkOptions> _optionsFuture;
   final _archiveReasonController = TextEditingController();
   _BulkAction _action = _BulkAction.status;
   int _sourceCustomerId = -1;
@@ -46,245 +51,159 @@ class _SpV2BulkActionsSheetState extends ConsumerState<SpV2BulkActionsSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.9;
-    return SafeArea(
-      bottom: false,
-      child: Container(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-        ),
-        child: FutureBuilder<SpV2BulkOptions>(
-          future: _optionsFuture,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const SizedBox(
-                height: 320,
-                child: Center(child: CircularProgressIndicator()),
-              );
-            }
-            if (snapshot.hasError || snapshot.data == null) {
-              return _BulkLoadError(onClose: () => Navigator.of(context).pop());
-            }
-            final options = snapshot.data!;
-            _ensureTargets(options);
-            final selectedItems = _selectedItems();
-            final affectedItems = _affectedItems(selectedItems);
-            final canApply =
-                affectedItems.isNotEmpty &&
-                affectedItems.length <= options.maxItems &&
-                affectedItems.every((item) => item.updatedAt != null) &&
-                _hasTarget();
+    final title = tr(context, ru: 'Массовые действия', zh: '批量操作');
+    return FutureBuilder<SpV2BulkOptions>(
+      future: _optionsFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done ||
+            !snapshot.hasData) {
+          final error = snapshot.error;
+          return SpFinanceModalSurface(
+            icon: Icons.done_all_rounded,
+            title: title,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+            body: HelpStateCard(
+              title: error == null
+                  ? tr(context, ru: 'Загружаем действия', zh: '正在加载操作')
+                  : tr(
+                      context,
+                      ru: 'Не удалось загрузить действия',
+                      zh: '无法加载操作',
+                    ),
+              loading: error == null,
+              message: error == null
+                  ? null
+                  : ErrorUtils.getErrorInfo(error).getMessage(context),
+              onRetry: error == null
+                  ? null
+                  : () => setState(() {
+                      _optionsFuture = ref
+                          .read(spV2RepositoryProvider)
+                          .getBulkOptions(widget.purchase.id);
+                    }),
+            ),
+          );
+        }
+        final options = snapshot.data!;
+        _ensureTargets(options);
+        final selectedItems = _selectedItems();
+        final affectedItems = _affectedItems(selectedItems);
+        final canApply =
+            affectedItems.isNotEmpty &&
+            affectedItems.length <= options.maxItems &&
+            affectedItems.every((item) => item.updatedAt != null) &&
+            _hasTarget();
 
-            return Column(
+        return UnsavedFormGuard(
+          controllers: [_archiveReasonController],
+          extraState:
+              '$_sourceCustomerId:$_action:$_targetStatus:$_targetCustomerId:$_targetPurchaseId',
+          isBusy: _isSaving,
+          child: SpFinanceModalSurface(
+            icon: Icons.done_all_rounded,
+            title: title,
+            keyboardAware: true,
+            showCloseButton: false,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+            body: ListView(
+              padding: EdgeInsets.zero,
               children: [
-                const SizedBox(height: 10),
-                Container(
-                  width: 58,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE1E5ED),
-                    borderRadius: BorderRadius.circular(999),
+                _SectionLabel('Какие товары'),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<int>(
+                  initialValue: _sourceCustomerId,
+                  isExpanded: true,
+                  decoration: SpFinanceUi.inputDecoration(
+                    context,
+                    labelText: 'Область действия',
                   ),
+                  items: [
+                    DropdownMenuItem(
+                      value: -1,
+                      child: Text(
+                        'Вся закупка · ${widget.purchase.items.length}',
+                      ),
+                    ),
+                    ..._sourceCustomers().map(
+                      (customer) => DropdownMenuItem(
+                        value: customer.id,
+                        child: Text(
+                          '${customer.fullName} · ${_itemsCountFor(customer.id)}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
+                  onChanged: _isSaving
+                      ? null
+                      : (value) =>
+                            setState(() => _sourceCustomerId = value ?? -1),
+                ),
+                const SizedBox(height: 16),
+                _SectionLabel('Что сделать'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _ActionChoice(
+                      label: 'Статус',
+                      icon: Icons.flag_rounded,
+                      selected: _action == _BulkAction.status,
+                      onTap: () => setState(() => _action = _BulkAction.status),
+                    ),
+                    _ActionChoice(
+                      label: 'Клиент',
+                      icon: Icons.person_rounded,
+                      selected: _action == _BulkAction.customer,
+                      onTap: () =>
+                          setState(() => _action = _BulkAction.customer),
+                    ),
+                    _ActionChoice(
+                      label: 'Закупка',
+                      icon: Icons.drive_file_move_rounded,
+                      selected: _action == _BulkAction.purchase,
+                      onTap: () =>
+                          setState(() => _action = _BulkAction.purchase),
+                    ),
+                    _ActionChoice(
+                      label: 'В архив',
+                      icon: Icons.archive_rounded,
+                      selected: _action == _BulkAction.archive,
+                      destructive: true,
+                      onTap: () =>
+                          setState(() => _action = _BulkAction.archive),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 14),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          context.brandPrimary,
-                          context.brandPrimary.withValues(alpha: 0.78),
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(
-                          Icons.done_all_rounded,
-                          color: Colors.white,
-                          size: 34,
-                        ),
-                        SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Массовые действия',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontFamily: 'Gilroy',
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                              SizedBox(height: 4),
-                              Text(
-                                'Одна атомарная команда без частичного применения',
-                                style: TextStyle(
-                                  color: Color(0xE6FFFFFF),
-                                  fontFamily: 'Gilroy',
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+                _buildTargetField(options),
+                const SizedBox(height: 14),
+                _BulkPreview(items: affectedItems, maxItems: options.maxItems),
+                if (affectedItems.any((item) => item.updatedAt == null)) ...[
+                  const SizedBox(height: 10),
+                  const _InlineWarning(
+                    'Обновите экран: часть товаров не содержит версии для безопасного атомарного изменения.',
                   ),
-                ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: ListView(
-                    padding: EdgeInsets.fromLTRB(18, 0, 18, 18 + bottomInset),
-                    children: [
-                      _SectionLabel('Какие товары'),
-                      const SizedBox(height: 8),
-                      DropdownButtonFormField<int>(
-                        initialValue: _sourceCustomerId,
-                        isExpanded: true,
-                        decoration: SpFinanceUi.inputDecoration(
-                          context,
-                          labelText: 'Область действия',
-                        ),
-                        items: [
-                          DropdownMenuItem(
-                            value: -1,
-                            child: Text(
-                              'Вся закупка · ${widget.purchase.items.length}',
-                            ),
-                          ),
-                          ..._sourceCustomers().map(
-                            (customer) => DropdownMenuItem(
-                              value: customer.id,
-                              child: Text(
-                                '${customer.fullName} · ${_itemsCountFor(customer.id)}',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
-                        ],
-                        onChanged: _isSaving
-                            ? null
-                            : (value) => setState(
-                                () => _sourceCustomerId = value ?? -1,
-                              ),
-                      ),
-                      const SizedBox(height: 16),
-                      _SectionLabel('Что сделать'),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          _ActionChoice(
-                            label: 'Статус',
-                            icon: Icons.flag_rounded,
-                            selected: _action == _BulkAction.status,
-                            onTap: () =>
-                                setState(() => _action = _BulkAction.status),
-                          ),
-                          _ActionChoice(
-                            label: 'Клиент',
-                            icon: Icons.person_rounded,
-                            selected: _action == _BulkAction.customer,
-                            onTap: () =>
-                                setState(() => _action = _BulkAction.customer),
-                          ),
-                          _ActionChoice(
-                            label: 'Закупка',
-                            icon: Icons.drive_file_move_rounded,
-                            selected: _action == _BulkAction.purchase,
-                            onTap: () =>
-                                setState(() => _action = _BulkAction.purchase),
-                          ),
-                          _ActionChoice(
-                            label: 'В архив',
-                            icon: Icons.archive_rounded,
-                            selected: _action == _BulkAction.archive,
-                            destructive: true,
-                            onTap: () =>
-                                setState(() => _action = _BulkAction.archive),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      _buildTargetField(options),
-                      const SizedBox(height: 14),
-                      _BulkPreview(
-                        items: affectedItems,
-                        maxItems: options.maxItems,
-                      ),
-                      if (affectedItems.any(
-                        (item) => item.updatedAt == null,
-                      )) ...[
-                        const SizedBox(height: 10),
-                        const _InlineWarning(
-                          'Обновите экран: часть товаров не содержит версии для безопасного атомарного изменения.',
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    18,
-                    10,
-                    18,
-                    18 + MediaQuery.paddingOf(context).bottom,
-                  ),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 54,
-                    child: ElevatedButton.icon(
-                      onPressed: _isSaving || !canApply
-                          ? null
-                          : () => _apply(options, affectedItems),
-                      icon: _isSaving
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Icon(
-                              _action == _BulkAction.archive
-                                  ? Icons.archive_rounded
-                                  : Icons.check_rounded,
-                            ),
-                      label: Text(_buttonLabel(affectedItems.length)),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: _action == _BulkAction.archive
-                            ? const Color(0xFFDC2626)
-                            : context.brandPrimary,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        textStyle: const TextStyle(
-                          fontFamily: 'Gilroy',
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                ],
               ],
-            );
-          },
-        ),
-      ),
+            ),
+            footer: ProcurementActions(
+              cancelLabel: tr(context, ru: 'Отмена', zh: '取消'),
+              confirmLabel: _isSaving
+                  ? tr(context, ru: 'Сохраняем…', zh: '正在保存…')
+                  : _buttonLabel(affectedItems.length),
+              onCancel: _isSaving
+                  ? null
+                  : () => Navigator.of(context).maybePop(),
+              onConfirm: _isSaving || !canApply
+                  ? null
+                  : () => _apply(options, affectedItems),
+              danger: _action == _BulkAction.archive,
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -511,7 +430,7 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: SpFinanceUi.sectionTitleStyle.copyWith(fontSize: 16),
+      style: SpFinanceUi.sectionTitleStyle(context).copyWith(fontSize: 16),
     );
   }
 }
@@ -551,7 +470,7 @@ class _ActionChoice extends StatelessWidget {
         color: activeColor.withValues(alpha: selected ? 0 : 0.18),
       ),
       labelStyle: TextStyle(
-        color: selected ? Colors.white : AppColors.textPrimary,
+        color: selected ? Colors.white : context.appInk,
         fontFamily: 'Gilroy',
         fontWeight: FontWeight.w800,
       ),
@@ -573,15 +492,16 @@ class _BulkPreview extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: SpFinanceUi.cardDecoration(
+        context,
         color: context.brandPrimary.withValues(alpha: 0.045),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Предпросмотр',
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: context.appInk,
               fontFamily: 'Gilroy',
               fontSize: 16,
               fontWeight: FontWeight.w900,
@@ -695,45 +615,6 @@ class _InlineWarning extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _BulkLoadError extends StatelessWidget {
-  final VoidCallback onClose;
-
-  const _BulkLoadError({required this.onClose});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 340,
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.cloud_off_rounded,
-              size: 52,
-              color: AppColors.textSecondary,
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Не удалось загрузить варианты массовых действий',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontFamily: 'Gilroy',
-                fontSize: 18,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextButton(onPressed: onClose, child: const Text('Закрыть')),
-          ],
-        ),
       ),
     );
   }

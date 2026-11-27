@@ -39,10 +39,10 @@ void main() {
       ),
     );
 
-    expect(find.text('Закупки'), findsOneWidget);
+    expect(find.text('Покупки'), findsOneWidget);
     expect(find.text('Клиенты'), findsOneWidget);
-    expect(find.text('Товары'), findsOneWidget);
-    expect(find.text('Аналитика'), findsOneWidget);
+    expect(find.text('Каталог'), findsOneWidget);
+    expect(find.text('Аналитика'), findsNothing);
     expect(
       find.descendant(
         of: find.byType(SpOrganizerNavigation),
@@ -65,9 +65,9 @@ void main() {
       ),
     );
 
-    expect(find.text('Закупки'), findsNothing);
+    expect(find.text('Покупки'), findsNothing);
     expect(find.text('Клиенты'), findsNothing);
-    expect(find.text('Товары'), findsNothing);
+    expect(find.text('Каталог'), findsNothing);
     expect(find.text('Аналитика'), findsNothing);
   });
 
@@ -86,10 +86,10 @@ void main() {
       ),
     );
 
-    expect(find.text('Закупки'), findsOneWidget);
+    expect(find.text('Покупки'), findsOneWidget);
     expect(find.text('Клиенты'), findsOneWidget);
-    expect(find.text('Товары'), findsOneWidget);
-    expect(find.text('Аналитика'), findsOneWidget);
+    expect(find.text('Каталог'), findsOneWidget);
+    expect(find.text('Аналитика'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

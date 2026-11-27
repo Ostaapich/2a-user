@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http_parser/http_parser.dart';
 import 'package:twoalogistic_shared/twoalogistic_shared.dart';
@@ -74,6 +75,7 @@ class ChatRepository {
     String content, {
     String contentType = 'text',
     List<int>? attachmentIds,
+    int? replyToMessageId,
   }) async {
     try {
       final response = await _apiClient.post(
@@ -81,6 +83,7 @@ class ChatRepository {
         data: {
           'content': content,
           'contentType': contentType,
+          if (replyToMessageId != null) 'replyToMessageId': replyToMessageId,
           if (attachmentIds != null && attachmentIds.isNotEmpty)
             'attachmentIds': attachmentIds,
         },
@@ -98,6 +101,21 @@ class ChatRepository {
     }
   }
 
+  Future<ChatMessage> editMessage(ChatMessage message, String content) async {
+    final response = await _apiClient.patch<Map<String, dynamic>>(
+      '/client/chat/${message.id}',
+      data: {'content': content, 'previousContent': message.content},
+    );
+    return ChatMessage.fromJson(
+      response.data!['message'] as Map<String, dynamic>,
+    );
+  }
+
+  Future<void> deleteMessage(int messageId) async {
+    await _apiClient.delete<void>('/client/chat/$messageId');
+  }
+
+  /// Загрузить файл в чат (изображение или PDF)
   /// Загрузить вложение
   Future<ChatAttachment> uploadAttachment(File file, int conversationId) async {
     try {
@@ -240,29 +258,21 @@ class ChatRepository {
     int conversationId,
     int afterMessageId,
   ) async {
-    try {
-      final response = await _apiClient.get(
-        '/client/chat',
-        queryParameters: {'afterMessageId': afterMessageId.toString()},
-      );
-
-      if (response.statusCode == 200 && response.data != null) {
-        final data = response.data as Map<String, dynamic>;
-
-        // messages приходят отдельно от conversation
-        final messagesJson = data['messages'] as List<dynamic>? ?? [];
-
-        // Парсим только новые сообщения
-        return messagesJson
-            .map((m) => ChatMessage.fromJson(m as Map<String, dynamic>))
-            .where((m) => m.id > afterMessageId)
-            .toList();
-      }
-      return [];
-    } on DioException catch (e) {
-      debugPrint('Error polling messages: $e');
-      return [];
+    final response = await _apiClient.get(
+      '/client/chat',
+      queryParameters: {'afterMessageId': afterMessageId.toString()},
+    );
+    final data = response.data;
+    if (data case {
+      'conversation': {'id': final id},
+      'messages': final List<dynamic> rows,
+    } when id == conversationId) {
+      return rows
+          .map((row) => ChatMessage.fromJson(row as Map<String, dynamic>))
+          .where((message) => message.id > afterMessageId)
+          .toList();
     }
+    throw const FormatException('Invalid support conversation history');
   }
 }
 
@@ -274,6 +284,26 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
 
 // ==================== Chat State ====================
 
+enum SupportChatLoadFailure {
+  connection,
+  timeout,
+  session,
+  denied,
+  server;
+
+  static SupportChatLoadFailure fromError(Object error) {
+    if (error is DioException && error.response?.statusCode == 403) {
+      return SupportChatLoadFailure.denied;
+    }
+    return switch (ErrorUtils.getErrorInfo(error).icon) {
+      Icons.wifi_off_rounded => SupportChatLoadFailure.connection,
+      Icons.access_time_rounded => SupportChatLoadFailure.timeout,
+      Icons.lock_outline_rounded => SupportChatLoadFailure.session,
+      _ => SupportChatLoadFailure.server,
+    };
+  }
+}
+
 /// Состояние чата
 class ChatState {
   final ChatConversation? conversation;
@@ -282,6 +312,7 @@ class ChatState {
   final bool isSending;
   final bool isUploading;
   final String? error;
+  final SupportChatLoadFailure? loadFailure;
   final int? lastMessageId;
   final List<ChatAttachment> pendingAttachments;
   final bool hasMoreHistory;
@@ -296,6 +327,7 @@ class ChatState {
     this.isSending = false,
     this.isUploading = false,
     this.error,
+    this.loadFailure,
     this.lastMessageId,
     this.pendingAttachments = const [],
     this.hasMoreHistory = false,
@@ -311,6 +343,7 @@ class ChatState {
     bool? isSending,
     bool? isUploading,
     String? error,
+    SupportChatLoadFailure? loadFailure,
     int? lastMessageId,
     List<ChatAttachment>? pendingAttachments,
     bool clearError = false,
@@ -326,6 +359,7 @@ class ChatState {
       isSending: isSending ?? this.isSending,
       isUploading: isUploading ?? this.isUploading,
       error: clearError ? null : (error ?? this.error),
+      loadFailure: clearError ? null : (loadFailure ?? this.loadFailure),
       lastMessageId: lastMessageId ?? this.lastMessageId,
       pendingAttachments: pendingAttachments ?? this.pendingAttachments,
       hasMoreHistory: hasMoreHistory ?? this.hasMoreHistory,
@@ -345,6 +379,7 @@ class ChatController extends Notifier<ChatState> {
   StreamSubscription<Map<String, dynamic>>? _messageSubscription;
   StreamSubscription<Map<String, dynamic>>? _messageEditedSubscription;
   StreamSubscription<Map<String, dynamic>>? _messageDeletedSubscription;
+  StreamSubscription<Map<String, dynamic>>? _messagesReadSubscription;
   Timer? _fallbackPollingTimer;
   Timer? _assistantExpiryTimer;
   Timer? _assistantPollingTimer;
@@ -374,6 +409,7 @@ class ChatController extends Notifier<ChatState> {
       _messageSubscription?.cancel();
       _messageEditedSubscription?.cancel();
       _messageDeletedSubscription?.cancel();
+      _messagesReadSubscription?.cancel();
       _fallbackPollingTimer?.cancel();
       _assistantExpiryTimer?.cancel();
       _assistantPollingTimer?.cancel();
@@ -412,7 +448,7 @@ class ChatController extends Notifier<ChatState> {
             if (state.conversation != null) {
               _wsService.joinConversation(state.conversation!.id);
               _wsService.sendPresence(state.conversation!.id, true);
-              unawaited(pollNewMessages());
+              unawaited(refreshVisibleHistory());
               unawaited(_refreshAssistantActivity());
             }
           } else if (status == SocketConnectionStatus.disconnected) {
@@ -498,7 +534,13 @@ class ChatController extends Notifier<ChatState> {
         if (state.conversation != null &&
             editedMessage.conversationId == state.conversation!.id) {
           final updatedMessages = state.messages.map((m) {
-            return m.id == editedMessage.id ? editedMessage : m;
+            if (m.id != editedMessage.id ||
+                m.updatedAt.isAfter(editedMessage.updatedAt)) {
+              return m;
+            }
+            return m.isRead && !editedMessage.isRead
+                ? editedMessage.copyWith(isRead: true)
+                : editedMessage;
           }).toList();
           state = state.copyWith(messages: updatedMessages);
         }
@@ -522,6 +564,24 @@ class ChatController extends Notifier<ChatState> {
       } catch (e) {
         debugPrint('[WebSocket] Error parsing deleted message: $e');
       }
+    });
+    _messagesReadSubscription?.cancel();
+    _messagesReadSubscription = _wsService.messagesRead.listen((data) {
+      if (!_isRealtimeActive ||
+          state.conversation == null ||
+          data['conversationId'] != state.conversation!.id ||
+          data['readBy'] != 'support') {
+        return;
+      }
+      state = state.copyWith(
+        messages: [
+          for (final message in state.messages)
+            if (message.isFromClient && !message.isRead)
+              message.copyWith(isRead: true)
+            else
+              message,
+        ],
+      );
     });
   }
 
@@ -566,7 +626,7 @@ class ChatController extends Notifier<ChatState> {
       if (_wsService.currentStatus != SocketConnectionStatus.connected) {
         _startFallbackPolling();
       }
-      unawaited(pollNewMessages());
+      unawaited(refreshVisibleHistory());
       unawaited(_refreshAssistantActivity());
     }
   }
@@ -719,6 +779,7 @@ class ChatController extends Notifier<ChatState> {
       );
       state = state.copyWith(
         isLoading: false,
+        loadFailure: SupportChatLoadFailure.fromError(e),
         error: _supportChatUserErrorMessage(
           e,
           fallbackTitle: 'Не удалось загрузить чат поддержки',
@@ -728,7 +789,11 @@ class ChatController extends Notifier<ChatState> {
   }
 
   /// Отправить сообщение
-  Future<bool> sendMessage(String content, {List<int>? attachmentIds}) async {
+  Future<bool> sendMessage(
+    String content, {
+    List<int>? attachmentIds,
+    int? replyToMessageId,
+  }) async {
     final hasContent = content.trim().isNotEmpty;
     final hasAttachments = attachmentIds != null && attachmentIds.isNotEmpty;
 
@@ -748,6 +813,7 @@ class ChatController extends Notifier<ChatState> {
       final message = await _repository.sendMessage(
         content.trim(),
         attachmentIds: attachmentIds,
+        replyToMessageId: replyToMessageId,
       );
       if (!ref.mounted) return false;
 
@@ -795,6 +861,43 @@ class ChatController extends Notifier<ChatState> {
       );
       return false;
     }
+  }
+
+  Future<bool> editMessage(ChatMessage message, String content) async {
+    if (!ref.mounted || state.conversation?.id != message.conversationId) {
+      return false;
+    }
+    final generation = _loadGeneration;
+    final updated = await _repository.editMessage(message, content);
+    if (!ref.mounted || generation != _loadGeneration) return false;
+    state = state.copyWith(
+      messages: [
+        for (final current in state.messages)
+          if (current.id != updated.id ||
+              current.updatedAt.isAfter(updated.updatedAt))
+            current
+          else if (current.isRead && !updated.isRead)
+            updated.copyWith(isRead: true, readAt: current.readAt)
+          else
+            updated,
+      ],
+    );
+    return true;
+  }
+
+  Future<bool> deleteMessage(ChatMessage message) async {
+    if (!ref.mounted || state.conversation?.id != message.conversationId) {
+      return false;
+    }
+    final generation = _loadGeneration;
+    await _repository.deleteMessage(message.id);
+    if (!ref.mounted || generation != _loadGeneration) return false;
+    state = state.copyWith(
+      messages: state.messages
+          .where((current) => current.id != message.id)
+          .toList(),
+    );
+    return true;
   }
 
   /// Загрузить файл и добавить к pending attachments
@@ -998,6 +1101,67 @@ class ChatController extends Notifier<ChatState> {
       debugPrint('Error polling messages: $e');
     } finally {
       _pollInFlight = false;
+    }
+  }
+
+  Future<void> refreshVisibleHistory() async {
+    if (!ref.mounted || !_isRealtimeActive || state.conversation == null) {
+      return;
+    }
+    final conversationId = state.conversation!.id;
+    final snapshot = {
+      for (final message in state.messages) message.id: message,
+    };
+    if (snapshot.isEmpty) {
+      await pollNewMessages();
+      return;
+    }
+    final oldest = snapshot.keys.reduce((a, b) => a < b ? a : b);
+    final generation = _generation;
+    try {
+      final messages = await _repository.getNewMessages(
+        conversationId,
+        oldest - 1,
+      );
+      if (!ref.mounted ||
+          generation != _generation ||
+          state.conversation?.id != conversationId) {
+        return;
+      }
+      for (final message in messages) {
+        _observeAssistantReply(message);
+      }
+      final current = {
+        for (final message in state.messages) message.id: message,
+      };
+      final fetchedIds = messages.map((message) => message.id).toSet();
+      final merged = [
+        for (final message in messages)
+          if (!snapshot.containsKey(message.id) ||
+              current.containsKey(message.id))
+            switch (current[message.id]) {
+              final existing?
+                  when existing.updatedAt.isAfter(message.updatedAt) =>
+                existing,
+              final existing? when existing.isRead && !message.isRead =>
+                message.copyWith(isRead: true),
+              _ => message,
+            },
+        for (final message in current.values)
+          if (!snapshot.containsKey(message.id) &&
+              !fetchedIds.contains(message.id))
+            message,
+      ]..sort((a, b) => a.id.compareTo(b.id));
+      state = state.copyWith(
+        messages: merged,
+        lastMessageId:
+            merged.lastOrNull != null &&
+                merged.last.id > (state.lastMessageId ?? 0)
+            ? merged.last.id
+            : state.lastMessageId,
+      );
+    } catch (_) {
+      // Keep the last complete set while connections or sessions recover.
     }
   }
 

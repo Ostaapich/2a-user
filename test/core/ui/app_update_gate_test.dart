@@ -13,82 +13,78 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets(
-    'required update заменяет интерфейс фирменным блокирующим экраном',
-    (tester) async {
-      const update = UpdateInfo(
-        latestVersion: '1.2.26+57',
-        minVersion: '1.2.25+56',
-        downloadUrl: 'https://example.test/user.apk',
-        storeUrl: '',
-        rustoreUrl: '',
-        size: 1024,
-        sha256: '',
-        changelog: 'Исправлена стабильность приложения',
-        isForced: true,
-      );
-      final container = ProviderContainer(
-        overrides: [
-          appUpdateCheckerProvider.overrideWithValue(() async => update),
-        ],
-      );
-      addTearDown(container.dispose);
-      await container
-          .read(appUpdateGateProvider.notifier)
-          .check(reason: 'test');
+  testWidgets('required update заменяет интерфейс блокирующим окном Pixso', (
+    tester,
+  ) async {
+    const update = UpdateInfo(
+      latestVersion: '1.2.26+57',
+      minVersion: '1.2.25+56',
+      downloadUrl: 'https://example.test/user.apk',
+      storeUrl: '',
+      rustoreUrl: '',
+      size: 1024,
+      sha256: '',
+      changelog: 'Исправлена стабильность приложения',
+      isForced: true,
+    );
+    final container = ProviderContainer(
+      overrides: [
+        appUpdateCheckerProvider.overrideWithValue(() async => update),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(appUpdateGateProvider.notifier).check(reason: 'test');
 
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: const MaterialApp(
-            home: AppUpdateGate(child: Text('Основной интерфейс')),
-          ),
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: AppUpdateGate(child: Text('Основной интерфейс')),
         ),
-      );
+      ),
+    );
 
-      expect(find.text('Необходимо обновить приложение'), findsOneWidget);
-      expect(find.text('Основной интерфейс'), findsNothing);
-      expect(find.text('Обновить приложение'), findsOneWidget);
-      expect(find.text('Связаться с поддержкой'), findsOneWidget);
-    },
-  );
+    expect(find.text('Требуется обновление'), findsOneWidget);
+    expect(find.text('Основной интерфейс'), findsNothing);
+    expect(find.text('Скачать и установить'), findsOneWidget);
+    expect(find.text('Пропустить'), findsNothing);
+    expect(find.text('1.2.26+57'), findsOneWidget);
+  });
 
-  testWidgets(
-    'optional update показывает компактный banner поверх приложения',
-    (tester) async {
-      const update = UpdateInfo(
-        latestVersion: '1.2.26+57',
-        minVersion: '1.0.0',
-        downloadUrl: 'https://example.test/user.apk',
-        storeUrl: '',
-        rustoreUrl: '',
-        size: 0,
-        sha256: '',
-        changelog: '',
-        isForced: false,
-      );
-      final container = ProviderContainer(
-        overrides: [
-          appUpdateCheckerProvider.overrideWithValue(() async => update),
-        ],
-      );
-      addTearDown(container.dispose);
-      await container
-          .read(appUpdateGateProvider.notifier)
-          .check(reason: 'test');
+  testWidgets('optional update показывает окно Pixso поверх приложения', (
+    tester,
+  ) async {
+    const update = UpdateInfo(
+      latestVersion: '1.2.26+57',
+      minVersion: '1.0.0',
+      downloadUrl: 'https://example.test/user.apk',
+      storeUrl: '',
+      rustoreUrl: '',
+      size: 0,
+      sha256: '',
+      changelog: '',
+      isForced: false,
+    );
+    final container = ProviderContainer(
+      overrides: [
+        appUpdateCheckerProvider.overrideWithValue(() async => update),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(appUpdateGateProvider.notifier).check(reason: 'test');
 
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: const MaterialApp(
-            home: AppUpdateGate(child: Text('Основной интерфейс')),
-          ),
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: AppUpdateGate(child: Text('Основной интерфейс')),
         ),
-      );
+      ),
+    );
 
-      expect(find.text('Основной интерфейс'), findsOneWidget);
-      expect(find.text('Доступно обновление 1.2.26+57'), findsOneWidget);
-      expect(find.text('Обновить'), findsOneWidget);
-    },
-  );
+    expect(find.text('Основной интерфейс'), findsOneWidget);
+    expect(find.text('Доступно обновление'), findsOneWidget);
+    expect(find.text('Пропустить'), findsOneWidget);
+    expect(find.text('Скачать и установить'), findsOneWidget);
+  });
 }

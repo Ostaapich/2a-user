@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/cargo_design.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/domain/client_codes_state.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/presentation/client_switcher_sheet.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/data/otcommerce_store_api.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/domain/otcommerce_store.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_cart_view.dart';
+
+import '../../helpers/pixso_render.dart';
 
 OtcommerceCartLine line(int quantity) => OtcommerceCartLine.fromJson({
   'id': 'line-1',
@@ -78,12 +81,16 @@ class _Codes extends ClientCodesController {
 }
 
 void main() {
+  setUpAll(loadPixsoFonts);
+
   Future<void> mount(
     WidgetTester tester,
     _Store api, {
     bool hasScope = true,
+    GlobalKey? boundary,
+    Size size = const Size(320, 800),
   }) async {
-    tester.view.physicalSize = const Size(320, 800);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -127,7 +134,12 @@ void main() {
           otcommerceStoreApiProvider.overrideWithValue(api),
           clientCodesControllerProvider.overrideWith(_Codes.new),
         ],
-        child: MaterialApp.router(routerConfig: router),
+        child: MaterialApp.router(
+          routerConfig: router,
+          builder: boundary == null
+              ? null
+              : (_, child) => RepaintBoundary(key: boundary, child: child),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -239,7 +251,14 @@ void main() {
     await tester.tap(find.byTooltip('Удалить'));
     await tester.pumpAndSettle();
     expect(api.removes, 0);
-    await tester.tap(find.text('Оставить'));
+    expect(find.byType(CargoSheetHandle), findsOneWidget);
+    expect(
+      tester.getCenter(find.text('Убрать товар из корзины?')).dy,
+      greaterThan(
+        tester.view.physicalSize.height / tester.view.devicePixelRatio / 2,
+      ),
+    );
+    await tester.tap(find.text('Отмена'));
     await tester.pumpAndSettle();
     expect(api.removes, 0);
     await tester.tap(find.byTooltip('Удалить'));
@@ -247,6 +266,37 @@ void main() {
     await tester.tap(find.text('Убрать'));
     await tester.pumpAndSettle();
     expect(api.removes, 1);
+  });
+
+  testWidgets('cart removal sheet matches Pixso button layout at 440 dp', (
+    tester,
+  ) async {
+    final boundary = GlobalKey();
+    await mount(
+      tester,
+      _Store(),
+      boundary: boundary,
+      size: const Size(440, 956),
+    );
+    await tester.tap(find.byTooltip('Удалить'));
+    await tester.pumpAndSettle();
+    final cancel = tester.getRect(
+      find.widgetWithText(OutlinedButton, 'Отмена'),
+    );
+    final remove = tester.getRect(
+      find.widgetWithText(OutlinedButton, 'Убрать'),
+    );
+    expect(cancel.size, const Size(200, 48));
+    expect(remove.size, cancel.size);
+    expect(remove.left - cancel.right, 8);
+    expect(cancel.left, 16);
+    expect(cancel.top, closeTo(886, 1));
+    await savePixsoRender(
+      tester,
+      boundary,
+      '4:3633909',
+      environmentKey: 'PIXSO_CLEANUP_RENDER_DIR',
+    );
   });
   testWidgets('missing scope has a working inline client selection', (
     tester,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,19 +8,162 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/app/router.dart';
+import 'package:twoalogisticcabineuser/src/app/theme/app_theme.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/startup_screen.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/client_partner_invite_provider.dart';
-import 'package:twoalogisticcabineuser/src/features/auth/presentation/auth_visuals.dart';
+import 'package:twoalogisticcabineuser/src/features/auth/presentation/auth_pixso.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/presentation/client_partner_invite_screen.dart';
+import 'package:twoalogisticcabineuser/src/features/auth/presentation/partner_registration_codes.dart';
+
+import '../../helpers/pixso_render.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadPixsoFonts);
   const token =
       '123e4567-e89b-12d3-a456-426614174000.1.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
   const secondToken =
       '223e4567-e89b-12d3-a456-426614174000.1.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
+
+  for (final (failure, loggedIn, title, frame) in [
+    (null, false, 'Проверяем приглашение', '16:29014'),
+    (null, false, 'Приглашение подтверждено', '16:28960'),
+    (null, true, 'Вы уже вошли', '16:29080'),
+    (404, false, 'Приглашение недействительно', '16:29056'),
+    (410, false, 'Срок приглашения истёк', '16:29032'),
+    (500, false, 'Не удалось проверить приглашение', '16:29104'),
+  ]) {
+    testWidgets('Pixso invite $frame', (tester) async {
+      tester.view.physicalSize = const Size(440, 956);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      final boundary = GlobalKey();
+      final response = frame == '16:29014' ? Completer<void>() : null;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            apiClientProvider.overrideWithValue(
+              _InviteApiClient(
+                failureStatus: failure,
+                colorPrimary: '#FF6B35',
+                responseGate: response?.future,
+                referenceLabels: true,
+              ),
+            ),
+            authProvider.overrideWith(
+              loggedIn ? _LoggedInAuthNotifier.new : _LoggedOutAuthNotifier.new,
+            ),
+          ],
+          child: RepaintBoundary(
+            key: boundary,
+            child: const MaterialApp(
+              locale: Locale('ru'),
+              supportedLocales: [Locale('ru'), Locale('zh')],
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              debugShowCheckedModeBanner: false,
+              home: ClientPartnerInviteScreen(token: token),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsOneWidget);
+      if (failure == 404 || failure == 410) {
+        expect(find.text('Повторить'), findsNothing);
+        expect(find.text('Перейти ко входу'), findsOneWidget);
+      }
+      if (loggedIn) {
+        expect(find.text('Вернуться в кабинет'), findsOneWidget);
+        expect(find.text('Зарегистрироваться'), findsNothing);
+      }
+      await savePixsoRender(
+        tester,
+        boundary,
+        frame,
+        environmentKey: 'PIXSO01_RENDER_DIR',
+      );
+      if (response != null) {
+        response.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('Приглашение подтверждено'), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('партнёрская регистрация показывает данные только для чтения', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(440, 956);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final boundary = GlobalKey();
+    var submits = 0;
+
+    Future<void> pump(ClientPartnerInviteState invite) => tester.pumpWidget(
+      RepaintBoundary(
+        key: boundary,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light(),
+          home: PartnerRegistrationCodes(
+            invite: invite,
+            submitting: false,
+            onBack: () {},
+            onSubmit: () => submits++,
+            onRetry: () {},
+          ),
+        ),
+      ),
+    );
+
+    const invite = ClientPartnerInviteState(
+      phase: ClientPartnerInvitePhase.valid,
+      token: token,
+      registrationIdempotencyKey: 'test-registration-key',
+      agentName: 'Доставка из Китая',
+      prefix: 'DEMO',
+    );
+    await pump(invite);
+    expect(find.text('Доставка из Китая'), findsOneWidget);
+    expect(find.text('DEMO'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    await savePixsoRender(
+      tester,
+      boundary,
+      '10:130969',
+      environmentKey: 'PIXSO21_RENDER_DIR',
+    );
+    await tester.tap(find.text('Зарегистрироваться'));
+    expect(submits, 1);
+
+    await pump(
+      invite.copyWith(
+        phase: ClientPartnerInvitePhase.error,
+        failure: ClientPartnerInviteFailure.expired,
+      ),
+    );
+    final button = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Зарегистрироваться'),
+    );
+    expect(button.onPressed, isNull);
+    expect(find.text('Срок приглашения истёк'), findsOneWidget);
+  });
+
+  test('web startup retains the hash route and query parameters', () {
+    expect(
+      webBootLocation(Uri.parse('https://local.test/#/profile?panel=contacts')),
+      '/profile?panel=contacts',
+    );
+    expect(
+      webBootLocation(Uri.parse('https://local.test/#//elsewhere.test')),
+      isNull,
+    );
+    expect(webBootLocation(Uri.parse('https://local.test/')), isNull);
+  });
 
   for (final retry in [false, true]) {
     testWidgets('cold-start invite survives startup (retry: $retry)', (
@@ -116,19 +261,23 @@ void main() {
     expect(
       inviteState.isValidated,
       isTrue,
-      reason: '${inviteState.phase}: ${inviteState.error}',
+      reason: '${inviteState.phase}: ${inviteState.failure}',
     );
 
     expect(
       router.routeInformationProvider.value.uri.path,
       contains('/client-partner/invite/'),
     );
-    expect(find.text('Ссылка подтверждена'), findsOneWidget);
+    expect(find.text('Приглашение подтверждено'), findsOneWidget);
     expect(find.text('Партнёр Иван'), findsOneWidget);
-    expect(find.text('Agent A'), findsNWidgets(2));
-    final brandedTheme = Theme.of(tester.element(find.byType(FilledButton)));
-    expect(brandedTheme.colorScheme.primary, const Color(0xFF123456));
-    expect(brandedTheme.colorScheme.secondary, const Color(0xFFABCDEF));
+    expect(find.text('agent-a.test'), findsOneWidget);
+    final brandedButton = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, 'Зарегистрироваться'),
+    );
+    expect(
+      brandedButton.style?.backgroundColor?.resolve({}),
+      AuthPalette.primary,
+    );
 
     final registerButton = find.text('Зарегистрироваться');
     await tester.ensureVisible(registerButton);
@@ -209,11 +358,15 @@ void main() {
     await tester.tap(find.text('重试'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
-    expect(find.text('邀请链接已验证'), findsOneWidget);
+    expect(find.text('邀请已验证'), findsOneWidget);
     expect(find.text('注册'), findsOneWidget);
-    final fallbackTheme = Theme.of(tester.element(find.byType(FilledButton)));
-    expect(fallbackTheme.colorScheme.primary, AuthVisuals.fallbackPrimary);
-    expect(fallbackTheme.colorScheme.secondary, AuthVisuals.fallbackSecondary);
+    final fallbackButton = tester.widget<TextButton>(
+      find.widgetWithText(TextButton, '注册'),
+    );
+    expect(
+      fallbackButton.style?.backgroundColor?.resolve({}),
+      AuthPalette.primary,
+    );
     expect(api.requestedPaths, hasLength(2));
     expect(tester.takeException(), isNull);
   });
@@ -281,18 +434,29 @@ class _LoggedOutAuthNotifier extends AuthNotifier {
   AuthState build() => const AuthState(isLoggedIn: false, isLoading: false);
 }
 
+class _LoggedInAuthNotifier extends AuthNotifier {
+  @override
+  AuthState build() => const AuthState(isLoggedIn: true, isLoading: false);
+}
+
 class _InviteApiClient extends ApiClient {
   _InviteApiClient({
     this.failFirst = false,
+    this.failureStatus,
     this.colorPrimary = '#123456',
     this.colorSecondary = '#ABCDEF',
     this.secondToken,
+    this.responseGate,
+    this.referenceLabels = false,
   });
 
   final bool failFirst;
+  final int? failureStatus;
   final String colorPrimary;
   final String colorSecondary;
   final String? secondToken;
+  final Future<void>? responseGate;
+  final bool referenceLabels;
   final requestedPaths = <String>[];
   var _attempt = 0;
 
@@ -304,6 +468,15 @@ class _InviteApiClient extends ApiClient {
   }) async {
     requestedPaths.add(path);
     _attempt += 1;
+    await responseGate;
+    if (failureStatus case final status?) {
+      final options = RequestOptions(path: path);
+      throw DioException.badResponse(
+        statusCode: status,
+        requestOptions: options,
+        response: Response<void>(requestOptions: options, statusCode: status),
+      );
+    }
     if (failFirst && _attempt == 1) {
       throw DioException(requestOptions: RequestOptions(path: path));
     }
@@ -314,12 +487,16 @@ class _InviteApiClient extends ApiClient {
       data:
           {
                 'data': {
-                  'partnerName': isSecond ? 'Партнёр Борис' : 'Партнёр Иван',
-                  'agentName': isSecond ? 'Agent B' : 'Agent A',
+                  'partnerName': referenceLabels
+                      ? 'Демо-партнёр'
+                      : (isSecond ? 'Партнёр Борис' : 'Партнёр Иван'),
+                  'agentName': referenceLabels
+                      ? 'Доставка из Китая'
+                      : (isSecond ? 'Agent B' : 'Agent A'),
                   'agentDomain': 'agent-a.test',
                   'colorPrimary': colorPrimary,
                   'colorSecondary': colorSecondary,
-                  'prefix': isSecond ? 'PB' : 'PA',
+                  'prefix': referenceLabels ? 'DEMO' : (isSecond ? 'PB' : 'PA'),
                   'shortCode': 'ABCDEFGH',
                 },
               }

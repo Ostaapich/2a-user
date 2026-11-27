@@ -94,13 +94,11 @@ void main() {
         ),
       );
       expect(
-        find.textContaining('Распознавание скриншота доступно'),
+        find.textContaining('Проверка по скриншоту доступна'),
         findsOneWidget,
       );
-      expect(
-        tester.widget<FilledButton>(find.byType(FilledButton).first).onPressed,
-        isNull,
-      );
+      expect(find.byType(FilledButton), findsNothing);
+      expect(find.widgetWithText(OutlinedButton, 'Понятно'), findsOneWidget);
       expect(find.textContaining('Warehouse address'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

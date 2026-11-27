@@ -31,7 +31,7 @@ class AppBottomNavSurface extends StatelessWidget {
           filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.97),
+              color: context.appSurface(Colors.white).withValues(alpha: 0.97),
               borderRadius: BorderRadius.circular(radius),
               border: Border.all(color: Colors.white.withValues(alpha: 0.80)),
               gradient: LinearGradient(
@@ -39,7 +39,9 @@ class AppBottomNavSurface extends StatelessWidget {
                 end: Alignment.bottomRight,
                 colors: [
                   Colors.white.withValues(alpha: 0.99),
-                  const Color(0xFFF8FAFC).withValues(alpha: 0.96),
+                  context
+                      .appInset(const Color(0xFFF8FAFC))
+                      .withValues(alpha: 0.96),
                 ],
               ),
             ),
@@ -85,7 +87,7 @@ class AppBottomNavButton extends StatelessWidget {
         fontSize: 9.5,
         height: 1.05,
         fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-        color: context.brandPrimary,
+        color: context.brandInk,
       ),
     );
     return Semantics(
@@ -94,6 +96,7 @@ class AppBottomNavButton extends StatelessWidget {
       label: label,
       child: Tooltip(
         message: label,
+        excludeFromSemantics: true,
         child: Material(
           type: MaterialType.transparency,
           borderRadius: BorderRadius.circular(17),

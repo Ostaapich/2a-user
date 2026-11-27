@@ -130,25 +130,13 @@ class _StreamingVideoController extends VideoPlayerController {
   }
 }
 
-/// Signed scan recordings stream through their capability URL without bearer
-/// headers. Other protected videos consume disposable local media.
+/// Streams photo-report videos and prepares disposable sources for other private videos.
 Future<VideoPlayerController> createAuthenticatedVideoController(
   BuildContext context,
   String url, {
   bool progressivePlayback = false,
 }) async {
   final path = authenticatedMediaPath(url);
-  if (path != null) {
-    final uri = Uri.parse(path);
-    if (uri.path == '/assembly-scan-media/playback' &&
-        (uri.queryParameters['token']?.isNotEmpty ?? false)) {
-      // Preserve Range playback for large recordings. The signed token is the
-      // credential; never give a platform player the account bearer token.
-      return VideoPlayerController.networkUrl(
-        Uri.parse('${ApiConfig.baseUrl}$path'),
-      );
-    }
-  }
   if (path == null) {
     return VideoPlayerController.networkUrl(Uri.parse(url));
   }

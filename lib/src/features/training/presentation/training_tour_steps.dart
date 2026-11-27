@@ -67,7 +67,7 @@ class TrainingTourStep {
 // Each target is a specific control or value, never a route or whole card.
 const _destinations = <String, List<(String, String, String?)>>{
   'cabinet': [
-    ('/', 'nav.home', null),
+    ('/', 'home.tracks', null),
     ('/', 'nav.code', null),
     ('/profile', 'profile.edit', null),
     ('/', 'nav.notifications', null),
@@ -109,7 +109,6 @@ const _destinations = <String, List<(String, String, String?)>>{
     ('/tracks', 'assembly.tab.places', null),
     ('/tracks', 'assembly.tab.delivery', null),
     ('/tracks', 'assembly.status.details', null),
-    ('/tracks', 'assembly.tab.video', null),
   ],
   'payments': [
     ('/invoices', 'invoice.amount', null),
@@ -353,8 +352,7 @@ List<TrainingTourPreparation> _preparations(
     ],
     'delivery:0' ||
     'delivery:1' ||
-    'delivery:2' ||
-    'delivery:4' => [assembly, groups, dismissSheet],
+    'delivery:2' => [assembly, groups, dismissSheet],
     'delivery:3' => [
       hint(
         'assembly.tab.main',
@@ -390,7 +388,8 @@ List<TrainingTourPreparation> _preparations(
         '如果当前账单已付清，请拖动高亮把手关闭，然后打开待付款账单。',
       ),
     ],
-    'self_buyout:0' || 'help:5' => [more],
+    'self_buyout:0' ||
+    'help:5' => [if (!AppLayout.useSideNavigation(context)) more],
     'self_buyout:1' ||
     'self_buyout:2' ||
     'self_buyout:3' ||
@@ -463,7 +462,7 @@ String? _missingMessage(BuildContext context, String lessonId, int index) {
         );
 }
 
-/// Builds the full 12-lesson, 54-step tour without changing application state.
+/// Builds the full 12-lesson, 53-step tour without changing application state.
 /// Fails on structural content drift rather than silently omitting a lesson or
 /// assigning a new step the destination of another step.
 List<TrainingTourStep> trainingTourSteps(BuildContext context) {
@@ -514,8 +513,8 @@ List<TrainingTourStep> trainingTourSteps(BuildContext context) {
       );
     }
   }
-  if (steps.length != 54) {
-    throw StateError('Expected 54 training tour steps, got ${steps.length}.');
+  if (steps.length != 53) {
+    throw StateError('Expected 53 training tour steps, got ${steps.length}.');
   }
   return List.unmodifiable(steps);
 }

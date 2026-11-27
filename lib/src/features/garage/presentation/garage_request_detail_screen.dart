@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/app_toast.dart';
@@ -522,7 +523,7 @@ class _GarageRequestDetailScreenState
                         style: labelStyle.copyWith(
                           color: selected
                               ? Colors.white
-                              : AppColors.textSecondary,
+                              : context.appSecondaryInk,
                           fontWeight: selected
                               ? FontWeight.w900
                               : FontWeight.w800,
@@ -601,9 +602,8 @@ class _GarageRequestDetailScreenState
   }
 
   Widget _tabBody({required double bottom, required List<Widget> children}) {
-    return RefreshIndicator(
+    return AppRefreshIndicator(
       onRefresh: _refresh,
-      color: context.brandPrimary,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(0, 4, 0, bottom + 26),
@@ -632,11 +632,11 @@ class _GarageRequestDetailScreenState
     return invoice.when(
       loading: () =>
           const GarageCard(child: Center(child: CircularProgressIndicator())),
-      error: (error, _) => const GarageCard(
+      error: (error, _) => GarageCard(
         child: Text(
           'Счёт ещё формируется',
           style: TextStyle(
-            color: AppColors.textSecondary,
+            color: context.appSecondaryInk,
             fontFamily: 'Gilroy',
             fontWeight: FontWeight.w700,
           ),
@@ -681,8 +681,8 @@ class _GarageRequestDetailScreenState
               Expanded(
                 child: Text(
                   'Статус заявки',
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.appInk,
                     fontFamily: 'Gilroy',
                     fontSize: 16,
                     fontWeight: FontWeight.w900,
@@ -702,8 +702,8 @@ class _GarageRequestDetailScreenState
             const SizedBox(height: 12),
             Text(
               request.clientComment!,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
+              style: TextStyle(
+                color: context.appSecondaryInk,
                 fontFamily: 'Gilroy',
                 fontSize: 13.5,
                 height: 1.3,
@@ -733,7 +733,7 @@ class _GarageRequestDetailScreenState
         children: [
           Icon(
             Icons.directions_car_filled_rounded,
-            color: context.brandPrimary,
+            color: context.brandInk,
             size: 30,
           ),
           const SizedBox(width: 13),
@@ -741,10 +741,10 @@ class _GarageRequestDetailScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Автомобиль',
                   style: TextStyle(
-                    color: AppColors.textSecondary,
+                    color: context.appSecondaryInk,
                     fontFamily: 'Gilroy',
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -753,8 +753,8 @@ class _GarageRequestDetailScreenState
                 const SizedBox(height: 3),
                 Text(
                   title.isEmpty ? 'Автомобиль #${request.vehicleId}' : title,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.appInk,
                     fontFamily: 'Gilroy',
                     fontSize: 16,
                     fontWeight: FontWeight.w900,
@@ -782,11 +782,11 @@ class _GarageRequestDetailScreenState
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Запчасти',
                   style: TextStyle(
-                    color: AppColors.textPrimary,
+                    color: context.appInk,
                     fontFamily: 'Gilroy',
                     fontSize: 17,
                     fontWeight: FontWeight.w900,
@@ -871,11 +871,11 @@ class _GarageRequestDetailScreenState
           if (_calculating) ...[
             const LinearProgressIndicator(minHeight: 2),
             const SizedBox(height: 7),
-            const Text(
+            Text(
               'Стоимость обновляется автоматически…',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: AppColors.textSecondary,
+                color: context.appSecondaryInk,
                 fontFamily: 'Gilroy',
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
@@ -893,10 +893,10 @@ class _GarageRequestDetailScreenState
               loading: _working,
             ),
           ] else if (offer != null && existingOrder != null)
-            const Text(
+            Text(
               'Состав и количество зафиксированы после отправки оплаты.',
               style: TextStyle(
-                color: AppColors.textSecondary,
+                color: context.appSecondaryInk,
                 fontFamily: 'Gilroy',
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,

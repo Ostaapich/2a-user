@@ -141,6 +141,7 @@ class AppOutlinedInputFrame extends StatefulWidget {
   final Color? borderColor;
   final Color? focusedBorderColor;
   final bool enabled;
+  final bool compact;
   final EdgeInsetsGeometry? margin;
 
   const AppOutlinedInputFrame({
@@ -154,6 +155,7 @@ class AppOutlinedInputFrame extends StatefulWidget {
     this.borderColor,
     this.focusedBorderColor,
     this.enabled = true,
+    this.compact = true,
     this.margin,
   });
 
@@ -192,7 +194,7 @@ class _AppOutlinedInputFrameState extends State<AppOutlinedInputFrame> {
               : normalBorderColor)
         : normalBorderColor.withValues(alpha: 0.58);
 
-    final scale = AppLayout.compactScale(context);
+    final scale = widget.compact ? AppLayout.compactScale(context) : 1.0;
     final effectiveRadius = widget.radius * scale;
     final effectiveHeight = widget.height == null
         ? null

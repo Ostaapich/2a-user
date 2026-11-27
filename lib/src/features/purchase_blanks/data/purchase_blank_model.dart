@@ -265,6 +265,24 @@ class PurchaseBlank {
     this.items = const [],
   });
 
+  PurchaseBlank withStatus(PurchaseBlankStatus status, DateTime updatedAt) =>
+      PurchaseBlank(
+        id: id,
+        clientId: clientId,
+        agentId: agentId,
+        conversationId: conversationId,
+        status: status,
+        commissionPercent: commissionPercent,
+        usdToCny: usdToCny,
+        usdToRub: usdToRub,
+        totalAmountCny: totalAmountCny,
+        totalAmountRub: totalAmountRub,
+        employeeComment: employeeComment,
+        createdAt: createdAt,
+        updatedAt: updatedAt,
+        items: items,
+      );
+
   /// Кол-во товаров
   int get itemsCount => items.length;
 

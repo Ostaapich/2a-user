@@ -69,7 +69,7 @@ class _ShopSearchBarState extends State<ShopSearchBar> {
               icon: Icon(
                 CupertinoIcons.arrow_right_circle_fill,
                 size: 26,
-                color: context.brandPrimary,
+                color: context.brandInk,
               ),
             ),
           ),

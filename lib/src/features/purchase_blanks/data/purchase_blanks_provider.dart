@@ -217,12 +217,7 @@ class PurchaseBlanksNotifier extends Notifier<PurchaseBlanksState> {
         // Обновляем статус в списке
         final updated = state.blanks.map((b) {
           if (b.id == blankId) {
-            return PurchaseBlank.fromJson({
-              ...{'id': b.id, 'clientId': b.clientId, 'agentId': b.agentId},
-              'status': 'submitted',
-              'createdAt': b.createdAt.toIso8601String(),
-              'updatedAt': DateTime.now().toIso8601String(),
-            });
+            return b.withStatus(PurchaseBlankStatus.submitted, DateTime.now());
           }
           return b;
         }).toList();
@@ -245,12 +240,7 @@ class PurchaseBlanksNotifier extends Notifier<PurchaseBlanksState> {
       if (response.statusCode == 200) {
         final updated = state.blanks.map((b) {
           if (b.id == blankId) {
-            return PurchaseBlank.fromJson({
-              ...{'id': b.id, 'clientId': b.clientId, 'agentId': b.agentId},
-              'status': 'cancelled',
-              'createdAt': b.createdAt.toIso8601String(),
-              'updatedAt': DateTime.now().toIso8601String(),
-            });
+            return b.withStatus(PurchaseBlankStatus.cancelled, DateTime.now());
           }
           return b;
         }).toList();
@@ -289,8 +279,8 @@ final purchaseBlankDetailProvider = FutureProvider.family<PurchaseBlank?, int>((
         response.data['data'] as Map<String, dynamic>,
       );
     }
-  } catch (e) {
-    debugPrint('[PurchaseBlanks] Error loading detail: $e');
+  } on DioException catch (error) {
+    if (error.response?.statusCode != 404) rethrow;
   }
   return null;
 });

@@ -1,0 +1,5 @@
+<svg viewBox="0 0 17 17" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="17.000000" height="17.000000" fill="none" customFrame="#000000">
+	<rect id="retry" width="17.000000" height="17.000000" x="0.000000" y="0.000000" />
+	<path id="retry" d="M14.0266 7.22498C13.3466 4.67498 11.1366 3.22998 8.58656 3.22998C5.44156 3.22998 2.97656 5.60998 2.97656 8.66998C2.97656 11.73 5.44156 14.11 8.58656 14.11C11.0516 14.11 12.7516 12.75 13.6866 11.05" stroke="rgb(41,40,34)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.402500" />
+	<path id="retry" d="M14.0242 3.995L14.0242 7.81999L10.1992 7.81999" stroke="rgb(41,40,34)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.402500" />
+</svg>

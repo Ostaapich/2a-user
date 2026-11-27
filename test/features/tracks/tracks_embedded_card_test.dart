@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/features/tracks/presentation/widgets/track_sheet_surface.dart';
 import '../../helpers/keyboard_acceptance.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_keyboard_dismiss.dart';
 import 'package:flutter/material.dart';
@@ -44,6 +45,29 @@ Future<void> _pumpEmbeddedAssembly(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+Future<void> _expectAnimatedSheetResize(WidgetTester tester, Finder tab) async {
+  final sheet = find.bySubtype<TrackSheetSurface>();
+  final before = tester.getRect(sheet);
+  await tester.tap(tab);
+  await tester.pump();
+  expect(tester.getRect(sheet).height, closeTo(before.height, 0.1));
+
+  await tester.pump(const Duration(milliseconds: 80));
+  final middle = tester.getRect(sheet);
+  await tester.pumpAndSettle();
+  final after = tester.getRect(sheet);
+  expect(
+    after.height,
+    isNot(before.height),
+    reason: '$tab $before $middle $after',
+  );
+  final progress =
+      (middle.height - before.height) / (after.height - before.height);
+  expect(progress, inExclusiveRange(0, 1));
+  expect(middle.bottom, closeTo(before.bottom, 0.1));
+  expect(after.bottom, closeTo(before.bottom, 0.1));
 }
 
 void main() {
@@ -115,7 +139,10 @@ void main() {
       ),
       findsNothing,
     );
-    expect(find.text('Карточка трек-номера'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((widget) => widget is TrackSheetSurface),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const ValueKey('client-track-detail-tab-2')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
@@ -130,6 +157,10 @@ void main() {
     tester,
   ) async {
     await initializeDateFormatting('ru');
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
     final now = DateTime(2026, 8, 24);
     final track = TrackItem(
       code: 'YT-EMBEDDED-42',
@@ -160,8 +191,17 @@ void main() {
     expect(find.byKey(const ValueKey('client-track-selection')), findsNothing);
 
     await tester.tap(card);
-    await tester.pump();
-    expect(find.text('Карточка трек-номера'), findsOneWidget);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('client-track-detail-tab-0')));
+    await tester.pumpAndSettle();
+    await _expectAnimatedSheetResize(
+      tester,
+      find.byKey(const ValueKey('client-track-detail-tab-2')),
+    );
+    await _expectAnimatedSheetResize(
+      tester,
+      find.byKey(const ValueKey('client-track-detail-tab-0')),
+    );
   });
 
   testWidgets(
@@ -191,21 +231,14 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('client-track-indicator-2')));
       await tester.pumpAndSettle();
 
-      expect(
-        find.text(
-          'Сборка уже доставлена. Способ получения и данные получателя доступны только для просмотра.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('Получена на терминале склада.'), findsOneWidget);
+      expect(find.text('Доставлена').hitTestable(), findsOneWidget);
       expect(find.text('Сохранить доставку'), findsNothing);
 
       final selfPickupOption = find.byKey(
         const ValueKey('assembly-delivery-option-self_pickup'),
       );
-      final selfPickupInkWell = tester.widget<InkWell>(
-        find.descendant(of: selfPickupOption, matching: find.byType(InkWell)),
-      );
-      expect(selfPickupInkWell.onTap, isNull);
+      expect(selfPickupOption, findsNothing);
     },
   );
 
@@ -213,6 +246,10 @@ void main() {
     tester,
   ) async {
     await initializeDateFormatting('ru');
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
     const assembly = TrackAssembly(
       id: 43,
       number: 'ASM-READY-43',
@@ -240,6 +277,11 @@ void main() {
       find.descendant(of: selfPickupOption, matching: find.byType(InkWell)),
     );
     expect(selfPickupInkWell.onTap, isNotNull);
+    await _expectAnimatedSheetResize(tester, find.text('Места').hitTestable());
+    await _expectAnimatedSheetResize(
+      tester,
+      find.text('Доставка').hitTestable(),
+    );
   });
 
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
@@ -266,7 +308,11 @@ void main() {
       await _pumpEmbeddedAssembly(tester, assembly, platform: platform);
       await tester.tap(find.byKey(const ValueKey('client-track-indicator-2')));
       await tester.pumpAndSettle();
-      expect(await exerciseCurrentRouteEditors(tester), 4);
+      expect(
+        find.byKey(const ValueKey('assembly-delivery-declared-value')),
+        findsOneWidget,
+      );
+      expect(await exerciseCurrentRouteEditors(tester), 5);
       expect(find.text('Сохранить доставку'), findsOneWidget);
       Navigator.of(tester.element(find.byType(EditableText).first)).pop();
       await tester.pumpAndSettle();

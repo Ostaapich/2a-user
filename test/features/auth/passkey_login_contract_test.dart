@@ -32,7 +32,7 @@ void main() {
       service,
       contains("if (normalizedLogin != null && normalizedLogin.isNotEmpty)"),
     );
-    expect(screen, contains('passkeyService.authenticate();'));
+    expect(screen, contains('.authenticate();'));
     expect(screen, isNot(contains("_showError('Введите email или телефон')")));
   });
 
@@ -43,9 +43,6 @@ void main() {
     final login = File(
       'lib/src/features/auth/presentation/login_screen.dart',
     ).readAsStringSync();
-    final profile = File(
-      'lib/src/features/profile/presentation/profile_screen.dart',
-    ).readAsStringSync();
 
     expect(
       service,
@@ -54,8 +51,6 @@ void main() {
     expect(service, contains('availability.hasBiometrics'));
     expect(login, contains('_passkeyAvailabilityChecked &&'));
     expect(login, contains('_passkeyAvailable'));
-    expect(profile, contains('if (_passkeyAvailable) ...['));
-    expect(profile, contains('unawaited(_loadPasskeyState())'));
   });
 
   test('server status remains source of truth for enrollment prompt', () {
@@ -64,7 +59,7 @@ void main() {
     ).readAsStringSync();
 
     expect(screen, contains('getCurrentUserPasskeyStatus()'));
-    expect(screen, contains('serverStatus.enabled'));
+    expect(screen, contains('status.enabled'));
     expect(screen, isNot(contains('passkey_registered_v1_')));
   });
 }

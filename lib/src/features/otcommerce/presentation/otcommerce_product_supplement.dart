@@ -139,7 +139,7 @@ class OtcommerceVendorCard extends StatelessWidget {
   final VoidCallback onOpen;
   @override
   Widget build(BuildContext context) => Material(
-    color: Colors.white,
+    color: context.appSurface(Colors.white),
     borderRadius: BorderRadius.circular(16),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
@@ -155,10 +155,7 @@ class OtcommerceVendorCard extends StatelessWidget {
                   width: 42,
                   height: 42,
                   child: vendor.logoUrl == null
-                      ? Icon(
-                          Icons.storefront_outlined,
-                          color: context.brandPrimary,
-                        )
+                      ? Icon(Icons.storefront_outlined, color: context.brandInk)
                       : ClipRRect(
                           borderRadius: BorderRadius.circular(12),
                           child: OtcommerceCachedImage(
@@ -175,8 +172,8 @@ class OtcommerceVendorCard extends StatelessWidget {
                     children: [
                       Text(
                         tr(context, ru: 'Продавец', zh: '商家'),
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
+                        style: TextStyle(
+                          color: context.appSecondaryInk,
                           fontSize: 12,
                         ),
                       ),
@@ -185,18 +182,18 @@ class OtcommerceVendorCard extends StatelessWidget {
                         vendor.shopName.isEmpty ? vendor.name : vendor.shopName,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 16,
-                          color: Color(0xFF202024),
+                          color: context.appForeground(const Color(0xFF202024)),
                         ),
                       ),
                     ],
                   ),
                 ),
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
-                  color: AppColors.textSecondary,
+                  color: context.appSecondaryInk,
                 ),
               ],
             ),
@@ -205,8 +202,8 @@ class OtcommerceVendorCard extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
                   vendor.location.join(', '),
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: context.appSecondaryInk,
                     fontSize: 12,
                   ),
                 ),
@@ -217,10 +214,7 @@ class OtcommerceVendorCard extends StatelessWidget {
               const SizedBox(height: 14),
               Text(
                 tr(context, ru: 'Оценки продавца', zh: '商家评分'),
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                ),
+                style: TextStyle(fontSize: 12, color: context.appSecondaryInk),
               ),
               const SizedBox(height: 6),
               Wrap(
@@ -252,7 +246,7 @@ class OtcommerceVendorCard extends StatelessWidget {
             Text(
               tr(context, ru: 'Смотреть товары продавца', zh: '查看商家的商品'),
               style: TextStyle(
-                color: context.brandPrimary,
+                color: context.brandInk,
                 fontWeight: FontWeight.w600,
                 fontSize: 13,
               ),
@@ -292,10 +286,10 @@ class OtcommerceVendorCard extends StatelessWidget {
                     height: 17,
                     child: Stack(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.star_rounded,
                           size: 17,
-                          color: Color(0xFFE3E7EE),
+                          color: context.appBorder(const Color(0xFFE3E7EE)),
                         ),
                         ClipRect(
                           child: Align(

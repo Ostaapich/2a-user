@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/features/tracks/presentation/widgets/track_sheet_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -83,8 +84,11 @@ void main() {
         await tester.tap(find.text('Основное'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Карточка сборки'), findsOneWidget);
-        expect(find.text('Название сборки'), findsOneWidget);
+        expect(
+          find.byWidgetPredicate((widget) => widget is TrackSheetSurface),
+          findsOneWidget,
+        );
+        expect(find.text('Название'), findsOneWidget);
         expect(find.text('Комментарий пользователя'), findsNothing);
         expect(find.text('Исходная заметка'), findsNothing);
         expect(find.text('Добавить комментарий'), findsNothing);

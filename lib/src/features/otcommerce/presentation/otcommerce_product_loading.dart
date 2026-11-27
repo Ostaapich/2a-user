@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/utils/locale_text.dart';
@@ -47,7 +48,7 @@ class _ProductLoadingState extends State<OtcommerceProductLoading>
     child: Container(
       height: height,
       decoration: BoxDecoration(
-        color: const Color(0xFFE9E9ED),
+        color: context.appBorder(const Color(0xFFE9E9ED)),
         borderRadius: BorderRadius.circular(8),
       ),
     ),
@@ -80,10 +81,10 @@ class _ProductLoadingState extends State<OtcommerceProductLoading>
             const SizedBox(height: 24),
             Text(
               widget.title!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF202024),
+                color: context.appForeground(const Color(0xFF202024)),
               ),
             ),
             const SizedBox(height: 12),
@@ -95,10 +96,10 @@ class _ProductLoadingState extends State<OtcommerceProductLoading>
               shaderCallback: (bounds) => LinearGradient(
                 begin: Alignment(-3 + _animation.value * 6, 0),
                 end: Alignment(-1 + _animation.value * 6, 0),
-                colors: const [
-                  Color(0xFFE9E9ED),
-                  Color(0xFFF8F8FA),
-                  Color(0xFFE9E9ED),
+                colors: [
+                  context.appBorder(const Color(0xFFE9E9ED)),
+                  context.appInset(const Color(0xFFF8F8FA)),
+                  context.appBorder(const Color(0xFFE9E9ED)),
                 ],
               ).createShader(bounds),
               child: child,

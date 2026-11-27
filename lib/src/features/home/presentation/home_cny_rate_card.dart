@@ -52,7 +52,7 @@ class HomeCnyRateCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.appSurface(Colors.white),
           borderRadius: BorderRadius.circular(22),
           border: Border.all(
             color: context.brandPrimary.withValues(alpha: 0.10),
@@ -65,7 +65,7 @@ class HomeCnyRateCard extends StatelessWidget {
               usd ? 'USD / RUB' : 'CNY / RUB',
               style: TextStyle(
                 fontFamily: 'Gilroy',
-                color: context.brandPrimary,
+                color: context.brandInk,
                 fontWeight: FontWeight.w800,
                 fontSize: 11,
               ),
@@ -73,9 +73,9 @@ class HomeCnyRateCard extends StatelessWidget {
             const SizedBox(height: 7),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'Gilroy',
-                color: AppColors.textSecondary,
+                color: context.appSecondaryInk,
                 fontWeight: FontWeight.w700,
                 fontSize: 12.5,
               ),
@@ -87,9 +87,9 @@ class HomeCnyRateCard extends StatelessWidget {
               child: Text(
                 rateText,
                 maxLines: 1,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'Gilroy',
-                  color: AppColors.textPrimary,
+                  color: context.appInk,
                   fontWeight: FontWeight.w900,
                   fontSize: 20,
                 ),
@@ -98,9 +98,9 @@ class HomeCnyRateCard extends StatelessWidget {
             const SizedBox(height: 5),
             Text(
               detail,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'Gilroy',
-                color: AppColors.textSecondary,
+                color: context.appSecondaryInk,
                 fontWeight: FontWeight.w600,
                 fontSize: 11,
               ),
@@ -118,7 +118,7 @@ class HomeCnyRateCard extends StatelessWidget {
               IconButton(
                 onPressed: onRetry,
                 tooltip: tr(context, ru: 'Повторить', zh: '重试'),
-                icon: Icon(Icons.refresh_rounded, color: context.brandPrimary),
+                icon: Icon(Icons.refresh_rounded, color: context.brandInk),
               ),
           ],
         ),

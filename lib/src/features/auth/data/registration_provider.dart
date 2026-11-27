@@ -12,17 +12,27 @@ import 'partner_link_provider.dart';
 class RegistrationState {
   final bool isLoading;
   final String? error;
+  final String? errorCode;
+  final bool accountCreated;
 
-  const RegistrationState({this.isLoading = false, this.error});
+  const RegistrationState({
+    this.isLoading = false,
+    this.error,
+    this.errorCode,
+    this.accountCreated = false,
+  });
 
   RegistrationState copyWith({
     bool? isLoading,
     String? error,
+    String? errorCode,
     bool clearError = false,
   }) {
     return RegistrationState(
       isLoading: isLoading ?? this.isLoading,
       error: clearError ? null : (error ?? this.error),
+      errorCode: clearError ? null : (errorCode ?? this.errorCode),
+      accountCreated: accountCreated,
     );
   }
 }
@@ -30,6 +40,7 @@ class RegistrationState {
 /// Notifier для управления регистрацией
 class RegistrationNotifier extends Notifier<RegistrationState> {
   late ApiClient _apiClient;
+  ({String token, Map<String, dynamic> user, bool fromInvite})? _pendingSession;
 
   @override
   RegistrationState build() {
@@ -39,7 +50,29 @@ class RegistrationNotifier extends Notifier<RegistrationState> {
 
   /// Сбросить состояние
   void reset() {
+    _pendingSession = null;
     state = const RegistrationState();
+  }
+
+  Future<bool> openRegisteredAccount() async {
+    final pending = _pendingSession;
+    if (pending == null || state.isLoading) return false;
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      if (pending.fromInvite) await _clearInvitation();
+      final loggedIn = await ref
+          .read(authProvider.notifier)
+          .loginWithData(token: pending.token, userData: pending.user);
+      if (loggedIn) _pendingSession = null;
+      return loggedIn;
+    } finally {
+      state = state.copyWith(isLoading: false);
+    }
+  }
+
+  Future<void> _clearInvitation() async {
+    await ref.read(clientPartnerInviteProvider.notifier).clear();
+    await ref.read(partnerLinkProvider.notifier).clear();
   }
 
   /// Самостоятельная регистрация — создаёт клиента, выдаёт код 2A-XXXX, логинит.
@@ -55,6 +88,7 @@ class RegistrationNotifier extends Notifier<RegistrationState> {
     String? partnerLinkToken,
     String? clientPartnerInviteToken,
     String? registrationIdempotencyKey,
+    bool deferLogin = false,
   }) async {
     return AnalyticsService.traceOperation(
       WorkflowAction.registration,
@@ -75,6 +109,7 @@ class RegistrationNotifier extends Notifier<RegistrationState> {
               'password': password,
               'confirmPassword': confirmPassword,
               'phoneVerificationToken': phoneVerificationToken,
+              if (deferLogin) 'validateReferralCode': true,
               if (!hasClientPartnerInvite &&
                   agentCode != null &&
                   agentCode.trim().isNotEmpty)
@@ -100,9 +135,18 @@ class RegistrationNotifier extends Notifier<RegistrationState> {
             final token = data['token'] as String;
             final userData = data['user'] as Map<String, dynamic>;
 
+            if (deferLogin) {
+              _pendingSession = (
+                token: token,
+                user: userData,
+                fromInvite: hasClientPartnerInvite,
+              );
+              state = const RegistrationState(accountCreated: true);
+              return true;
+            }
+
             if (hasClientPartnerInvite) {
-              await ref.read(clientPartnerInviteProvider.notifier).clear();
-              await ref.read(partnerLinkProvider.notifier).clear();
+              await _clearInvitation();
             }
 
             // Автологин — тот же метод что использует сброс пароля
@@ -122,18 +166,23 @@ class RegistrationNotifier extends Notifier<RegistrationState> {
             state = state.copyWith(isLoading: false);
             return true;
           } else {
+            final body = response.data;
             final errorMsg =
-                response.data?['error'] as String? ??
+                _responseString(body, 'error') ??
                 'Не удалось зарегистрироваться';
-            state = state.copyWith(isLoading: false, error: errorMsg);
+            state = state.copyWith(
+              isLoading: false,
+              error: errorMsg,
+              errorCode: _responseString(body, 'code'),
+            );
             return false;
           }
         } on DioException catch (e) {
-          debugPrint('Register error: $e');
-
+          final body = e.response?.data;
+          final errorCode = _responseString(body, 'code');
+          final msg = _responseString(body, 'error');
           String errorMessage;
           if (e.response?.statusCode == 409) {
-            final msg = e.response?.data?['error'] as String?;
             if (msg?.toLowerCase().contains('телефон') == true) {
               errorMessage =
                   'Аккаунт с этим телефоном уже зарегистрирован. Авторизуйтесь, чтобы войти.';
@@ -146,14 +195,18 @@ class RegistrationNotifier extends Notifier<RegistrationState> {
                   'Пользователь с такими данными уже зарегистрирован. Авторизуйтесь, чтобы войти.';
             }
           } else if (e.response?.statusCode == 400) {
-            final msg = e.response?.data?['error'] as String?;
             errorMessage = msg ?? 'Проверьте введённые данные';
           } else {
-            final msg = e.response?.data?['error'] as String?;
             errorMessage = msg ?? 'Ошибка сети. Попробуйте позже';
           }
 
-          state = state.copyWith(isLoading: false, error: errorMessage);
+          state = state.copyWith(
+            isLoading: false,
+            error: errorMessage,
+            errorCode:
+                errorCode ??
+                (e.response == null ? 'NO_CONNECTION' : 'REGISTRATION_FAILED'),
+          );
           return false;
         } catch (e) {
           debugPrint('Register error: $e');
@@ -169,6 +222,9 @@ class RegistrationNotifier extends Notifier<RegistrationState> {
     );
   }
 }
+
+String? _responseString(Object? body, String field) =>
+    body is Map && body[field] is String ? body[field] as String : null;
 
 /// Провайдер состояния регистрации
 final registrationProvider =

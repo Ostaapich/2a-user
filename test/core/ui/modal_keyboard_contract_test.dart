@@ -70,10 +70,7 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding(bottom: -0.000001);
       tester.view.padding = const FakeViewPadding(top: 44, bottom: 34);
       await tester.pumpAndSettle();
-      expect(
-        tester.getBottomRight(find.byKey(surface)).dy,
-        closeTo(844 - 34, 1),
-      );
+      expect(tester.getBottomRight(find.byKey(surface)).dy, closeTo(844, 1));
       expect(tester.takeException(), isNull);
     });
   }

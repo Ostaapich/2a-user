@@ -39,21 +39,21 @@ List<TrainingLesson> trainingLessons(BuildContext context) => [
     title: tr(context, ru: 'Ваш кабинет', zh: '您的账户'),
     summary: tr(
       context,
-      ru: 'Главная, код клиента, профиль и уведомления.',
+      ru: 'Код клиента, профиль и уведомления',
       zh: '首页、客户代码、个人资料与通知。',
     ),
     steps: [
       TrainingLessonStep(
-        title: tr(context, ru: 'Начните с главной', zh: '从首页开始'),
+        title: tr(context, ru: 'Где смотреть трек-номера', zh: '在哪里查看运单号'),
         body: tr(
           context,
-          ru: 'На главной собраны данные по вашему коду клиента. Разделы «Треки», «Счета» и «Ещё» помогают перейти к нужному действию.',
-          zh: '首页展示当前客户代码的数据。通过“运单”“账单”和“更多”进入需要的功能。',
+          ru: 'Здесь видно, какие посылки ещё в пути, а какие уже на складе.',
+          zh: '这里可以查看哪些包裹仍在运输中，哪些已经入库。',
         ),
         action: tr(
           context,
-          ru: 'Найдите главную и меню «Ещё». На компьютере также используйте боковое меню.',
-          zh: '找到首页和“更多”菜单；电脑端也可使用侧边栏。',
+          ru: 'Нажмите «В ожидании» или «На складе», чтобы открыть посылки с нужным статусом.',
+          zh: '点击“待入库”或“已入库”打开相应的包裹。',
         ),
       ),
       TrainingLessonStep(
@@ -103,16 +103,16 @@ List<TrainingLesson> trainingLessons(BuildContext context) => [
     title: tr(context, ru: 'Отправка на склад в Китае', zh: '发往中国仓库'),
     summary: tr(
       context,
-      ru: 'Адрес, маркировка и проверка заполнения по скриншоту.',
+      ru: 'Адрес, маркировка и проверка адреса',
       zh: '仓库地址、包裹标记及截图核对。',
     ),
     steps: [
       TrainingLessonStep(
-        title: tr(context, ru: 'Где адрес склада', zh: '仓库地址在哪里'),
+        title: tr(context, ru: 'Найдите адрес склада', zh: '仓库地址在哪里'),
         body: tr(
           context,
-          ru: 'На главной найдите блок «Склад и маркировка». Используйте адрес и телефон, показанные для вашего клиента.',
-          zh: '在首页找到“仓库和标记”模块，使用当前客户对应的地址和电话号码。',
+          ru: 'На Главной найдите «Адрес склада в Китае». Там указаны адрес, телефон и ваш код клиента.',
+          zh: '在首页找到“中国仓库地址”。那里会显示地址、电话和您的客户代码。',
         ),
         action: tr(
           context,
@@ -124,8 +124,8 @@ List<TrainingLesson> trainingLessons(BuildContext context) => [
         title: tr(context, ru: 'Передайте данные продавцу', zh: '向卖家提供信息'),
         body: tr(
           context,
-          ru: 'Скопируйте данные склада и укажите свой код клиента там, где это указано в инструкции по маркировке. Так склад сможет связать поступившую посылку с вами.',
-          zh: '复制仓库信息，并按标记说明填写客户代码，以便仓库识别您的到货包裹。',
+          ru: 'Скопируйте адрес с кодом. Укажите свой код в форме заказа, чтобы склад узнал посылку.',
+          zh: '复制带有客户代码的地址。在下单时填写您的代码，以便仓库识别包裹。',
         ),
         action: tr(
           context,
@@ -134,15 +134,15 @@ List<TrainingLesson> trainingLessons(BuildContext context) => [
         ),
       ),
       TrainingLessonStep(
-        title: tr(context, ru: 'Как проверить заполнение', zh: '如何检查填写'),
+        title: tr(context, ru: 'Проверьте адрес', zh: '如何检查填写'),
         body: tr(
           context,
-          ru: 'После заполнения адреса в магазине сделайте скриншот. В блоке «Склад и маркировка» нажмите «Проверить заполнение» и загрузите его. Проверка сравнивает адрес, телефон и код клиента.',
-          zh: '填写电商平台收货信息后截图，在“仓库和标记”中点击“检查填写”并上传。系统会比对地址、电话和客户代码。',
+          ru: 'Сделайте скриншот заполненной формы. На Главной нажмите «Проверить адрес» и выберите этот скриншот.',
+          zh: '对填写好的表单截图。在首页点击“检查地址”，然后选择截图。',
         ),
         action: tr(
           context,
-          ru: 'Нажмите «Проверить заполнение» и сразу выберите скриншот. После выбора откроется окно с автоматической проверкой.',
+          ru: 'Нажмите «Проверить адрес» и сразу выберите скриншот. После выбора откроется окно с автоматической проверкой.',
           zh: '点击“检查填写”后直接选择截图，随后会打开自动核对窗口。',
         ),
       ),
@@ -167,7 +167,7 @@ List<TrainingLesson> trainingLessons(BuildContext context) => [
     title: tr(context, ru: 'Трек-номера и статусы', zh: '运单与状态'),
     summary: tr(
       context,
-      ru: 'Добавление, поиск и текущий этап каждой посылки.',
+      ru: 'Добавление, поиск и статусы',
       zh: '添加、搜索及查看每个包裹的当前状态。',
     ),
     steps: [
@@ -231,7 +231,7 @@ List<TrainingLesson> trainingLessons(BuildContext context) => [
     title: tr(context, ru: 'Действия с посылкой', zh: '包裹操作'),
     summary: tr(
       context,
-      ru: 'Данные товара, фотографии, вопросы и доступные запросы.',
+      ru: 'Данные товара, фото и вопросы',
       zh: '商品信息、照片、咨询及可用申请。',
     ),
     steps: [
@@ -308,7 +308,7 @@ List<TrainingLesson> trainingLessons(BuildContext context) => [
     title: tr(context, ru: 'Отправить треки на сборку', zh: '将运单提交集运'),
     summary: tr(
       context,
-      ru: 'Выбор посылок, тариф, упаковка и итоговая проверка.',
+      ru: 'Выбор треков, тариф и упаковка',
       zh: '选择包裹、运价、包装并核对提交信息。',
     ),
     steps: [
@@ -402,7 +402,7 @@ List<TrainingLesson> trainingLessons(BuildContext context) => [
     title: tr(context, ru: 'Тарифы и калькулятор', zh: '运价与计算器'),
     summary: tr(
       context,
-      ru: 'Где условия доставки и как оценить стоимость.',
+      ru: 'Цены и предварительный расчёт',
       zh: '查看运输条件并预估费用。',
     ),
     steps: [
@@ -453,8 +453,8 @@ List<TrainingLesson> trainingLessons(BuildContext context) => [
     title: tr(context, ru: 'Сборки и получение', zh: '集运单与收货'),
     summary: tr(
       context,
-      ru: 'Состав, места, материалы и данные получателя.',
-      zh: '包裹组成、件数、影像资料与收件信息。',
+      ru: 'Статусы, места и способ получения',
+      zh: '包裹组成、件数、照片与收件信息。',
     ),
     steps: [
       TrainingLessonStep(
@@ -509,19 +509,6 @@ List<TrainingLesson> trainingLessons(BuildContext context) => [
           zh: '如对信息或状态有疑问，请向客服提供集运单号。',
         ),
       ),
-      TrainingLessonStep(
-        title: tr(context, ru: 'Видео сборки', zh: '集运视频'),
-        body: tr(
-          context,
-          ru: 'Видео находится в отдельной вкладке «Видео». Здесь доступны записи подходов к сборке и связанные треки, когда материалы добавлены и готовы к просмотру.',
-          zh: '视频位于单独的“视频”选项卡。资料上传并处理完成后，可查看各次集运操作记录及关联运单。',
-        ),
-        action: tr(
-          context,
-          ru: 'Нажмите «Видео» и выберите доступную запись. Если материалов пока нет, продолжите экскурсию.',
-          zh: '点击“视频”并选择可用记录。如果暂无资料，请继续导览。',
-        ),
-      ),
     ],
   ),
   TrainingLesson(
@@ -530,7 +517,7 @@ List<TrainingLesson> trainingLessons(BuildContext context) => [
     title: tr(context, ru: 'Счета и оплата', zh: '账单与付款'),
     summary: tr(
       context,
-      ru: 'Проверка суммы, способы оплаты и результат платежа.',
+      ru: 'Счета, реквизиты и подтверждение оплаты',
       zh: '核对金额、付款方式及支付结果。',
     ),
     steps: [
@@ -594,7 +581,7 @@ List<TrainingLesson> trainingLessons(BuildContext context) => [
     title: tr(context, ru: 'Самовыкуп', zh: '自主采购'),
     summary: tr(
       context,
-      ru: 'Где раздел и как проверить заявку на перевод юаней.',
+      ru: 'Оплата в юанях через Alipay и WeChat Pay',
       zh: '查找服务并核对人民币转款申请。',
     ),
     steps: [
@@ -695,11 +682,7 @@ List<TrainingLesson> trainingLessons(BuildContext context) => [
     id: 'purchases',
     icon: Icons.shopping_bag_outlined,
     title: tr(context, ru: 'Покупка товаров', zh: '购买商品'),
-    summary: tr(
-      context,
-      ru: 'Выкуп по бланку и маркетплейсы.',
-      zh: '清单代购与电商平台。',
-    ),
+    summary: tr(context, ru: 'Магазин и заявки на выкуп', zh: '清单代购与电商平台。'),
     steps: [
       TrainingLessonStep(
         title: tr(context, ru: 'Выкуп по бланку', zh: '清单代购'),
@@ -746,11 +729,7 @@ List<TrainingLesson> trainingLessons(BuildContext context) => [
     id: 'organizer',
     icon: Icons.groups_outlined,
     title: tr(context, ru: 'Совместные покупки', zh: '拼单采购'),
-    summary: tr(
-      context,
-      ru: 'Закупки, участники, товары, расходы и доставка.',
-      zh: '采购、参与者、商品、费用与运输。',
-    ),
+    summary: tr(context, ru: 'Участие и расчёты', zh: '采购、参与者、商品、费用与运输。'),
     steps: [
       TrainingLessonStep(
         title: tr(context, ru: 'Откройте совместные покупки', zh: '打开拼单采购'),
@@ -812,7 +791,7 @@ List<TrainingLesson> trainingLessons(BuildContext context) => [
     title: tr(context, ru: 'Другие возможности и помощь', zh: '更多功能与帮助'),
     summary: tr(
       context,
-      ru: 'Программы, поиск без кода, новости, правила и чаты.',
+      ru: 'Поддержка, правила и новости',
       zh: '奖励计划、无客户代码查询、新闻、规则与咨询。',
     ),
     steps: [

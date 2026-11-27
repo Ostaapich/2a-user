@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../../core/ui/app_refresh_indicator.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
@@ -14,7 +16,6 @@ import 'package:phone_form_field/phone_form_field.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/network/api_config.dart';
 import '../../../core/ui/app_cached_media_image.dart';
-import '../../../core/ui/sheet_handle.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/services/analytics_service.dart';
 import '../../../core/ui/app_input_decoration.dart';
@@ -33,8 +34,6 @@ import '../../../core/utils/locale_text.dart';
 import '../../clients/application/client_codes_controller.dart';
 import '../../auth/data/auth_provider.dart';
 import '../../carriers/presentation/client_carrier_tracking_panel.dart';
-import '../../assembly_scan_sessions/presentation/assembly_scan_sessions_section.dart';
-import '../../assembly_scan_sessions/presentation/assembly_scan_track_video_link.dart';
 import '../data/tracks_provider.dart';
 import '../../training/presentation/training_target.dart';
 import '../data/assemblies_provider.dart';
@@ -45,6 +44,7 @@ import '../domain/photo_report_options.dart';
 import 'widgets/photo_report_selection_sheet.dart';
 import '../../loyalty/data/client_loyalty_provider.dart';
 import '../../loyalty/presentation/client_loyalty_section.dart';
+import 'widgets/cargo_assembly_sheet.dart';
 import 'widgets/track_sheet_surface.dart';
 import 'widgets/assembly_selection_warning_sheet.dart';
 import 'widgets/photo_report_summary.dart';
@@ -55,6 +55,11 @@ import '../../../core/ui/tutorial_card.dart';
 import 'add_tracks_dialog.dart';
 import 'widgets/client_track_compact_card.dart';
 import 'track_warehouse_delivery_panel.dart';
+
+part 'track_directory_widgets.dart';
+part 'assembly_track_picker.dart';
+part 'cargo_modal_content.dart';
+part 'assembly_delivery_editor.dart';
 
 // Alias для authStateProvider
 final authStateProvider = authProvider;
@@ -189,160 +194,39 @@ class _ClientCodeOption {
   const _ClientCodeOption({required this.id, required this.code});
 }
 
-class _PackagingBadge extends StatelessWidget {
-  final String label;
-  final Color color;
-
-  const _PackagingBadge({required this.label, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(7),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-}
-
-class _SummaryLine extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _SummaryLine({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: Colors.black54,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                color: Colors.black87,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 void _showStyledSnackBar(
   BuildContext context,
   String message, {
   bool isError = false,
 }) {
-  AppToast.showFromSnackBar(
-    context,
-    SnackBar(
-      content: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: AppToast.hide,
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(
-                isError
-                    ? Icons.error_outline_rounded
-                    : Icons.check_circle_outline_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                message,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: isError ? const Color(0xFFE53935) : context.brandPrimary,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 15),
-      duration: const Duration(seconds: 3),
-    ),
-  );
+  AppToast.showCargo(context, message, isError: isError);
 }
 
-Future<void> _copyTrackCode(
-  BuildContext context,
-  String code, {
-  bool compactToast = false,
-}) async {
+Future<void> _copyTrackCode(BuildContext context, String code) async {
   final copied = await AppClipboard.copyText(code);
   if (!context.mounted) return;
   if (!copied) {
-    _showStyledSnackBar(context, 'Не удалось скопировать', isError: true);
-    return;
-  }
-
-  HapticFeedback.lightImpact();
-  if (compactToast) {
-    AppToast.showFromSnackBar(
+    _showStyledSnackBar(
       context,
-      const SnackBar(
-        content: Text('Трек скопирован'),
-        duration: Duration(seconds: 1),
-        behavior: SnackBarBehavior.floating,
-      ),
+      tr(context, ru: 'Не удалось скопировать', zh: '复制失败'),
+      isError: true,
     );
     return;
   }
-
-  _showStyledSnackBar(context, 'Трек скопирован');
+  HapticFeedback.lightImpact();
+  AppToast.showCargo(
+    context,
+    tr(context, ru: 'Трек скопирован', zh: '运单号已复制'),
+    duration: const Duration(seconds: 3),
+  );
 }
 
-/// Форматирует число, убирая лишние нули: 3.5 → "3.5", 5.0 → "5", 5.70 → "5.7"
 String _formatDecimal(double value) {
-  if (value == value.truncateToDouble()) {
-    return value.toInt().toString();
-  }
-  final s = value.toStringAsFixed(2);
-  // Убираем trailing zeros после точки
-  if (s.endsWith('0')) return s.substring(0, s.length - 1);
-  return s;
+  if (value == value.truncateToDouble()) return value.toInt().toString();
+  final formatted = value.toStringAsFixed(2);
+  return formatted.endsWith('0')
+      ? formatted.substring(0, formatted.length - 1)
+      : formatted;
 }
 
 class TracksScreen extends ConsumerStatefulWidget {
@@ -351,10 +235,14 @@ class TracksScreen extends ConsumerStatefulWidget {
   final int? initialAssemblyId;
   final String? initialClientCode;
   final ViewMode? initialViewMode;
+  final String? initialStatusCode;
+  final bool openAssemblyPicker;
   final List<TrackItem>? embeddedTracks;
   final bool embeddedAsAssembly;
+  final TrackAssembly? embeddedAssembly;
   final VoidCallback? onEmbeddedChanged;
   final bool trackUsage;
+  final Widget Function(VoidCallback openDetails)? detailTriggerBuilder;
 
   const TracksScreen({
     super.key,
@@ -363,23 +251,32 @@ class TracksScreen extends ConsumerStatefulWidget {
     this.initialAssemblyId,
     this.initialClientCode,
     this.initialViewMode,
+    this.initialStatusCode,
+    this.openAssemblyPicker = false,
     this.trackUsage = false,
   }) : embeddedTracks = null,
        embeddedAsAssembly = false,
-       onEmbeddedChanged = null;
+       embeddedAssembly = null,
+       onEmbeddedChanged = null,
+       detailTriggerBuilder = null;
 
   const TracksScreen.embedded({
     super.key,
     required List<TrackItem> tracks,
     bool asAssembly = false,
+    TrackAssembly? assembly,
     this.onEmbeddedChanged,
+    this.detailTriggerBuilder,
   }) : initialTrackId = null,
        initialTrackCode = null,
        initialAssemblyId = null,
        initialClientCode = null,
        initialViewMode = null,
+       initialStatusCode = null,
+       openAssemblyPicker = false,
        embeddedTracks = tracks,
        embeddedAsAssembly = asAssembly,
+       embeddedAssembly = assembly,
        trackUsage = false;
 
   @override
@@ -420,6 +317,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
   final _selectedTracks = <String, TrackItem>{};
   String? _selectedStatus;
   bool _openingAssembly = false;
+  bool _openedInitialAssemblyPicker = false;
   String? _assemblyDraftScope;
   AssemblyFormDraft? _assemblyDraft;
   final Set<String> _selectableStatuses = const {
@@ -460,6 +358,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
   void initState() {
     super.initState();
     _viewMode = widget.initialViewMode ?? ViewMode.singles;
+    _statusCode = widget.initialStatusCode;
     if (widget.initialAssemblyId != null) {
       _viewMode = ViewMode.groups;
     }
@@ -468,9 +367,14 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
   @override
   void didUpdateWidget(covariant TracksScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialViewMode != widget.initialViewMode &&
-        widget.initialViewMode != null) {
-      _viewMode = widget.initialViewMode!;
+    if (oldWidget.initialStatusCode != widget.initialStatusCode ||
+        (oldWidget.initialViewMode != widget.initialViewMode &&
+            widget.initialViewMode != null)) {
+      _viewMode = widget.initialViewMode ?? _viewMode;
+      _statusCode = widget.initialStatusCode;
+      _selectedTracks.clear();
+      _selectedStatus = null;
+      _filtersInitializedForClientCode = null;
     }
     if (oldWidget.initialTrackId != widget.initialTrackId ||
         oldWidget.initialTrackCode != widget.initialTrackCode ||
@@ -616,71 +520,70 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     BuildContext context, {
     required String title,
     required String message,
+    String subtitle = '',
     String? cancelLabel,
     String? confirmLabel,
     bool destructive = false,
   }) async {
-    final res = await showBlurredModalBottomSheet<bool>(
+    final res = await showCargoTrackSheet<bool>(
       context: context,
-      useRootNavigator: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SheetHandle(),
-                const SizedBox(height: 12),
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
+        final design = CargoDesign(sheetContext);
+        final cancel = OutlinedButton(
+          onPressed: () => Navigator.of(sheetContext).pop(false),
+          style: design
+              .outline(radius: 12, height: 48)
+              .copyWith(
+                textStyle: WidgetStatePropertyAll(
+                  design.text(14, FontWeight.w800, lineHeight: 18),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  message,
-                  style: const TextStyle(
-                    color: Colors.black54,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
+              ),
+          child: Text(cancelLabel ?? tr(sheetContext, ru: 'Нет', zh: '取消')),
+        );
+        final confirm = FilledButton(
+          onPressed: () => Navigator.of(sheetContext).pop(true),
+          style: destructive
+              ? cargoAssemblyPrimary(design).copyWith(
+                  backgroundColor: WidgetStatePropertyAll(
+                    design.dark
+                        ? const Color(0xFF492827)
+                        : const Color(0xFFFBE6E3),
                   ),
-                ),
-                const SizedBox(height: 16),
-                Row(
+                  foregroundColor: WidgetStatePropertyAll(
+                    design.dark
+                        ? const Color(0xFFFFA29A)
+                        : const Color(0xFFA03436),
+                  ),
+                )
+              : cargoAssemblyPrimary(design),
+          child: Text(
+            confirmLabel ?? tr(sheetContext, ru: 'Да', zh: '确认'),
+            textAlign: TextAlign.center,
+          ),
+        );
+        return _TrackSheetSurface(
+          icon: Icons.check_rounded,
+          title: title,
+          subtitle: subtitle,
+          sectionGap: 12,
+          footerBottom: 22,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+          footer: destructive
+              ? Row(
+                  spacing: 8,
                   children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.of(sheetContext).pop(false),
-                        child: Text(
-                          cancelLabel ?? tr(context, ru: 'Нет', zh: '取消'),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: () => Navigator.of(sheetContext).pop(true),
-                        style: destructive
-                            ? FilledButton.styleFrom(
-                                backgroundColor: Colors.red.shade700,
-                                foregroundColor: Colors.white,
-                              )
-                            : null,
-                        child: Text(
-                          confirmLabel ?? tr(context, ru: 'Да', zh: '确认'),
-                        ),
-                      ),
-                    ),
+                    Expanded(child: cancel),
+                    Expanded(child: confirm),
                   ],
-                ),
-              ],
+                )
+              : CargoAssemblyActions(back: cancel, next: confirm),
+          child: Text(
+            message,
+            style: design.text(
+              15,
+              FontWeight.w600,
+              color: design.secondary,
+              lineHeight: 20,
             ),
           ),
         );
@@ -701,12 +604,9 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     TrackItem track, {
     PhotoRequest? existing,
   }) {
-    return showBlurredModalBottomSheet<PhotoReportSelection>(
+    return showCargoTrackSheet<PhotoReportSelection>(
       context: context,
-      useRootNavigator: true,
       isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
       builder: (_) => PhotoReportSelectionSheet(
         trackNumber: track.code,
         loadOptions: ref.read(tracksApiServiceProvider).photoReportOptions,
@@ -725,13 +625,9 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     BuildContext context,
     TrackItem track,
   ) async {
-    final result = await showBlurredModalBottomSheet<bool>(
+    final result = await showCargoTrackSheet<bool>(
       context: context,
-      useRootNavigator: true,
       isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
       builder: (sheetContext) {
         return _TrackSheetSurface(
           icon: Icons.help_rounded,
@@ -877,13 +773,9 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     }
 
     var selected = options.first;
-    final confirmed = await showBlurredModalBottomSheet<bool>(
+    final confirmed = await showCargoTrackSheet<bool>(
       context: context,
-      useRootNavigator: true,
       isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (sheetContext, setSheetState) {
@@ -1135,8 +1027,16 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
   Future<void> _deleteTrack(TrackItem track) async {
     final confirmed = await _confirmAction(
       context,
-      title: 'Удалить трек?',
-      message: 'Трек ${track.code} будет удалён. Это действие нельзя отменить.',
+      title: tr(context, ru: 'Удалить трек?', zh: '删除运单？'),
+      subtitle: track.code,
+      message: tr(
+        context,
+        ru: 'Трек будет удалён из списка окончательно.',
+        zh: '该运单将从列表中永久删除。',
+      ),
+      cancelLabel: tr(context, ru: 'Отмена', zh: '取消'),
+      confirmLabel: tr(context, ru: 'Удалить трек', zh: '删除运单'),
+      destructive: true,
     );
     if (!confirmed || !mounted) return;
 
@@ -1165,13 +1065,9 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
   Future<void> _showReturnSheet(BuildContext context, TrackItem track) async {
     final returnCodeController = TextEditingController();
     try {
-      final result = await showBlurredModalBottomSheet<bool>(
+      final result = await showCargoTrackSheet<bool>(
         context: context,
-        useRootNavigator: true,
         isScrollControlled: true,
-        useSafeArea: true,
-        backgroundColor: Colors.transparent,
-        barrierColor: Colors.black.withValues(alpha: 0.22),
         builder: (sheetContext) {
           return StatefulBuilder(
             builder: (sheetContext, setSheetState) {
@@ -1291,13 +1187,9 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     final existing = _overrideComments[track.code] ?? track.comment ?? '';
     final controller = TextEditingController(text: existing);
     var saving = false;
-    await showBlurredModalBottomSheet<void>(
+    await showCargoTrackSheet<void>(
       context: context,
-      useRootNavigator: true,
       isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
       builder: (sheetContext) => StatefulBuilder(
         builder: (sheetContext, setSheetState) {
           return _TrackSheetSurface(
@@ -1629,13 +1521,9 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     final controller = TextEditingController(
       text: _groupQuestions[assembly.id.toString()] ?? '',
     );
-    final result = await showBlurredModalBottomSheet<bool>(
+    final result = await showCargoTrackSheet<bool>(
       context: context,
-      useRootNavigator: true,
       isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
       builder: (ctx) {
         return _TrackSheetSurface(
           icon: Icons.help_rounded,
@@ -1726,6 +1614,9 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     final transportCompanyController = TextEditingController(
       text: assembly.transportCompanyName ?? '',
     );
+    final declaredValueController = TextEditingController(
+      text: _formatDeliveryDeclaredValue(assembly.deliveryDeclaredValueKopeks),
+    );
 
     final phoneController = PhoneController(
       initialValue:
@@ -1734,13 +1625,10 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     );
 
     var savingDelivery = false;
-    await showBlurredModalBottomSheet<void>(
+    String? declaredValueError;
+    await showCargoTrackSheet<void>(
       context: context,
-      useRootNavigator: true,
       isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (sheetContext, setSheetState) {
@@ -1754,6 +1642,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
               if (savingDelivery) return;
               final method = selectedMethod;
               if (method == null) return;
+              int? declaredValueKopeks;
 
               // Валидация для ТК
               if (method == 'transport_company') {
@@ -1798,6 +1687,16 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                   );
                   return;
                 }
+                final text = declaredValueController.text.trim();
+                declaredValueKopeks = _parseDeliveryDeclaredValue(text);
+                if (text.isNotEmpty && declaredValueKopeks == null) {
+                  setSheetState(
+                    () => declaredValueError = _deliveryDeclaredValueError(
+                      sheetContext,
+                    ),
+                  );
+                  return;
+                }
               }
 
               setSheetState(() => savingDelivery = true);
@@ -1809,6 +1708,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                 recipientPhone: phoneController.value.international,
                 recipientCity: cityController.text.trim(),
                 transportCompanyName: transportCompanyController.text.trim(),
+                deliveryDeclaredValueKopeks: declaredValueKopeks,
               );
               if (!sheetContext.mounted) return;
               if (saved) {
@@ -1983,6 +1883,17 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                             cityController,
                             hint: tr(context, ru: 'Город', zh: '城市'),
                           ),
+                          const SizedBox(height: 10),
+                          _AssemblyDeclaredValueField(
+                            controller: declaredValueController,
+                            enabled: !savingDelivery,
+                            error: declaredValueError,
+                            onChanged: (_) {
+                              if (declaredValueError != null) {
+                                setSheetState(() => declaredValueError = null);
+                              }
+                            },
+                          ),
                         ],
                       ),
                     ),
@@ -1999,6 +1910,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       nameController.dispose,
       cityController.dispose,
       transportCompanyController.dispose,
+      declaredValueController.dispose,
       phoneController.dispose,
     ]);
   }
@@ -2007,6 +1919,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     BuildContext context,
     TrackAssembly assembly, {
     required String deliveryMethod,
+    required int? deliveryDeclaredValueKopeks,
     String? recipientName,
     String? recipientPhone,
     String? recipientCity,
@@ -2030,6 +1943,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         .updateAssemblyDelivery(
           assemblyId: assembly.id,
           deliveryMethod: deliveryMethod,
+          deliveryDeclaredValueKopeks: deliveryDeclaredValueKopeks,
           recipientName: recipientName,
           recipientPhone: recipientPhone,
           recipientCity: recipientCity,
@@ -2066,10 +1980,11 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     final confirmed = await _confirmAction(
       context,
       title: tr(context, ru: 'Подтвердить получение?', zh: '确认收货？'),
+      subtitle: assembly.number,
       message: tr(
         context,
-        ru: 'Вы получили сборку ${assembly.number}? После подтверждения статус изменится на «Доставлена».',
-        zh: '您已收到集运单 ${assembly.number} 吗？确认后状态将更改为“已送达”。',
+        ru: 'После подтверждения статус сборки изменится на «Доставлена».',
+        zh: '确认后，集运单状态将更改为“已送达”。',
       ),
       cancelLabel: tr(context, ru: 'Отмена', zh: '取消'),
       confirmLabel: tr(context, ru: 'Подтвердить получение', zh: '确认收货'),
@@ -2152,13 +2067,9 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         .where((track) => !blocked.containsKey(track))
         .toList();
     final scope = _currentAssemblyDraftScope();
-    final skipBlocked = await showBlurredModalBottomSheet<bool>(
+    final skipBlocked = await showCargoTrackSheet<bool>(
       context: context,
-      useRootNavigator: true,
       isScrollControlled: true,
-      isDismissible: false,
-      enableDrag: false,
-      backgroundColor: Colors.transparent,
       builder: (_) => AssemblySelectionWarningSheet(
         blockedTracks: blocked,
         canContinue: eligible.isNotEmpty,
@@ -2183,7 +2094,78 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     return skipBlocked == true ? eligible : null;
   }
 
-  Future<void> _openAssemblyForSelection(BuildContext context) async {
+  Future<void> _chooseTracksForAssembly(String clientCode) async {
+    final owner = ref.read(authProvider);
+    WidgetBuilder? wizard;
+    Completer<bool?>? wizardResult;
+
+    final result = await showCargoTrackSheet<bool>(
+      context: context,
+      radius: 28,
+      builder: (_) => StatefulBuilder(
+        builder: (flowContext, setFlowState) {
+          if (wizard case final buildWizard?) return buildWizard(flowContext);
+          final selected = _selectedTracks.values
+              .where(
+                (track) =>
+                    track.id != null &&
+                    _assemblyTrackRestriction(track, _returnRequestedTracks) ==
+                        null,
+              )
+              .toList();
+          return _AssemblyTrackPicker(
+            clientCode: clientCode,
+            returns: _returnRequestedTracks,
+            selectedTracks: selected,
+            onNext: (chosen) async {
+              if (!mounted ||
+                  clientCode != ref.read(activeClientCodeProvider)) {
+                return;
+              }
+              final current = ref.read(authProvider);
+              if (owner.clientId != current.clientId ||
+                  owner.userDomain != current.userDomain) {
+                return;
+              }
+              setState(() {
+                _selectedTracks
+                  ..clear()
+                  ..addEntries(
+                    chosen.map((track) => MapEntry(track.code, track)),
+                  );
+                _selectedStatus = 'На складе';
+              });
+              await _openAssemblyForSelection(
+                flowContext,
+                onBackToTracks: () {
+                  setFlowState(() => wizard = null);
+                  wizardResult?.complete(false);
+                  wizardResult = null;
+                },
+                presentWizard: (builder) {
+                  if (!flowContext.mounted ||
+                      ModalRoute.of(flowContext)?.isCurrent != true) {
+                    return Future<bool?>.value();
+                  }
+                  final completion = Completer<bool?>();
+                  wizardResult = completion;
+                  setFlowState(() => wizard = builder);
+                  return completion.future;
+                },
+              );
+            },
+          );
+        },
+      ),
+    );
+    wizardResult?.complete(result);
+  }
+
+  Future<void> _openAssemblyForSelection(
+    BuildContext context, {
+    VoidCallback? onBackToTracks,
+    Future<bool?> Function(WidgetBuilder)? presentWizard,
+  }) async {
     if (_openingAssembly) return;
     _openingAssembly = true;
     try {
@@ -2198,17 +2180,31 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
           scope != _currentAssemblyDraftScope()) {
         return;
       }
+      if (presentWizard != null && ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
       final tracks = _resolveSelectedAssemblyTracks();
       if (!mounted || !context.mounted || tracks == null) return;
       final eligible = await _reviewAssemblySelection(tracks);
       if (!mounted || !context.mounted || eligible == null) return;
-      await _showCreateGroupSheet(context);
+      if (presentWizard != null && ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      await _showCreateGroupSheet(
+        context,
+        onBackToTracks: onBackToTracks,
+        presentWizard: presentWizard,
+      );
     } finally {
       _openingAssembly = false;
     }
   }
 
-  Future<void> _showCreateGroupSheet(BuildContext context) async {
+  Future<void> _showCreateGroupSheet(
+    BuildContext context, {
+    VoidCallback? onBackToTracks,
+    Future<bool?> Function(WidgetBuilder)? presentWizard,
+  }) async {
     AnalyticsService.trackFunnel(
       WorkflowAction.assemblyCreate,
       WorkflowStage.viewed,
@@ -2264,6 +2260,14 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
 
     if (!context.mounted) return;
 
+    final present =
+        presentWizard ??
+        (WidgetBuilder builder) => showCargoTrackSheet<bool>(
+          context: context,
+          radius: 28,
+          builder: builder,
+        );
+    var showTariffs = false;
     bool savingAssembly = false;
     Future<bool> submitAssembly() async {
       final assemblyGoodsDescription = goodsDescriptionController.text.trim();
@@ -2335,11 +2339,8 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
 
       if (tracksWithActiveTasks.isNotEmpty) {
         if (!context.mounted) return false;
-        final proceed = await showBlurredModalBottomSheet<bool>(
+        final proceed = await showCargoTrackSheet<bool>(
           context: context,
-          useRootNavigator: true,
-          backgroundColor: Colors.transparent,
-          barrierColor: Colors.black.withValues(alpha: 0.22),
           builder: (sheetCtx) {
             return _TrackSheetSurface(
               icon: Icons.task_alt_rounded,
@@ -2416,11 +2417,8 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       if (shouldUseAssemblyGoodsDescription &&
           assemblyGoodsDescription.isEmpty) {
         if (!context.mounted) return false;
-        await showBlurredModalBottomSheet<void>(
+        await showCargoTrackSheet<void>(
           context: context,
-          useRootNavigator: true,
-          backgroundColor: Colors.transparent,
-          barrierColor: Colors.black.withValues(alpha: 0.22),
           isScrollControlled: true,
           builder: (sheetCtx) {
             return _TrackSheetSurface(
@@ -2608,1359 +2606,818 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       return false;
     }
 
-    final result = await showBlurredModalBottomSheet<bool>(
-      context: context,
-      useRootNavigator: true,
-      isDismissible: false,
-      enableDrag: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (sheetContext, setSheetState) {
-            final stepTitles = [
-              tr(context, ru: 'Тариф', zh: '运价'),
-              tr(context, ru: 'Груз', zh: '货物'),
-              tr(context, ru: 'Упаковка', zh: '包装'),
-              tr(context, ru: 'Итог', zh: '确认'),
-            ];
-            final primaryPackagingTypes = packagingTypes
-                .where((p) => p.isPrimary)
-                .toList();
-            final addonPackagingTypes = packagingTypes
-                .where((p) => p.isAddon)
-                .toList();
-            final primaryPackagingIds = primaryPackagingTypes
-                .map((p) => p.id)
-                .toSet();
-            PackagingType? selectedPrimaryPackaging;
-            for (final p in primaryPackagingTypes) {
-              if (selectedPackingIds.contains(p.id)) {
-                selectedPrimaryPackaging = p;
-                break;
-              }
+    Widget buildWizard(BuildContext sheetContext) {
+      return StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          final stepTitles = [
+            tr(context, ru: 'Тариф и страховка', zh: '运价与保险'),
+            tr(context, ru: 'Груз', zh: '货物'),
+            tr(context, ru: 'Упаковка', zh: '包装'),
+            tr(context, ru: 'Проверьте сборку', zh: '确认集运单'),
+          ];
+          final count = _selectedTracks.length;
+          final countLabel = cargoTrackCount(context, count);
+          final design = CargoDesign(sheetContext);
+          final primaryPackagingTypes = packagingTypes
+              .where((p) => p.isPrimary)
+              .toList();
+          final addonPackagingTypes = packagingTypes
+              .where((p) => p.isAddon)
+              .toList();
+          final primaryPackagingIds = primaryPackagingTypes
+              .map((p) => p.id)
+              .toSet();
+          PackagingType? selectedPrimaryPackaging;
+          for (final p in primaryPackagingTypes) {
+            if (selectedPackingIds.contains(p.id)) {
+              selectedPrimaryPackaging = p;
+              break;
             }
-            final hasPrimaryPackaging = selectedPrimaryPackaging != null;
-            final selectedPackagingNames = [
-              if (selectedPrimaryPackaging != null)
-                selectedPrimaryPackaging.localizedName(isZh(context)),
-              ...addonPackagingTypes
-                  .where((p) => selectedPackingIds.contains(p.id))
-                  .map((p) => p.localizedName(isZh(context))),
-            ];
-            final hasSuitableAddonPackaging = addonPackagingTypes.any(
-              (p) =>
-                  selectedPackingIds.contains(p.id) &&
-                  p.suitableForFragileGoods,
-            );
-            final showFragileAddonRecommendation =
-                hasFragileGoods &&
-                addonPackagingTypes.isNotEmpty &&
-                !hasSuitableAddonPackaging;
-            final selectedUnsuitableFragilePackagingNames = packagingTypes
-                .where(
-                  (p) =>
-                      selectedPackingIds.contains(p.id) &&
-                      !p.suitableForFragileGoods,
-                )
-                .map((p) => p.localizedName(isZh(context)))
-                .toList();
-            final showFragilePackagingRisk =
-                hasFragileGoods &&
-                selectedUnsuitableFragilePackagingNames.isNotEmpty;
+          }
+          final hasPrimaryPackaging = selectedPrimaryPackaging != null;
+          final selectedPackagingNames = [
+            if (selectedPrimaryPackaging != null)
+              selectedPrimaryPackaging.localizedName(isZh(context)),
+            ...addonPackagingTypes
+                .where((p) => selectedPackingIds.contains(p.id))
+                .map((p) => p.localizedName(isZh(context))),
+          ];
+          final hasSuitableAddonPackaging = addonPackagingTypes.any(
+            (p) =>
+                selectedPackingIds.contains(p.id) && p.suitableForFragileGoods,
+          );
+          final showFragileAddonRecommendation =
+              hasFragileGoods &&
+              addonPackagingTypes.isNotEmpty &&
+              !hasSuitableAddonPackaging;
+          final selectedUnsuitableFragilePackagingNames = packagingTypes
+              .where(
+                (p) =>
+                    selectedPackingIds.contains(p.id) &&
+                    !p.suitableForFragileGoods,
+              )
+              .map((p) => p.localizedName(isZh(context)))
+              .toList();
+          final showFragilePackagingRisk =
+              hasFragileGoods &&
+              selectedUnsuitableFragilePackagingNames.isNotEmpty;
 
-            bool trackHasProductInfo(TrackItem track) {
-              final apiProductInfo = track.productInfo;
-              final localProductInfo = _productInfos[track.code];
-              final productInfoName =
-                  apiProductInfo?.name ?? localProductInfo?.name ?? '';
-              final productInfoQuantity =
-                  apiProductInfo?.quantity ?? localProductInfo?.quantity;
-              final productInfoImages =
-                  (localProductInfo?.images.isNotEmpty == true) ||
-                  (apiProductInfo?.imageUrl?.isNotEmpty == true);
-              return productInfoName.trim().isNotEmpty ||
-                  productInfoQuantity != null ||
-                  productInfoImages;
-            }
+          bool trackHasProductInfo(TrackItem track) {
+            final apiProductInfo = track.productInfo;
+            final localProductInfo = _productInfos[track.code];
+            final productInfoName =
+                apiProductInfo?.name ?? localProductInfo?.name ?? '';
+            final productInfoQuantity =
+                apiProductInfo?.quantity ?? localProductInfo?.quantity;
+            final productInfoImages =
+                (localProductInfo?.images.isNotEmpty == true) ||
+                (apiProductInfo?.imageUrl?.isNotEmpty == true);
+            return productInfoName.trim().isNotEmpty ||
+                productInfoQuantity != null ||
+                productInfoImages;
+          }
 
-            final loadedTracks =
-                _currentNotifier?.state.tracks ?? const <TrackItem>[];
-            final selectedLoadedTracks = _selectedAssemblyTracks(loadedTracks);
-            final tracksWithoutProductInfo = selectedLoadedTracks
-                .where((track) => !trackHasProductInfo(track))
-                .toList();
-            final completeProductInfoIssues = selectedLoadedTracks
-                .map((track) => productInfoCompleteness(track.allProductInfos))
-                .where((issue) => issue != ProductInfoCompleteness.complete)
-                .toList();
-            final completeProductInfoRequired =
-                selectedTariff?.requiresCompleteProductInfo == true;
-            final completeProductInfoSatisfied =
-                !completeProductInfoRequired ||
-                (selectedLoadedTracks.length == _selectedTracks.length &&
-                    completeProductInfoIssues.isEmpty);
-            final requiresAssemblyGoodsDescription =
-                selectedTariff?.requiresProductInfo == true &&
-                tracksWithoutProductInfo.isNotEmpty;
-            final hasAssemblyGoodsDescription = goodsDescription
-                .trim()
-                .isNotEmpty;
-            final productInfoRequirementSatisfied =
-                completeProductInfoSatisfied &&
-                (!requiresAssemblyGoodsDescription ||
-                    hasAssemblyGoodsDescription);
-            final canSubmit =
-                placePreference != null &&
-                hasPrimaryPackaging &&
-                selectedTariff != null &&
-                productInfoRequirementSatisfied &&
-                (selectedInsurance == 'no' ||
-                    (selectedInsurance == 'yes' &&
-                        insuranceAmount?.isNotEmpty == true));
-            final canContinue = switch (currentStep) {
-              0 =>
-                selectedTariff != null &&
-                    productInfoRequirementSatisfied &&
-                    (selectedInsurance == 'no' ||
-                        (selectedInsurance == 'yes' &&
-                            insuranceAmount?.isNotEmpty == true)),
-              1 => placePreference != null,
-              2 => hasPrimaryPackaging,
-              _ => canSubmit,
-            };
+          final loadedTracks =
+              _currentNotifier?.state.tracks ?? const <TrackItem>[];
+          final selectedLoadedTracks = _selectedAssemblyTracks(loadedTracks);
+          final tracksWithoutProductInfo = selectedLoadedTracks
+              .where((track) => !trackHasProductInfo(track))
+              .toList();
+          final completeProductInfoIssues = selectedLoadedTracks
+              .map((track) => productInfoCompleteness(track.allProductInfos))
+              .where((issue) => issue != ProductInfoCompleteness.complete)
+              .toList();
+          final completeProductInfoRequired =
+              selectedTariff?.requiresCompleteProductInfo == true;
+          final completeProductInfoSatisfied =
+              !completeProductInfoRequired ||
+              (selectedLoadedTracks.length == _selectedTracks.length &&
+                  completeProductInfoIssues.isEmpty);
+          final requiresAssemblyGoodsDescription =
+              selectedTariff?.requiresProductInfo == true &&
+              tracksWithoutProductInfo.isNotEmpty;
+          final hasAssemblyGoodsDescription = goodsDescription
+              .trim()
+              .isNotEmpty;
+          final productInfoRequirementSatisfied =
+              completeProductInfoSatisfied &&
+              (!requiresAssemblyGoodsDescription ||
+                  hasAssemblyGoodsDescription);
+          final canSubmit =
+              placePreference != null &&
+              hasPrimaryPackaging &&
+              selectedTariff != null &&
+              productInfoRequirementSatisfied &&
+              (selectedInsurance == 'no' ||
+                  (selectedInsurance == 'yes' &&
+                      insuranceAmount?.isNotEmpty == true));
+          final canContinue = switch (currentStep) {
+            0 =>
+              selectedTariff != null &&
+                  productInfoRequirementSatisfied &&
+                  (selectedInsurance == 'no' ||
+                      (selectedInsurance == 'yes' &&
+                          insuranceAmount?.isNotEmpty == true)),
+            1 => placePreference != null,
+            2 => hasPrimaryPackaging,
+            _ => canSubmit,
+          };
 
-            void goToStep(int value) {
-              setSheetState(() => currentStep = value.clamp(0, 3).toInt());
-              if (createAssemblyScrollController.hasClients) {
-                createAssemblyScrollController.animateTo(
-                  0,
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOut,
-                );
-              }
-            }
-
-            Widget placePreferenceChip({
-              required String value,
-              required String label,
-            }) {
-              final selected = placePreference == value;
-              final chip = ChoiceChip(
-                selected: selected,
-                showCheckmark: selected,
-                checkmarkColor: Colors.white,
-                selectedColor: context.brandPrimary,
-                backgroundColor: Colors.white,
-                side: BorderSide(
-                  color: selected
-                      ? context.brandPrimary
-                      : context.brandPrimary.withValues(alpha: 0.36),
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                labelPadding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 2,
-                ),
-                label: Text(label),
-                labelStyle: TextStyle(
-                  color: selected ? Colors.white : context.brandPrimary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                ),
-                onSelected: (_) => setSheetState(() => placePreference = value),
+          void goToStep(int value) {
+            setSheetState(() => currentStep = value.clamp(0, 3).toInt());
+            if (createAssemblyScrollController.hasClients) {
+              createAssemblyScrollController.animateTo(
+                0,
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOut,
               );
-              return TrainingTarget(
-                id: 'assembly.places.$value',
+            }
+          }
+
+          Widget optionMark(bool selected, {bool square = false}) => Icon(
+            square
+                ? (selected
+                      ? Icons.check_box_rounded
+                      : Icons.check_box_outline_blank_rounded)
+                : (selected
+                      ? Icons.check_circle_rounded
+                      : Icons.radio_button_unchecked),
+            size: 20,
+            color: selected ? design.ink : design.border,
+          );
+
+          Widget placeOption(String value, String label) {
+            final selected = placePreference == value;
+            return TrainingTarget(
+              id: 'assembly.places.$value',
+              child: TrainingTarget(
+                id: selected
+                    ? 'assembly.places.selected'
+                    : 'assembly.places.$value.unselected',
                 child: TrainingTarget(
-                  id: selected
-                      ? 'assembly.places.selected'
-                      : 'assembly.places.$value.unselected',
-                  child: TrainingTarget(
-                    id:
-                        selected ||
-                            (placePreference == null &&
-                                value == 'single_if_possible')
-                        ? 'assembly.places'
-                        : 'assembly.places.$value.option',
-                    child: chip,
+                  id:
+                      selected ||
+                          (placePreference == null &&
+                              value == 'single_if_possible')
+                      ? 'assembly.places'
+                      : 'assembly.places.$value.option',
+                  child: _CargoModalRow(
+                    title: label,
+                    height: 40,
+                    selected: selected,
+                    trailing: optionMark(selected),
+                    onTap: () => setSheetState(() => placePreference = value),
                   ),
                 ),
-              );
-            }
+              ),
+            );
+          }
 
-            Widget packagingOptionTile(
-              PackagingType packaging, {
-              required bool selected,
-              required bool primary,
-            }) {
-              final warning =
-                  hasFragileGoods && !packaging.suitableForFragileGoods;
-              return InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () {
-                  setSheetState(() {
-                    if (primary) {
-                      selectedPackingIds.removeWhere(
-                        primaryPackagingIds.contains,
-                      );
-                      selectedPackingIds.add(packaging.id);
-                      return;
-                    }
-                    if (selected) {
-                      selectedPackingIds.remove(packaging.id);
-                    } else {
-                      selectedPackingIds.add(packaging.id);
-                    }
-                  });
-                },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? context.brandPrimary.withValues(alpha: 0.08)
-                        : Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: selected
-                          ? context.brandPrimary
-                          : const Color(0xFFE8EAEE),
-                      width: selected ? 1.2 : 1,
-                    ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        primary
-                            ? (selected
-                                  ? Icons.radio_button_checked
-                                  : Icons.radio_button_unchecked)
-                            : (selected
-                                  ? Icons.check_box
-                                  : Icons.check_box_outline_blank),
-                        color: selected ? context.brandPrimary : Colors.black45,
-                        size: 22,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              packaging.localizedName(isZh(context)),
-                              style: const TextStyle(
-                                color: Colors.black87,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                _PackagingBadge(
-                                  label: primary
-                                      ? tr(
-                                          context,
-                                          ru: 'Основная упаковка',
-                                          zh: '主要包装',
-                                        )
-                                      : tr(
-                                          context,
-                                          ru: 'Доп. защита',
-                                          zh: '额外防护',
-                                        ),
-                                  color: primary
-                                      ? context.brandPrimary
-                                      : Colors.blue.shade700,
-                                ),
-                                if (packaging.suitableForFragileGoods)
-                                  _PackagingBadge(
-                                    label: tr(
-                                      context,
-                                      ru: 'Для хрупкого',
-                                      zh: '适合易碎品',
-                                    ),
-                                    color: Colors.green.shade700,
-                                  ),
-                                if (warning)
-                                  _PackagingBadge(
-                                    label: tr(
-                                      context,
-                                      ru: 'Не для хрупкого',
-                                      zh: '不适合易碎品',
-                                    ),
-                                    color: Colors.red.shade700,
-                                  ),
-                              ],
-                            ),
-                            if (packaging.baseCost > 0) ...[
-                              const SizedBox(height: 5),
-                              Text(
-                                '\$${packaging.baseCost.toStringAsFixed(2)} / ${isZh(context) ? switch (packaging.unitLabel) {
-                                        'шт.' || 'шт' => '件',
-                                        'кг' => '公斤',
-                                        'м' => '米',
-                                        _ => packaging.unitLabel,
-                                      } : packaging.unitLabel}',
-                                style: const TextStyle(
-                                  color: Colors.black54,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                            if (warning) ...[
-                              const SizedBox(height: 5),
-                              Text(
-                                tr(
-                                  context,
-                                  ru: 'Для хрупких товаров лучше выбрать более надежную упаковку.',
-                                  zh: '建议为易碎品选择更可靠的包装。',
-                                ),
-                                style: TextStyle(
-                                  color: Colors.red,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }
-
-            Widget tariffOptionTile(Tariff tariff, {required bool selected}) {
-              return InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () => setSheetState(() {
-                  selectedTariff = tariff;
-                }),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? context.brandPrimary.withValues(alpha: 0.08)
-                        : Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: selected
-                          ? context.brandPrimary
-                          : const Color(0xFFE8EAEE),
-                      width: selected ? 1.2 : 1,
-                    ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        selected
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_unchecked,
-                        color: selected ? context.brandPrimary : Colors.black45,
-                        size: 22,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tariff.localizedName(isZh(context)),
-                              style: const TextStyle(
-                                color: Colors.black87,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                _PackagingBadge(
-                                  label: tr(
-                                    context,
-                                    ru: 'Тариф доставки',
-                                    zh: '运输运价',
-                                  ),
-                                  color: context.brandPrimary,
-                                ),
-                                if (tariff.requiresProductInfo)
-                                  _PackagingBadge(
-                                    label: tr(
-                                      context,
-                                      ru: 'Нужны данные о товаре',
-                                      zh: '需要商品信息',
-                                    ),
-                                    color: Colors.orange.shade700,
-                                  ),
-                              ],
-                            ),
-                            if (tariff.baseCost > 0) ...[
-                              const SizedBox(height: 5),
-                              Text(
-                                tr(
-                                  context,
-                                  ru: 'от \$${tariff.baseCost.toStringAsFixed(2)} / кг',
-                                  zh: '\$${tariff.baseCost.toStringAsFixed(2)} / 公斤起',
-                                ),
-                                style: const TextStyle(
-                                  color: Colors.black54,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                            if (tariff.requiresProductInfo) ...[
-                              const SizedBox(height: 5),
-                              Text(
-                                tr(
-                                  context,
-                                  ru: 'Для этого тарифа нужно заполнить информацию о товаре по трекам.',
-                                  zh: '此运价要求为每个运单填写商品信息。',
-                                ),
-                                style: TextStyle(
-                                  color: Colors.black54,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }
-
-            Widget buildStepIndicator() {
-              return Row(
-                children: [
-                  for (var i = 0; i < stepTitles.length; i++) ...[
-                    Expanded(
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        decoration: BoxDecoration(
-                          color: i <= currentStep
-                              ? context.brandPrimary.withValues(
-                                  alpha: i == currentStep ? 0.16 : 0.08,
-                                )
-                              : const Color(0xFFF1F2F4),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: i == currentStep
-                                ? context.brandPrimary.withValues(alpha: 0.45)
-                                : Colors.transparent,
-                          ),
-                        ),
-                        child: Text(
-                          '${i + 1}. ${stepTitles[i]}',
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: i <= currentStep
-                                ? context.brandPrimary
-                                : Colors.black45,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (i != stepTitles.length - 1) const SizedBox(width: 6),
-                  ],
-                ],
-              );
-            }
-
-            Widget buildWizardFooter() {
-              Widget? notice;
-              if (currentStep == 2) {
-                notice = _TrackSheetNoticeCard(
-                  icon: Icons.info_outline_rounded,
-                  text: tr(
-                    context,
-                    ru: 'Более надежная упаковка может увеличить вес и размер, но снижает риск повреждений.',
-                    zh: '更可靠的包装可能增加重量和体积，但能降低货损风险。',
-                  ),
-                  color: Colors.orange.shade800,
-                );
-              } else if (currentStep == 3 && showFragilePackagingRisk) {
-                notice = _TrackSheetNoticeCard(
-                  icon: Icons.warning_amber_rounded,
-                  text: tr(
-                    context,
-                    ru: 'Некоторые выбранные материалы не подходят для хрупких товаров. Рекомендуем выбрать более надежную упаковку или добавить защиту.',
-                    zh: '部分所选材料不适合易碎品，建议选择更可靠的包装或增加防护。',
-                  ),
-                  color: Colors.deepOrange.shade700,
-                );
-              } else if (currentStep == 3 && showFragileAddonRecommendation) {
-                notice = _TrackSheetNoticeCard(
-                  icon: Icons.info_outline_rounded,
-                  text: tr(
-                    context,
-                    ru: 'Для хрупкого груза лучше добавить подходящую защиту, чтобы снизить риск повреждений.',
-                    zh: '建议为易碎货物增加适当防护，以降低损坏风险。',
-                  ),
-                  color: Colors.orange.shade800,
-                );
-              }
-
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (notice != null) ...[notice, const SizedBox(height: 10)],
-                  Row(
-                    children: [
-                      ...[
-                        Expanded(
-                          child: TrainingTarget(
-                            id: 'assembly.wizard.back-to-tariff',
-                            onActivate: () => goToStep(currentStep - 1),
-                            child: TrainingTarget(
-                              id: currentStep == 3
-                                  ? 'assembly.wizard.back-to-packaging'
-                                  : 'assembly.wizard.back',
-                              onActivate: () => goToStep(currentStep - 1),
-                              child: _TrackSheetSecondaryButton(
-                                label: currentStep > 0
-                                    ? tr(context, ru: 'Назад', zh: '上一步')
-                                    : tr(context, ru: 'Закрыть', zh: '关闭'),
-                                onTap: () {
-                                  if (savingAssembly) return;
-                                  if (currentStep > 0) {
-                                    goToStep(currentStep - 1);
-                                  } else {
-                                    Navigator.of(sheetContext).pop(false);
-                                  }
-                                },
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                      ],
-                      Expanded(
-                        flex: currentStep > 0 ? 1 : 2,
-                        child: TrainingTarget(
-                          id: currentStep == 3
-                              ? 'assembly.review'
-                              : 'assembly.wizard.next',
-                          child: TrainingTarget(
-                            id: 'assembly.wizard.next.$currentStep',
-                            child: TrainingTarget(
-                              id: canContinue
-                                  ? 'assembly.wizard.ready.$currentStep'
-                                  : 'assembly.wizard.waiting.$currentStep',
-                              onActivate: canContinue && currentStep < 3
-                                  ? () => goToStep(currentStep + 1)
-                                  : null,
-                              child: _TrackSheetPrimaryButton(
-                                label: savingAssembly
-                                    ? tr(
-                                        context,
-                                        ru: 'Создаём сборку…',
-                                        zh: '正在创建打包单…',
-                                      )
-                                    : currentStep < 3
-                                    ? tr(context, ru: 'Далее', zh: '下一步')
-                                    : tr(
-                                        context,
-                                        ru: 'Отправить на сборку',
-                                        zh: '提交打包',
-                                      ),
-                                icon: currentStep < 3
-                                    ? Icons.arrow_forward_rounded
-                                    : Icons.inventory_2_rounded,
-                                onTap: canContinue && !savingAssembly
-                                    ? () async {
-                                        if (currentStep < 3) {
-                                          goToStep(currentStep + 1);
-                                          return;
-                                        }
-                                        setSheetState(
-                                          () => savingAssembly = true,
-                                        );
-                                        try {
-                                          final created =
-                                              await submitAssembly();
-                                          if (!sheetContext.mounted) return;
-                                          if (created) {
-                                            Navigator.of(
-                                              sheetContext,
-                                            ).pop(true);
-                                          }
-                                        } catch (_) {
-                                          if (!sheetContext.mounted) return;
-                                          _showStyledSnackBar(
-                                            sheetContext,
-                                            tr(
-                                              sheetContext,
-                                              ru: 'Не удалось создать сборку. Данные остались в форме.',
-                                              zh: '无法创建打包单，数据已保留在表单中。',
-                                            ),
-                                            isError: true,
-                                          );
-                                        } finally {
-                                          if (sheetContext.mounted) {
-                                            setSheetState(
-                                              () => savingAssembly = false,
-                                            );
-                                          }
-                                        }
-                                      }
-                                    : null,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              );
-            }
-
-            return PopScope(
-              canPop: !savingAssembly,
-              child: _TrackSheetSurface(
-                icon: Icons.inventory_2_rounded,
-                title: tr(context, ru: 'Создать сборку', zh: '创建集运单'),
-                subtitle: tr(
+          Widget packagingOptionTile(
+            PackagingType packaging, {
+            required bool selected,
+            required bool primary,
+          }) {
+            final warning =
+                hasFragileGoods && !packaging.suitableForFragileGoods;
+            final unit = isZh(context)
+                ? switch (packaging.unitLabel) {
+                    'шт.' || 'шт' => '件',
+                    'кг' => '公斤',
+                    'м' => '米',
+                    _ => packaging.unitLabel,
+                  }
+                : packaging.unitLabel;
+            final description = [
+              if (warning)
+                tr(
                   context,
-                  ru: 'Настройте тариф, упаковку и отправку ${_selectedTracks.length} треков',
-                  zh: '为 ${_selectedTracks.length} 个运单设置运价、包装和发货选项',
+                  ru: 'Не подходит для хрупких товаров',
+                  zh: '不适合易碎品',
                 ),
-                keyboardAware: true,
-                scrollController: createAssemblyScrollController,
-                pinnedChild: buildStepIndicator(),
-                footer: buildWizardFooter(),
-                contentPadding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (currentStep == 1)
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF7F8FA),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: const Color(0xFFE8EAEE)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(
-                                  Icons.inventory_2_outlined,
-                                  size: 18,
-                                  color: context.brandPrimary,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    tr(
-                                      context,
-                                      ru: '2. Описание товаров',
-                                      zh: '2. 商品描述',
-                                    ),
-                                    style: TextStyle(
-                                      color: Colors.black87,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const Divider(height: 18),
-                            SwitchListTile.adaptive(
-                              contentPadding: EdgeInsets.zero,
-                              value: hasFragileGoods,
-                              activeColor: context.brandPrimary,
-                              title: Text(
-                                tr(
-                                  context,
-                                  ru: 'Есть хрупкие товары',
-                                  zh: '包含易碎品',
-                                ),
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              subtitle: Text(
-                                tr(
-                                  context,
-                                  ru: 'Склад увидит это перед упаковкой.',
-                                  zh: '仓库打包前会看到此标记。',
-                                ),
-                                style: TextStyle(fontSize: 12),
-                              ),
-                              onChanged: (value) =>
-                                  setSheetState(() => hasFragileGoods = value),
-                            ),
-                            const Divider(height: 18),
-                            Text(
-                              tr(context, ru: 'Количество мест', zh: '件数'),
-                              style: TextStyle(
-                                color: Colors.black54,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                TrainingTarget(
-                                  id: placePreference == null
-                                      ? 'assembly.required.places'
-                                      : 'assembly.places.chosen',
-                                  child: placePreferenceChip(
-                                    value: 'single_if_possible',
-                                    label: tr(
-                                      context,
-                                      ru: 'По возможности 1 место',
-                                      zh: '尽量合为1件',
-                                    ),
-                                  ),
-                                ),
-                                placePreferenceChip(
-                                  value: 'split_allowed',
-                                  label: tr(
-                                    context,
-                                    ru: 'Можно разделить',
-                                    zh: '允许分件',
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              tr(
-                                context,
-                                ru: 'Склад определяет итоговое количество мест с учётом особенностей товаров.',
-                                zh: '最终件数由仓库根据商品特点决定。',
-                              ),
-                              style: const TextStyle(
-                                color: Colors.black54,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            if (placePreference == null) ...[
-                              const SizedBox(height: 8),
-                              Text(
-                                tr(
-                                  context,
-                                  ru: 'Выберите один из вариантов, чтобы склад понимал как упаковывать груз.',
-                                  zh: '请选择一种方式，以便仓库安排打包。',
-                                ),
-                                style: TextStyle(
-                                  color: Colors.black45,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                            if (placePreference == 'single_if_possible') ...[
-                              const SizedBox(height: 10),
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: Colors.orange.withValues(alpha: 0.10),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Icon(
-                                      Icons.info_outline,
-                                      size: 18,
-                                      color: Colors.orange.shade800,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        tr(
-                                          context,
-                                          ru: 'Так мест может быть меньше, но материалов может потребоваться больше. Стоимость упаковки считается по фактическому расходу: коробки, мешки и доп. защита.',
-                                          zh: '合件可减少件数，但可能需要更多材料。包装费用按纸箱、袋子和额外防护材料的实际用量计算。',
-                                        ),
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    if (currentStep == 1) const SizedBox(height: 16),
-                    if (currentStep == 0) ...[
-                      Text(
-                        tr(context, ru: '1. Тариф и страховка', zh: '1. 运价与保险'),
-                        style: TextStyle(
-                          color: Colors.black54,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      if (tariffs.isEmpty)
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF7F8FA),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: const Color(0xFFE8EAEE)),
-                          ),
-                          child: Text(
-                            tr(
-                              context,
-                              ru: 'Нет доступных тарифов',
-                              zh: '暂无可用运价',
-                            ),
-                            style: TextStyle(
-                              color: Colors.black45,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        )
-                      else
-                        TrainingTarget(
-                          id: 'assembly.tariff.section',
-                          child: Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF7F8FA),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: const Color(0xFFE8EAEE),
-                              ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(
-                                  tr(context, ru: 'Тариф доставки', zh: '运输运价'),
-                                  style: TextStyle(
-                                    color: Colors.black87,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  tr(
-                                    context,
-                                    ru: 'Выберите один тариф для этой сборки.',
-                                    zh: '请为此集运单选择一种运价。',
-                                  ),
-                                  style: TextStyle(
-                                    color: Colors.black54,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                ...tariffs.map(
-                                  (t) => Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
-                                    child: TrainingTarget(
-                                      id:
-                                          t.id ==
-                                              (selectedTariff?.id ??
-                                                  tariffs.first.id)
-                                          ? 'assembly.tariff'
-                                          : 'assembly.tariff.${t.id}',
-                                      child: tariffOptionTile(
-                                        t,
-                                        selected: selectedTariff?.id == t.id,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                if (!completeProductInfoSatisfied) ...[
-                                  const SizedBox(height: 8),
-                                  _TrackSheetNoticeCard(
-                                    icon: Icons.info_outline_rounded,
-                                    text: _completeProductInfoMessage(
-                                      context,
-                                      completeProductInfoIssues.contains(
-                                            ProductInfoCompleteness
-                                                .missingNameOrQuantity,
-                                          ) ||
-                                          selectedLoadedTracks.length !=
-                                              _selectedTracks.length,
-                                    ),
-                                    color: Colors.orange.shade800,
-                                  ),
-                                ],
-                                if (requiresAssemblyGoodsDescription) ...[
-                                  const SizedBox(height: 6),
-                                  const Divider(height: 18),
-                                  Text(
-                                    tr(
-                                      context,
-                                      ru: 'Описание товаров',
-                                      zh: '商品描述',
-                                    ),
-                                    style: TextStyle(
-                                      color: Colors.black87,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    tr(
-                                      context,
-                                      ru: 'Не заполнены данные о товаре в ${tracksWithoutProductInfo.length} треках. Укажите общее описание товаров для сборки.',
-                                      zh: '${tracksWithoutProductInfo.length} 个运单尚未填写商品信息，请填写此集运单的总体商品描述。',
-                                    ),
-                                    style: const TextStyle(
-                                      color: Colors.black54,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  TrainingTarget(
-                                    id: 'assembly.goods-description',
-                                    child: TrainingTarget(
-                                      id: !hasAssemblyGoodsDescription
-                                          ? 'assembly.required.goods-description'
-                                          : 'assembly.goods-description.filled',
-                                      child: _outlinedInput(
-                                        context,
-                                        goodsDescriptionController,
-                                        hint: tr(
-                                          context,
-                                          ru:
-                                              'Пример:\n'
-                                              'Джинсы 4 шт\n'
-                                              'Кроссовки белые Nike 2 шт\n'
-                                              'Розовый слон 1 шт\n'
-                                              'Детский комбинезон 2 шт',
-                                          zh: '例如：\n牛仔裤4件\n白色Nike运动鞋2双\n粉色大象玩具1件\n儿童连体衣2件',
-                                        ),
-                                        keyboardType: TextInputType.multiline,
-                                        maxLines: 4,
-                                        onChanged: (value) => setSheetState(
-                                          () => goodsDescription = value.trim(),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      const Divider(height: 24),
-                    ],
-                    // ── Тип упаковки ──
-                    if (currentStep == 2) ...[
-                      Text(
-                        tr(context, ru: '3. Упаковка', zh: '3. 包装'),
-                        style: TextStyle(
-                          color: Colors.black54,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
+              if (packaging.suitableForFragileGoods)
+                tr(context, ru: 'Подходит для хрупких товаров', zh: '适合易碎品'),
+              if (packaging.baseCost > 0)
+                '\$${packaging.baseCost.toStringAsFixed(2)} / $unit',
+            ].join(' · ');
+            return _CargoModalRow(
+              title: packaging.localizedName(isZh(context)),
+              description: description.isEmpty ? null : description,
+              selected: selected,
+              height: primary ? 54 : 40,
+              trailing: optionMark(selected, square: !primary),
+              onTap: () => setSheetState(() {
+                if (primary) {
+                  selectedPackingIds.removeWhere(primaryPackagingIds.contains);
+                  selectedPackingIds.add(packaging.id);
+                } else if (selected) {
+                  selectedPackingIds.remove(packaging.id);
+                } else {
+                  selectedPackingIds.add(packaging.id);
+                }
+              }),
+            );
+          }
+
+          String tariffCost(Tariff tariff) => tr(
+            context,
+            ru: 'от \$${tariff.baseCost.toStringAsFixed(2)} / кг',
+            zh: '\$${tariff.baseCost.toStringAsFixed(2)} / 公斤起',
+          );
+
+          Widget tariffBody() {
+            final tariff = selectedTariff;
+            final requirement = tr(
+              context,
+              ru: 'Для тарифа нужны данные о товарах.',
+              zh: '此运价需要商品信息。',
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [
+                TrainingTarget(
+                  id: 'assembly.tariff.section',
+                  child: _CargoPanel(
+                    inset: true,
+                    children: [
                       TrainingTarget(
-                        id: 'assembly.packaging.section',
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF7F8FA),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: const Color(0xFFE8EAEE)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                        id: 'assembly.tariff',
+                        child: _CargoModalRow(
+                          title:
+                              tariff?.localizedName(isZh(context)) ??
+                              (tariffs.isEmpty
+                                  ? tr(
+                                      context,
+                                      ru: 'Нет доступных тарифов',
+                                      zh: '暂无可用运价',
+                                    )
+                                  : tr(
+                                      context,
+                                      ru: 'Выбрать тариф',
+                                      zh: '选择运价',
+                                    )),
+                          height: 42,
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 4,
                             children: [
-                              Text(
-                                tr(
-                                  context,
-                                  ru: 'Основная упаковка',
-                                  zh: '主要包装',
-                                ),
-                                style: TextStyle(
-                                  color: Colors.black87,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                tr(
-                                  context,
-                                  ru: 'Выберите один вариант. Без основной упаковки сборку создать нельзя.',
-                                  zh: '请选择一种主要包装，未选择时无法创建集运单。',
-                                ),
-                                style: TextStyle(
-                                  color: Colors.black54,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              if (primaryPackagingTypes.isEmpty)
+                              if (tariff != null && tariff.baseCost > 0)
                                 Text(
-                                  tr(
-                                    context,
-                                    ru: 'Нет доступной основной упаковки',
-                                    zh: '暂无可用的主要包装',
+                                  tariffCost(tariff),
+                                  style: design.text(
+                                    13,
+                                    FontWeight.w700,
+                                    color: design.secondary,
                                   ),
-                                  style: TextStyle(
-                                    color: Colors.red,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                ),
+                              if (tariffs.length > 1)
+                                Icon(
+                                  showTariffs
+                                      ? Icons.expand_less
+                                      : Icons.expand_more,
+                                  size: 17,
+                                  color: design.ink,
+                                ),
+                            ],
+                          ),
+                          onTap: tariffs.length > 1
+                              ? () => setSheetState(
+                                  () => showTariffs = !showTariffs,
                                 )
-                              else
-                                ...primaryPackagingTypes.map(
-                                  (p) => Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
-                                    child: TrainingTarget(
-                                      id: p.id == primaryPackagingTypes.first.id
-                                          ? 'assembly.packaging'
-                                          : 'assembly.packaging.${p.id}',
-                                      child: TrainingTarget(
-                                        id: selectedPackingIds.contains(p.id)
-                                            ? 'assembly.packaging.selected'
-                                            : 'assembly.packaging.${p.id}.unselected',
-                                        child: TrainingTarget(
-                                          id:
-                                              !hasPrimaryPackaging &&
-                                                  p.id ==
-                                                      primaryPackagingTypes
-                                                          .first
-                                                          .id
-                                              ? 'assembly.required.packaging'
-                                              : 'assembly.packaging.${p.id}.choice',
-                                          child: packagingOptionTile(
-                                            p,
-                                            selected: selectedPackingIds
-                                                .contains(p.id),
-                                            primary: true,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
+                              : null,
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: const Color(0xFFE8EAEE)),
+                      if (tariff?.requiresProductInfo == true) ...[
+                        CargoPerforation(
+                          background: design.surface,
+                          height: 10,
+                          lineInset: 12,
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              tr(
-                                context,
-                                ru: 'Дополнительная защита',
-                                zh: '额外防护',
-                              ),
-                              style: TextStyle(
-                                color: Colors.black87,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              tr(
-                                context,
-                                ru: 'Можно выбрать несколько вариантов или оставить без доп. защиты.',
-                                zh: '可选择多种防护材料，也可不添加额外防护。',
-                              ),
-                              style: TextStyle(
-                                color: Colors.black54,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            if (hasFragileGoods &&
-                                addonPackagingTypes.isNotEmpty) ...[
-                              const SizedBox(height: 10),
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: context.brandPrimary.withValues(
-                                    alpha: 0.07,
-                                  ),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: context.brandPrimary.withValues(
-                                      alpha: 0.18,
-                                    ),
-                                  ),
-                                ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Icon(
-                                      Icons.health_and_safety_outlined,
-                                      color: context.brandPrimary,
-                                      size: 18,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        tr(
-                                          context,
-                                          ru: 'Для хрупких товаров рекомендуем добавить дополнительную защиту даже при надежной основной упаковке. Это может немного увеличить вес и стоимость упаковки, но снижает риск повреждений в пути.',
-                                          zh: '即使主要包装可靠，也建议为易碎品增加额外防护。这可能略微增加重量和包装费，但能降低运输货损风险。',
-                                        ),
-                                        style: TextStyle(
-                                          color: Colors.black87,
-                                          fontSize: 12,
-                                          height: 1.25,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 10),
-                            if (addonPackagingTypes.isEmpty)
-                              Text(
-                                tr(
-                                  context,
-                                  ru: 'Дополнительная защита недоступна',
-                                  zh: '暂无额外防护材料',
-                                ),
-                                style: TextStyle(
-                                  color: Colors.black45,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              )
-                            else
-                              ...addonPackagingTypes.map(
-                                (p) => Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: packagingOptionTile(
-                                    p,
-                                    selected: selectedPackingIds.contains(p.id),
-                                    primary: false,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    if (currentStep == 0) ...[
-                      // ── Страховка ──
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.shield_outlined,
-                            size: 18,
-                            color: context.brandPrimary,
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            tr(context, ru: 'Страховка', zh: '保险'),
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.black87,
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+                          child: Text(
+                            requirement,
+                            style: design.text(
+                              13,
+                              FontWeight.w700,
+                              color: design.secondary,
+                              lineHeight: 17,
                             ),
                           ),
-                          const Spacer(),
+                        ),
+                      ],
+                      if (showTariffs)
+                        for (final option in tariffs) ...[
+                          const _CargoDivider(),
                           TrainingTarget(
-                            id: 'assembly.insurance',
-                            child: Switch.adaptive(
-                              value: selectedInsurance == 'yes',
-                              activeColor: context.brandPrimary,
-                              onChanged: (v) => setSheetState(
-                                () => selectedInsurance = v ? 'yes' : 'no',
-                              ),
+                            id: 'assembly.tariff.${option.id}',
+                            child: _CargoModalRow(
+                              title: option.localizedName(isZh(context)),
+                              description: [
+                                if (option.baseCost > 0) tariffCost(option),
+                                if (option.requiresProductInfo) requirement,
+                              ].join(' · '),
+                              trailing: optionMark(option.id == tariff?.id),
+                              selected: option.id == tariff?.id,
+                              onTap: () => setSheetState(() {
+                                selectedTariff = option;
+                                showTariffs = false;
+                              }),
                             ),
                           ),
                         ],
+                    ],
+                  ),
+                ),
+                if (!completeProductInfoSatisfied)
+                  _TrackSheetNoticeCard(
+                    icon: Icons.info_outline_rounded,
+                    text: _completeProductInfoMessage(
+                      context,
+                      completeProductInfoIssues.contains(
+                            ProductInfoCompleteness.missingNameOrQuantity,
+                          ) ||
+                          selectedLoadedTracks.length != _selectedTracks.length,
+                    ),
+                    color: design.statusInk('return_requested'),
+                  ),
+                if (requiresAssemblyGoodsDescription)
+                  TrainingTarget(
+                    id: 'assembly.goods-description',
+                    child: TrainingTarget(
+                      id: hasAssemblyGoodsDescription
+                          ? 'assembly.goods-description.filled'
+                          : 'assembly.required.goods-description',
+                      child: _CargoLabeledField(
+                        label: tr(context, ru: 'Описание товаров', zh: '商品描述'),
+                        hint: tr(
+                          context,
+                          ru: 'Например: джинсы и комплектующие',
+                          zh: '例如牛仔裤和配件',
+                        ),
+                        controller: goodsDescriptionController,
+                        requiredEmpty: !hasAssemblyGoodsDescription,
+                        onChanged: (value) => setSheetState(
+                          () => goodsDescription = value.trim(),
+                        ),
                       ),
-                      if (selectedInsurance == 'yes') ...[
-                        const SizedBox(height: 4),
-                        TrainingTarget(
+                    ),
+                  ),
+                _CargoPanel(
+                  children: [
+                    _CargoModalRow(
+                      title: tr(context, ru: 'Добавить страховку', zh: '添加保险'),
+                      description: tr(
+                        context,
+                        ru: 'Укажите стоимость груза, если хотите его застраховать.',
+                        zh: '如需投保，请填写货物价值。',
+                      ),
+                      height: 70,
+                      trailing: TrainingTarget(
+                        id: 'assembly.insurance',
+                        child: _CargoModalSwitch(
+                          label: tr(
+                            context,
+                            ru: 'Добавить страховку',
+                            zh: '添加保险',
+                          ),
+                          value: selectedInsurance == 'yes',
+                          onChanged: (value) => setSheetState(
+                            () => selectedInsurance = value ? 'yes' : 'no',
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (selectedInsurance == 'yes')
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        child: TrainingTarget(
                           id: 'assembly.insurance-amount',
                           child: TrainingTarget(
                             id: insuranceAmount?.isNotEmpty == true
                                 ? 'assembly.insurance-amount.filled'
                                 : 'assembly.required.insurance-amount',
-                            child: _outlinedInput(
-                              context,
-                              insuranceAmountController,
+                            child: _CargoLabeledField(
+                              label: tr(
+                                context,
+                                ru: 'Стоимость груза',
+                                zh: '货物价值',
+                              ),
                               hint: tr(
                                 context,
                                 ru: 'Сумма товаров в юанях',
                                 zh: '商品总金额（人民币）',
                               ),
-                              keyboardType: TextInputType.number,
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                              ],
-                              onChanged: (value) {
-                                setSheetState(() => insuranceAmount = value);
-                              },
+                              controller: insuranceAmountController,
+                              numeric: true,
+                              onChanged: (value) =>
+                                  setSheetState(() => insuranceAmount = value),
                             ),
-                          ),
-                        ),
-                      ],
-                    ],
-                    const SizedBox(height: 16),
-                    if (currentStep == 3)
-                      TrainingTarget(
-                        id: 'assembly.review.summary',
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: context.brandPrimary.withValues(alpha: 0.06),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: context.brandPrimary.withValues(
-                                alpha: 0.12,
-                              ),
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                tr(
-                                  context,
-                                  ru: '4. Подтверждение',
-                                  zh: '4. 确认',
-                                ),
-                                style: TextStyle(
-                                  color: Colors.black87,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              _SummaryLine(
-                                label: tr(
-                                  context,
-                                  ru: 'Описание товаров',
-                                  zh: '商品描述',
-                                ),
-                                value: requiresAssemblyGoodsDescription
-                                    ? goodsDescription
-                                    : tr(
-                                        context,
-                                        ru: 'По данным треков',
-                                        zh: '根据运单信息',
-                                      ),
-                              ),
-                              _SummaryLine(
-                                label: tr(
-                                  context,
-                                  ru: 'Хрупкий груз',
-                                  zh: '易碎货物',
-                                ),
-                                value: hasFragileGoods
-                                    ? tr(context, ru: 'Да', zh: '是')
-                                    : tr(context, ru: 'Нет', zh: '否'),
-                              ),
-                              _SummaryLine(
-                                label: tr(context, ru: 'Места', zh: '件数'),
-                                value: switch (placePreference) {
-                                  'single_if_possible' => tr(
-                                    context,
-                                    ru: 'По возможности 1 место',
-                                    zh: '尽量合为1件',
-                                  ),
-                                  'split_allowed' => tr(
-                                    context,
-                                    ru: 'Можно разделить',
-                                    zh: '允许分件',
-                                  ),
-                                  _ => tr(context, ru: 'Не выбрано', zh: '未选择'),
-                                },
-                              ),
-                              _SummaryLine(
-                                label: tr(context, ru: 'Тариф', zh: '运价'),
-                                value:
-                                    selectedTariff?.localizedName(
-                                      isZh(context),
-                                    ) ??
-                                    tr(context, ru: 'Не выбран', zh: '未选择'),
-                              ),
-                              _SummaryLine(
-                                label: tr(context, ru: 'Упаковка', zh: '包装'),
-                                value: selectedPackagingNames.isEmpty
-                                    ? tr(context, ru: 'Не выбрана', zh: '未选择')
-                                    : selectedPackagingNames.join(', '),
-                              ),
-                              _SummaryLine(
-                                label: tr(context, ru: 'Страховка', zh: '保险'),
-                                value: selectedInsurance == 'yes'
-                                    ? tr(
-                                        context,
-                                        ru: 'Да, ${insuranceAmount ?? ''} ¥',
-                                        zh: '是，${insuranceAmount ?? ''} ¥',
-                                      )
-                                    : tr(context, ru: 'Нет', zh: '否'),
-                              ),
-                            ],
                           ),
                         ),
                       ),
                   ],
                 ),
+              ],
+            );
+          }
+
+          Widget heading(String label) => Text(
+            label,
+            style: design.text(15, FontWeight.w800, lineHeight: 20),
+          );
+
+          Widget cargoBody() => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: [
+              _CargoPanel(
+                children: [
+                  _CargoModalRow(
+                    title: tr(context, ru: 'Есть хрупкие товары', zh: '包含易碎品'),
+                    description: tr(
+                      context,
+                      ru: 'Склад учтёт это при упаковке.',
+                      zh: '仓库将在打包时考虑。',
+                    ),
+                    height: 53,
+                    trailing: _CargoModalSwitch(
+                      label: tr(
+                        context,
+                        ru: 'Есть хрупкие товары',
+                        zh: '包含易碎品',
+                      ),
+                      value: hasFragileGoods,
+                      onChanged: (value) =>
+                          setSheetState(() => hasFragileGoods = value),
+                    ),
+                  ),
+                ],
+              ),
+              heading(tr(context, ru: 'Количество мест', zh: '件数')),
+              _CargoPanel(
+                children: [
+                  TrainingTarget(
+                    id: placePreference == null
+                        ? 'assembly.required.places'
+                        : 'assembly.places.chosen',
+                    child: placeOption(
+                      'single_if_possible',
+                      tr(context, ru: 'По возможности 1 место', zh: '尽量合为1件'),
+                    ),
+                  ),
+                  const _CargoDivider(),
+                  placeOption(
+                    'split_allowed',
+                    tr(context, ru: 'Можно разделить', zh: '允许分件'),
+                  ),
+                ],
+              ),
+              Text(
+                tr(
+                  context,
+                  ru: 'Склад определит итоговое количество мест с учётом состава груза.',
+                  zh: '最终件数由仓库根据货物组成决定。',
+                ),
+                style: design.text(
+                  13,
+                  FontWeight.w600,
+                  color: design.secondary,
+                  lineHeight: 17,
+                ),
+              ),
+            ],
+          );
+
+          Widget packingChoices(
+            List<PackagingType> choices, {
+            required bool primary,
+          }) => _CargoPanel(
+            children: [
+              if (choices.isEmpty)
+                _CargoModalRow(
+                  title: primary
+                      ? tr(context, ru: 'Нет доступной упаковки', zh: '暂无可用包装')
+                      : tr(
+                          context,
+                          ru: 'Дополнительная защита недоступна',
+                          zh: '暂无额外防护材料',
+                        ),
+                ),
+              for (var i = 0; i < choices.length; i++) ...[
+                if (i > 0) const _CargoDivider(),
+                if (!primary)
+                  packagingOptionTile(
+                    choices[i],
+                    selected: selectedPackingIds.contains(choices[i].id),
+                    primary: false,
+                  )
+                else
+                  TrainingTarget(
+                    id: i == 0
+                        ? 'assembly.packaging'
+                        : 'assembly.packaging.${choices[i].id}',
+                    child: TrainingTarget(
+                      id: selectedPackingIds.contains(choices[i].id)
+                          ? 'assembly.packaging.selected'
+                          : 'assembly.packaging.${choices[i].id}.unselected',
+                      child: TrainingTarget(
+                        id: !hasPrimaryPackaging && i == 0
+                            ? 'assembly.required.packaging'
+                            : 'assembly.packaging.${choices[i].id}.choice',
+                        child: packagingOptionTile(
+                          choices[i],
+                          selected: selectedPackingIds.contains(choices[i].id),
+                          primary: true,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ],
+          );
+
+          Widget packingBody() => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              heading(tr(context, ru: 'Основная упаковка', zh: '主要包装')),
+              packingChoices(primaryPackagingTypes, primary: true),
+              heading(tr(context, ru: 'Дополнительная защита', zh: '额外防护')),
+              packingChoices(addonPackagingTypes, primary: false),
+              CargoModalNotice(
+                icon: Icons.info_outline_rounded,
+                title: tr(context, ru: 'Вес и габариты', zh: '重量和尺寸'),
+                message: tr(
+                  context,
+                  ru: 'Упаковка влияет на фактический вес и размер груза.',
+                  zh: '包装会影响货物的实际重量和尺寸。',
+                ),
+              ),
+              if (showFragileAddonRecommendation)
+                _TrackSheetNoticeCard(
+                  icon: Icons.health_and_safety_outlined,
+                  text: tr(
+                    context,
+                    ru: 'Для хрупкого груза лучше добавить подходящую защиту.',
+                    zh: '建议为易碎品添加适当防护。',
+                  ),
+                  color: design.statusInk('return_requested'),
+                ),
+            ],
+          );
+
+          Widget reviewBody() {
+            final facts = [
+              (
+                tr(context, ru: 'Тариф', zh: '运价'),
+                selectedTariff?.localizedName(isZh(context)) ?? '—',
+              ),
+              (
+                tr(context, ru: 'Товары', zh: '商品'),
+                requiresAssemblyGoodsDescription
+                    ? goodsDescription
+                    : tr(context, ru: 'По данным треков', zh: '根据运单信息'),
+              ),
+              (
+                tr(context, ru: 'Упаковка', zh: '包装'),
+                selectedPackagingNames.join(', '),
+              ),
+              (
+                tr(context, ru: 'Места', zh: '件数'),
+                switch (placePreference) {
+                  'single_if_possible' => tr(
+                    context,
+                    ru: 'По возможности 1',
+                    zh: '尽量合为1件',
+                  ),
+                  'split_allowed' => tr(
+                    context,
+                    ru: 'Можно разделить',
+                    zh: '允许分件',
+                  ),
+                  _ => '—',
+                },
+              ),
+              (
+                tr(context, ru: 'Хрупкий груз', zh: '易碎货物'),
+                hasFragileGoods
+                    ? tr(context, ru: 'Да', zh: '是')
+                    : tr(context, ru: 'Нет', zh: '否'),
+              ),
+              (
+                tr(context, ru: 'Страховка', zh: '保险'),
+                selectedInsurance == 'yes'
+                    ? '${insuranceAmount ?? ''} ¥'
+                    : tr(context, ru: 'Нет', zh: '否'),
+              ),
+            ];
+            return TrainingTarget(
+              id: 'assembly.review.summary',
+              child: _CargoPanel(
+                inset: true,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 3,
+                      children: [
+                        Text(
+                          countLabel,
+                          style: design.text(
+                            17,
+                            FontWeight.w800,
+                            lineHeight: 22,
+                          ),
+                        ),
+                        Text(
+                          _selectedTracks.keys.join(', '),
+                          style: design.text(
+                            13,
+                            FontWeight.w700,
+                            color: design.secondary,
+                            lineHeight: 17,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  CargoPerforation(
+                    background: design.surface,
+                    height: 10,
+                    lineInset: 12,
+                  ),
+                  for (var i = 0; i < facts.length; i++) ...[
+                    if (i > 0) const _CargoDivider(),
+                    _CargoFactRow(facts[i].$1, facts[i].$2),
+                  ],
+                ],
               ),
             );
-          },
-        );
-      },
-    );
+          }
+
+          Widget buildWizardFooter() {
+            void back() {
+              if (savingAssembly) return;
+              if (currentStep > 0) {
+                goToStep(currentStep - 1);
+              } else if (onBackToTracks case final showPicker?) {
+                showPicker();
+              } else {
+                Navigator.of(sheetContext).pop(false);
+              }
+            }
+
+            Widget? notice;
+            if (currentStep == 3 && showFragilePackagingRisk) {
+              notice = _TrackSheetNoticeCard(
+                icon: Icons.warning_amber_rounded,
+                text: tr(
+                  context,
+                  ru: 'Некоторые выбранные материалы не подходят для хрупких товаров. Рекомендуем выбрать более надежную упаковку или добавить защиту.',
+                  zh: '部分所选材料不适合易碎品，建议选择更可靠的包装或增加防护。',
+                ),
+                color: Colors.deepOrange.shade700,
+              );
+            } else if (currentStep == 3 && showFragileAddonRecommendation) {
+              notice = _TrackSheetNoticeCard(
+                icon: Icons.info_outline_rounded,
+                text: tr(
+                  context,
+                  ru: 'Для хрупкого груза лучше добавить подходящую защиту, чтобы снизить риск повреждений.',
+                  zh: '建议为易碎货物增加适当防护，以降低损坏风险。',
+                ),
+                color: Colors.orange.shade800,
+              );
+            }
+
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (notice != null) ...[notice, const SizedBox(height: 10)],
+                CargoAssemblyActions(
+                  back: TrainingTarget(
+                    id: 'assembly.wizard.back-to-tariff',
+                    onActivate: back,
+                    child: TrainingTarget(
+                      id: currentStep == 3
+                          ? 'assembly.wizard.back-to-packaging'
+                          : 'assembly.wizard.back',
+                      onActivate: back,
+                      child: _TrackSheetSecondaryButton(
+                        label: currentStep > 0 || onBackToTracks != null
+                            ? tr(context, ru: 'Назад', zh: '上一步')
+                            : tr(context, ru: 'Закрыть', zh: '关闭'),
+                        onTap: back,
+                      ),
+                    ),
+                  ),
+                  next: TrainingTarget(
+                    id: currentStep == 3
+                        ? 'assembly.review'
+                        : 'assembly.wizard.next',
+                    child: TrainingTarget(
+                      id: 'assembly.wizard.next.$currentStep',
+                      child: TrainingTarget(
+                        id: canContinue
+                            ? 'assembly.wizard.ready.$currentStep'
+                            : 'assembly.wizard.waiting.$currentStep',
+                        onActivate: canContinue && currentStep < 3
+                            ? () => goToStep(currentStep + 1)
+                            : null,
+                        child: _TrackSheetPrimaryButton(
+                          label: savingAssembly
+                              ? tr(
+                                  context,
+                                  ru: 'Создаём сборку…',
+                                  zh: '正在创建打包单…',
+                                )
+                              : currentStep < 3
+                              ? tr(context, ru: 'Далее', zh: '下一步')
+                              : tr(
+                                  context,
+                                  ru: 'Отправить на сборку',
+                                  zh: '提交打包',
+                                ),
+                          icon: currentStep < 3
+                              ? Icons.arrow_forward_rounded
+                              : Icons.inventory_2_rounded,
+                          showIcon: false,
+                          onTap: canContinue && !savingAssembly
+                              ? () async {
+                                  if (currentStep < 3) {
+                                    goToStep(currentStep + 1);
+                                    return;
+                                  }
+                                  setSheetState(() => savingAssembly = true);
+                                  try {
+                                    final created = await submitAssembly();
+                                    if (!sheetContext.mounted) return;
+                                    if (created) {
+                                      Navigator.of(sheetContext).pop(true);
+                                    }
+                                  } catch (_) {
+                                    if (!sheetContext.mounted) return;
+                                    _showStyledSnackBar(
+                                      sheetContext,
+                                      tr(
+                                        sheetContext,
+                                        ru: 'Не удалось создать сборку. Данные остались в форме.',
+                                        zh: '无法创建打包单，数据已保留在表单中。',
+                                      ),
+                                      isError: true,
+                                    );
+                                  } finally {
+                                    if (sheetContext.mounted) {
+                                      setSheetState(
+                                        () => savingAssembly = false,
+                                      );
+                                    }
+                                  }
+                                }
+                              : null,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
+
+          return PopScope(
+            canPop: !savingAssembly,
+            child: _TrackSheetSurface(
+              icon: Icons.inventory_2_rounded,
+              title: tr(context, ru: 'Создать сборку', zh: '创建集运单'),
+              subtitle: '',
+              keyboardAware: true,
+              scrollController: createAssemblyScrollController,
+              sectionGap: 12,
+              footerBottom: 22,
+              header: CargoAssemblyHeader(
+                label: stepTitles[currentStep],
+                step: currentStep + 2,
+                count: currentStep == 3 ? null : count,
+              ),
+              footer: buildWizardFooter(),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+              child: switch (currentStep) {
+                0 => tariffBody(),
+                1 => cargoBody(),
+                2 => packingBody(),
+                _ => reviewBody(),
+              },
+            ),
+          );
+        },
+      );
+    }
+
+    final result = await present(buildWizard);
 
     final assemblyGoodsDescription = goodsDescriptionController.text.trim();
     if (result != true && mounted && scope == _currentAssemblyDraftScope()) {
@@ -4010,13 +3467,9 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     // Новые выбранные файлы (XFile)
     final List<XFile> newFiles = [];
     var savingProduct = false;
-    await showBlurredModalBottomSheet<bool>(
+    await showCargoTrackSheet<bool>(
       context: context,
-      useRootNavigator: true,
       isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (sheetContext, setSheetState) {
@@ -4035,7 +3488,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                   Text(
                     tr(context, ru: 'Название товара', zh: '商品名称'),
                     style: TextStyle(
-                      color: Colors.black54,
+                      color: context.appForeground(Colors.black54),
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
@@ -4054,7 +3507,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                   Text(
                     tr(context, ru: 'Количество', zh: '数量'),
                     style: TextStyle(
-                      color: Colors.black54,
+                      color: context.appForeground(Colors.black54),
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
@@ -4288,7 +3741,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                               newImage: newFiles.firstOrNull,
                             );
                             if (!sheetContext.mounted) return;
-                            if (saved) {
+                            if (saved != null) {
                               Navigator.of(sheetContext).pop();
                             } else {
                               setSheetState(() => savingProduct = false);
@@ -4306,7 +3759,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     qtyController.dispose();
   }
 
-  Future<bool> _saveProductInfo(
+  Future<List<String>?> _saveProductInfo(
     BuildContext context,
     TrackItem track, {
     required String productName,
@@ -4354,7 +3807,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
             isError: true,
           );
         }
-        return false;
+        return null;
       }
     }
 
@@ -4378,7 +3831,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
             tr(context, ru: 'Информация о товаре сохранена', zh: '商品信息已保存'),
           );
         }
-        return true;
+        return images;
       }
       if (context.mounted) {
         _showStyledSnackBar(
@@ -4391,7 +3844,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
           isError: true,
         );
       }
-      return false;
+      return null;
     }
 
     if (mounted) {
@@ -4416,7 +3869,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         isError: track.id != null,
       );
     }
-    return true;
+    return images;
   }
 
   /// Получить текущие параметры фильтрации
@@ -4673,13 +4126,9 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     BuildContext context,
     TrackItem track,
   ) async {
-    await showBlurredModalBottomSheet<void>(
+    await showCargoTrackSheet<void>(
       context: context,
-      useRootNavigator: true,
       isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
       builder: (sheetContext) => _TrackSheetSurface(
         icon: Icons.local_shipping_outlined,
         title: tr(sheetContext, ru: 'Доставка до склада', zh: '到仓物流'),
@@ -4702,6 +4151,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     List<TrackStatus>? assemblyStatuses,
   }) {
     return _TrackGroupCard(
+      detailTriggerBuilder: widget.detailTriggerBuilder,
       trackUsage: widget.trackUsage,
       trainingTargets: trainingTargets,
       assembly: group.assembly,
@@ -4764,6 +4214,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
           (
             assembly, {
             required deliveryMethod,
+            required deliveryDeclaredValueKopeks,
             recipientName,
             recipientPhone,
             recipientCity,
@@ -4772,6 +4223,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
             context,
             assembly,
             deliveryMethod: deliveryMethod,
+            deliveryDeclaredValueKopeks: deliveryDeclaredValueKopeks,
             recipientName: recipientName,
             recipientPhone: recipientPhone,
             recipientCity: recipientCity,
@@ -4807,109 +4259,115 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     required List<TrackStatus> photoRequestStatuses,
     required List<TrackStatus> questionStatuses,
   }) {
-    final isAssemblyMode = _viewMode == ViewMode.groups;
-    final activeFilters =
-        _statusCode != null ||
-        (isAssemblyMode
-            ? _deliveryInfoMode != DeliveryInfoMode.all
-            : _productInfoMode != ProductInfoMode.all ||
-                  _photoRequestStatusCode != null ||
-                  _questionStatusCode != null);
+    final assemblies = _viewMode == ViewMode.groups;
+    final chips = <({String label, VoidCallback clear})>[];
+    final status = _statusCode;
+    String statusLabel(List<TrackStatus> options, String code) {
+      final option = options.where((item) => item.code == code).firstOrNull;
+      return option == null
+          ? _fallbackTrackFilterLabel(context, code, assemblies)
+          : _trackFilterStatusLabel(context, option);
+    }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const _TracksHeroHeader(),
-        const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: Colors.black.withValues(alpha: 0.045)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.045),
-                blurRadius: 18,
-                spreadRadius: -9,
-                offset: const Offset(0, 12),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _TracksViewModeSwitch(
-                value: _viewMode == ViewMode.groups
-                    ? ViewMode.groups
-                    : ViewMode.singles,
-                onChanged: (mode) => _onDisplayModeChanged(mode, clientCode),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TrainingTarget(
-                      id: 'tracks.search',
-                      child: _TracksSearchField(
-                        query: _query,
-                        onChanged: (value) =>
-                            _onSearchChanged(value, clientCode),
-                        onClear: () => _onSearchChanged('', clientCode),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  TrainingTarget(
-                    id: 'tracks.filter',
-                    child: _HeaderIconButton(
-                      key: _filtersKey,
-                      icon: Icons.filter_alt_rounded,
-                      tooltip: 'Фильтр',
-                      isActive: activeFilters,
-                      onTap: () => _showTrackFiltersSheet(
-                        clientCode,
-                        tracksState.tracks,
-                        trackStatuses: trackStatuses,
-                        assemblyStatuses: assemblyStatuses,
-                        photoRequestStatuses: photoRequestStatuses,
-                        questionStatuses: questionStatuses,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  _HeaderIconButton(
-                    icon: Icons.swap_vert_rounded,
-                    tooltip: 'Сортировка',
-                    isActive: _sortMode != TrackSortMode.createdAt,
-                    onTap: () => _showSortSheet(clientCode),
-                  ),
-                  const SizedBox(width: 8),
-                  TrainingTarget(
-                    id: 'tracks.add',
-                    onActivate: () => showAddTracksDialog(context, ref),
-                    child: _HeaderAddTrackButton(
-                      key: _fabKey,
-                      onTap: () => showAddTracksDialog(context, ref),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-      ],
+    void addChip(String label, VoidCallback change) {
+      chips.add((
+        label: label,
+        clear: () => _changeDirectoryFilters(clientCode, change),
+      ));
+    }
+
+    if (status != null) {
+      addChip(
+        statusLabel(assemblies ? assemblyStatuses : trackStatuses, status),
+        () => _statusCode = null,
+      );
+    }
+    if (assemblies) {
+      if (_deliveryInfoMode != DeliveryInfoMode.all) {
+        addChip(
+          _deliveryInfoMode == DeliveryInfoMode.filled
+              ? tr(context, ru: 'Доставка выбрана', zh: '已选择配送')
+              : tr(context, ru: 'Доставка не выбрана', zh: '未选择配送'),
+          () => _deliveryInfoMode = DeliveryInfoMode.all,
+        );
+      }
+    } else {
+      if (_productInfoMode != ProductInfoMode.all) {
+        addChip(
+          _productInfoMode == ProductInfoMode.filled
+              ? tr(context, ru: 'Товар заполнен', zh: '已填写商品')
+              : tr(context, ru: 'Товар не заполнен', zh: '未填写商品'),
+          () => _productInfoMode = ProductInfoMode.all,
+        );
+      }
+      if (_photoRequestStatusCode case final code?) {
+        addChip(
+          code == 'none'
+              ? tr(context, ru: 'Фотоотчёт не запрошен', zh: '未申请照片报告')
+              : statusLabel(photoRequestStatuses, code),
+          () => _photoRequestStatusCode = null,
+        );
+      }
+      if (_questionStatusCode case final code?) {
+        addChip(
+          code == 'none'
+              ? tr(context, ru: 'Без вопросов', zh: '无提问')
+              : statusLabel(questionStatuses, code),
+          () => _questionStatusCode = null,
+        );
+      }
+    }
+
+    return _TrackDirectoryHeader(
+      assemblies: assemblies,
+      onModeChanged: (mode) => _onDisplayModeChanged(mode, clientCode),
+      onCreate: assemblies
+          ? () => _chooseTracksForAssembly(clientCode)
+          : () => showAddTracksDialog(context, ref),
+      onFilter: () => _showTrackFiltersSheet(
+        clientCode,
+        tracksState.tracks,
+        trackStatuses: trackStatuses,
+        assemblyStatuses: assemblyStatuses,
+        photoRequestStatuses: photoRequestStatuses,
+        questionStatuses: questionStatuses,
+      ),
+      onSort: () => _showSortSheet(clientCode),
+      filterKey: _filtersKey,
+      createKey: _fabKey,
+      query: _query,
+      onSearch: (value) => _onSearchChanged(value, clientCode),
+      filtered: chips.isNotEmpty,
+      sorted: _sortMode != TrackSortMode.createdAt,
+      chips: chips,
     );
   }
 
+  void _changeDirectoryFilters(String clientCode, VoidCallback update) {
+    setState(update);
+    unawaited(
+      ref
+          .read(paginatedTracksProvider(clientCode))
+          .updateFilters(_getFilterParams(clientCode)),
+    );
+  }
+
+  void _resetDirectoryFilters(String clientCode) {
+    _searchDebounce?.cancel();
+    _changeDirectoryFilters(clientCode, () {
+      _query = '';
+      _statusCode = null;
+      _productInfoMode = ProductInfoMode.all;
+      _deliveryInfoMode = DeliveryInfoMode.all;
+      _photoRequestStatusCode = null;
+      _questionStatusCode = null;
+    });
+  }
+
   Future<void> _showSortSheet(String clientCode) async {
-    final selected = await showBlurredModalBottomSheet<TrackSortMode>(
+    final selected = await showCargoTrackSheet<TrackSortMode>(
       context: context,
-      useRootNavigator: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
+      radius: 26,
       builder: (sheetContext) => _TrackSortSheet(selected: _sortMode),
     );
     if (selected == null || selected == _sortMode || !mounted) return;
@@ -4924,13 +4382,10 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     required List<TrackStatus> photoRequestStatuses,
     required List<TrackStatus> questionStatuses,
   }) async {
-    final result = await showBlurredModalBottomSheet<_TrackFiltersResult>(
+    final result = await showCargoTrackSheet<_TrackFiltersResult>(
       context: context,
-      useRootNavigator: true,
-      useSafeArea: true,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
+      radius: 26,
       builder: (sheetContext) => _TrackFiltersSheet(
         statusCode: _statusCode,
         viewMode: _viewMode,
@@ -4977,7 +4432,14 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
 
     final embeddedTracks = widget.embeddedTracks;
     if (embeddedTracks != null) {
-      if (embeddedTracks.isEmpty) return const SizedBox.shrink();
+      final embeddedAssembly =
+          widget.embeddedAssembly ??
+          (widget.embeddedAsAssembly
+              ? embeddedTracks.firstOrNull?.assembly
+              : null);
+      if (embeddedTracks.isEmpty && embeddedAssembly == null) {
+        return const SizedBox.shrink();
+      }
       final trackStatuses =
           ref.watch(trackStatusesProvider).asData?.value ??
           const <TrackStatus>[];
@@ -4985,12 +4447,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
           ref.watch(assemblyStatusesProvider).asData?.value ??
           const <TrackStatus>[];
       return _buildTrackGroupCard(
-        _GroupBucket(
-          assembly: widget.embeddedAsAssembly
-              ? embeddedTracks.first.assembly
-              : null,
-          tracks: embeddedTracks,
-        ),
+        _GroupBucket(assembly: embeddedAssembly, tracks: embeddedTracks),
         trackStatuses: trackStatuses,
         assemblyStatuses: assemblyStatuses,
       );
@@ -5000,6 +4457,16 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     if (switchTarget != null) {
       _scheduleInitialClientSwitch(switchTarget);
       return const Center(child: CircularProgressIndicator());
+    }
+
+    if (widget.openAssemblyPicker && !_openedInitialAssemblyPicker) {
+      _openedInitialAssemblyPicker = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || clientCode != ref.read(activeClientCodeProvider)) {
+          return;
+        }
+        unawaited(_chooseTracksForAssembly(clientCode));
+      });
     }
 
     // Получаем notifier и состояние пагинированного списка
@@ -5031,18 +4498,21 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     final questionStatuses =
         ref.watch(questionStatusesProvider).asData?.value ??
         const <TrackStatus>[];
-    final bottomPad = AppLayout.bottomScrollPadding(context);
-    final topPad = AppLayout.topBarTotalHeight(context);
-    const bulkButtonExtraPad = 110.0;
+    final bottomObstruction = AppLayout.bottomBarObstruction(context);
+    final topPad = AppLayout.useSideNavigation(context)
+        ? 16.0
+        : AppLayout.topBarTotalHeight(context) - 3;
+    const bulkButtonHeight = 48.0;
+    const bulkButtonGap = 12.0;
     // DesktopSideNav uses bottom safe-area + 14px padding around its surface.
     // Keep the selected-tracks action bar visually aligned with that bottom
     // edge on iPad/desktop, while preserving the mobile bottom-nav offset.
     const sideNavSurfaceBottomMargin = 14.0;
     final bulkActionsBottomOffset = AppLayout.useSideNavigation(context)
         ? MediaQuery.paddingOf(context).bottom + sideNavSurfaceBottomMargin
-        : AppLayout.bottomBarHeightFor(context) +
-              AppLayout.bottomBarBottomMarginFor(context) +
-              72;
+        : bottomObstruction + bulkButtonGap;
+    final showBulkActions =
+        _viewMode != ViewMode.groups && _selectedTracks.isNotEmpty;
 
     final groups = tracksState.tracks.isNotEmpty
         ? _groupTracks(tracksState.tracks)
@@ -5059,8 +4529,9 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         currentFilters: currentFilters,
       );
     }
-    final bottomScrollPad =
-        bottomPad + 16 + (_selectedTracks.isEmpty ? 0 : bulkButtonExtraPad + 8);
+    final bottomScrollPad = showBulkActions
+        ? bulkActionsBottomOffset + bulkButtonHeight
+        : bottomObstruction + 2;
 
     return TutorialScreenWrapper(
       screenKey: 'tracks',
@@ -5131,7 +4602,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       ],
       child: Stack(
         children: [
-          RefreshIndicator(
+          AppRefreshIndicator(
             onRefresh: () async {
               if (_isRefreshing) return;
               _isRefreshing = true;
@@ -5153,7 +4624,6 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                 _isRefreshing = false;
               }
             },
-            color: context.brandPrimary,
             child: NotificationListener<ScrollNotification>(
               onNotification: (notification) {
                 // Проверяем нужна ли подгрузка при скролле
@@ -5186,7 +4656,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                 slivers: [
                   // Заголовок + фильтры
                   SliverPadding(
-                    padding: EdgeInsets.fromLTRB(16, topPad * 0.7 + 16, 16, 0),
+                    padding: EdgeInsets.fromLTRB(16, topPad, 16, 0),
                     sliver: SliverToBoxAdapter(
                       child: _buildHeaderSection(
                         context,
@@ -5211,7 +4681,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
             ),
           ),
           // Нижние кнопки выбора и отправки показываются только когда выбраны треки.
-          if (_selectedTracks.isNotEmpty)
+          if (showBulkActions)
             Positioned(
               left: 16,
               right: 16,
@@ -5255,7 +4725,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
             ),
           Positioned.fill(
             child: Offstage(
-              offstage: _selectedTracks.isNotEmpty,
+              offstage: showBulkActions,
               child: Stack(
                 children: [ScrollToTopButton(controller: _scrollController)],
               ),
@@ -5273,55 +4743,106 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     List<_GroupBucket> groups,
     double bottomPad,
   ) {
-    // Показываем загрузку при первоначальной загрузке
-    if (tracksState.isLoading && tracksState.tracks.isEmpty) {
-      return [
-        const SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: _TracksLoadingState(),
-          ),
-        ),
-      ];
-    }
-
-    // Показываем ошибку
-    if (tracksState.error != null && tracksState.tracks.isEmpty) {
-      final errorInfo = ErrorUtils.getErrorInfo(tracksState.error!);
-      return [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _TracksStateCard(
-              icon: errorInfo.icon,
-              title: errorInfo.getTitle(context),
-              message: errorInfo.getMessage(context),
-              iconColor: Colors.redAccent,
-              actionLabel: 'Повторить',
-              onAction: () {
-                final params = _getFilterParams(clientCode);
-                ref
-                    .read(paginatedTracksProvider(clientCode))
-                    .updateFilters(params);
-              },
-            ),
-          ),
-        ),
-      ];
-    }
-
-    // Пустой список
+    final assemblies = _viewMode == ViewMode.groups;
     if (tracksState.tracks.isEmpty) {
-      return [
-        const SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: _TracksStateCard(
-              icon: Icons.local_shipping_outlined,
-              title: 'Ничего не найдено',
-              message: 'Попробуйте изменить фильтры или строку поиска.',
+      Widget state;
+      if (tracksState.isLoading) {
+        state = _DirectoryState(
+          icon: Icons.refresh_rounded,
+          title: assemblies
+              ? tr(context, ru: 'Загружаем сборки…', zh: '正在加载集运单…')
+              : tr(context, ru: 'Загружаем треки…', zh: '正在加载运单…'),
+        );
+      } else if (tracksState.error case final error?) {
+        final info = ErrorUtils.getErrorInfo(error);
+        final offline = info.icon == Icons.wifi_off_rounded;
+        final timeout = info.icon == Icons.access_time_rounded;
+        final authError = info.icon == Icons.lock_outline_rounded;
+        final (title, message) = switch ((offline, timeout, authError)) {
+          (true, _, _) => (
+            tr(context, ru: 'Нет подключения к интернету', zh: '无网络连接'),
+            tr(
+              context,
+              ru: 'Проверьте сеть и попробуйте снова.',
+              zh: '请检查网络后重试。',
             ),
           ),
+          (_, true, _) => (
+            tr(context, ru: 'Сервер не ответил вовремя', zh: '服务器响应超时'),
+            tr(
+              context,
+              ru: 'Попробуйте загрузить список ещё раз.',
+              zh: '请重新加载列表。',
+            ),
+          ),
+          (_, _, true) => (info.getTitle(context), info.getMessage(context)),
+          _ => (
+            assemblies
+                ? tr(context, ru: 'Не удалось загрузить сборки', zh: '无法加载集运单')
+                : tr(context, ru: 'Не удалось загрузить треки', zh: '无法加载运单'),
+            tr(context, ru: 'Попробуйте ещё раз чуть позже.', zh: '请稍后重试。'),
+          ),
+        };
+        state = _DirectoryState(
+          icon: info.icon,
+          title: title,
+          message: message,
+          error: true,
+          action: tr(context, ru: 'Повторить', zh: '重试'),
+          onAction: () => ref
+              .read(paginatedTracksProvider(clientCode))
+              .updateFilters(_getFilterParams(clientCode)),
+        );
+      } else {
+        final params = _getFilterParams(clientCode);
+        final filtered =
+            params.search != null ||
+            params.statusCode != null ||
+            params.assemblyStatusCode != null ||
+            params.productInfo != null ||
+            params.assemblyDeliveryInfo != null ||
+            params.photoRequestStatus != null ||
+            params.questionStatus != null;
+        state = _DirectoryState(
+          icon: filtered ? Icons.search_rounded : Icons.inventory_2_outlined,
+          title: filtered
+              ? tr(context, ru: 'Ничего не найдено', zh: '没有找到结果')
+              : assemblies
+              ? tr(context, ru: 'Пока нет сборок', zh: '暂无集运单')
+              : tr(context, ru: 'Пока нет треков', zh: '暂无运单'),
+          message: filtered
+              ? tr(
+                  context,
+                  ru: 'Проверьте запрос или измените фильтры.',
+                  zh: '请检查搜索词或修改筛选条件。',
+                )
+              : assemblies
+              ? tr(
+                  context,
+                  ru: 'Выберите треки на складе, чтобы оформить сборку.',
+                  zh: '请选择在仓运单创建集运单。',
+                )
+              : tr(
+                  context,
+                  ru: 'Добавьте трек-номер, чтобы следить за посылкой.',
+                  zh: '添加运单号以跟踪包裹。',
+                ),
+          action: filtered
+              ? tr(context, ru: 'Сбросить поиск и фильтры', zh: '重置搜索和筛选')
+              : assemblies
+              ? tr(context, ru: 'Выбрать треки', zh: '选择运单')
+              : tr(context, ru: 'Добавить трек', zh: '添加运单'),
+          onAction: filtered
+              ? () => _resetDirectoryFilters(clientCode)
+              : assemblies
+              ? () => _chooseTracksForAssembly(clientCode)
+              : () => showAddTracksDialog(context, ref),
+        );
+      }
+      return [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(16, 0, 16, bottomPad),
+          sliver: SliverToBoxAdapter(child: state),
         ),
       ];
     }
@@ -5396,7 +4917,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
               if (tracksState.isLoading && tracksState.tracks.isNotEmpty) {
                 return const Padding(
                   padding: EdgeInsets.symmetric(vertical: 20),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(child: AppParcelLoadingIndicator()),
                 );
               }
               if (tracksState.error != null && tracksState.tracks.isNotEmpty) {
@@ -5406,15 +4927,6 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                     text:
                         'Не удалось загрузить всё. Потяните вниз для обновления.',
                     icon: Icons.cloud_off_rounded,
-                  ),
-                );
-              }
-              if (!tracksState.hasMore && tracksState.tracks.isNotEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 18),
-                  child: _TracksEndCard(
-                    text: 'Все треки загружены',
-                    icon: Icons.done_all_rounded,
                   ),
                 );
               }
@@ -5550,7 +5062,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       showDialog(
         context: context,
         barrierDismissible: false,
-        builder: (_) => const Center(child: CircularProgressIndicator()),
+        builder: (_) => const Center(child: AppParcelLoadingIndicator()),
       );
       var iterations = 0;
       const maxIterations = 100;
@@ -5648,184 +5160,6 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
   }
 }
 
-class _TracksLoadingState extends StatelessWidget {
-  const _TracksLoadingState();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: _tracksPremiumCardDecoration(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: context.brandPrimary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(
-                  Icons.local_shipping_rounded,
-                  color: context.brandPrimary,
-                  size: 21,
-                ),
-              ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Загружаем треки и сборки',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontFamily: 'Gilroy',
-                        fontWeight: FontWeight.w900,
-                        fontSize: 16,
-                        height: 1.1,
-                      ),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'Подготовим актуальные статусы и задачи',
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontFamily: 'Gilroy',
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          const _TrackSkeletonLine(widthFactor: 0.86),
-          const SizedBox(height: 10),
-          const _TrackSkeletonLine(widthFactor: 0.62),
-          const SizedBox(height: 10),
-          const _TrackSkeletonLine(widthFactor: 0.74),
-        ],
-      ),
-    );
-  }
-}
-
-class _TrackSkeletonLine extends StatelessWidget {
-  final double widthFactor;
-
-  const _TrackSkeletonLine({required this.widthFactor});
-
-  @override
-  Widget build(BuildContext context) {
-    return FractionallySizedBox(
-      alignment: Alignment.centerLeft,
-      widthFactor: widthFactor,
-      child: Container(
-        height: 14,
-        decoration: BoxDecoration(
-          color: const Color(0xFFF1F3F7),
-          borderRadius: BorderRadius.circular(999),
-        ),
-      ),
-    );
-  }
-}
-
-class _TracksStateCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String message;
-  final Color? iconColor;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-
-  const _TracksStateCard({
-    required this.icon,
-    required this.title,
-    required this.message,
-    this.iconColor,
-    this.actionLabel,
-    this.onAction,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = iconColor ?? context.brandPrimary;
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: _tracksPremiumCardDecoration(context),
-      child: Column(
-        children: [
-          Container(
-            width: 54,
-            height: 54,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Icon(icon, color: color, size: 28),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontFamily: 'Gilroy',
-              fontWeight: FontWeight.w900,
-              fontSize: 17,
-              height: 1.1,
-            ),
-          ),
-          const SizedBox(height: 7),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontFamily: 'Gilroy',
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
-              height: 1.25,
-            ),
-          ),
-          if (actionLabel != null && onAction != null) ...[
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: onAction,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: Text(actionLabel!),
-                style: FilledButton.styleFrom(
-                  backgroundColor: context.brandPrimary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  textStyle: const TextStyle(
-                    fontFamily: 'Gilroy',
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 class _TracksEndCard extends StatelessWidget {
   final String text;
   final IconData icon;
@@ -5838,22 +5172,22 @@ class _TracksEndCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.88),
+          color: context.appSurface(Colors.white).withValues(alpha: 0.88),
           borderRadius: BorderRadius.circular(999),
           border: Border.all(color: Colors.black.withValues(alpha: 0.04)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: context.brandPrimary, size: 16),
+            Icon(icon, color: context.brandInk, size: 16),
             const SizedBox(width: 7),
             Flexible(
               child: Text(
                 text,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
+                style: TextStyle(
+                  color: context.appSecondaryInk,
                   fontFamily: 'Gilroy',
                   fontWeight: FontWeight.w800,
                   fontSize: 12.5,
@@ -5873,7 +5207,7 @@ BoxDecoration _tracksPremiumCardDecoration(
   bool selected = false,
 }) {
   return BoxDecoration(
-    color: Colors.white,
+    color: context.appSurface(Colors.white),
     borderRadius: BorderRadius.circular(radius),
     border: Border.all(
       color: selected
@@ -5949,535 +5283,6 @@ extension TrackSortModeX on TrackSortMode {
   };
 }
 
-class _TracksHeroHeader extends StatelessWidget {
-  const _TracksHeroHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(24);
-
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        gradient: context.brandGradient,
-        borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: context.brandPrimary.withValues(alpha: 0.22),
-            blurRadius: 28,
-            spreadRadius: -12,
-            offset: const Offset(0, 16),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: Stack(
-          children: [
-            const Positioned.fill(child: _TracksHeaderGlowBackdrop()),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(17),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.22),
-                      ),
-                    ),
-                    child: const Icon(
-                      Icons.local_shipping_rounded,
-                      color: Colors.white,
-                      size: 25,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Треки и сборки',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontFamily: 'Gilroy',
-                            fontWeight: FontWeight.w900,
-                            fontSize: 24,
-                            height: 1.04,
-                            letterSpacing: -0.35,
-                          ),
-                        ),
-                        SizedBox(height: 6),
-                        Text(
-                          'Управляйте посылками, сборками и задачами склада',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Color(0xE6FFFFFF),
-                            fontFamily: 'Gilroy',
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                            height: 1.18,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TracksHeaderGlowBackdrop extends StatefulWidget {
-  const _TracksHeaderGlowBackdrop();
-
-  @override
-  State<_TracksHeaderGlowBackdrop> createState() =>
-      _TracksHeaderGlowBackdropState();
-}
-
-class _TracksHeaderGlowBackdropState extends State<_TracksHeaderGlowBackdrop>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 5600),
-    )..repeat(reverse: true);
-    _settleAfter(const Duration(seconds: 9));
-  }
-
-  void _settleAfter(Duration activeFor) {
-    Future<void>.delayed(activeFor, () {
-      if (!mounted || !_controller.isAnimating) return;
-      _controller.animateTo(
-        0.5,
-        duration: const Duration(milliseconds: 650),
-        curve: Curves.easeOutCubic,
-      );
-    });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: RepaintBoundary(
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, child) {
-            final wave = Curves.easeInOutCubic.transform(_controller.value);
-            final shift = (wave * 2) - 1;
-
-            return Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned(
-                  right: -62,
-                  top: -58,
-                  child: Transform.translate(
-                    offset: Offset(-10 * shift, 6 * shift),
-                    child: _TracksHeaderGlowCircle(
-                      size: 154,
-                      color: Colors.white.withValues(alpha: 0.13),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: 22,
-                  bottom: -68,
-                  child: Transform.translate(
-                    offset: Offset(9 * shift, -7 * shift),
-                    child: _TracksHeaderGlowCircle(
-                      size: 152,
-                      color: Colors.white.withValues(alpha: 0.08),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: -14,
-                  bottom: 16,
-                  child: Transform.translate(
-                    offset: Offset(5 * shift, -4 * shift),
-                    child: _TracksHeaderGlowCircle(
-                      size: 82,
-                      color: Colors.white.withValues(alpha: 0.08),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _TracksHeaderGlowCircle extends StatelessWidget {
-  final double size;
-  final Color color;
-
-  const _TracksHeaderGlowCircle({required this.size, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-    );
-  }
-}
-
-class _HeaderIconButton extends StatelessWidget {
-  final IconData icon;
-  final String tooltip;
-  final bool isActive;
-  final VoidCallback onTap;
-
-  const _HeaderIconButton({
-    super.key,
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-    this.isActive = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = context.brandPrimary;
-    final color = isActive ? accent : AppColors.textSecondary;
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOutCubic,
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: isActive
-                  ? accent.withValues(alpha: 0.10)
-                  : const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isActive
-                    ? accent.withValues(alpha: 0.18)
-                    : Colors.black.withValues(alpha: 0.035),
-              ),
-            ),
-            child: Center(child: Icon(icon, size: 21, color: color)),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _HeaderAddTrackButton extends StatelessWidget {
-  final VoidCallback onTap;
-
-  const _HeaderAddTrackButton({super.key, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: 'Добавить треки',
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Ink(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              gradient: context.brandGradient,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: context.brandPrimary.withValues(alpha: 0.20),
-                  blurRadius: 14,
-                  spreadRadius: -7,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            child: const Center(
-              child: Icon(Icons.add_rounded, color: Colors.white, size: 24),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TracksViewModeSwitch extends StatelessWidget {
-  final ViewMode value;
-  final ValueChanged<ViewMode> onChanged;
-
-  const _TracksViewModeSwitch({required this.value, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 48,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: TrainingTarget(
-              id: value == ViewMode.singles
-                  ? 'tracks.view.singles.active'
-                  : 'tracks.view.switch-to-singles',
-              onActivate: value != ViewMode.singles
-                  ? () => onChanged(ViewMode.singles)
-                  : null,
-              child: _TracksViewModeSegment(
-                icon: Icons.local_shipping_rounded,
-                label: 'Треки',
-                selected: value == ViewMode.singles,
-                onTap: () => onChanged(ViewMode.singles),
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: TrainingTarget(
-              id: 'tracks.view.groups',
-              child: TrainingTarget(
-                id: value == ViewMode.groups
-                    ? 'tracks.view.groups.active'
-                    : 'tracks.view.switch-to-groups',
-                onActivate: value != ViewMode.groups
-                    ? () => onChanged(ViewMode.groups)
-                    : null,
-                child: _TracksViewModeSegment(
-                  icon: Icons.inventory_2_rounded,
-                  label: 'Сборки',
-                  selected: value == ViewMode.groups,
-                  onTap: () => onChanged(ViewMode.groups),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TracksViewModeSegment extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _TracksViewModeSegment({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(15),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(15),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            gradient: selected ? context.brandGradient : null,
-            color: selected ? null : Colors.transparent,
-            borderRadius: BorderRadius.circular(15),
-            boxShadow: selected
-                ? [
-                    BoxShadow(
-                      color: context.brandPrimary.withValues(alpha: 0.18),
-                      blurRadius: 12,
-                      spreadRadius: -7,
-                      offset: const Offset(0, 7),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 17,
-                color: selected ? Colors.white : AppColors.textSecondary,
-              ),
-              const SizedBox(width: 7),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: 'Gilroy',
-                  fontSize: 14,
-                  height: 1,
-                  fontWeight: FontWeight.w900,
-                  color: selected ? Colors.white : AppColors.textPrimary,
-                  letterSpacing: -0.05,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TracksSearchField extends StatefulWidget {
-  final String query;
-  final ValueChanged<String> onChanged;
-  final VoidCallback onClear;
-
-  const _TracksSearchField({
-    required this.query,
-    required this.onChanged,
-    required this.onClear,
-  });
-
-  @override
-  State<_TracksSearchField> createState() => _TracksSearchFieldState();
-}
-
-class _TracksSearchFieldState extends State<_TracksSearchField> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.query);
-  }
-
-  @override
-  void didUpdateWidget(covariant _TracksSearchField oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.query != widget.query && _controller.text != widget.query) {
-      _controller.text = widget.query;
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AppOutlinedInputFrame(
-      height: 48,
-      radius: 16,
-      fillColor: const Color(0xFFF8FAFC),
-      borderColor: const Color(0xFFE3E7EE),
-      builder: (context, focusNode) => TextField(
-        focusNode: focusNode,
-        controller: _controller,
-        style: const TextStyle(
-          fontFamily: 'Gilroy',
-          fontSize: 14.5,
-          fontWeight: FontWeight.w700,
-          color: AppColors.textPrimary,
-          letterSpacing: 0,
-        ),
-        decoration: InputDecoration(
-          prefixIcon: focusNode.hasFocus
-              ? null
-              : Icon(
-                  Icons.search_rounded,
-                  color: context.brandPrimary,
-                  size: 22,
-                ),
-          suffixIcon: _controller.text.isNotEmpty
-              ? IconButton(
-                  onPressed: () {
-                    _controller.clear();
-                    setState(() {});
-                    widget.onClear();
-                  },
-                  icon: const Icon(
-                    Icons.close_rounded,
-                    color: AppColors.textSecondary,
-                    size: 20,
-                  ),
-                )
-              : null,
-          hintText: tr(
-            context,
-            ru: 'Трек, товар, сборка, заметка',
-            zh: '单号、商品、打包、备注',
-          ),
-          hintStyle: const TextStyle(
-            fontFamily: 'Gilroy',
-            fontSize: 14.5,
-            fontWeight: FontWeight.w600,
-            color: AppColors.textSecondary,
-            letterSpacing: 0,
-          ),
-          border: InputBorder.none,
-          contentPadding: EdgeInsets.fromLTRB(
-            focusNode.hasFocus ? 16 : 0,
-            14,
-            12,
-            14,
-          ),
-          isDense: true,
-        ),
-        onChanged: (value) {
-          setState(() {});
-          widget.onChanged(value);
-        },
-      ),
-    );
-  }
-}
-
 class _TrackSheetSurface extends TrackSheetSurface {
   const _TrackSheetSurface({
     required super.icon,
@@ -6485,12 +5290,15 @@ class _TrackSheetSurface extends TrackSheetSurface {
     required super.subtitle,
     required super.child,
     super.pinnedChild,
+    super.header,
     super.footer,
     super.contentPadding = const EdgeInsets.fromLTRB(16, 0, 16, 16),
     super.keyboardAware = false,
     super.scrollController,
-    super.useMaxHeight = false,
-  });
+    super.sectionGap,
+    super.footerBottom,
+    super.animateHeight,
+  }) : super(cargo: true);
 }
 
 class _TrackSortSheet extends StatelessWidget {
@@ -6500,29 +5308,130 @@ class _TrackSortSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final title = tr(context, ru: 'Сортировка', zh: '排序');
     return _TrackSheetSurface(
       icon: Icons.swap_vert_rounded,
-      title: 'Сортировка',
-      subtitle: 'Выберите порядок отображения треков и сборок',
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final mode in TrackSortMode.values) ...[
-            _SheetOptionTile(
-              icon: mode == TrackSortMode.createdAt
-                  ? CupertinoIcons.plus_circle
-                  : CupertinoIcons.arrow_2_circlepath_circle,
-              title: mode.label,
-              subtitle: mode == TrackSortMode.createdAt
-                  ? 'Сначала недавно добавленные посылки'
-                  : 'Сначала недавно изменённые статусы',
-              selected: mode == selected,
-              onTap: () => Navigator.pop(context, mode),
-            ),
-            if (mode != TrackSortMode.values.last) const SizedBox(height: 8),
+      title: title,
+      subtitle: '',
+      header: _DirectorySheetHeader(title),
+      sectionGap: 13,
+      contentPadding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      child: Material(
+        color: design.inset,
+        clipBehavior: Clip.antiAlias,
+        borderOnForeground: false,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(17),
+          side: BorderSide(color: design.border),
+        ),
+        child: Column(
+          children: [
+            for (final mode in TrackSortMode.values) ...[
+              if (mode != TrackSortMode.values.first)
+                CargoPerforation(
+                  background: design.surface,
+                  height: 10,
+                  lineInset: 12,
+                ),
+              Padding(
+                padding: mode == TrackSortMode.createdAt
+                    ? const EdgeInsets.fromLTRB(7, 7, 7, 5)
+                    : const EdgeInsets.fromLTRB(7, 5, 7, 7),
+                child: Semantics(
+                  selected: mode == selected,
+                  child: Material(
+                    color: mode == selected ? design.muted : Colors.transparent,
+                    borderRadius: BorderRadius.circular(11),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(11),
+                      onTap: () => Navigator.pop(context, mode),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 66),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          child: Row(
+                            spacing: 10,
+                            children: [
+                              CargoIcon(
+                                mode == TrackSortMode.createdAt
+                                    ? 'trackSortCalendar'
+                                    : 'trackSortClock',
+                                width: 22,
+                                height: 22,
+                                color: design.ink,
+                              ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  spacing: 3,
+                                  children: [
+                                    Text(
+                                      mode == TrackSortMode.createdAt
+                                          ? tr(
+                                              context,
+                                              ru: 'По добавлению',
+                                              zh: '按添加时间',
+                                            )
+                                          : tr(
+                                              context,
+                                              ru: 'По обновлению',
+                                              zh: '按更新时间',
+                                            ),
+                                      style: design.text(
+                                        15,
+                                        mode == selected
+                                            ? FontWeight.w800
+                                            : FontWeight.w700,
+                                        lineHeight: 20,
+                                      ),
+                                    ),
+                                    Text(
+                                      mode == TrackSortMode.createdAt
+                                          ? tr(
+                                              context,
+                                              ru: 'Сначала недавно добавленные',
+                                              zh: '最近添加的排在前面',
+                                            )
+                                          : tr(
+                                              context,
+                                              ru: 'Сначала с недавними изменениями',
+                                              zh: '最近更新的排在前面',
+                                            ),
+                                      style: design.text(
+                                        13,
+                                        FontWeight.w600,
+                                        lineHeight: 18,
+                                        color: design.secondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                mode == selected
+                                    ? Icons.check_circle_rounded
+                                    : Icons.radio_button_unchecked,
+                                size: 22,
+                                color: mode == selected
+                                    ? design.ink
+                                    : design.secondary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -6590,189 +5499,311 @@ class _TrackFiltersSheetState extends State<_TrackFiltersSheet> {
   late String? _photoRequestStatusCode = widget.photoRequestStatusCode;
   late String? _questionStatusCode = widget.questionStatusCode;
   late DeliveryInfoMode _deliveryInfoMode = widget.deliveryInfoMode;
+  bool _showingOptions = false;
+
+  Widget _filterRow<T extends Object>({
+    required String title,
+    required T chosen,
+    required List<(T, String)> entries,
+    required ValueChanged<T> change,
+    List<IconData>? icons,
+    String? unfiltered,
+    String? asset,
+    double height = 47,
+  }) {
+    final selected = entries.firstWhere(
+      (option) => option.$1 == chosen,
+      orElse: () => entries.first,
+    );
+    return _DirectoryFilterRow(
+      title: title,
+      asset: asset,
+      height: height,
+      value: selected == entries.first && unfiltered != null
+          ? unfiltered
+          : selected.$2,
+      onTap: () async {
+        if (_showingOptions) return;
+        _showingOptions = true;
+        final value = await showCargoTrackSheet<T>(
+          context: context,
+          radius: 26,
+          builder: (sheetContext) => _DirectoryFilterOptions<T>(
+            title: title,
+            selected: selected.$1,
+            entries: entries,
+            icons: icons,
+          ),
+        );
+        if (!mounted) return;
+        _showingOptions = false;
+        if (value != null) setState(() => change(value));
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final isAssemblyMode = widget.viewMode == ViewMode.groups;
-    final statusOptions = _buildStatusOptions();
-    final photoRequestOptions = _buildTaskStatusOptions(
+    final design = CargoDesign(context);
+    final assemblies = widget.viewMode == ViewMode.groups;
+    final title = assemblies
+        ? tr(context, ru: 'Фильтры сборок', zh: '筛选集运单')
+        : tr(context, ru: 'Фильтры треков', zh: '筛选运单');
+    final statuses = _buildStatusOptions();
+    final quick =
+        (assemblies
+                ? const ['in_warehouse', 'shipped']
+                : const ['in_warehouse', 'pending'])
+            .map(
+              (code) =>
+                  statuses.where((option) => option.code == code).firstOrNull ??
+                  _StatusOption(
+                    code: code,
+                    label: _fallbackTrackFilterLabel(context, code, assemblies),
+                  ),
+            )
+            .toList();
+    final photo = _buildTaskStatusOptions(
       widget.photoRequestStatuses,
       _fallbackPhotoRequestStatuses(),
-      noneLabel: 'Без запроса',
+      noneLabel: tr(context, ru: 'Без запроса', zh: '未申请'),
     );
-    final questionOptions = _buildTaskStatusOptions(
+    final questions = _buildTaskStatusOptions(
       widget.questionStatuses,
       _fallbackQuestionStatuses(),
-      noneLabel: 'Без вопроса',
+      noneLabel: tr(context, ru: 'Без вопроса', zh: '无问题'),
     );
+    final hasFilters =
+        _statusCode != null ||
+        (assemblies
+            ? _deliveryInfoMode != DeliveryInfoMode.all
+            : _photoRequestStatusCode != null ||
+                  _questionStatusCode != null ||
+                  _productInfoMode != ProductInfoMode.all);
 
+    void apply() => Navigator.pop(
+      context,
+      _TrackFiltersResult(
+        statusCode: _statusCode,
+        productInfoMode: _productInfoMode,
+        photoRequestStatusCode: _photoRequestStatusCode,
+        questionStatusCode: _questionStatusCode,
+        deliveryInfoMode: _deliveryInfoMode,
+      ),
+    );
+    Widget card(Widget child) => Material(
+      color: design.inset,
+      clipBehavior: Clip.antiAlias,
+      borderOnForeground: false,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(17),
+        side: BorderSide(color: design.border),
+      ),
+      child: child,
+    );
     return _TrackSheetSurface(
       icon: Icons.filter_alt_rounded,
-      title: 'Фильтр',
-      subtitle: isAssemblyMode
-          ? 'Настройте статусы и заполненность доставки'
-          : 'Быстро отберите треки по статусу, товару и задачам',
-      contentPadding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
-      footer: Row(
-        children: [
-          Expanded(
-            child: _TrackSheetSecondaryButton(
-              label: 'Сбросить',
-              onTap: () => Navigator.pop(
-                context,
-                const _TrackFiltersResult(
-                  statusCode: null,
-                  productInfoMode: ProductInfoMode.all,
-                  photoRequestStatusCode: null,
-                  questionStatusCode: null,
-                  deliveryInfoMode: DeliveryInfoMode.all,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _TrackSheetPrimaryButton(
-              label: 'Применить',
-              icon: Icons.check_rounded,
-              onTap: () => Navigator.pop(
-                context,
-                _TrackFiltersResult(
-                  statusCode: _statusCode,
-                  productInfoMode: _productInfoMode,
-                  photoRequestStatusCode: _photoRequestStatusCode,
-                  questionStatusCode: _questionStatusCode,
-                  deliveryInfoMode: _deliveryInfoMode,
-                ),
-              ),
-            ),
-          ),
-        ],
+      title: title,
+      subtitle: '',
+      sectionGap: 13,
+      footerBottom: 24,
+      header: _DirectorySheetHeader(
+        title,
+        action: hasFilters
+            ? TextButton(
+                onPressed: () => setState(() {
+                  _statusCode = null;
+                  if (assemblies) {
+                    _deliveryInfoMode = DeliveryInfoMode.all;
+                  } else {
+                    _productInfoMode = ProductInfoMode.all;
+                    _photoRequestStatusCode = null;
+                    _questionStatusCode = null;
+                  }
+                }),
+                child: Text(tr(context, ru: 'Сбросить', zh: '重置')),
+              )
+            : null,
+      ),
+      contentPadding: const EdgeInsets.fromLTRB(16, 0, 16, 1),
+      footer: _TrackSheetPrimaryButton(
+        label: assemblies
+            ? tr(context, ru: 'Показать сборки', zh: '显示集运单')
+            : tr(context, ru: 'Показать треки', zh: '显示运单'),
+        icon: Icons.check_rounded,
+        showIcon: false,
+        onTap: apply,
       ),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 13,
         children: [
           TrainingTarget(
             id: 'tracks.statuses',
-            child: _TrackFilterSectionCard(
-              icon: Icons.flag_rounded,
-              title: 'Статус',
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
+            child: card(
+              Column(
                 children: [
-                  for (final option in statusOptions)
-                    _FilterChipButton(
-                      label: option.label,
-                      selected: option.code == _statusCode,
-                      onTap: () => setState(() => _statusCode = option.code),
+                  _filterRow<String>(
+                    title: assemblies
+                        ? tr(context, ru: 'Статус сборки', zh: '集运单状态')
+                        : tr(context, ru: 'Статус трека', zh: '运单状态'),
+                    height: 45,
+                    unfiltered: tr(context, ru: 'Все статусы', zh: '全部状态'),
+                    chosen: _statusCode ?? '',
+                    entries: [
+                      ('', tr(context, ru: 'Любой статус', zh: '任意状态')),
+                      for (final option in statuses.where(
+                        (item) => item.code != null,
+                      ))
+                        (option.code!, option.label),
+                      for (final option in quick.where(
+                        (item) =>
+                            statuses.every((known) => known.code != item.code),
+                      ))
+                        (option.code!, option.label),
+                    ],
+                    change: (value) =>
+                        _statusCode = value.isEmpty ? null : value,
+                  ),
+                  CargoPerforation(
+                    background: design.surface,
+                    height: 10,
+                    lineInset: 12,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 7,
                     ),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        for (final (index, option) in quick.indexed) ...[
+                          if (index > 0)
+                            SizedBox(
+                              width: 1,
+                              height: 42,
+                              child: ColoredBox(color: design.border),
+                            ),
+                          Expanded(
+                            child: _DirectoryQuickStatus(
+                              label: option.label,
+                              asset: index == 0
+                                  ? 'trackFilterWarehouse'
+                                  : 'trackFilterTransit',
+                              selected: _statusCode == option.code,
+                              onTap: () => setState(
+                                () => _statusCode = _statusCode == option.code
+                                    ? null
+                                    : option.code,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          card(
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 1),
+              child: Column(
+                children: [
+                  if (assemblies)
+                    _filterRow<DeliveryInfoMode>(
+                      title: tr(context, ru: 'Доставка', zh: '配送'),
+                      asset: 'assemblyDetailTruck',
+                      unfiltered: '',
+                      chosen: _deliveryInfoMode,
+                      entries: [
+                        (
+                          DeliveryInfoMode.all,
+                          tr(context, ru: 'Любая', zh: '不限'),
+                        ),
+                        (
+                          DeliveryInfoMode.filled,
+                          tr(context, ru: 'Доставка указана', zh: '已填写配送'),
+                        ),
+                        (
+                          DeliveryInfoMode.empty,
+                          tr(context, ru: 'Доставка не указана', zh: '未填写配送'),
+                        ),
+                      ],
+                      change: (value) => _deliveryInfoMode = value,
+                    )
+                  else ...[
+                    _filterRow<ProductInfoMode>(
+                      title: tr(context, ru: 'Данные о товаре', zh: '商品信息'),
+                      chosen: _productInfoMode,
+                      unfiltered: '',
+                      asset: 'trackFilterProduct',
+                      icons: const [
+                        Icons.inventory_2_outlined,
+                        Icons.fact_check_outlined,
+                        Icons.assignment_outlined,
+                      ],
+                      entries: [
+                        (
+                          ProductInfoMode.all,
+                          tr(context, ru: 'Любые данные', zh: '任意信息'),
+                        ),
+                        (
+                          ProductInfoMode.filled,
+                          tr(context, ru: 'Данные заполнены', zh: '已填写'),
+                        ),
+                        (
+                          ProductInfoMode.empty,
+                          tr(context, ru: 'Данные не заполнены', zh: '未填写'),
+                        ),
+                      ],
+                      change: (value) => _productInfoMode = value,
+                    ),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      indent: 10,
+                      endIndent: 10,
+                      color: design.border,
+                    ),
+                    _filterRow<String>(
+                      title: tr(context, ru: 'Фотоотчёт', zh: '照片报告'),
+                      unfiltered: '',
+                      asset: 'trackPhoto',
+                      chosen: _photoRequestStatusCode ?? '',
+                      entries: [
+                        for (final option in photo)
+                          (option.code ?? '', option.label),
+                      ],
+                      change: (value) => _photoRequestStatusCode = value.isEmpty
+                          ? null
+                          : value,
+                    ),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      indent: 10,
+                      endIndent: 10,
+                      color: design.border,
+                    ),
+                    _filterRow<String>(
+                      title: tr(context, ru: 'Вопросы', zh: '问题'),
+                      unfiltered: '',
+                      asset: 'trackQuestion',
+                      chosen: _questionStatusCode ?? '',
+                      entries: [
+                        for (final option in questions)
+                          (option.code ?? '', option.label),
+                      ],
+                      change: (value) =>
+                          _questionStatusCode = value.isEmpty ? null : value,
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 10),
-          if (isAssemblyMode)
-            _TrackFilterSectionCard(
-              icon: Icons.local_shipping_rounded,
-              title: 'Данные доставки',
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _FilterChipButton(
-                    label: 'Все',
-                    selected: _deliveryInfoMode == DeliveryInfoMode.all,
-                    onTap: () => setState(
-                      () => _deliveryInfoMode = DeliveryInfoMode.all,
-                    ),
-                  ),
-                  _FilterChipButton(
-                    label: 'Заполнены',
-                    selected: _deliveryInfoMode == DeliveryInfoMode.filled,
-                    onTap: () => setState(
-                      () => _deliveryInfoMode = DeliveryInfoMode.filled,
-                    ),
-                  ),
-                  _FilterChipButton(
-                    label: 'Не заполнены',
-                    selected: _deliveryInfoMode == DeliveryInfoMode.empty,
-                    onTap: () => setState(
-                      () => _deliveryInfoMode = DeliveryInfoMode.empty,
-                    ),
-                  ),
-                ],
-              ),
-            )
-          else ...[
-            _TrackFilterSectionCard(
-              icon: Icons.inventory_2_rounded,
-              title: 'О товаре',
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _FilterChipButton(
-                    label: 'Все',
-                    selected: _productInfoMode == ProductInfoMode.all,
-                    onTap: () =>
-                        setState(() => _productInfoMode = ProductInfoMode.all),
-                  ),
-                  _FilterChipButton(
-                    label: 'Заполнено',
-                    selected: _productInfoMode == ProductInfoMode.filled,
-                    onTap: () => setState(
-                      () => _productInfoMode = ProductInfoMode.filled,
-                    ),
-                  ),
-                  _FilterChipButton(
-                    label: 'Пусто',
-                    selected: _productInfoMode == ProductInfoMode.empty,
-                    onTap: () => setState(
-                      () => _productInfoMode = ProductInfoMode.empty,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            _TrackFilterSectionCard(
-              icon: Icons.photo_camera_rounded,
-              title: 'Фотоотчёт',
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final option in photoRequestOptions)
-                    _FilterChipButton(
-                      label: option.label,
-                      selected: option.code == _photoRequestStatusCode,
-                      onTap: () =>
-                          setState(() => _photoRequestStatusCode = option.code),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            _TrackFilterSectionCard(
-              icon: Icons.help_rounded,
-              title: 'Вопросы',
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final option in questionOptions)
-                    _FilterChipButton(
-                      label: option.label,
-                      selected: option.code == _questionStatusCode,
-                      onTap: () =>
-                          setState(() => _questionStatusCode = option.code),
-                    ),
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -6791,7 +5822,12 @@ class _TrackFiltersSheetState extends State<_TrackFiltersSheet> {
     for (final status in statuses) {
       if (status.code.isEmpty || added.contains(status.code)) continue;
       added.add(status.code);
-      options.add(_StatusOption(code: status.code, label: status.nameRu));
+      options.add(
+        _StatusOption(
+          code: status.code,
+          label: _trackFilterStatusLabel(context, status),
+        ),
+      );
     }
 
     for (final track in widget.tracks) {
@@ -6837,7 +5873,12 @@ class _TrackFiltersSheetState extends State<_TrackFiltersSheet> {
     for (final status in statuses) {
       if (status.code.isEmpty || added.contains(status.code)) continue;
       added.add(status.code);
-      options.add(_StatusOption(code: status.code, label: status.nameRu));
+      options.add(
+        _StatusOption(
+          code: status.code,
+          label: _trackFilterStatusLabel(context, status),
+        ),
+      );
     }
 
     for (final entry in fallbackStatuses.entries) {
@@ -6897,13 +5938,14 @@ class _TrackFilterSectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: design.inset,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
+        border: Border.all(color: design.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -6914,10 +5956,10 @@ class _TrackFilterSectionCard extends StatelessWidget {
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: context.brandPrimary.withValues(alpha: 0.10),
+                  color: design.muted,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(icon, color: context.brandPrimary, size: 17),
+                child: Icon(icon, color: design.ink, size: 17),
               ),
               const SizedBox(width: 9),
               Expanded(
@@ -6925,8 +5967,8 @@ class _TrackFilterSectionCard extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: design.ink,
                     fontFamily: 'Gilroy',
                     fontSize: 14.5,
                     height: 1.05,
@@ -6953,14 +5995,15 @@ class _TrackDetailEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     return Container(
       width: double.infinity,
       constraints: const BoxConstraints(minHeight: 132),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: design.inset,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
+        border: Border.all(color: design.border),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -6969,17 +6012,17 @@ class _TrackDetailEmptyState extends StatelessWidget {
             width: 46,
             height: 46,
             decoration: BoxDecoration(
-              color: context.brandPrimary.withValues(alpha: 0.10),
+              color: design.muted,
               borderRadius: BorderRadius.circular(16),
             ),
-            child: Icon(icon, color: context.brandPrimary, size: 23),
+            child: Icon(icon, color: design.ink, size: 23),
           ),
           const SizedBox(height: 11),
           Text(
             text,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
+            style: TextStyle(
+              color: design.secondary,
               fontFamily: 'Gilroy',
               fontSize: 13.5,
               height: 1.25,
@@ -7020,7 +6063,7 @@ class _TrackSheetNoticeCard extends StatelessWidget {
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.72),
+              color: context.appSurface(Colors.white).withValues(alpha: 0.72),
               borderRadius: BorderRadius.circular(13),
             ),
             child: Icon(icon, color: color, size: 18),
@@ -7059,13 +6102,14 @@ class _TrackSheetMetaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: design.inset,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
+        border: Border.all(color: design.border),
       ),
       child: Row(
         children: [
@@ -7073,10 +6117,10 @@ class _TrackSheetMetaCard extends StatelessWidget {
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: context.brandPrimary.withValues(alpha: 0.10),
+              color: design.muted,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(icon, color: context.brandPrimary, size: 19),
+            child: Icon(icon, color: design.ink, size: 19),
           ),
           const SizedBox(width: 11),
           Expanded(
@@ -7085,8 +6129,8 @@ class _TrackSheetMetaCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: design.secondary,
                     fontFamily: 'Gilroy',
                     fontSize: 12.2,
                     height: 1,
@@ -7098,8 +6142,8 @@ class _TrackSheetMetaCard extends StatelessWidget {
                   value,
                   maxLines: valueMaxLines,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: design.ink,
                     fontFamily: 'Gilroy',
                     fontSize: 15.5,
                     height: 1.05,
@@ -7110,67 +6154,6 @@ class _TrackSheetMetaCard extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _FilterChipButton extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _FilterChipButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(999),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-          decoration: BoxDecoration(
-            gradient: selected ? context.brandGradient : null,
-            color: selected ? null : Colors.white,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: selected
-                  ? context.brandPrimary.withValues(alpha: 0.18)
-                  : Colors.black.withValues(alpha: 0.045),
-            ),
-            boxShadow: selected
-                ? [
-                    BoxShadow(
-                      color: context.brandPrimary.withValues(alpha: 0.16),
-                      blurRadius: 12,
-                      spreadRadius: -8,
-                      offset: const Offset(0, 7),
-                    ),
-                  ]
-                : null,
-          ),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontFamily: 'Gilroy',
-              fontSize: 12.8,
-              height: 1,
-              fontWeight: FontWeight.w900,
-              color: selected ? Colors.white : AppColors.textSecondary,
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -7191,7 +6174,8 @@ class _TrackSheetPrimaryButton extends TrackSheetPrimaryButton {
     required super.label,
     required super.icon,
     required super.onTap,
-  });
+    super.showIcon,
+  }) : super(cargo: true);
 }
 
 class _TrackSheetSecondaryButton extends StatelessWidget {
@@ -7202,89 +6186,15 @@ class _TrackSheetSecondaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          height: 48,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: context.brandPrimary.withValues(alpha: 0.24),
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: context.brandPrimary,
-              fontFamily: 'Gilroy',
-              fontSize: 14,
-              height: 1,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TrackSheetCompactAction extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  const _TrackSheetCompactAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = context.brandPrimary;
+    final design = CargoDesign(context);
     return SizedBox(
-      width: 132,
-      height: 64,
-      child: Material(
-        color: accent.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(18),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: accent.withValues(alpha: 0.18)),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 19, color: accent),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 2,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: accent,
-                      fontFamily: 'Gilroy',
-                      fontSize: 12.5,
-                      height: 1.05,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+      width: double.infinity,
+      child: OutlinedButton(
+        onPressed: onTap,
+        style: design.outline(radius: 12, height: 48),
+        child: Text(
+          label,
+          style: design.text(14, FontWeight.w800, lineHeight: 18),
         ),
       ),
     );
@@ -7300,9 +6210,12 @@ class _AssemblyCompactCard extends StatelessWidget {
   final int trackCount;
   final int boxCount;
   final bool hasDelivery;
+  final bool cargoStyle;
+  final String deliveryLabel;
   final bool canEditDelivery;
   final ValueChanged<int> onOpen;
   final VoidCallback onDelivery;
+  final VoidCallback onOpenStatus;
 
   const _AssemblyCompactCard({
     this.trainingTargets = const {},
@@ -7313,9 +6226,12 @@ class _AssemblyCompactCard extends StatelessWidget {
     required this.trackCount,
     required this.boxCount,
     required this.hasDelivery,
+    required this.cargoStyle,
+    required this.deliveryLabel,
     required this.canEditDelivery,
     required this.onOpen,
     required this.onDelivery,
+    required this.onOpenStatus,
   });
 
   @override
@@ -7323,6 +6239,9 @@ class _AssemblyCompactCard extends StatelessWidget {
     final accent = context.brandPrimary;
     String? target(String id) => trainingTargets.contains(id) ? id : null;
     return ClientTrackCompactCard(
+      cargoStyle: cargoStyle,
+      cargoAssembly: cargoStyle,
+      onOpenStatus: onOpenStatus,
       trainingOpenId: target('assembly.open'),
       trainingStatusId: target('assembly.status'),
       trackNumber: number,
@@ -7344,7 +6263,7 @@ class _AssemblyCompactCard extends StatelessWidget {
           title: 'Треки',
           value: '$trackCount',
           label: 'Треки',
-          color: trackCount > 0 ? accent : AppColors.textSecondary,
+          color: trackCount > 0 ? accent : context.appSecondaryInk,
           tabIndex: 4,
         ),
         ClientTrackIndicator(
@@ -7353,16 +6272,22 @@ class _AssemblyCompactCard extends StatelessWidget {
           title: 'Места',
           value: '$boxCount',
           label: 'Места',
-          color: boxCount > 0 ? Colors.green : AppColors.textSecondary,
+          color: boxCount > 0 ? Colors.green : context.appSecondaryInk,
           tabIndex: 3,
         ),
         ClientTrackIndicator(
           icon: Icons.local_shipping_rounded,
           trainingTargetId: target('assembly.delivery'),
           title: 'Доставка',
-          value: hasDelivery ? 'Выбрана' : '',
+          value: cargoStyle
+              ? deliveryLabel.isEmpty && canEditDelivery
+                    ? tr(context, ru: 'Выбрать', zh: '选择')
+                    : deliveryLabel
+              : hasDelivery
+              ? 'Выбрана'
+              : '',
           label: 'Доставка',
-          color: hasDelivery ? Colors.green : AppColors.textSecondary,
+          color: hasDelivery ? Colors.green : context.appSecondaryInk,
           tabIndex: 2,
         ),
       ],
@@ -7378,244 +6303,6 @@ class _AssemblyCompactCard extends StatelessWidget {
   }
 }
 
-typedef _InlineAssemblyDeliverySaver =
-    Future<bool> Function({
-      required String deliveryMethod,
-      String? recipientName,
-      String? recipientPhone,
-      String? recipientCity,
-      String? transportCompanyName,
-    });
-
-class _AssemblyDeliveryEditor extends StatefulWidget {
-  final TrackAssembly assembly;
-  final _InlineAssemblyDeliverySaver onSave;
-
-  const _AssemblyDeliveryEditor({required this.assembly, required this.onSave});
-
-  @override
-  State<_AssemblyDeliveryEditor> createState() =>
-      _AssemblyDeliveryEditorState();
-}
-
-class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
-  late String? _selectedMethod;
-  late final TextEditingController _nameController;
-  late final TextEditingController _cityController;
-  late final TextEditingController _transportCompanyController;
-  late final PhoneController _phoneController;
-  bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedMethod = widget.assembly.deliveryMethod;
-    _nameController = TextEditingController(
-      text: widget.assembly.recipientName ?? '',
-    );
-    _cityController = TextEditingController(
-      text: widget.assembly.recipientCity ?? '',
-    );
-    _transportCompanyController = TextEditingController(
-      text: widget.assembly.transportCompanyName ?? '',
-    );
-    _phoneController = PhoneController(
-      initialValue:
-          PhoneInputField.parse(widget.assembly.recipientPhone) ??
-          const PhoneNumber(isoCode: IsoCode.RU, nsn: ''),
-    );
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _cityController.dispose();
-    _transportCompanyController.dispose();
-    _phoneController.dispose();
-    super.dispose();
-  }
-
-  void _showError(String message) {
-    _showStyledSnackBar(context, message, isError: true);
-  }
-
-  Future<void> _save() async {
-    final method = _selectedMethod;
-    if (!widget.assembly.canEditDelivery || method == null || _saving) return;
-    if (method == 'transport_company') {
-      if (_nameController.text.trim().isEmpty) {
-        _showError(tr(context, ru: 'Укажите ФИО получателя', zh: '请输入收货人姓名'));
-        return;
-      }
-      final phone = _phoneController.value;
-      if (phone.nsn.trim().isEmpty) {
-        _showError(
-          tr(context, ru: 'Укажите телефон получателя', zh: '请输入收货人电话'),
-        );
-        return;
-      }
-      if (!phone.isValid()) {
-        _showError(
-          tr(
-            context,
-            ru: 'Введите корректный номер телефона',
-            zh: '请输入有效的电话号码',
-          ),
-        );
-        return;
-      }
-      if (_cityController.text.trim().isEmpty) {
-        _showError(tr(context, ru: 'Укажите город получателя', zh: '请输入收货城市'));
-        return;
-      }
-    }
-
-    FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _saving = true);
-    await widget.onSave(
-      deliveryMethod: method,
-      recipientName: _nameController.text.trim(),
-      recipientPhone: _phoneController.value.international,
-      recipientCity: _cityController.text.trim(),
-      transportCompanyName: _transportCompanyController.text.trim(),
-    );
-    if (!mounted) return;
-    setState(() => _saving = false);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final canEditDelivery = widget.assembly.canEditDelivery;
-    final isTransport = _selectedMethod == 'transport_company';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!canEditDelivery) ...[
-          _TrackSheetNoticeCard(
-            icon: Icons.lock_outline_rounded,
-            text: tr(
-              context,
-              ru: 'Сборка уже доставлена. Способ получения и данные получателя доступны только для просмотра.',
-              zh: '集运单已送达。收货方式和收件人信息仅可查看。',
-            ),
-            color: AppColors.textSecondary,
-          ),
-          const SizedBox(height: 12),
-        ],
-        _TrackFilterSectionCard(
-          icon: Icons.delivery_dining_rounded,
-          title: tr(context, ru: 'Вариант получения', zh: '收货方式'),
-          child: Column(
-            children: [
-              _DeliveryOptionCard(
-                key: const ValueKey('assembly-delivery-option-self_pickup'),
-                title: tr(context, ru: 'Самовывоз', zh: '自提'),
-                subtitle: tr(
-                  context,
-                  ru: 'Забрать груз на терминале склада',
-                  zh: '前往仓库站点提货',
-                ),
-                icon: Icons.storefront_rounded,
-                isSelected: _selectedMethod == 'self_pickup',
-                enabled: canEditDelivery,
-                onTap: () => setState(() => _selectedMethod = 'self_pickup'),
-              ),
-              const SizedBox(height: 10),
-              _DeliveryOptionCard(
-                key: const ValueKey(
-                  'assembly-delivery-option-transport_company',
-                ),
-                title: tr(context, ru: 'Транспортная компания', zh: '物流公司'),
-                subtitle: tr(
-                  context,
-                  ru: 'Передадим груз выбранной ТК',
-                  zh: '将货物交给您选择的物流公司',
-                ),
-                icon: Icons.local_shipping_rounded,
-                isSelected: isTransport,
-                enabled: canEditDelivery,
-                onTap: () =>
-                    setState(() => _selectedMethod = 'transport_company'),
-              ),
-            ],
-          ),
-        ),
-        if (_selectedMethod == 'self_pickup') ...[
-          const SizedBox(height: 12),
-          _TrackSheetNoticeCard(
-            icon: Icons.warning_amber_rounded,
-            text: tr(
-              context,
-              ru: 'Доступ на терминал платный. Для уточнения условий свяжитесь с поддержкой.',
-              zh: '进入站点需付费，详情请联系客服。',
-            ),
-            color: Colors.amber.shade800,
-          ),
-        ],
-        if (isTransport) ...[
-          const SizedBox(height: 12),
-          _TrackFilterSectionCard(
-            icon: Icons.apartment_rounded,
-            title: tr(context, ru: 'Транспортная компания', zh: '物流公司'),
-            child: _outlinedInput(
-              context,
-              _transportCompanyController,
-              hint: tr(
-                context,
-                ru: 'Название ТК (СДЭК, ПЭК и т. д.)',
-                zh: '物流公司名称（如СДЭК、ПЭК等）',
-              ),
-              enabled: canEditDelivery,
-            ),
-          ),
-          const SizedBox(height: 12),
-          _TrackFilterSectionCard(
-            icon: Icons.person_rounded,
-            title: tr(context, ru: 'Данные получателя', zh: '收货人信息'),
-            child: Column(
-              children: [
-                _outlinedInput(
-                  context,
-                  _nameController,
-                  hint: tr(context, ru: 'ФИО получателя', zh: '收货人姓名'),
-                  enabled: canEditDelivery,
-                ),
-                const SizedBox(height: 10),
-                PhoneInputField(
-                  controller: _phoneController,
-                  gradientFrame: true,
-                  enabled: canEditDelivery,
-                  isRequired: true,
-                  hintText: tr(context, ru: 'Телефон получателя', zh: '收货人电话'),
-                  textInputAction: TextInputAction.next,
-                ),
-                const SizedBox(height: 10),
-                _outlinedInput(
-                  context,
-                  _cityController,
-                  hint: tr(context, ru: 'Город', zh: '城市'),
-                  textInputAction: TextInputAction.done,
-                  enabled: canEditDelivery,
-                ),
-              ],
-            ),
-          ),
-        ],
-        if (canEditDelivery) ...[
-          const SizedBox(height: 12),
-          _TrackSheetPrimaryButton(
-            label: _saving
-                ? tr(context, ru: 'Сохраняем…', zh: '正在保存…')
-                : tr(context, ru: 'Сохранить доставку', zh: '保存收货方式'),
-            icon: Icons.check_rounded,
-            onTap: _selectedMethod == null || _saving ? null : _save,
-          ),
-        ],
-      ],
-    );
-  }
-}
-
 class _AssemblyDetailTabs extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelected;
@@ -7625,73 +6312,21 @@ class _AssemblyDetailTabs extends StatelessWidget {
     required this.onSelected,
   });
 
-  static const labels = ['Основное', 'Видео', 'Доставка', 'Места', 'Треки'];
-
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF5F5F7),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (var index = 0; index < labels.length; index++) ...[
-              if (index > 0) const SizedBox(width: 6),
-              TrainingTarget(
-                id: 'assembly.tab.${const ['main', 'video', 'delivery', 'places', 'tracks'][index]}',
-                onActivate: selectedIndex != index
-                    ? () => onSelected(index)
-                    : null,
-                child: _AssemblyDetailTabButton(
-                  label: labels[index],
-                  selected: selectedIndex == index,
-                  onTap: () => onSelected(index),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AssemblyDetailTabButton extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _AssemblyDetailTabButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? context.brandPrimary : Colors.transparent,
-      borderRadius: BorderRadius.circular(15),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(15),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: selected ? Colors.white : AppColors.textSecondary,
-              fontFamily: 'Gilroy',
-              fontSize: 13,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ),
-      ),
+    final tabs = [
+      (0, 'main', tr(context, ru: 'Основное', zh: '基本')),
+      (2, 'delivery', tr(context, ru: 'Доставка', zh: '配送')),
+      (3, 'places', tr(context, ru: 'Места', zh: '件数')),
+      (4, 'tracks', tr(context, ru: 'Треки', zh: '运单')),
+    ];
+    return CargoTrackTabs(
+      tabs: [
+        for (final (index, name, label) in tabs)
+          (index: index, label: label, key: null, target: 'assembly.tab.$name'),
+      ],
+      selected: selectedIndex,
+      onSelected: onSelected,
     );
   }
 }
@@ -7952,6 +6587,7 @@ typedef _AssemblyDeliverySaver =
     Future<bool> Function(
       TrackAssembly assembly, {
       required String deliveryMethod,
+      required int? deliveryDeclaredValueKopeks,
       String? recipientName,
       String? recipientPhone,
       String? recipientCity,
@@ -7960,6 +6596,7 @@ typedef _AssemblyDeliverySaver =
 
 class _TrackGroupCard extends StatefulWidget {
   final bool trackUsage;
+  final Widget Function(VoidCallback openDetails)? detailTriggerBuilder;
   final TrackAssembly? assembly;
   final List<TrackItem> tracks;
   final List<TrackStatus> trackStatuses;
@@ -7987,7 +6624,7 @@ class _TrackGroupCard extends StatefulWidget {
   final ValueChanged<TrackItem> onEditComment;
   final Future<bool> Function(TrackItem track, String comment) onSaveComment;
   final ValueChanged<TrackItem> onEditProduct;
-  final Future<bool> Function(
+  final Future<List<String>?> Function(
     TrackItem track,
     String name,
     int quantity,
@@ -8024,6 +6661,7 @@ class _TrackGroupCard extends StatefulWidget {
 
   const _TrackGroupCard({
     required this.trackUsage,
+    this.detailTriggerBuilder,
     this.trainingTargets = const {},
     required this.assembly,
     required this.tracks,
@@ -8113,7 +6751,8 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
   void _showTrackStatusTimeline(BuildContext context, TrackItem track) {
     showStatusTimelineSheet(
       context: context,
-      title: 'Статус трека',
+      title: tr(context, ru: 'История статусов', zh: '状态记录'),
+      cargoSubtitle: track.code,
       currentStatusCode: track.statusCode,
       currentStatusName: track.status,
       currentStatusColor: parseHexColor(track.statusColor),
@@ -8128,7 +6767,9 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
   ) {
     showStatusTimelineSheet(
       context: context,
-      title: 'Статус сборки',
+      title: tr(context, ru: 'История статусов', zh: '状态记录'),
+      cargoSubtitle: assembly.number,
+      assembly: true,
       currentStatusCode: assembly.status,
       currentStatusName: assembly.statusName?.isNotEmpty == true
           ? assembly.statusName!
@@ -8141,6 +6782,20 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
 
   @override
   Widget build(BuildContext context) {
+    final detailTriggerBuilder = widget.detailTriggerBuilder;
+    if (detailTriggerBuilder != null) {
+      final assembly = widget.assembly;
+      return detailTriggerBuilder(
+        assembly != null
+            ? () => _showAssemblyDetailSheet(context, assembly)
+            : () => _showTrackDetailSheet(
+                context,
+                track: widget.tracks.first,
+                embeddedInAssembly: false,
+              ),
+      );
+    }
+
     final df = DateFormat('dd MMM yyyy', 'ru');
     final groupQuestion = widget.assembly != null
         ? (widget.groupQuestions[widget.assembly!.id.toString()] ?? '')
@@ -8216,7 +6871,9 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                       widget.assembly!.name!.isNotEmpty)
                     Text(
                       widget.assembly!.name!,
-                      style: const TextStyle(color: Colors.black54),
+                      style: TextStyle(
+                        color: context.appForeground(Colors.black54),
+                      ),
                     ),
                   // Отображение тарифа, упаковки, страховки и доставки
                   if (widget.assembly!.tariffName != null ||
@@ -8238,10 +6895,10 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                         children: [
                           Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.settings_outlined,
                                 size: 16,
-                                color: Colors.black54,
+                                color: context.appForeground(Colors.black54),
                               ),
                               const SizedBox(width: 6),
                               const Text(
@@ -8257,7 +6914,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                     ? Icons.expand_less
                                     : Icons.expand_more,
                                 size: 20,
-                                color: Colors.black54,
+                                color: context.appForeground(Colors.black54),
                               ),
                             ],
                           ),
@@ -8275,16 +6932,20 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                           null) ...[
                                         Row(
                                           children: [
-                                            const Icon(
+                                            Icon(
                                               Icons.local_shipping_outlined,
                                               size: 16,
-                                              color: Colors.black54,
+                                              color: context.appForeground(
+                                                Colors.black54,
+                                              ),
                                             ),
                                             const SizedBox(width: 6),
-                                            const Text(
+                                            Text(
                                               'Тариф: ',
                                               style: TextStyle(
-                                                color: Colors.black54,
+                                                color: context.appForeground(
+                                                  Colors.black54,
+                                                ),
                                                 fontSize: 13,
                                               ),
                                             ),
@@ -8311,16 +6972,20 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
-                                            const Icon(
+                                            Icon(
                                               Icons.inventory_2_outlined,
                                               size: 16,
-                                              color: Colors.black54,
+                                              color: context.appForeground(
+                                                Colors.black54,
+                                              ),
                                             ),
                                             const SizedBox(width: 6),
-                                            const Text(
+                                            Text(
                                               'Упаковка: ',
                                               style: TextStyle(
-                                                color: Colors.black54,
+                                                color: context.appForeground(
+                                                  Colors.black54,
+                                                ),
                                                 fontSize: 13,
                                               ),
                                             ),
@@ -8363,7 +7028,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                             Icon(
                                               Icons.inventory_2_outlined,
                                               size: 16,
-                                              color: context.brandPrimary,
+                                              color: context.brandInk,
                                             ),
                                             const SizedBox(width: 6),
                                             Expanded(
@@ -8412,10 +7077,12 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                               color: Colors.blue,
                                             ),
                                             const SizedBox(width: 6),
-                                            const Text(
+                                            Text(
                                               'Страховка: ',
                                               style: TextStyle(
-                                                color: Colors.black54,
+                                                color: context.appForeground(
+                                                  Colors.black54,
+                                                ),
                                                 fontSize: 13,
                                               ),
                                             ),
@@ -8492,9 +7159,12 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                                     const SizedBox(height: 2),
                                                     Text(
                                                       '${widget.assembly!.recipientName}',
-                                                      style: const TextStyle(
+                                                      style: TextStyle(
                                                         fontSize: 12,
-                                                        color: Colors.black87,
+                                                        color: context
+                                                            .appForeground(
+                                                              Colors.black87,
+                                                            ),
                                                       ),
                                                     ),
                                                     if (widget
@@ -8505,9 +7175,12 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                                         widget
                                                             .assembly!
                                                             .recipientPhone!,
-                                                        style: const TextStyle(
+                                                        style: TextStyle(
                                                           fontSize: 12,
-                                                          color: Colors.black54,
+                                                          color: context
+                                                              .appForeground(
+                                                                Colors.black54,
+                                                              ),
                                                         ),
                                                       ),
                                                     if (widget
@@ -8518,9 +7191,12 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                                         widget
                                                             .assembly!
                                                             .recipientCity!,
-                                                        style: const TextStyle(
+                                                        style: TextStyle(
                                                           fontSize: 12,
-                                                          color: Colors.black54,
+                                                          color: context
+                                                              .appForeground(
+                                                                Colors.black54,
+                                                              ),
                                                         ),
                                                       ),
                                                   ],
@@ -8555,7 +7231,9 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                               width: double.infinity,
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.96),
+                                color: context
+                                    .appSurface(Colors.white)
+                                    .withValues(alpha: 0.96),
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
                                   color: Colors.orange.withValues(alpha: 0.22),
@@ -8584,13 +7262,15 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
-                                            const Text(
+                                            Text(
                                               'Вопрос по сборке',
                                               style: TextStyle(
                                                 fontFamily: 'Gilroy',
                                                 fontWeight: FontWeight.w800,
                                                 fontSize: 14,
-                                                color: Color(0xFF2F2F2F),
+                                                color: context.appForeground(
+                                                  const Color(0xFF2F2F2F),
+                                                ),
                                               ),
                                             ),
                                             if (groupQuestionCreated !=
@@ -8598,11 +7278,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                               const SizedBox(height: 3),
                                               Text(
                                                 'Создан: ${df.format(groupQuestionCreated)}',
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontFamily: 'Gilroy',
                                                   fontSize: 12,
                                                   fontWeight: FontWeight.w600,
-                                                  color: Colors.black45,
+                                                  color: context.appForeground(
+                                                    Colors.black45,
+                                                  ),
                                                 ),
                                               ),
                                             ],
@@ -8654,10 +7336,10 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                             padding: const EdgeInsets.only(bottom: 8),
                             child: Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.inventory_2_outlined,
                                   size: 16,
-                                  color: Colors.black54,
+                                  color: context.appForeground(Colors.black54),
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
@@ -8677,7 +7359,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                       ? Icons.expand_less
                                       : Icons.expand_more,
                                   size: 20,
-                                  color: Colors.black54,
+                                  color: context.appForeground(Colors.black54),
                                 ),
                               ],
                             ),
@@ -8715,10 +7397,10 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.local_shipping_outlined,
                       size: 16,
-                      color: Colors.black54,
+                      color: context.appForeground(Colors.black54),
                     ),
                     const SizedBox(width: 6),
                     Text(
@@ -8734,7 +7416,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                     Icon(
                       _showTracks ? Icons.expand_less : Icons.expand_more,
                       size: 20,
-                      color: Colors.black54,
+                      color: context.appForeground(Colors.black54),
                     ),
                   ],
                 ),
@@ -8907,10 +7589,10 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                             ],
                             Expanded(
                               child: GestureDetector(
-                                onTap: () => _copyTrackCode(
+                                onTap: () => _showTrackDetailSheet(
                                   context,
-                                  track.code,
-                                  compactToast: true,
+                                  track: track,
+                                  embeddedInAssembly: widget.assembly != null,
                                 ),
                                 child: Padding(
                                   padding: const EdgeInsets.only(right: 8),
@@ -8950,7 +7632,9 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                         const SizedBox(height: 2),
                         Text(
                           df.format(track.date),
-                          style: const TextStyle(color: Colors.black54),
+                          style: TextStyle(
+                            color: context.appForeground(Colors.black54),
+                          ),
                         ),
                         if (hasProductInfo) ...[
                           const SizedBox(height: 8),
@@ -9113,7 +7797,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     );
     final statusColor =
         parseHexColor(track.statusColor) ?? context.brandPrimary;
-    final indicatorMuted = AppColors.textSecondary;
+    final indicatorMuted = context.appSecondaryInk;
     final successColor = const Color(0xFF168A5B);
     final warningColor = const Color(0xFFD97706);
     String? target(String id) =>
@@ -9134,6 +7818,11 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
         icon: photoDone
             ? Icons.photo_library_rounded
             : Icons.photo_library_outlined,
+        photoState: photoDone
+            ? ClientTrackPhotoState.ready
+            : photoPending
+            ? ClientTrackPhotoState.requested
+            : null,
         trainingTargetId: target('track.photos'),
         title: 'Фото',
         value: photoDone
@@ -9219,17 +7908,24 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     ];
 
     return ClientTrackCompactCard(
+      cargoStyle: widget.allowSelection && !embeddedInAssembly,
+      onOpenStatus: () => _showTrackStatusTimeline(context, track),
       trainingOpenId: target('track.open'),
       trainingStatusId: target('track.status'),
       trainingSelectionId: target('tracks.selection'),
       trackNumber: track.code,
       status: track.status,
-      statusColor: statusColor,
+      statusColor: widget.allowSelection && !embeddedInAssembly
+          ? CargoDesign(
+              context,
+            ).statusInk(track.statusCode, fallback: statusColor)
+          : statusColor,
       productName: productInfoName,
       selectable: canShowCheckbox,
       selected: isSelected,
       onToggleSelection: canShowCheckbox ? () => widget.onToggle(track) : null,
       onCopyTrack: () => _copyTrackCode(context, track.code),
+      showCopyAction: false,
       onOpenDetails: (tab) => _showTrackDetailSheet(
         context,
         track: track,
@@ -9251,10 +7947,25 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
       status: assembly.statusName?.isNotEmpty == true
           ? assembly.statusName!
           : assembly.status,
-      statusColor: statusColor,
+      statusColor: widget.allowSelection
+          ? CargoDesign(
+              context,
+            ).statusInk(assembly.status, fallback: statusColor)
+          : statusColor,
       trackCount: assembly.trackCount ?? widget.tracks.length,
       boxCount: assembly.boxes.length,
       hasDelivery: assembly.deliveryMethod != null,
+      cargoStyle: widget.allowSelection,
+      deliveryLabel: switch (assembly.deliveryMethod) {
+        'self_pickup' => tr(context, ru: 'Самовывоз', zh: '自提'),
+        'transport_company' => tr(
+          context,
+          ru: 'Транспортная компания',
+          zh: '物流公司',
+        ),
+        _ => '',
+      },
+      onOpenStatus: () => _showAssemblyStatusTimeline(context, assembly),
       canEditDelivery: assembly.canEditDelivery,
       onOpen: (tab) =>
           _showAssemblyDetailSheet(context, assembly, initialTab: tab),
@@ -9273,97 +7984,45 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     final dateFormat = DateFormat('dd.MM.yyyy', 'ru');
     var isConfirmingReceipt = false;
 
-    await showBlurredModalBottomSheet<void>(
+    await showCargoTrackSheet<void>(
       context: context,
-      useRootNavigator: true,
       isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
       builder: (sheetContext) => StatefulBuilder(
         builder: (sheetContext, setSheetState) {
           // This root modal can outlive the card that opened it.
           final context = sheetContext;
+          final design = CargoDesign(context);
           Widget carrierTracking() => ClientCarrierTrackingPanel(
             target: (assemblyId: assembly.id, invoiceId: null),
             boxes: assembly.boxes,
-            sectionBuilder: (context, child) => _TrackFilterSectionCard(
-              icon: Icons.local_shipping_outlined,
-              title: tr(context, ru: 'Движение груза', zh: '货物运输动态'),
-              child: child,
-            ),
           );
           Widget mainTab() => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TrainingTarget(
                 id: 'assembly.status.details',
-                child: Material(
-                  color: Colors.transparent,
-                  borderRadius: BorderRadius.circular(18),
-                  child: InkWell(
-                    onTap: () => _showAssemblyStatusTimeline(context, assembly),
-                    borderRadius: BorderRadius.circular(18),
-                    child: _TrackSheetMetaCard(
-                      icon: Icons.inventory_2_rounded,
-                      title: 'Текущий статус',
-                      value: assembly.statusName?.isNotEmpty == true
-                          ? assembly.statusName!
-                          : assembly.status,
-                    ),
+                child: _TrackDetailOverview(
+                  assembly: true,
+                  statusCode: assembly.status,
+                  status: assembly.statusName?.isNotEmpty == true
+                      ? assembly.statusName!
+                      : assembly.status,
+                  statusColor: CargoDesign(context).statusInk(
+                    assembly.status,
+                    fallback: parseHexColor(assembly.statusColor),
                   ),
+                  added: createdAt == null ? '—' : dateFormat.format(createdAt),
+                  updated: updatedAt == null
+                      ? '—'
+                      : dateFormat.format(updatedAt),
+                  onHistory: () =>
+                      _showAssemblyStatusTimeline(context, assembly),
                 ),
-              ),
-              const SizedBox(height: 10),
-              carrierTracking(),
-              Row(
-                children: [
-                  Expanded(
-                    child: _TrackSheetMetaCard(
-                      icon: Icons.add_circle_outline_rounded,
-                      title: 'Добавлена',
-                      value: createdAt == null
-                          ? '—'
-                          : dateFormat.format(createdAt),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _TrackSheetMetaCard(
-                      icon: Icons.update_rounded,
-                      title: 'Обновлена',
-                      value: updatedAt == null
-                          ? '—'
-                          : dateFormat.format(updatedAt),
-                    ),
-                  ),
-                ],
               ),
               const SizedBox(height: 12),
-              _TrackSheetMetaCard(
-                icon: Icons.label_outline_rounded,
-                title: 'Название сборки',
-                value: assembly.name?.trim().isNotEmpty == true
-                    ? assembly.name!.trim()
-                    : '—',
-              ),
-              if (assembly.tariffName != null ||
-                  assembly.packagingTypes.isNotEmpty ||
-                  assembly.hasFragileGoods ||
-                  assembly.placePreference != 'unspecified') ...[
-                const SizedBox(height: 12),
-                _TrackFilterSectionCard(
-                  icon: Icons.inventory_2_outlined,
-                  title: 'Упаковка и тариф',
-                  child: _buildAssemblyPackingBlock(context, assembly),
-                ),
-              ],
+              carrierTracking(),
+              _buildAssemblyPackingBlock(context, assembly),
             ],
-          );
-
-          Widget videoTab() => AssemblyScanSessionsSection(
-            assemblyId: assembly.id,
-            assemblyNumber: assembly.number,
           );
 
           Widget deliveryTab() => _AssemblyDeliveryEditor(
@@ -9371,6 +8030,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
             onSave:
                 ({
                   required deliveryMethod,
+                  required deliveryDeclaredValueKopeks,
                   recipientName,
                   recipientPhone,
                   recipientCity,
@@ -9378,6 +8038,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                 }) => widget.onSaveDelivery(
                   assembly,
                   deliveryMethod: deliveryMethod,
+                  deliveryDeclaredValueKopeks: deliveryDeclaredValueKopeks,
                   recipientName: recipientName,
                   recipientPhone: recipientPhone,
                   recipientCity: recipientCity,
@@ -9392,7 +8053,6 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                 )
               : Column(
                   children: [
-                    carrierTracking(),
                     for (var i = 0; i < assembly.boxes.length; i++) ...[
                       if (i > 0) const SizedBox(height: 14),
                       _buildAssemblyBoxRow(
@@ -9406,22 +8066,62 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                 );
 
           Widget tracksTab() => widget.tracks.isEmpty
-              ? const _TrackDetailEmptyState(
+              ? _TrackDetailEmptyState(
                   icon: Icons.local_shipping_outlined,
-                  text: 'В сборке пока нет трек-номеров',
+                  text: (assembly.trackCount ?? 0) > 0
+                      ? tr(
+                          sheetContext,
+                          ru: 'Не удалось загрузить трек-номера сборки',
+                          zh: '无法加载集运包裹的运单号',
+                        )
+                      : tr(
+                          sheetContext,
+                          ru: 'В сборке пока нет трек-номеров',
+                          zh: '集运包裹暂时没有运单号',
+                        ),
                 )
-              : _AssemblyTracksGrid(
-                  tracks: widget.tracks,
-                  itemBuilder: (track) => _buildTrackCard(
-                    context,
-                    DateFormat('dd MMM yyyy', 'ru'),
-                    track,
-                    embeddedInAssembly: true,
-                  ),
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: [
+                    Text(
+                      tr(context, ru: 'Посылки в сборке', zh: '集运包裹'),
+                      style: design.text(16, FontWeight.w800, lineHeight: 21),
+                    ),
+                    _CargoPanel(
+                      children: [
+                        for (var i = 0; i < widget.tracks.length; i++) ...[
+                          if (i > 0) const _CargoDivider(),
+                          _CargoModalRow(
+                            key: ValueKey(
+                              'client-track-card-${widget.tracks[i].code}',
+                            ),
+                            title: widget.tracks[i].code,
+                            height: 47,
+                            leading: CargoIcon(
+                              'assemblyDetailBox',
+                              width: 20,
+                              height: 20,
+                              color: design.ink,
+                            ),
+                            trailing: Icon(
+                              Icons.chevron_right_rounded,
+                              size: 17,
+                              color: design.ink,
+                            ),
+                            onTap: () => _showTrackDetailSheet(
+                              context,
+                              track: widget.tracks[i],
+                              embeddedInAssembly: true,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
                 );
 
           final child = switch (selectedTab) {
-            1 => videoTab(),
             2 => deliveryTab(),
             3 => boxesTab(),
             4 => tracksTab(),
@@ -9431,8 +8131,26 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
           return _TrackSheetSurface(
             icon: Icons.inventory_2_rounded,
             title: assembly.number,
-            subtitle: 'Карточка сборки',
-            useMaxHeight: true,
+            subtitle: '',
+            sectionGap: 12,
+            animateHeight: true,
+            contentPadding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              selectedTab == 0 && assembly.canConfirmReceipt ? 0 : 22,
+            ),
+            footerBottom: 22,
+            header: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 42),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  assembly.number,
+                  style: design.text(25, FontWeight.w800, lineHeight: 30),
+                ),
+              ),
+            ),
             pinnedChild: _AssemblyDetailTabs(
               selectedIndex: selectedTab,
               onSelected: (value) => setSheetState(() => selectedTab = value),
@@ -9443,6 +8161,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                         ? tr(context, ru: 'Подтверждаем…', zh: '确认中…')
                         : tr(context, ru: 'Подтвердить получение', zh: '确认收货'),
                     icon: Icons.inventory_2_outlined,
+                    showIcon: false,
                     onTap: isConfirmingReceipt
                         ? null
                         : () async {
@@ -9460,6 +8179,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                 : null,
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 180),
+              layoutBuilder: (current, _) => current ?? const SizedBox.shrink(),
               child: KeyedSubtree(key: ValueKey(selectedTab), child: child),
             ),
           );
@@ -9472,26 +8192,36 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     BuildContext context,
     TrackAssembly assembly,
   ) {
-    final placePreference = switch (assembly.placePreference) {
-      'single_if_possible' => 'По возможности 1 место',
-      'split_allowed' => 'Можно разделить',
-      _ => 'Не важно',
-    };
-    final lines = [
-      if (assembly.tariffName != null) 'Тариф: ${assembly.tariffName}',
+    final facts = [
+      (
+        tr(context, ru: 'Название', zh: '名称'),
+        assembly.name?.trim().isNotEmpty == true ? assembly.name!.trim() : '—',
+      ),
+      (tr(context, ru: 'Тариф', zh: '运价'), assembly.tariffName ?? '—'),
       if (assembly.packagingTypes.isNotEmpty)
-        'Упаковка: ${assembly.packagingTypes.join(', ')}',
-      if (assembly.hasFragileGoods) 'Хрупкий груз: Да',
-      if (assembly.placePreference != 'unspecified') 'Места: $placePreference',
+        (
+          tr(context, ru: 'Упаковка', zh: '包装'),
+          assembly.packagingTypes.join(', '),
+        ),
+      if (assembly.hasFragileGoods)
+        (
+          tr(context, ru: 'Хрупкий груз', zh: '易碎货物'),
+          tr(context, ru: 'Да', zh: '是'),
+        ),
+      if (assembly.placePreference != 'unspecified')
+        (
+          tr(context, ru: 'Места', zh: '件数'),
+          assembly.placePreference == 'single_if_possible'
+              ? tr(context, ru: 'По возможности 1 место', zh: '尽量合为1件')
+              : tr(context, ru: 'Можно разделить', zh: '允许分件'),
+        ),
     ];
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return _CargoPanel(
+      inset: true,
       children: [
-        for (var i = 0; i < lines.length; i++) ...[
-          if (i > 0) const SizedBox(height: 5),
-          _AssemblyPlainText(lines[i]),
+        for (var i = 0; i < facts.length; i++) ...[
+          if (i > 0) const _CargoDivider(),
+          _CargoFactRow(facts[i].$1, facts[i].$2),
         ],
       ],
     );
@@ -9503,174 +8233,141 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     Box box,
     int index,
   ) {
-    final photos = box.photos.map((photo) => photo.url).where((url) {
-      return url.trim().isNotEmpty;
-    }).toList();
-    return _TrackFilterSectionCard(
-      icon: Icons.inventory_2_outlined,
-      title: 'Место ${index + 1}',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: photos.isEmpty
-                ? null
-                : () => _openAssemblyMediaViewer(context, photos),
-            child: AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Container(
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF0F1F4),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: Colors.black.withValues(alpha: 0.045),
-                  ),
-                ),
-                child: photos.isEmpty
-                    ? const Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.image_not_supported_outlined,
-                              color: AppColors.textSecondary,
-                              size: 28,
-                            ),
-                            SizedBox(height: 6),
-                            Text(
-                              'Фото места не добавлено',
-                              style: TextStyle(
-                                color: AppColors.textSecondary,
-                                fontFamily: 'Gilroy',
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    : Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          AppCachedMediaImage(
-                            url: photos.first,
-                            thumbnailSize: 720,
-                            memCacheWidth: 720,
-                            maxWidthDiskCache: 1080,
-                            fadeInDuration: Duration.zero,
-                            fadeOutDuration: Duration.zero,
-                            useOldImageOnUrlChange: false,
-                            filterQuality: FilterQuality.medium,
-                            imageBuilder: (_, imageProvider) => DecoratedBox(
-                              decoration: BoxDecoration(
-                                image: DecorationImage(
-                                  image: imageProvider,
-                                  fit: BoxFit.cover,
-                                ),
-                              ),
-                            ),
-                            placeholder: (_, _) => const Center(
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                            errorWidget: (_, _, _) => const Center(
-                              child: Icon(
-                                Icons.broken_image_outlined,
-                                size: 28,
-                              ),
-                            ),
-                          ),
-                          if (photos.length > 1)
-                            Positioned(
-                              right: 10,
-                              bottom: 10,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.62),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  '+${photos.length - 1} фото',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontFamily: 'Gilroy',
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+    final design = CargoDesign(context);
+    final photos = box.photos
+        .map((photo) => photo.url)
+        .where((url) => url.trim().isNotEmpty)
+        .toList();
+    final dimensions = [
+      box.height,
+      box.width,
+      box.length,
+    ].map((value) => value.toStringAsFixed(0)).join(' × ');
+    final weight = _formatDecimal(box.weight);
+    final volume = box.volume.toStringAsFixed(4);
+    final order = box.orderNumber?.trim();
+    Widget metric(String label, String value) => Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 3,
+          children: [
+            Text(
+              label,
+              style: design.text(
+                12,
+                FontWeight.w600,
+                color: design.secondary,
+                lineHeight: 16,
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              const gap = 8.0;
-              final width = (constraints.maxWidth - gap) / 2;
-              return Wrap(
-                spacing: gap,
-                runSpacing: gap,
-                children: [
-                  _AssemblyBoxFact(
-                    width: width,
-                    label: 'Номер',
-                    value: (box.orderNumber ?? assembly.number).trim(),
-                    icon: Icons.tag_rounded,
-                  ),
-                  _AssemblyBoxFact(
-                    width: width,
-                    label: 'Габариты',
-                    value: _boxDimensionsForDesign(box),
-                    icon: Icons.straighten_rounded,
-                  ),
-                  _AssemblyBoxFact(
-                    width: width,
-                    label: 'Вес',
-                    value: '${_formatDecimal(box.weight)} кг',
-                    icon: Icons.scale_outlined,
-                  ),
-                  _AssemblyBoxFact(
-                    width: width,
-                    label: 'Объём',
-                    value: '${box.volume.toStringAsFixed(4)} м³',
-                    icon: Icons.view_in_ar_outlined,
-                  ),
-                  _AssemblyBoxFact(
-                    width: width,
-                    label: 'Плотность',
-                    value: '${box.density.toStringAsFixed(0)} кг/м³',
-                    icon: Icons.compress_rounded,
-                  ),
-                  _AssemblyBoxFact(
-                    width: width,
-                    label: 'Тариф',
-                    value: box.tariffName ?? assembly.tariffName ?? '—',
-                    icon: Icons.payments_outlined,
-                  ),
-                  _AssemblyBoxFact(
-                    width: constraints.maxWidth,
-                    label: 'Упаковка',
-                    value: _boxPackagingForDesign(box, assembly),
-                    icon: Icons.inventory_outlined,
-                  ),
-                ],
-              );
-            },
-          ),
-        ],
+            Text(
+              value,
+              style: design.text(14, FontWeight.w800, lineHeight: 18),
+            ),
+          ],
+        ),
       ),
     );
-  }
-
-  String _boxDimensionsForDesign(Box box) {
-    return '${box.height.toStringAsFixed(0)}x${box.width.toStringAsFixed(0)}x${box.length.toStringAsFixed(0)} см';
+    return _CargoPanel(
+      inset: true,
+      children: [
+        _CargoModalRow(
+          title: tr(context, ru: 'Место ${index + 1}', zh: '第 ${index + 1} 件'),
+          height: 53,
+          trailing: order == null || order.isEmpty
+              ? null
+              : Flexible(
+                  child: Text(
+                    order,
+                    textAlign: TextAlign.end,
+                    style: design.text(
+                      13,
+                      FontWeight.w700,
+                      color: design.secondary,
+                    ),
+                  ),
+                ),
+        ),
+        CargoPerforation(background: design.surface, height: 10, lineInset: 12),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 60),
+          child: Row(
+            children: [
+              metric(
+                tr(context, ru: 'Вес', zh: '重量'),
+                tr(context, ru: '$weight кг', zh: '$weight 公斤'),
+              ),
+              SizedBox(
+                width: 1,
+                height: 30,
+                child: ColoredBox(color: design.border),
+              ),
+              metric(
+                tr(context, ru: 'Габариты', zh: '尺寸'),
+                tr(context, ru: '$dimensions см', zh: '$dimensions 厘米'),
+              ),
+            ],
+          ),
+        ),
+        const _CargoDivider(),
+        _CargoFactRow(
+          tr(context, ru: 'Объём', zh: '体积'),
+          tr(
+            context,
+            ru: '${volume.replaceAll(".", ",")} куб. м',
+            zh: '$volume 立方米',
+          ),
+        ),
+        if (photos.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(11, 0, 11, 10),
+            child: Text(
+              tr(context, ru: 'Фото места пока нет', zh: '暂无货件照片'),
+              style: design.text(
+                13,
+                FontWeight.w600,
+                color: design.secondary,
+                lineHeight: 17,
+              ),
+            ),
+          )
+        else
+          _CargoModalRow(
+            title: tr(context, ru: 'Фото места', zh: '货件照片'),
+            leading: ClipRRect(
+              borderRadius: BorderRadius.circular(7),
+              child: SizedBox.square(
+                dimension: 46,
+                child: AppCachedMediaImage(
+                  url: photos.first,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+            trailing: Icon(
+              Icons.chevron_right_rounded,
+              color: design.ink,
+              size: 18,
+            ),
+            onTap: () => _openAssemblyMediaViewer(context, photos),
+          ),
+        if (box.tariffName != null &&
+            box.tariffName != assembly.tariffName) ...[
+          const _CargoDivider(),
+          _CargoFactRow(tr(context, ru: 'Тариф', zh: '运价'), box.tariffName!),
+        ],
+        if (box.packagingUsages.isNotEmpty ||
+            box.packagingTypes.isNotEmpty) ...[
+          const _CargoDivider(),
+          _CargoFactRow(
+            tr(context, ru: 'Упаковка', zh: '包装'),
+            _boxPackagingForDesign(box, assembly),
+          ),
+        ],
+      ],
+    );
   }
 
   String _boxPackagingForDesign(Box box, TrackAssembly assembly) {
@@ -9770,13 +8467,6 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
         : apiProductInfo?.imageUrl?.trim().isNotEmpty == true
         ? <String>[apiProductInfo!.imageUrl!]
         : const <String>[];
-    final productNameController = TextEditingController(text: productName);
-    final productQuantityController = TextEditingController(
-      text: productQuantity?.toString() ?? '',
-    );
-    var isEditingProduct = false;
-    var isSavingProduct = false;
-    XFile? selectedProductImage;
     final canEditProductInfo =
         embeddedInAssembly ||
         track.status == 'В ожидании' ||
@@ -9800,11 +8490,12 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
         track.assembly == null &&
         !hasActiveTransferRequest &&
         (track.statusCode == 'pending' || track.statusCode == 'in_warehouse');
-    final canRequestReturn =
+    var canRequestReturn =
         !embeddedInAssembly &&
+        track.id != null &&
         track.status == 'На складе' &&
         track.statusCode == 'in_warehouse' &&
-        !widget.returnRequestedTracks.contains(track.code);
+        !_isReturnRequested(track, widget.returnRequestedTracks);
     var comment = (widget.overrideComments[track.code] ?? track.comment ?? '')
         .trim();
     final commentController = TextEditingController(text: comment);
@@ -9825,357 +8516,466 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     if (widget.trackUsage) {
       AnalyticsService.logTrackDetailsOpened(inAssembly: embeddedInAssembly);
     }
-    await showBlurredModalBottomSheet<void>(
+    await showCargoTrackSheet<void>(
       context: context,
-      useRootNavigator: true,
       isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (sheetContext, setSheetState) {
             // All tabs and their callbacks belong to the modal, not the card.
             final context = sheetContext;
             Widget buildMainTab() {
+              final design = CargoDesign(context);
               final hasProductInfo =
                   productName.trim().isNotEmpty ||
                   productQuantity != null ||
                   productImageUrls.isNotEmpty;
+              final thumbnail = productImageUrls.firstOrNull;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 12,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Material(
-                          color: Colors.transparent,
-                          borderRadius: BorderRadius.circular(18),
-                          child: InkWell(
-                            onTap: () =>
-                                _showTrackStatusTimeline(context, track),
-                            borderRadius: BorderRadius.circular(18),
-                            child: _TrackSheetMetaCard(
-                              icon: Icons.route_rounded,
-                              title: 'Текущий статус',
-                              value: track.status,
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (canTransferClientCode) ...[
-                        const SizedBox(width: 10),
-                        _TrackSheetCompactAction(
-                          icon: Icons.swap_horiz_rounded,
-                          label: 'Перенести трек',
-                          onTap: () => widget.onTransferClientCode(track),
-                        ),
-                      ],
-                    ],
+                  _TrackDetailOverview(
+                    status: track.status,
+                    statusCode: track.statusCode,
+                    statusColor: design.statusInk(
+                      track.statusCode,
+                      fallback: parseHexColor(track.statusColor),
+                    ),
+                    added: dateFormat.format(track.createdAt),
+                    updated: dateFormat.format(track.updatedAt),
+                    onHistory: () => _showTrackStatusTimeline(context, track),
                   ),
-                  const SizedBox(height: 10),
-                  Row(
+                  _CargoPanel(
                     children: [
-                      Expanded(
-                        child: _TrackSheetMetaCard(
-                          icon: Icons.add_circle_outline_rounded,
-                          title: 'Добавлен',
-                          value: dateFormat.format(track.createdAt),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: thumbnail == null ? 64 : 75,
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _TrackSheetMetaCard(
-                          icon: Icons.update_rounded,
-                          title: 'Обновлён',
-                          value: dateFormat.format(track.updatedAt),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  _TrackFilterSectionCard(
-                    icon: Icons.sticky_note_2_outlined,
-                    title: 'Комментарий пользователя',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (isEditingComment) ...[
-                          AppGradientInputFrame(
-                            child: TextField(
-                              controller: commentController,
-                              maxLines: 4,
-                              scrollPadding: const EdgeInsets.only(bottom: 180),
-                              onTapOutside: (_) =>
-                                  FocusManager.instance.primaryFocus?.unfocus(),
-                              decoration: const InputDecoration(
-                                hintText: 'Введите комментарий…',
-                                border: InputBorder.none,
-                                enabledBorder: InputBorder.none,
-                                focusedBorder: InputBorder.none,
-                                contentPadding: EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 12,
-                                ),
-                              ),
-                            ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 8,
                           ),
-                          const SizedBox(height: 10),
-                          Row(
+                          child: Row(
+                            spacing: 8,
                             children: [
+                              if (thumbnail != null)
+                                Semantics(
+                                  button: true,
+                                  label: tr(
+                                    context,
+                                    ru: 'Открыть фото товара',
+                                    zh: '查看商品照片',
+                                  ),
+                                  child: InkWell(
+                                    onTap: () => _openMediaViewer(
+                                      context,
+                                      productImageUrls,
+                                      track,
+                                    ),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(9),
+                                      child: SizedBox.square(
+                                        dimension: 48,
+                                        child: AppCachedMediaImage(
+                                          url: thumbnail,
+                                          fit: BoxFit.cover,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: design.muted,
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                  child: Center(
+                                    child: CargoIcon(
+                                      'assemblyDetailBox',
+                                      width: 19,
+                                      height: 19,
+                                      color: design.ink,
+                                    ),
+                                  ),
+                                ),
                               Expanded(
-                                child: _TrackSheetSecondaryButton(
-                                  label: 'Отмена',
-                                  onTap: isSavingComment
-                                      ? () {}
-                                      : () => setSheetState(() {
-                                          commentController.text = comment;
-                                          isEditingComment = false;
-                                        }),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      tr(context, ru: 'Товар', zh: '商品'),
+                                      style: design.text(
+                                        12,
+                                        FontWeight.w700,
+                                        color: design.secondary,
+                                        lineHeight: 16,
+                                      ),
+                                    ),
+                                    Text(
+                                      productName.trim().isNotEmpty
+                                          ? productName.trim()
+                                          : hasProductInfo
+                                          ? tr(
+                                              context,
+                                              ru: 'Название не указано',
+                                              zh: '未填写商品名称',
+                                            )
+                                          : tr(
+                                              context,
+                                              ru: 'Данные пока не заполнены',
+                                              zh: '尚未填写商品信息',
+                                            ),
+                                      style: design.text(
+                                        16,
+                                        FontWeight.w800,
+                                        lineHeight: 21,
+                                      ),
+                                    ),
+                                    if (productQuantity case final quantity?)
+                                      Text(
+                                        tr(
+                                          context,
+                                          ru: '$quantity шт.',
+                                          zh: '$quantity 件',
+                                        ),
+                                        style: design.text(
+                                          12,
+                                          FontWeight.w600,
+                                          color: design.secondary,
+                                          lineHeight: 16,
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: _TrackSheetPrimaryButton(
-                                  label: isSavingComment
-                                      ? 'Сохраняем…'
-                                      : 'Сохранить',
-                                  icon: Icons.check_rounded,
-                                  onTap: isSavingComment
-                                      ? null
-                                      : () async {
-                                          final value = commentController.text
-                                              .trim();
-                                          setSheetState(
-                                            () => isSavingComment = true,
-                                          );
-                                          final saved = await widget
-                                              .onSaveComment(track, value);
-                                          if (!sheetContext.mounted) return;
-                                          setSheetState(() {
-                                            isSavingComment = false;
-                                            if (saved) {
-                                              comment = value;
-                                              isEditingComment = false;
-                                            }
-                                          });
-                                        },
+                              if (canEditProductInfo)
+                                OutlinedButton(
+                                  onPressed: () async {
+                                    final saved =
+                                        await showCargoTrackSheet<
+                                          _SavedCargoProduct
+                                        >(
+                                          context: context,
+                                          builder: (_) =>
+                                              _CargoTrackProductEditor(
+                                                trackCode: track.code,
+                                                name: productName,
+                                                quantity: productQuantity,
+                                                imageUrl: thumbnail,
+                                                onSave:
+                                                    (name, quantity, image) =>
+                                                        widget.onSaveProduct(
+                                                          track,
+                                                          name,
+                                                          quantity,
+                                                          productImageUrls,
+                                                          image,
+                                                        ),
+                                              ),
+                                        );
+                                    if (!sheetContext.mounted ||
+                                        saved == null) {
+                                      return;
+                                    }
+                                    setSheetState(() {
+                                      productName = saved.name;
+                                      productQuantity = saved.quantity;
+                                      productImageUrls = saved.images;
+                                    });
+                                  },
+                                  style: design.outline(radius: 10),
+                                  child: Text(
+                                    hasProductInfo
+                                        ? tr(context, ru: 'Изменить', zh: '编辑')
+                                        : tr(
+                                            context,
+                                            ru: 'Заполнить',
+                                            zh: '填写',
+                                          ),
+                                  ),
                                 ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const _CargoDivider(),
+                      if (isEditingComment)
+                        Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              AppGradientInputFrame(
+                                child: TextField(
+                                  controller: commentController,
+                                  maxLines: 4,
+                                  scrollPadding: const EdgeInsets.only(
+                                    bottom: 180,
+                                  ),
+                                  onTapOutside: (_) => FocusManager
+                                      .instance
+                                      .primaryFocus
+                                      ?.unfocus(),
+                                  decoration: const InputDecoration(
+                                    hintText: 'Введите комментарий…',
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 12,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _TrackSheetSecondaryButton(
+                                      label: 'Отмена',
+                                      onTap: isSavingComment
+                                          ? () {}
+                                          : () => setSheetState(() {
+                                              commentController.text = comment;
+                                              isEditingComment = false;
+                                            }),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: _TrackSheetPrimaryButton(
+                                      label: isSavingComment
+                                          ? 'Сохраняем…'
+                                          : 'Сохранить',
+                                      icon: Icons.check_rounded,
+                                      onTap: isSavingComment
+                                          ? null
+                                          : () async {
+                                              final value = commentController
+                                                  .text
+                                                  .trim();
+                                              setSheetState(
+                                                () => isSavingComment = true,
+                                              );
+                                              final saved = await widget
+                                                  .onSaveComment(track, value);
+                                              if (!sheetContext.mounted) return;
+                                              setSheetState(() {
+                                                isSavingComment = false;
+                                                if (saved) {
+                                                  comment = value;
+                                                  isEditingComment = false;
+                                                }
+                                              });
+                                            },
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
-                        ] else ...[
-                          _TaskDetailBlock(
-                            title: 'Заметка',
-                            text: comment.isEmpty
-                                ? 'Комментарий не добавлен'
-                                : comment,
-                            muted: comment.isEmpty,
+                        )
+                      else
+                        _CargoModalRow(
+                          height: 58,
+                          title: tr(context, ru: 'Заметка', zh: '备注'),
+                          description: comment.isEmpty
+                              ? tr(
+                                  context,
+                                  ru: 'Добавить личную заметку',
+                                  zh: '添加个人备注',
+                                )
+                              : comment,
+                          leading: const CargoIcon(
+                            'trackDetailNote',
+                            width: 34,
+                            height: 34,
                           ),
-                          const SizedBox(height: 10),
-                          _TrackSheetSecondaryButton(
-                            label: comment.isEmpty
-                                ? 'Добавить комментарий'
-                                : 'Изменить комментарий',
-                            onTap: () =>
-                                setSheetState(() => isEditingComment = true),
+                          trailing: Icon(
+                            Icons.chevron_right_rounded,
+                            size: 16,
+                            color: design.ink,
                           ),
-                        ],
-                      ],
-                    ),
+                          onTap: () =>
+                              setSheetState(() => isEditingComment = true),
+                        ),
+                    ],
                   ),
-                  const SizedBox(height: 12),
-                  _TrackFilterSectionCard(
-                    icon: Icons.inventory_2_outlined,
-                    title: tr(context, ru: 'О товаре', zh: '商品信息'),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                  if (canTransferClientCode ||
+                      (track.isPending && !embeddedInAssembly))
+                    _CargoPanel(
                       children: [
-                        if (isEditingProduct)
-                          _InlineProductEditor(
-                            nameController: productNameController,
-                            quantityController: productQuantityController,
-                            existingImageUrl: productImageUrls.firstOrNull,
-                            selectedImage: selectedProductImage,
-                            saving: isSavingProduct,
-                            onPickImage: () async {
-                              try {
-                                final picked = await ImagePicker().pickImage(
-                                  source: ImageSource.gallery,
-                                  imageQuality: 85,
-                                );
-                                if (picked != null) {
-                                  setSheetState(
-                                    () => selectedProductImage = picked,
-                                  );
-                                }
-                              } catch (error) {
-                                if (sheetContext.mounted) {
-                                  _showStyledSnackBar(
-                                    sheetContext,
-                                    tr(
-                                      context,
-                                      ru: 'Не удалось открыть галерею: $error',
-                                      zh: '无法打开相册：$error',
-                                    ),
-                                    isError: true,
-                                  );
-                                }
-                              }
-                            },
-                            onCancel: () => setSheetState(() {
-                              productNameController.text = productName;
-                              productQuantityController.text =
-                                  productQuantity?.toString() ?? '';
-                              selectedProductImage = null;
-                              isEditingProduct = false;
-                            }),
-                            onSave: () async {
-                              final name = productNameController.text.trim();
-                              final quantity =
-                                  int.tryParse(
-                                    productQuantityController.text.trim(),
-                                  ) ??
-                                  1;
-                              setSheetState(() => isSavingProduct = true);
-                              final saved = await widget.onSaveProduct(
-                                track,
-                                name,
-                                quantity,
-                                productImageUrls,
-                                selectedProductImage,
-                              );
-                              if (!sheetContext.mounted) return;
-                              setSheetState(() {
-                                isSavingProduct = false;
-                                if (saved) {
-                                  productName = name;
-                                  productQuantity = quantity;
-                                  selectedProductImage = null;
-                                  isEditingProduct = false;
-                                }
-                              });
-                            },
-                          )
-                        else if (hasProductInfo)
-                          _TrackProductPreview(
-                            name: productName,
-                            quantity: productQuantity,
-                            imageUrls: productImageUrls,
-                            trackCode: track.code,
-                            onTap: productImageUrls.isEmpty
-                                ? null
-                                : () => _openMediaViewer(
-                                    context,
-                                    productImageUrls,
-                                    track,
-                                  ),
-                            onEdit: canEditProductInfo
-                                ? () => setSheetState(
-                                    () => isEditingProduct = true,
-                                  )
-                                : null,
-                          )
-                        else
-                          _TrackDetailEmptyState(
-                            icon: Icons.inventory_2_outlined,
-                            text: tr(
+                        if (canTransferClientCode)
+                          _CargoModalRow(
+                            title: tr(
                               context,
-                              ru: 'Информация о товаре ещё не заполнена',
-                              zh: '尚未填写商品信息',
+                              ru: 'Перенести на другой код',
+                              zh: '转至其他代码',
+                            ),
+                            leading: CargoIcon(
+                              'trackDetailTransfer',
+                              width: 20,
+                              height: 20,
+                              color: design.ink,
+                            ),
+                            trailing: Icon(
+                              Icons.chevron_right_rounded,
+                              size: 16,
+                              color: design.ink,
+                            ),
+                            onTap: () => closeAndRun(
+                              sheetContext,
+                              () => widget.onTransferClientCode(track),
                             ),
                           ),
-                        if (canEditProductInfo && !isEditingProduct) ...[
-                          const SizedBox(height: 10),
-                          _TrackSheetSecondaryButton(
-                            label: hasProductInfo
-                                ? 'Изменить информацию'
-                                : 'Заполнить информацию',
-                            onTap: () =>
-                                setSheetState(() => isEditingProduct = true),
+                        if (canTransferClientCode &&
+                            track.isPending &&
+                            !embeddedInAssembly)
+                          const _CargoDivider(),
+                        if (track.isPending && !embeddedInAssembly)
+                          _CargoModalRow(
+                            danger: true,
+                            title: tr(context, ru: 'Удалить трек', zh: '删除运单'),
+                            leading: CargoIcon(
+                              'trackDetailTrash',
+                              width: 20,
+                              height: 20,
+                              color: design.statusInk('returned'),
+                            ),
+                            onTap: () => closeAndRun(
+                              sheetContext,
+                              () => widget.onDeleteTrack(track),
+                            ),
                           ),
-                        ],
                       ],
                     ),
-                  ),
                   if (track.spItems.isNotEmpty) ...[
-                    const SizedBox(height: 12),
                     _TrackSpItemsBlock(items: track.spItems),
-                  ],
-                  if (embeddedInAssembly && widget.assembly != null) ...[
-                    const SizedBox(height: 12),
-                    AssemblyScanTrackVideoLink(
-                      assemblyId: widget.assembly!.id,
-                      assemblyNumber: widget.assembly!.number,
-                      track: track,
-                    ),
-                  ],
-                  if (track.isPending && !embeddedInAssembly) ...[
-                    const SizedBox(height: 16),
-                    OutlinedButton.icon(
-                      onPressed: () => closeAndRun(
-                        sheetContext,
-                        () => widget.onDeleteTrack(track),
-                      ),
-                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                      label: const Text('Удалить трек'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.redAccent,
-                        minimumSize: const Size.fromHeight(48),
-                      ),
-                    ),
                   ],
                 ],
               );
             }
 
             Widget buildPhotoTab() {
-              if (!isPhotoRequested && !canRequestPhoto) {
-                return const _TrackDetailEmptyState(
-                  icon: Icons.photo_library_outlined,
-                  text: 'Фотоотчёт недоступен для текущего статуса трека',
+              final design = CargoDesign(sheetContext);
+              if (!isPhotoRequested) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: [
+                    _TrackPhotoNotice(
+                      title: canRequestPhoto
+                          ? tr(
+                              sheetContext,
+                              ru: 'Фотоотчёт ещё не запрошен',
+                              zh: '尚未申请照片报告',
+                            )
+                          : tr(
+                              sheetContext,
+                              ru: 'Фотоотчёт недоступен',
+                              zh: '无法申请照片报告',
+                            ),
+                      description: canRequestPhoto
+                          ? tr(
+                              sheetContext,
+                              ru: 'Склад может сфотографировать посылку по вашему заданию.',
+                              zh: '仓库可以按您的要求拍摄包裹。',
+                            )
+                          : tr(
+                              sheetContext,
+                              ru: 'Для текущего статуса трека заказать снимки нельзя.',
+                              zh: '当前运单状态无法申请拍照。',
+                            ),
+                    ),
+                    if (canRequestPhoto)
+                      _TrackSheetPrimaryButton(
+                        label: tr(
+                          sheetContext,
+                          ru: 'Выбрать фотоотчёт',
+                          zh: '选择拍照报告',
+                        ),
+                        icon: Icons.photo_camera_outlined,
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          widget.onRequestPhotoInline(track, '');
+                        },
+                      ),
+                  ],
                 );
               }
+              if (activePhoto == null && photoMediaUrls.isEmpty) {
+                return _TrackPhotoNotice(
+                  title: tr(sheetContext, ru: 'Запрос отправлен', zh: '申请已提交'),
+                  description: tr(
+                    sheetContext,
+                    ru: 'Снимки появятся здесь, когда склад подготовит фотоотчёт.',
+                    zh: '仓库完成拍照后，照片将显示在这里。',
+                  ),
+                );
+              }
+              final statusText = switch (activePhoto?.status) {
+                'in_progress' ||
+                'assigned' => tr(sheetContext, ru: 'В работе', zh: '处理中'),
+                'at_warehouse' => tr(sheetContext, ru: 'На складе', zh: '已入库'),
+                'new' => tr(sheetContext, ru: 'Новый', zh: '新申请'),
+                'completed' => tr(sheetContext, ru: 'Выполнен', zh: '已完成'),
+                _ => photoStatus,
+              };
+              final warehouseComment =
+                  activePhoto?.warehouseComment?.trim() ?? '';
+              final showRequestDate =
+                  photoCreated != null && photoMediaUrls.isEmpty;
+              final hasPhotoNotes =
+                  photoNote.isNotEmpty ||
+                  warehouseComment.isNotEmpty ||
+                  showRequestDate;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 12,
                 children: [
-                  if (isPhotoRequested) ...[
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: _TaskStatusBadge(
-                        text: photoStatus,
-                        color: _taskStatusColor(sheetContext, photoStatus),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (activePhoto != null)
-                      PhotoReportSummary(request: activePhoto)
-                    else if (track.photoRequests.isNotEmpty)
-                      PhotoReportSummary(request: track.photoRequests.last),
-                    if (photoNote.isNotEmpty)
-                      _TaskDetailBlock(
-                        title: 'Пожелание',
-                        text: photoNote.isEmpty
-                            ? 'Пожелание не указано'
-                            : photoNote,
-                        muted: photoNote.isEmpty,
-                      ),
-                    if (activePhoto?.warehouseComment?.trim().isNotEmpty ==
-                        true) ...[
-                      const SizedBox(height: 10),
-                      _TaskDetailBlock(
-                        title: 'Комментарий склада',
-                        text: activePhoto!.warehouseComment!.trim(),
-                      ),
-                    ],
-                    if (photoMediaUrls.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      _TrackFilterSectionCard(
-                        icon: Icons.photo_library_rounded,
-                        title: 'Фото и видео',
-                        child: _TrackPhotoGrid(
+                  if (photoMediaUrls.isNotEmpty)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 7,
+                      children: [
+                        Row(
+                          spacing: 8,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                tr(
+                                  sheetContext,
+                                  ru: 'Снимки склада',
+                                  zh: '仓库照片',
+                                ),
+                                style: design.text(
+                                  17,
+                                  FontWeight.w800,
+                                  lineHeight: 22,
+                                ),
+                              ),
+                            ),
+                            if (photoUpdated != null)
+                              Text(
+                                dateFormat.format(photoUpdated),
+                                style: design.text(
+                                  12,
+                                  FontWeight.w700,
+                                  color: design.secondary,
+                                ),
+                              ),
+                          ],
+                        ),
+                        _TrackPhotoGrid(
                           mediaUrls: photoMediaUrls,
                           track: track,
+                          maxTileSize: 116,
                           onTap: (index) => _openMediaViewer(
                             context,
                             photoMediaUrls,
@@ -10183,68 +8983,158 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                             index,
                           ),
                         ),
-                      ),
-                    ],
-                    if (photoCreated != null || photoUpdated != null) ...[
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 6,
-                        children: [
-                          if (photoCreated != null)
-                            _TaskDateLabel(
-                              label: 'Создан',
-                              value: dateFormat.format(photoCreated),
-                            ),
-                          if (photoUpdated != null)
-                            _TaskDateLabel(
-                              label: 'Обновлён',
-                              value: dateFormat.format(photoUpdated),
-                            ),
-                        ],
-                      ),
-                    ],
-                    if (activePhoto?.canChange == true) ...[
-                      const SizedBox(height: 14),
-                      if (canEditPhoto)
-                        _TrackSheetSecondaryButton(
-                          label: tr(
-                            sheetContext,
-                            ru: track.isPending
-                                ? 'Изменить фотоотчёт'
-                                : 'Изменить пожелания',
-                            zh: track.isPending ? '修改拍照申请' : '修改检查要求',
-                          ),
-                          onTap: () {
-                            Navigator.of(sheetContext).pop();
-                            widget.onEditPhotoWish(track);
-                          },
-                        ),
-                      TextButton(
-                        onPressed: () {
-                          Navigator.of(sheetContext).pop();
-                          widget.onCancelPhotoRequest(track);
-                        },
-                        child: Text(tr(sheetContext, ru: 'Отменить', zh: '取消')),
-                      ),
-                    ],
-                  ] else ...[
-                    const _TrackDetailEmptyState(
-                      icon: Icons.photo_camera_outlined,
-                      text: 'Фотоотчёт ещё не запрошен',
+                      ],
                     ),
-                    const SizedBox(height: 12),
-                    _TrackSheetPrimaryButton(
-                      label: tr(
-                        sheetContext,
-                        ru: 'Выбрать фотоотчёт',
-                        zh: '选择拍照报告',
+                  Material(
+                    color: design.inset,
+                    clipBehavior: Clip.antiAlias,
+                    borderOnForeground: false,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(15),
+                      side: BorderSide(color: design.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 5,
+                            children: [
+                              _CargoTaskStatus(
+                                text: statusText,
+                                status: activePhoto?.status ?? 'completed',
+                              ),
+                              if (activePhoto != null)
+                                PhotoReportSummary(
+                                  request: activePhoto,
+                                  cargo: true,
+                                ),
+                            ],
+                          ),
+                        ),
+                        if (hasPhotoNotes) ...[
+                          CargoPerforation(
+                            background: design.surface,
+                            height: 10,
+                            lineInset: 12,
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: 4,
+                              children: [
+                                if (photoNote.isNotEmpty) ...[
+                                  Text(
+                                    tr(
+                                      sheetContext,
+                                      ru: 'Пожелание',
+                                      zh: '拍摄要求',
+                                    ),
+                                    style: design.text(
+                                      12,
+                                      FontWeight.w700,
+                                      color: design.secondary,
+                                      lineHeight: 16,
+                                    ),
+                                  ),
+                                  Text(
+                                    photoNote,
+                                    style: design.text(
+                                      14,
+                                      FontWeight.w600,
+                                      lineHeight: 19,
+                                    ),
+                                  ),
+                                ],
+                                if (warehouseComment.isNotEmpty) ...[
+                                  Text(
+                                    tr(
+                                      sheetContext,
+                                      ru: 'Комментарий склада',
+                                      zh: '仓库备注',
+                                    ),
+                                    style: design.text(
+                                      12,
+                                      FontWeight.w700,
+                                      color: design.secondary,
+                                      lineHeight: 16,
+                                    ),
+                                  ),
+                                  Text(
+                                    warehouseComment,
+                                    style: design.text(
+                                      14,
+                                      FontWeight.w600,
+                                      lineHeight: 19,
+                                    ),
+                                  ),
+                                ],
+                                if (showRequestDate)
+                                  Text(
+                                    tr(
+                                      sheetContext,
+                                      ru: 'Запрошен ${dateFormat.format(photoCreated)}',
+                                      zh: '申请于 ${dateFormat.format(photoCreated)}',
+                                    ),
+                                    style: design.text(
+                                      12,
+                                      FontWeight.w600,
+                                      color: design.secondary,
+                                      lineHeight: 16,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (activePhoto?.canChange == true) ...[
+                    if (canEditPhoto)
+                      _TrackSheetSecondaryButton(
+                        label: tr(
+                          sheetContext,
+                          ru: track.isPending
+                              ? 'Изменить фотоотчёт'
+                              : 'Изменить пожелания',
+                          zh: track.isPending ? '修改拍照申请' : '修改检查要求',
+                        ),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          widget.onEditPhotoWish(track);
+                        },
                       ),
-                      icon: Icons.photo_camera_outlined,
-                      onTap: () {
+                    OutlinedButton(
+                      onPressed: () {
                         Navigator.of(sheetContext).pop();
-                        widget.onRequestPhotoInline(track, '');
+                        widget.onCancelPhotoRequest(track);
                       },
+                      style: design
+                          .outline(
+                            radius: 12,
+                            height: 48,
+                            fill: design.dark
+                                ? const Color(0xFF492827)
+                                : const Color(0xFFFBE6E3),
+                          )
+                          .copyWith(
+                            side: WidgetStatePropertyAll(
+                              BorderSide(color: design.statusInk('returned')),
+                            ),
+                          ),
+                      child: Text(
+                        tr(sheetContext, ru: 'Отменить запрос', zh: '取消申请'),
+                        style: design.text(
+                          14,
+                          FontWeight.w800,
+                          color: design.statusInk('returned'),
+                          lineHeight: 18,
+                        ),
+                      ),
                     ),
                   ],
                 ],
@@ -10283,9 +9173,14 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (items.isEmpty)
-                    const _TrackDetailEmptyState(
-                      icon: Icons.help_outline_rounded,
-                      text: 'По этому треку пока нет вопросов',
+                    CargoModalNotice(
+                      icon: Icons.reply_rounded,
+                      title: tr(context, ru: 'Вопросов пока нет', zh: '暂无问题'),
+                      message: tr(
+                        context,
+                        ru: 'Склад может проверить трек-номер и код клиента.',
+                        zh: '仓库可以核对运单号和客户代码。',
+                      ),
                     )
                   else
                     for (var i = 0; i < items.length; i++) ...[
@@ -10296,7 +9191,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                       ),
                     ],
                   if (canAskQuestion) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     if (isCreatingQuestion) ...[
                       _TrackSheetMetaCard(
                         icon: Icons.lock_outline_rounded,
@@ -10347,10 +9242,16 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                         ],
                       ),
                     ] else
-                      _TrackSheetPrimaryButton(
-                        label: 'Создать новый вопрос',
-                        icon: Icons.add_comment_outlined,
-                        onTap: () =>
+                      FilledButton.icon(
+                        style: cargoAssemblyPrimary(CargoDesign(context)),
+                        label: Text(tr(context, ru: 'Задать вопрос', zh: '提问')),
+                        icon: CargoIcon(
+                          'trackDetailReply',
+                          width: 18,
+                          height: 18,
+                          color: CargoDesign(context).onAccent,
+                        ),
+                        onPressed: () =>
                             setSheetState(() => isCreatingQuestion = true),
                       ),
                   ],
@@ -10483,6 +9384,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                             setSheetState(() {
                                               isSavingReturn = false;
                                               if (saved) {
+                                                canRequestReturn = false;
                                                 isEditingReturn = false;
                                                 returnFuture = widget
                                                     .onLoadReturn(track.id!);
@@ -10508,25 +9410,121 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                       info.status == 'pending' ||
                       info.status == 'in_progress' ||
                       info.status == 'completed';
+                  final design = CargoDesign(context);
+                  final codeEmpty = info.returnCode.trim().isEmpty;
+
+                  Future<void> editCode() async {
+                    final code = await _showReturnCodeEditor(
+                      context,
+                      currentCode: info.returnCode,
+                      trackCode: track.code,
+                    );
+                    if (!sheetContext.mounted ||
+                        code == null ||
+                        code == info.returnCode) {
+                      return;
+                    }
+                    final updated = await widget.onUpdateReturnCode(
+                      track.id!,
+                      code,
+                    );
+                    if (!sheetContext.mounted) return;
+                    if (updated == null) {
+                      _showStyledSnackBar(
+                        context,
+                        tr(
+                          context,
+                          ru: 'Не удалось изменить код возврата',
+                          zh: '无法更改退货代码',
+                        ),
+                        isError: true,
+                      );
+                      return;
+                    }
+                    setSheetState(() => returnFuture = Future.value(updated));
+                    _showStyledSnackBar(
+                      context,
+                      tr(context, ru: 'Код возврата обновлён', zh: '退货代码已更新'),
+                    );
+                  }
+
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: _TaskStatusBadge(
-                          text: info.statusLabel,
-                          color: _taskStatusColor(
-                            sheetContext,
-                            info.statusLabel,
+                      _CargoPanel(
+                        inset: true,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: 5,
+                              children: [
+                                Text(
+                                  tr(
+                                    context,
+                                    ru: 'Запрос на возврат',
+                                    zh: '退货申请',
+                                  ),
+                                  style: design.text(
+                                    17,
+                                    FontWeight.w800,
+                                    lineHeight: 22,
+                                  ),
+                                ),
+                                _CargoTaskStatus(
+                                  text: info.statusLabel,
+                                  status: info.status,
+                                  verticalPadding: 6,
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      _TrackSheetMetaCard(
-                        icon: Icons.pin_outlined,
-                        title: 'Код возврата',
-                        value: info.returnCode,
-                        valueMaxLines: 2,
+                          CargoPerforation(
+                            background: design.surface,
+                            height: 10,
+                            lineInset: 12,
+                          ),
+                          _CargoModalRow(
+                            title: tr(context, ru: 'Код возврата', zh: '退货代码'),
+                            description: codeEmpty
+                                ? tr(context, ru: 'Пока не указан', zh: '尚未填写')
+                                : info.returnCode,
+                            leading: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: design.muted,
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                              child: SizedBox.square(
+                                dimension: 34,
+                                child: Center(
+                                  child: CargoIcon(
+                                    'trackDetailReturn',
+                                    width: 19,
+                                    height: 19,
+                                    color: design.ink,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            height: 66,
+                            trailing: canEditCode
+                                ? OutlinedButton(
+                                    style: design.outline(radius: 10),
+                                    onPressed: editCode,
+                                    child: Text(
+                                      codeEmpty
+                                          ? tr(context, ru: 'Указать', zh: '填写')
+                                          : tr(
+                                              context,
+                                              ru: 'Изменить',
+                                              zh: '编辑',
+                                            ),
+                                    ),
+                                  )
+                                : null,
+                          ),
+                        ],
                       ),
                       if (info.note?.trim().isNotEmpty == true) ...[
                         const SizedBox(height: 10),
@@ -10595,40 +9593,6 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                 },
                         ),
                       ],
-                      if (canEditCode) ...[
-                        const SizedBox(height: 14),
-                        _TrackSheetPrimaryButton(
-                          label: 'Изменить код возврата',
-                          icon: Icons.edit_outlined,
-                          onTap: () async {
-                            final code = await _showReturnCodeEditor(
-                              context,
-                              currentCode: info.returnCode,
-                            );
-                            if (code == null || code == info.returnCode) return;
-                            final updated = await widget.onUpdateReturnCode(
-                              track.id!,
-                              code,
-                            );
-                            if (!sheetContext.mounted) return;
-                            if (updated == null) {
-                              _showStyledSnackBar(
-                                context,
-                                'Не удалось изменить код возврата',
-                                isError: true,
-                              );
-                              return;
-                            }
-                            setSheetState(() {
-                              returnFuture = Future.value(updated);
-                            });
-                            _showStyledSnackBar(
-                              context,
-                              'Код возврата обновлён',
-                            );
-                          },
-                        ),
-                      ],
                     ],
                   );
                 },
@@ -10653,11 +9617,60 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
               4 => buildReturnTab(),
               _ => buildMainTab(),
             };
+            final showReturnAction = selectedTab == 0 && canRequestReturn;
             return _TrackSheetSurface(
               icon: Icons.local_shipping_rounded,
               title: track.code,
-              subtitle: 'Карточка трек-номера',
-              useMaxHeight: true,
+              subtitle: '',
+              sectionGap: 12,
+              animateHeight: true,
+              contentPadding: EdgeInsets.fromLTRB(
+                16,
+                0,
+                16,
+                showReturnAction ? 0 : 22,
+              ),
+              footerBottom: 22,
+              footer: showReturnAction
+                  ? _TrackSheetPrimaryButton(
+                      label: tr(context, ru: 'Запросить возврат', zh: '申请退货'),
+                      icon: Icons.assignment_return_outlined,
+                      onTap: () => setSheetState(() {
+                        selectedTab = 4;
+                        isEditingReturn = true;
+                      }),
+                    )
+                  : null,
+              header: Row(
+                spacing: 8,
+                children: [
+                  Flexible(
+                    child: Text(
+                      track.code,
+                      style: CargoDesign(
+                        context,
+                      ).text(24, FontWeight.w800, lineHeight: 30),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: tr(
+                      context,
+                      ru: 'Копировать трек-номер',
+                      zh: '复制运单号',
+                    ),
+                    style: IconButton.styleFrom(
+                      fixedSize: const Size.square(44),
+                    ),
+                    onPressed: () => _copyTrackCode(context, track.code),
+                    icon: CargoIcon(
+                      'copy',
+                      width: 21,
+                      height: 21,
+                      color: CargoDesign(context).ink,
+                    ),
+                  ),
+                ],
+              ),
               keyboardAware: true,
               pinnedChild: ClientTrackDetailTabs(
                 selectedIndex: selectedTab,
@@ -10668,6 +9681,8 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
               ),
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 180),
+                layoutBuilder: (current, _) =>
+                    current ?? const SizedBox.shrink(),
                 child: KeyedSubtree(key: ValueKey(selectedTab), child: child),
               ),
             );
@@ -10677,8 +9692,6 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     );
     _disposeControllersAfterSheetClose([
       commentController,
-      productNameController,
-      productQuantityController,
       returnCodeController,
     ]);
   }
@@ -10686,54 +9699,54 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
   Future<String?> _showReturnCodeEditor(
     BuildContext context, {
     required String currentCode,
+    required String trackCode,
   }) async {
     var value = currentCode;
-    return showBlurredModalBottomSheet<String>(
+    return showCargoTrackSheet<String>(
       context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
       builder: (sheetContext) {
+        final design = CargoDesign(sheetContext);
+        final label = tr(sheetContext, ru: 'Новый код', zh: '新代码');
         return StatefulBuilder(
           builder: (sheetContext, setSheetState) => _TrackSheetSurface(
             icon: Icons.pin_outlined,
-            title: 'Код возврата',
-            subtitle: 'Измените код, который склад использует для возврата',
+            title: tr(sheetContext, ru: 'Код возврата', zh: '退货代码'),
+            subtitle: trackCode,
+            sectionGap: 12,
+            footerBottom: 22,
             keyboardAware: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+            footer: _TrackSheetPrimaryButton(
+              label: tr(sheetContext, ru: 'Сохранить код', zh: '保存代码'),
+              icon: Icons.check_rounded,
+              showIcon: false,
+              onTap: value.trim().isEmpty || value.trim() == currentCode
+                  ? null
+                  : () => Navigator.of(sheetContext).pop(value.trim()),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 6,
               children: [
-                _TrackFilterSectionCard(
-                  icon: Icons.edit_outlined,
-                  title: 'Новый код возврата',
-                  child: AppGradientInputFrame(
-                    child: TextFormField(
-                      initialValue: currentCode,
-                      autofocus: true,
-                      onChanged: (text) => setSheetState(() => value = text),
-                      textInputAction: TextInputAction.done,
-                      decoration: const InputDecoration(
-                        hintText: 'Введите код возврата',
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                      ),
-                    ),
-                  ),
+                Text(
+                  label,
+                  style: design.text(14, FontWeight.w700, lineHeight: 18),
                 ),
-                const SizedBox(height: 14),
-                _TrackSheetPrimaryButton(
-                  label: 'Сохранить код',
-                  icon: Icons.check_rounded,
-                  onTap: value.trim().isEmpty
-                      ? null
-                      : () => Navigator.of(sheetContext).pop(value.trim()),
+                Semantics(
+                  label: label,
+                  child: TextFormField(
+                    initialValue: currentCode,
+                    onChanged: (text) => setSheetState(() => value = text),
+                    textInputAction: TextInputAction.done,
+                    style: design.text(14, FontWeight.w700, lineHeight: 18),
+                    decoration:
+                        _cargoModalInputDecoration(
+                          design,
+                          tr(sheetContext, ru: 'Введите код', zh: '输入代码'),
+                        ).copyWith(
+                          constraints: const BoxConstraints(minHeight: 46),
+                        ),
+                  ),
                 ),
               ],
             ),
@@ -10861,13 +9874,9 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
   }) async {
     final df = DateFormat('dd.MM.yyyy', 'ru');
     final statusColor = _taskStatusColor(context, statusLabel);
-    await showBlurredModalBottomSheet<void>(
+    await showCargoTrackSheet<void>(
       context: context,
-      useRootNavigator: true,
       isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
       builder: (sheetContext) => _TrackSheetSurface(
         icon: Icons.photo_library_rounded,
         title: 'Фотоотчёт',
@@ -11086,13 +10095,9 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     if (items.isEmpty) return;
     final canCancelAny = items.any((item) => item.canCancel);
 
-    await showBlurredModalBottomSheet<void>(
+    await showCargoTrackSheet<void>(
       context: context,
-      useRootNavigator: true,
       isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
       builder: (sheetContext) => _TrackSheetSurface(
         icon: Icons.help_rounded,
         title: 'Вопрос по треку',
@@ -11183,13 +10188,19 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                         Flexible(
                           child: GestureDetector(
                             behavior: HitTestBehavior.opaque,
-                            onTap: () => _copyTrackCode(context, track.code),
+                            onTap: () => _showTrackDetailSheet(
+                              context,
+                              track: track,
+                              embeddedInAssembly: widget.assembly != null,
+                            ),
                             child: Text(
                               track.code,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Color(0xFF2F2F2F),
+                              style: TextStyle(
+                                color: context.appForeground(
+                                  const Color(0xFF2F2F2F),
+                                ),
                                 fontFamily: 'Gilroy',
                                 fontSize: 16,
                                 height: 24 / 16,
@@ -11318,9 +10329,9 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                     ru: 'Прокрутите действия влево →',
                     zh: '向左滑动查看更多操作 →',
                   ),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: AppColors.textSecondary,
+                    color: context.appSecondaryInk,
                   ),
                 ),
               ),
@@ -11427,7 +10438,9 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
   }) {
     if (done) return const Color(0xFF27C47A);
     if (pending) return context.brandPrimary;
-    return const Color(0xFF2F2F2F).withValues(alpha: 0.28);
+    return context
+        .appForeground(const Color(0xFF2F2F2F))
+        .withValues(alpha: 0.28);
   }
 
   void _openMediaViewer(
@@ -11449,15 +10462,11 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
           ),
         )
         .toList();
-    Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
-        builder: (_) => PhotoViewerScreen(
-          item: photos[safeInitialIndex],
-          allPhotos: photos,
-          initialIndex: safeInitialIndex,
-        ),
-      ),
+    PhotoViewerScreen.openFullscreen(
+      context,
+      item: photos[safeInitialIndex],
+      gallery: photos,
+      initialIndex: safeInitialIndex,
     );
   }
 
@@ -11466,7 +10475,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.appSurface(Colors.white),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
       ),
@@ -11489,7 +10498,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 14,
-                      color: context.brandPrimary,
+                      color: context.brandInk,
                     ),
                   ),
                 ),
@@ -11646,13 +10655,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
   }) {
     return Row(
       children: [
-        Icon(icon, size: 16, color: Colors.black45),
+        Icon(icon, size: 16, color: context.appForeground(Colors.black45)),
         const SizedBox(width: 8),
         Text(
           '$label:',
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
-            color: Colors.black54,
+            color: context.appForeground(Colors.black54),
             fontWeight: FontWeight.w500,
           ),
         ),
@@ -11660,10 +10669,10 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
         Flexible(
           child: Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: Colors.black87,
+              color: context.appForeground(Colors.black87),
             ),
             overflow: TextOverflow.ellipsis,
           ),
@@ -11678,133 +10687,6 @@ class _TrackCardAction {
   final VoidCallback onTap;
 
   const _TrackCardAction({required this.label, required this.onTap});
-}
-
-class _AssemblyTracksGrid extends StatelessWidget {
-  final List<TrackItem> tracks;
-  final Widget Function(TrackItem track) itemBuilder;
-
-  const _AssemblyTracksGrid({required this.tracks, required this.itemBuilder});
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final columns = width >= 1180
-            ? 4
-            : width >= 880
-            ? 3
-            : width >= 560
-            ? 2
-            : 1;
-        final spacing = columns == 1 ? 20.0 : 12.0;
-        final tileWidth = columns == 1
-            ? width
-            : (width - spacing * (columns - 1)) / columns;
-
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: [
-            for (final track in tracks)
-              SizedBox(width: tileWidth, child: itemBuilder(track)),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _AssemblyPlainText extends StatelessWidget {
-  final String text;
-
-  const _AssemblyPlainText(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      softWrap: true,
-      style: const TextStyle(
-        color: AppColors.textPrimary,
-        fontFamily: 'Gilroy',
-        fontSize: 12.5,
-        height: 1.25,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-  }
-}
-
-class _AssemblyBoxFact extends StatelessWidget {
-  final double width;
-  final String label;
-  final String value;
-  final IconData icon;
-
-  const _AssemblyBoxFact({
-    required this.width,
-    required this.label,
-    required this.value,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: width,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF5F6F8),
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 30,
-            height: 30,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: context.brandPrimary.withValues(alpha: 0.09),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, size: 16, color: context.brandPrimary),
-          ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 13,
-                    height: 1.15,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _TrackCheckbox extends StatelessWidget {
@@ -11866,12 +10748,12 @@ class _TrackDateMeta extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         const SizedBox(width: 1),
-        Icon(icon, size: 14, color: AppColors.textSecondary),
+        Icon(icon, size: 14, color: context.appSecondaryInk),
         const SizedBox(width: 4),
         Text(
           value,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
+          style: TextStyle(
+            color: context.appSecondaryInk,
             fontFamily: 'Gilroy',
             fontSize: 12,
             height: 1.1,
@@ -11896,7 +10778,7 @@ class _TrackCardStatusPill extends StatelessWidget {
     final bg = isLight
         ? accent.withValues(alpha: 0.42)
         : accent.withValues(alpha: 0.12);
-    final textColor = isLight ? AppColors.textPrimary : accent;
+    final textColor = isLight ? context.appInk : accent;
 
     return Container(
       constraints: const BoxConstraints(minHeight: 28, maxWidth: 150),
@@ -12042,14 +10924,14 @@ class _TrackTaskChevronButton extends StatelessWidget {
       width: 32,
       height: 32,
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: context.appInset(const Color(0xFFF8FAFC)),
         borderRadius: BorderRadius.circular(11),
         border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
       ),
       child: Icon(
         expanded ? CupertinoIcons.chevron_up : CupertinoIcons.chevron_down,
         size: 15,
-        color: AppColors.textSecondary,
+        color: context.appSecondaryInk,
       ),
     );
   }
@@ -12080,8 +10962,8 @@ class _TaskDetailBlock extends StatelessWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(
-              color: Colors.black54,
+            style: TextStyle(
+              color: context.appForeground(Colors.black54),
               fontFamily: 'Gilroy',
               fontSize: 12,
               fontWeight: FontWeight.w700,
@@ -12091,7 +10973,9 @@ class _TaskDetailBlock extends StatelessWidget {
           Text(
             text,
             style: TextStyle(
-              color: muted ? Colors.black38 : const Color(0xFF2F2F2F),
+              color: muted
+                  ? Colors.black38
+                  : context.appForeground(const Color(0xFF2F2F2F)),
               fontFamily: 'Gilroy',
               fontSize: 14,
               height: 18 / 14,
@@ -12114,8 +10998,8 @@ class _TaskDateLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       '$label: $value',
-      style: const TextStyle(
-        color: Colors.black45,
+      style: TextStyle(
+        color: context.appForeground(Colors.black45),
         fontFamily: 'Gilroy',
         fontSize: 12,
         fontWeight: FontWeight.w600,
@@ -12185,7 +11069,7 @@ class _QuestionDetailsCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.appSurface(Colors.white),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: item.statusColor.withValues(alpha: 0.24)),
         boxShadow: const [
@@ -12210,8 +11094,8 @@ class _QuestionDetailsCard extends StatelessWidget {
                   children: [
                     Text(
                       item.title,
-                      style: const TextStyle(
-                        color: Color(0xFF2F2F2F),
+                      style: TextStyle(
+                        color: context.appForeground(const Color(0xFF2F2F2F)),
                         fontFamily: 'Gilroy',
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
@@ -12362,10 +11246,10 @@ class _QuestionAnswerPhotoGrid extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Фото склада',
           style: TextStyle(
-            color: AppColors.textPrimary,
+            color: context.appInk,
             fontFamily: 'Gilroy',
             fontSize: 12.5,
             height: 1,
@@ -12390,7 +11274,7 @@ class _QuestionAnswerPhotoGrid extends StatelessWidget {
               child: Container(
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: context.appInset(const Color(0xFFF8FAFC)),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: Colors.black.withValues(alpha: 0.035),
@@ -12440,7 +11324,9 @@ class _QuestionTextPanel extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: muted ? const Color(0xFFF6FBF8) : const Color(0xFFF8FAFC),
+        color: muted
+            ? const Color(0xFFF6FBF8)
+            : context.appInset(const Color(0xFFF8FAFC)),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
       ),
@@ -12449,8 +11335,8 @@ class _QuestionTextPanel extends StatelessWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
+            style: TextStyle(
+              color: context.appSecondaryInk,
               fontFamily: 'Gilroy',
               fontSize: 12.2,
               height: 1,
@@ -12461,7 +11347,7 @@ class _QuestionTextPanel extends StatelessWidget {
           Text(
             text,
             style: TextStyle(
-              color: muted ? AppColors.textSecondary : AppColors.textPrimary,
+              color: muted ? context.appSecondaryInk : context.appInk,
               fontFamily: 'Gilroy',
               fontSize: 13.5,
               height: 1.28,
@@ -12636,7 +11522,7 @@ class _HorizontalScrollEdgeHint extends StatelessWidget {
         child: Icon(
           icon,
           size: 14,
-          color: context.brandPrimary.withValues(alpha: 0.75),
+          color: context.brandInk.withValues(alpha: 0.75),
         ),
       ),
     );
@@ -12671,169 +11557,6 @@ class _TrackDeleteButton extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _InlineProductEditor extends StatelessWidget {
-  final TextEditingController nameController;
-  final TextEditingController quantityController;
-  final String? existingImageUrl;
-  final XFile? selectedImage;
-  final bool saving;
-  final VoidCallback onPickImage;
-  final VoidCallback onCancel;
-  final VoidCallback onSave;
-
-  const _InlineProductEditor({
-    required this.nameController,
-    required this.quantityController,
-    required this.existingImageUrl,
-    required this.selectedImage,
-    required this.saving,
-    required this.onPickImage,
-    required this.onCancel,
-    required this.onSave,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final imageUrl = existingImageUrl?.trim() ?? '';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppGradientInputFrame(
-          child: TextField(
-            controller: nameController,
-            textInputAction: TextInputAction.next,
-            scrollPadding: const EdgeInsets.only(bottom: 240),
-            onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-            decoration: InputDecoration(
-              hintText: tr(context, ru: 'Название товара', zh: '商品名称'),
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 12,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        AppGradientInputFrame(
-          child: TextField(
-            controller: quantityController,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            scrollPadding: const EdgeInsets.only(bottom: 240),
-            onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-            decoration: InputDecoration(
-              hintText: tr(context, ru: 'Количество', zh: '数量'),
-              suffixText: 'шт',
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 12,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        Material(
-          color: context.brandPrimary.withValues(alpha: 0.06),
-          borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            onTap: saving ? null : onPickImage,
-            borderRadius: BorderRadius.circular(14),
-            child: Container(
-              height: selectedImage != null || imageUrl.isNotEmpty ? 128 : 52,
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: context.brandPrimary.withValues(alpha: 0.18),
-                ),
-              ),
-              child: selectedImage != null
-                  ? (kIsWeb
-                        ? FutureBuilder<Uint8List>(
-                            future: selectedImage!.readAsBytes(),
-                            builder: (_, snapshot) => snapshot.hasData
-                                ? Image.memory(
-                                    snapshot.data!,
-                                    fit: BoxFit.cover,
-                                  )
-                                : const Center(
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  ),
-                          )
-                        : Image.file(
-                            File(selectedImage!.path),
-                            fit: BoxFit.cover,
-                          ))
-                  : imageUrl.isNotEmpty
-                  ? AppCachedMediaImage(
-                      url: imageUrl,
-                      fit: BoxFit.cover,
-                      thumbnailSize: 480,
-                    )
-                  : Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.add_photo_alternate_outlined,
-                          color: context.brandPrimary,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          tr(context, ru: 'Добавить фото товара', zh: '添加商品照片'),
-                          style: TextStyle(
-                            color: context.brandPrimary,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
-                    ),
-            ),
-          ),
-        ),
-        if (selectedImage != null || imageUrl.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          TextButton.icon(
-            onPressed: saving ? null : onPickImage,
-            icon: const Icon(Icons.photo_library_outlined, size: 18),
-            label: Text(tr(context, ru: 'Заменить фото', zh: '更换照片')),
-          ),
-        ],
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: _TrackSheetSecondaryButton(
-                label: tr(context, ru: 'Отмена', zh: '取消'),
-                onTap: saving ? () {} : onCancel,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _TrackSheetPrimaryButton(
-                label: saving
-                    ? tr(context, ru: 'Сохраняем…', zh: '正在保存…')
-                    : tr(context, ru: 'Сохранить', zh: '保存'),
-                icon: saving
-                    ? Icons.hourglass_top_rounded
-                    : Icons.check_rounded,
-                onTap: saving ? null : onSave,
-              ),
-            ),
-          ],
-        ),
-      ],
     );
   }
 }
@@ -12928,8 +11651,8 @@ class _TrackProductPreview extends StatelessWidget {
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Color(0xFF2F2F2F),
+              style: TextStyle(
+                color: context.appForeground(const Color(0xFF2F2F2F)),
                 fontFamily: 'Gilroy',
                 fontSize: 16,
                 height: 19 / 16,
@@ -12942,8 +11665,8 @@ class _TrackProductPreview extends StatelessWidget {
               countText,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Color(0xFF2F2F2F),
+              style: TextStyle(
+                color: context.appForeground(const Color(0xFF2F2F2F)),
                 fontFamily: 'Gilroy',
                 fontSize: 14,
                 height: 16 / 14,
@@ -12960,11 +11683,13 @@ class _TrackPhotoGrid extends StatelessWidget {
   final List<String> mediaUrls;
   final TrackItem track;
   final ValueChanged<int> onTap;
+  final double maxTileSize;
 
   const _TrackPhotoGrid({
     required this.mediaUrls,
     required this.track,
     required this.onTap,
+    this.maxTileSize = 75.5,
   });
 
   @override
@@ -12972,10 +11697,8 @@ class _TrackPhotoGrid extends StatelessWidget {
     final visibleUrls = mediaUrls.take(6).toList(growable: false);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final gridWidth = constraints.maxWidth.isFinite
-            ? constraints.maxWidth.clamp(0.0, 246.0).toDouble()
-            : 246.0;
-        final tileSize = ((gridWidth - 20) / 3).clamp(54.0, 75.5).toDouble();
+        final gridWidth = constraints.maxWidth.clamp(0.0, maxTileSize * 3 + 20);
+        final tileSize = ((gridWidth - 20) / 3).clamp(0.0, maxTileSize);
         return SizedBox(
           width: gridWidth,
           child: Wrap(
@@ -13101,7 +11824,6 @@ class _MiniDropdown<T> extends StatelessWidget {
         showBlurredModalBottomSheet<T>(
           context: context,
           useRootNavigator: true,
-          backgroundColor: Colors.white,
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
           ),
@@ -13114,7 +11836,7 @@ class _MiniDropdown<T> extends StatelessWidget {
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.black12,
+                    color: ctx.appBorder(Colors.black12),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -13142,7 +11864,7 @@ class _MiniDropdown<T> extends StatelessWidget {
                           ? Icon(
                               Icons.check_rounded,
                               size: 18,
-                              color: context.brandPrimary,
+                              color: context.brandInk,
                             )
                           : null,
                       onTap: () {
@@ -13169,14 +11891,18 @@ class _MiniDropdown<T> extends StatelessWidget {
           children: [
             Text(
               selected.label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: Colors.black54,
+                color: context.appForeground(Colors.black54),
               ),
             ),
             const SizedBox(width: 2),
-            const Icon(Icons.expand_more, size: 16, color: Colors.black38),
+            Icon(
+              Icons.expand_more,
+              size: 16,
+              color: context.appForeground(Colors.black38),
+            ),
           ],
         ),
       ),
@@ -13253,7 +11979,9 @@ class _CustomDropdownState<T> extends State<_CustomDropdown<T>> {
                               MediaQuery.of(context).size.height *
                               0.4, // 40% of screen height
                         ),
-                        decoration: const BoxDecoration(color: Colors.white),
+                        decoration: BoxDecoration(
+                          color: context.appSurface(Colors.white),
+                        ),
                         child: ListView(
                           padding: EdgeInsets.zero,
                           shrinkWrap: true,
@@ -13374,7 +12102,7 @@ class _CustomDropdownState<T> extends State<_CustomDropdown<T>> {
         child: Container(
           key: _targetKey,
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.appSurface(Colors.white),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: Colors.grey.shade300, width: 1),
           ),
@@ -13399,9 +12127,9 @@ class _CustomDropdownState<T> extends State<_CustomDropdown<T>> {
                     const SizedBox(height: 2),
                     Text(
                       selectedLabel,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
-                        color: Colors.black87,
+                        color: context.appForeground(Colors.black87),
                         fontWeight: FontWeight.w600,
                       ),
                       overflow: TextOverflow.ellipsis,
@@ -13414,7 +12142,7 @@ class _CustomDropdownState<T> extends State<_CustomDropdown<T>> {
                 _overlayEntry != null
                     ? Icons.keyboard_arrow_up_rounded
                     : Icons.keyboard_arrow_down_rounded,
-                color: context.brandPrimary,
+                color: context.brandInk,
                 size: 20,
               ),
             ],
@@ -13461,7 +12189,7 @@ class _ActionChipButton extends StatelessWidget {
           ),
           padding: const EdgeInsets.all(1.5),
           child: Material(
-            color: Colors.white,
+            color: context.appSurface(Colors.white),
             shape: const CircleBorder(),
             child: InkWell(
               customBorder: const CircleBorder(),
@@ -13585,16 +12313,13 @@ class _DeliveryOptionCard extends StatelessWidget {
   final String subtitle;
   final IconData icon;
   final bool isSelected;
-  final bool enabled;
   final VoidCallback onTap;
 
   const _DeliveryOptionCard({
-    super.key,
     required this.title,
     required this.subtitle,
     required this.icon,
     required this.isSelected,
-    this.enabled = true,
     required this.onTap,
   });
 
@@ -13602,113 +12327,110 @@ class _DeliveryOptionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = context.brandPrimary;
 
-    return Opacity(
-      opacity: enabled ? 1 : 0.62,
-      child: Material(
-        color: Colors.transparent,
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(18),
-        child: InkWell(
-          onTap: enabled ? onTap : null,
-          borderRadius: BorderRadius.circular(18),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? accent.withValues(alpha: 0.10)
+                : const Color(0xFFFFFFFF),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
               color: isSelected
-                  ? accent.withValues(alpha: 0.10)
-                  : const Color(0xFFFFFFFF),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: isSelected
-                    ? accent.withValues(alpha: 0.24)
-                    : Colors.black.withValues(alpha: 0.045),
-              ),
-              boxShadow: isSelected
-                  ? [
-                      BoxShadow(
-                        color: accent.withValues(alpha: 0.12),
-                        blurRadius: 14,
-                        spreadRadius: -8,
-                        offset: const Offset(0, 8),
-                      ),
-                    ]
-                  : null,
+                  ? accent.withValues(alpha: 0.24)
+                  : Colors.black.withValues(alpha: 0.045),
             ),
-            child: Row(
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? accent.withValues(alpha: 0.14)
-                        : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  child: Icon(
-                    icon,
-                    color: isSelected ? accent : AppColors.textSecondary,
-                    size: 21,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: isSelected ? accent : AppColors.textPrimary,
-                          fontFamily: 'Gilroy',
-                          fontSize: 15,
-                          height: 1.05,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        subtitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
-                          fontFamily: 'Gilroy',
-                          fontSize: 12.5,
-                          height: 1.15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: isSelected ? accent : Colors.white,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: isSelected
-                          ? accent
-                          : Colors.black.withValues(alpha: 0.08),
+            boxShadow: isSelected
+                ? [
+                    BoxShadow(
+                      color: accent.withValues(alpha: 0.12),
+                      blurRadius: 14,
+                      spreadRadius: -8,
+                      offset: const Offset(0, 8),
                     ),
-                  ),
-                  child: isSelected
-                      ? const Icon(
-                          Icons.check_rounded,
-                          color: Colors.white,
-                          size: 18,
-                        )
-                      : null,
+                  ]
+                : null,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? accent.withValues(alpha: 0.14)
+                      : context.appInset(const Color(0xFFF8FAFC)),
+                  borderRadius: BorderRadius.circular(15),
                 ),
-              ],
-            ),
+                child: Icon(
+                  icon,
+                  color: isSelected ? accent : context.appSecondaryInk,
+                  size: 21,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: isSelected ? accent : context.appInk,
+                        fontFamily: 'Gilroy',
+                        fontSize: 15,
+                        height: 1.05,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: context.appSecondaryInk,
+                        fontFamily: 'Gilroy',
+                        fontSize: 12.5,
+                        height: 1.15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: isSelected ? accent : Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isSelected
+                        ? accent
+                        : Colors.black.withValues(alpha: 0.08),
+                  ),
+                ),
+                child: isSelected
+                    ? const Icon(
+                        Icons.check_rounded,
+                        color: Colors.white,
+                        size: 18,
+                      )
+                    : null,
+              ),
+            ],
           ),
         ),
       ),
@@ -13736,7 +12458,7 @@ class _TrackInfoSectionsSurface extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: context.appInset(const Color(0xFFF8FAFC)),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
       ),
@@ -13775,7 +12497,7 @@ class _CollapsibleNoteState extends State<_CollapsibleNote> {
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.appSurface(Colors.white),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: accent.withValues(alpha: 0.12)),
         boxShadow: [
@@ -13815,12 +12537,12 @@ class _CollapsibleNoteState extends State<_CollapsibleNote> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Заметка',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: AppColors.textPrimary,
+                          color: context.appInk,
                           fontFamily: 'Gilroy',
                           fontWeight: FontWeight.w900,
                           fontSize: 14.5,
@@ -13834,8 +12556,8 @@ class _CollapsibleNoteState extends State<_CollapsibleNote> {
                           widget.text,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
+                          style: TextStyle(
+                            color: context.appSecondaryInk,
                             fontFamily: 'Gilroy',
                             fontWeight: FontWeight.w600,
                             fontSize: 12.5,
@@ -13870,7 +12592,7 @@ class _CollapsibleNoteState extends State<_CollapsibleNote> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
+                        color: context.appInset(const Color(0xFFF8FAFC)),
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(
                           color: Colors.black.withValues(alpha: 0.035),
@@ -13878,8 +12600,8 @@ class _CollapsibleNoteState extends State<_CollapsibleNote> {
                       ),
                       child: Text(
                         widget.text,
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
+                        style: TextStyle(
+                          color: context.appInk,
                           fontFamily: 'Gilroy',
                           fontSize: 13.5,
                           height: 1.28,
@@ -13928,7 +12650,9 @@ class _TrackSpItemsBlock extends StatelessWidget {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.86),
+                  color: context
+                      .appSurface(Colors.white)
+                      .withValues(alpha: 0.86),
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: accent.withValues(alpha: 0.12)),
                 ),
@@ -13943,8 +12667,8 @@ class _TrackSpItemsBlock extends StatelessWidget {
                       firstPurchase ?? 'Совместная покупка',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: context.appInk,
                         fontFamily: 'Gilroy',
                         fontSize: 14.5,
                         height: 1.05,
@@ -13958,8 +12682,8 @@ class _TrackSpItemsBlock extends StatelessWidget {
                           : 'Трек привязан к товарам СП: ${items.length}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
+                      style: TextStyle(
+                        color: context.appSecondaryInk,
                         fontFamily: 'Gilroy',
                         fontSize: 12.5,
                         height: 1.1,
@@ -14018,7 +12742,7 @@ class _TrackSpItemRow extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.appSurface(Colors.white),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
       ),
@@ -14035,8 +12759,8 @@ class _TrackSpItemRow extends StatelessWidget {
                   item.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.appInk,
                     fontFamily: 'Gilroy',
                     fontSize: 13.5,
                     height: 1.12,
@@ -14075,8 +12799,8 @@ class _TrackSpItemRow extends StatelessWidget {
                     item.linkComment!.trim(),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
+                    style: TextStyle(
+                      color: context.appSecondaryInk,
                       fontFamily: 'Gilroy',
                       fontSize: 12,
                       height: 1.18,
@@ -14191,13 +12915,13 @@ class _TrackSpMiniPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = context.brandPrimary;
-    final color = highlighted ? accent : AppColors.textSecondary;
+    final color = highlighted ? accent : context.appSecondaryInk;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
       decoration: BoxDecoration(
         color: highlighted
             ? accent.withValues(alpha: 0.10)
-            : const Color(0xFFF8FAFC),
+            : context.appInset(const Color(0xFFF8FAFC)),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(
           color: highlighted
@@ -14316,10 +13040,10 @@ class _ProductInfoInline extends StatelessWidget {
                   onTap: onEdit,
                   child: Text(
                     name,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: Colors.black87,
+                      color: context.appForeground(Colors.black87),
                     ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -14348,10 +13072,10 @@ class _ProductInfoInline extends StatelessWidget {
               const SizedBox(width: 6),
               GestureDetector(
                 onTap: onEdit,
-                child: const Icon(
+                child: Icon(
                   Icons.edit_outlined,
                   size: 16,
-                  color: Colors.black45,
+                  color: context.appForeground(Colors.black45),
                 ),
               ),
             ],
@@ -14464,7 +13188,7 @@ class _CollapsibleQuestionState extends State<_CollapsibleQuestion>
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.appSurface(Colors.white),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: accent.withValues(alpha: 0.14)),
         boxShadow: [
@@ -14498,8 +13222,8 @@ class _CollapsibleQuestionState extends State<_CollapsibleQuestion>
                               widget.title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: AppColors.textPrimary,
+                              style: TextStyle(
+                                color: context.appInk,
                                 fontFamily: 'Gilroy',
                                 fontWeight: FontWeight.w900,
                                 fontSize: 14.5,
@@ -14526,7 +13250,7 @@ class _CollapsibleQuestionState extends State<_CollapsibleQuestion>
                           _QuestionMetaPill(
                             icon: CupertinoIcons.clock,
                             text: widget.createdAt,
-                            color: AppColors.textSecondary,
+                            color: context.appSecondaryInk,
                           ),
                           if (widget.answeredAt != null)
                             _QuestionMetaPill(
@@ -14542,8 +13266,8 @@ class _CollapsibleQuestionState extends State<_CollapsibleQuestion>
                           preview,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
+                          style: TextStyle(
+                            color: context.appSecondaryInk,
                             fontFamily: 'Gilroy',
                             fontWeight: FontWeight.w600,
                             fontSize: 12.5,

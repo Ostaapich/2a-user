@@ -1,9 +1,6 @@
-import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
-import '../../../core/utils/error_utils.dart';
 
 enum TrackTrackingStatus { trackable, unconfirmed, existing }
 
@@ -108,28 +105,14 @@ class RealTrackTrackingCheckRepository implements TrackTrackingCheckRepository {
     required String clientCode,
     required List<String> trackCodes,
   }) async {
-    try {
-      final response = await _api.post(
-        '/client/tracks/tracking-check',
-        data: {'clientCode': clientCode, 'trackNumbers': trackCodes},
-      );
-      final data = response.data;
-      if (response.statusCode == 200 && data is Map) {
-        return TrackTrackingCheckResult.fromJson(
-          Map<String, dynamic>.from(data),
-        );
-      }
-      throw Exception('Не удалось проверить трек-номера');
-    } on DioException catch (error) {
-      debugPrint('Error checking track numbers: $error');
-      final responseData = error.response?.data;
-      if (responseData is Map && responseData['error'] is String) {
-        throw Exception(responseData['error'] as String);
-      }
-      throw Exception(ErrorUtils.getErrorInfo(error).message);
-    } catch (error) {
-      if (error is Exception) rethrow;
-      throw Exception('Не удалось проверить трек-номера. Попробуйте ещё раз');
+    final response = await _api.post(
+      '/client/tracks/tracking-check',
+      data: {'clientCode': clientCode, 'trackNumbers': trackCodes},
+    );
+    final data = response.data;
+    if (response.statusCode == 200 && data is Map) {
+      return TrackTrackingCheckResult.fromJson(Map<String, dynamic>.from(data));
     }
+    throw const FormatException('Invalid tracking check response');
   }
 }

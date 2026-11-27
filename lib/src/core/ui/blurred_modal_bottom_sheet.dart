@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'app_colors.dart';
 import 'app_layout.dart';
 import 'app_keyboard_dismiss.dart';
 
@@ -18,14 +19,16 @@ const _mobileSheetBorderRadius = BorderRadius.vertical(
 /// arguments used in this app, so existing sheets can switch to it without
 /// rewriting their inner content. The sheet content still owns its internal
 /// layout and fixed handle. The route owns keyboard avoidance once and removes
-/// the consumed bottom inset from its builder. Bottom system navigation insets are
-/// protected by default so actions stay reachable on Android devices with
-/// gesture or three-button navigation.
+/// the consumed keyboard inset from its builder. Scroll content and fixed
+/// actions can use the system navigation inset from MediaQuery.
 Future<T?> showBlurredModalBottomSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   Color? backgroundColor,
   Color? barrierColor,
+  double backdropBlurSigma = 4,
+  BorderRadiusGeometry mobileBorderRadius = _mobileSheetBorderRadius,
+  double? mobileTopClearance,
   bool isScrollControlled = false,
   bool useRootNavigator = false,
   bool useSafeArea = true,
@@ -64,6 +67,9 @@ Future<T?> showBlurredModalBottomSheet<T>({
       capturedThemes: capturedThemes,
       backgroundColor: backgroundColor,
       modalBarrierColor: barrierColor ?? Colors.black.withValues(alpha: 0.24),
+      backdropBlurSigma: backdropBlurSigma,
+      mobileBorderRadius: mobileBorderRadius,
+      mobileTopClearance: mobileTopClearance,
       isScrollControlled: isScrollControlled,
       useSafeArea: useSafeArea,
       isDismissible: isDismissible,
@@ -84,6 +90,9 @@ class _BlurredModalBottomSheetRoute<T> extends PopupRoute<T> {
   final CapturedThemes capturedThemes;
   final Color? backgroundColor;
   final Color modalBarrierColor;
+  final double backdropBlurSigma;
+  final BorderRadiusGeometry mobileBorderRadius;
+  final double? mobileTopClearance;
   final bool isScrollControlled;
   final bool useSafeArea;
   final bool isDismissible;
@@ -97,6 +106,9 @@ class _BlurredModalBottomSheetRoute<T> extends PopupRoute<T> {
     required this.builder,
     required this.capturedThemes,
     required this.modalBarrierColor,
+    required this.backdropBlurSigma,
+    required this.mobileBorderRadius,
+    required this.mobileTopClearance,
     required this.isScrollControlled,
     required this.useSafeArea,
     required this.isDismissible,
@@ -150,6 +162,9 @@ class _BlurredModalBottomSheetRoute<T> extends PopupRoute<T> {
         animation: animation,
         builder: builder,
         backgroundColor: backgroundColor,
+        backdropBlurSigma: backdropBlurSigma,
+        mobileBorderRadius: mobileBorderRadius,
+        mobileTopClearance: mobileTopClearance,
         isScrollControlled: isScrollControlled,
         useSafeArea: useSafeArea,
         enableDrag: enableDrag,
@@ -165,6 +180,9 @@ class _BlurredModalBottomSheetPage<T> extends StatefulWidget {
   final Animation<double> animation;
   final WidgetBuilder builder;
   final Color? backgroundColor;
+  final double backdropBlurSigma;
+  final BorderRadiusGeometry mobileBorderRadius;
+  final double? mobileTopClearance;
   final bool isScrollControlled;
   final bool useSafeArea;
   final bool enableDrag;
@@ -176,6 +194,9 @@ class _BlurredModalBottomSheetPage<T> extends StatefulWidget {
     required this.animation,
     required this.builder,
     required this.backgroundColor,
+    required this.backdropBlurSigma,
+    required this.mobileBorderRadius,
+    required this.mobileTopClearance,
     required this.isScrollControlled,
     required this.useSafeArea,
     required this.enableDrag,
@@ -584,8 +605,7 @@ class _BlurredModalBottomSheetPageState<T>
         ? mediaSize.width * 0.6
         : AppLayout.modalMaxWidth(context);
     final maxWidth = modalMaxWidth.clamp(0.0, mediaSize.width).toDouble();
-    // Tall mobile sheets keep breathing room below the status bar. The bottom
-    // SafeArea is added outside routeConstraints, so reserve its space here.
+    // Tall mobile sheets keep breathing room below the status bar.
     final safeInsets = MediaQuery.viewPaddingOf(context);
     final media = MediaQuery.of(context);
     // Native keyboard dismissal may briefly overshoot zero (spring metrics).
@@ -593,17 +613,18 @@ class _BlurredModalBottomSheetPageState<T>
     final keyboardInset = media.viewInsets.bottom
         .clamp(0.0, mediaSize.height)
         .toDouble();
-    final bottomInset = widget.useSafeArea && keyboardInset == 0
-        ? safeInsets.bottom
-        : 0.0;
     final availableHeight = mediaSize.height - keyboardInset;
     // Short phones/landscape need the usable space for input. Keep the status
     // bar and a reachable handle, without reserving a large decorative gap.
     final topSpace = keyboardInset > 0 && availableHeight < 480
         ? safeInsets.top + 8
-        : (mediaSize.height * 0.08).clamp(safeInsets.top, mediaSize.height) +
-              24;
-    final mobileMaxHeight = (availableHeight - topSpace - bottomInset).clamp(
+        : widget.mobileTopClearance?.clamp(safeInsets.top, mediaSize.height) ??
+              (mediaSize.height * 0.08).clamp(
+                    safeInsets.top,
+                    mediaSize.height,
+                  ) +
+                  24;
+    final mobileMaxHeight = (availableHeight - topSpace).clamp(
       0.0,
       mediaSize.height,
     );
@@ -616,18 +637,13 @@ class _BlurredModalBottomSheetPageState<T>
         ? BoxConstraints(maxHeight: maxHeight)
         : widget.constraints!.enforce(BoxConstraints(maxHeight: maxHeight));
 
-    final consumesBottomSafeArea = !useSideSheet && widget.useSafeArea;
     final contentMedia = media.copyWith(
       viewInsets: media.viewInsets.copyWith(bottom: 0),
       padding: media.padding.copyWith(
-        bottom: keyboardInset > 0 || consumesBottomSafeArea
-            ? 0
-            : media.padding.bottom,
+        bottom: keyboardInset > 0 ? 0 : media.padding.bottom,
       ),
       viewPadding: media.viewPadding.copyWith(
-        bottom: keyboardInset > 0 || consumesBottomSafeArea
-            ? 0
-            : media.viewPadding.bottom,
+        bottom: keyboardInset > 0 ? 0 : media.viewPadding.bottom,
       ),
     );
     Widget sheet = MediaQuery(
@@ -635,9 +651,15 @@ class _BlurredModalBottomSheetPageState<T>
       child: Builder(builder: widget.builder),
     );
 
-    if (widget.backgroundColor != Colors.transparent || widget.shape != null) {
+    final backgroundColor = widget.backgroundColor;
+    final defaultSurface = context.appSurface(Colors.white);
+    final surfaceColor = backgroundColor == Colors.transparent
+        ? defaultSurface
+        : backgroundColor ?? defaultSurface;
+
+    if (backgroundColor != Colors.transparent || widget.shape != null) {
       sheet = Material(
-        color: widget.backgroundColor ?? Colors.white,
+        color: backgroundColor ?? defaultSurface,
         shape: widget.shape,
         clipBehavior: widget.clipBehavior ?? Clip.none,
         child: sheet,
@@ -658,26 +680,17 @@ class _BlurredModalBottomSheetPageState<T>
     if (useSideSheet) {
       sheet = ClipRRect(
         borderRadius: const BorderRadius.horizontal(left: Radius.circular(30)),
-        child: ColoredBox(color: Colors.white, child: sheet),
+        child: ColoredBox(color: surfaceColor, child: sheet),
       );
     } else {
-      // Paint the inset together with the modal surface. Wrapping only with
-      // SafeArea leaves a transparent strip above Android system navigation
-      // when callers use a transparent route background.
       if (widget.useSafeArea) {
-        sheet = ColoredBox(
-          color: Colors.white,
-          child: Padding(
-            padding: EdgeInsets.only(bottom: bottomInset),
-            child: sheet,
-          ),
-        );
+        sheet = ColoredBox(color: surfaceColor, child: sheet);
       }
 
       // Clip the complete surface so every mobile sheet has the same rounded
       // top corners, including legacy sheets whose inner content is
       // rectangular.
-      sheet = ClipRRect(borderRadius: _mobileSheetBorderRadius, child: sheet);
+      sheet = ClipRRect(borderRadius: widget.mobileBorderRadius, child: sheet);
     }
 
     sheet = GestureDetector(
@@ -720,7 +733,7 @@ class _BlurredModalBottomSheetPageState<T>
       animation: widget.animation,
       builder: (context, child) {
         final eased = Curves.easeOutCubic.transform(widget.animation.value);
-        final blurSigma = 4.0 * eased;
+        final blurSigma = widget.backdropBlurSigma * eased;
 
         return Stack(
           children: [
@@ -744,15 +757,7 @@ class _BlurredModalBottomSheetPageState<T>
                 right: useSideSheet ? 0 : (mediaSize.width - maxWidth) / 2,
                 width: maxWidth,
                 height: keyboardInset,
-                child: IgnorePointer(
-                  child: ColoredBox(
-                    color:
-                        widget.backgroundColor == null ||
-                            widget.backgroundColor == Colors.transparent
-                        ? Colors.white
-                        : widget.backgroundColor!,
-                  ),
-                ),
+                child: IgnorePointer(child: ColoredBox(color: surfaceColor)),
               ),
             if (useSideSheet)
               Align(

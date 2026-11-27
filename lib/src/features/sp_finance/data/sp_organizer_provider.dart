@@ -286,6 +286,7 @@ class SpOrganizerProductsState {
   final int totalPages;
   final int limit;
   final String query;
+  final String? category;
   final bool includeArchived;
   final String sortBy;
   final String sortDirection;
@@ -300,6 +301,7 @@ class SpOrganizerProductsState {
     this.totalPages = 0,
     this.limit = 40,
     this.query = '',
+    this.category,
     this.includeArchived = false,
     this.sortBy = 'title',
     this.sortDirection = 'asc',
@@ -317,6 +319,7 @@ class SpOrganizerProductsState {
     int? totalPages,
     int? limit,
     String? query,
+    Object? category = _notSet,
     bool? includeArchived,
     String? sortBy,
     String? sortDirection,
@@ -331,6 +334,7 @@ class SpOrganizerProductsState {
       totalPages: totalPages ?? this.totalPages,
       limit: limit ?? this.limit,
       query: query ?? this.query,
+      category: identical(category, _notSet) ? this.category : category as String?,
       includeArchived: includeArchived ?? this.includeArchived,
       sortBy: sortBy ?? this.sortBy,
       sortDirection: sortDirection ?? this.sortDirection,
@@ -354,16 +358,19 @@ class SpOrganizerProductsController extends Notifier<SpOrganizerProductsState> {
   Future<void> load({
     bool silent = false,
     String? query,
+    Object? category = _notSet,
     bool? includeArchived,
     String? sortBy,
     String? sortDirection,
   }) {
     final nextQuery = query ?? state.query;
+    final nextCategory = identical(category, _notSet) ? state.category : category as String?;
     final nextIncludeArchived = includeArchived ?? state.includeArchived;
     final nextSortBy = sortBy ?? state.sortBy;
     final nextSortDirection = sortDirection ?? state.sortDirection;
     if (_loadFuture != null &&
         nextQuery == state.query &&
+        nextCategory == state.category &&
         nextIncludeArchived == state.includeArchived &&
         nextSortBy == state.sortBy &&
         nextSortDirection == state.sortDirection) {
@@ -377,6 +384,7 @@ class SpOrganizerProductsController extends Notifier<SpOrganizerProductsState> {
           revision: revision,
           silent: silent,
           query: nextQuery,
+          category: nextCategory,
           includeArchived: nextIncludeArchived,
           sortBy: nextSortBy,
           sortDirection: nextSortDirection,
@@ -388,6 +396,8 @@ class SpOrganizerProductsController extends Notifier<SpOrganizerProductsState> {
   }
 
   Future<void> search(String query) => load(query: query);
+
+  Future<void> setCategory(String? category) => load(category: category);
 
   Future<void> setIncludeArchived(bool value) {
     return load(includeArchived: value);
@@ -409,8 +419,9 @@ class SpOrganizerProductsController extends Notifier<SpOrganizerProductsState> {
     try {
       final page = await ref
           .read(spOrganizerRepositoryProvider)
-          .getProducts(
+          .getCatalogPage(
             query: state.query,
+            category: state.category,
             page: state.page + 1,
             limit: state.limit,
             includeArchived: state.includeArchived,
@@ -468,6 +479,7 @@ class SpOrganizerProductsController extends Notifier<SpOrganizerProductsState> {
     required int revision,
     required bool silent,
     required String query,
+    required String? category,
     required bool includeArchived,
     required String sortBy,
     required String sortDirection,
@@ -475,6 +487,7 @@ class SpOrganizerProductsController extends Notifier<SpOrganizerProductsState> {
     if (ref.read(demoModeProvider)) {
       state = SpOrganizerProductsState(
         query: query,
+        category: category,
         includeArchived: includeArchived,
         sortBy: sortBy,
         sortDirection: sortDirection,
@@ -485,6 +498,7 @@ class SpOrganizerProductsController extends Notifier<SpOrganizerProductsState> {
       state = state.copyWith(
         isLoading: true,
         query: query,
+        category: category,
         includeArchived: includeArchived,
         sortBy: sortBy,
         sortDirection: sortDirection,
@@ -495,8 +509,9 @@ class SpOrganizerProductsController extends Notifier<SpOrganizerProductsState> {
     try {
       final page = await ref
           .read(spOrganizerRepositoryProvider)
-          .getProducts(
+          .getCatalogPage(
             query: query,
+            category: category,
             page: 1,
             limit: state.limit,
             includeArchived: includeArchived,
@@ -511,6 +526,7 @@ class SpOrganizerProductsController extends Notifier<SpOrganizerProductsState> {
         totalPages: page.totalPages,
         limit: page.limit,
         query: query,
+        category: category,
         includeArchived: includeArchived,
         sortBy: sortBy,
         sortDirection: sortDirection,
@@ -522,6 +538,7 @@ class SpOrganizerProductsController extends Notifier<SpOrganizerProductsState> {
       if (revision != _loadRevision) return;
       state = state.copyWith(
         query: query,
+        category: category,
         includeArchived: includeArchived,
         sortBy: sortBy,
         sortDirection: sortDirection,

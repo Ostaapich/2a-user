@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -24,17 +25,28 @@ class TutorialStep {
   });
 }
 
+typedef TutorialCardBuilder =
+    Widget Function(
+      BuildContext context,
+      TutorialStep step,
+      int index,
+      int total,
+      VoidCallback onNext,
+    );
+
 /// Оборачивает экран и показывает обучающий оверлей,
 /// когда активен режим обучения ([demoModeProvider] == true).
 class TutorialScreenWrapper extends ConsumerWidget {
   final String screenKey;
   final List<TutorialStep> steps;
   final Widget child;
+  final TutorialCardBuilder? cardBuilder;
 
   const TutorialScreenWrapper({
     required this.screenKey,
     required this.steps,
     required this.child,
+    this.cardBuilder,
     super.key,
   });
 
@@ -56,7 +68,11 @@ class TutorialScreenWrapper extends ConsumerWidget {
     return Stack(
       children: [
         registeredChild,
-        _TutorialOverlay(screenKey: screenKey, steps: steps),
+        _TutorialOverlay(
+          screenKey: screenKey,
+          steps: steps,
+          cardBuilder: cardBuilder,
+        ),
       ],
     );
   }
@@ -68,7 +84,13 @@ class _TutorialOverlay extends ConsumerStatefulWidget {
   final String screenKey;
   final List<TutorialStep> steps;
 
-  const _TutorialOverlay({required this.screenKey, required this.steps});
+  const _TutorialOverlay({
+    required this.screenKey,
+    required this.steps,
+    this.cardBuilder,
+  });
+
+  final TutorialCardBuilder? cardBuilder;
 
   @override
   ConsumerState<_TutorialOverlay> createState() => _TutorialOverlayState();
@@ -151,6 +173,7 @@ class _TutorialOverlayState extends ConsumerState<_TutorialOverlay>
   static const int _maxRetries = 8;
 
   void _updateSpotlight(int stepIndex, {int retryCount = 0}) {
+    if (_step != stepIndex) return;
     if (stepIndex >= widget.steps.length) {
       _spotlightRect = null;
       _markNeedsBuild();
@@ -176,12 +199,18 @@ class _TutorialOverlayState extends ConsumerState<_TutorialOverlay>
 
     // Ждём завершения скролла (400ms) + небольшой запас
     Future.delayed(const Duration(milliseconds: 460), () {
-      if (!mounted) return;
+      if (!mounted || _step != stepIndex) return;
       final targetRect = _globalTargetRect(key);
       if (targetRect == null) return;
 
-      const pad = 10.0;
-      _spotlightRect = targetRect.inflate(pad);
+      _spotlightRect = widget.cardBuilder == null
+          ? targetRect.inflate(10)
+          : Rect.fromLTRB(
+              targetRect.left - 4,
+              targetRect.top - 1,
+              targetRect.right + 4,
+              targetRect.bottom + 1,
+            );
       _markNeedsBuild();
     });
   }
@@ -229,7 +258,7 @@ class _TutorialOverlayState extends ConsumerState<_TutorialOverlay>
 
   Future<void> _dismiss({bool disableDemo = false}) async {
     final svc = ref.read(showcaseServiceProvider);
-    final router = GoRouter.of(context); // захватываем до async gap
+    final router = GoRouter.maybeOf(context); // захватываем до async gap
     await _ctrl.reverse();
     if (!mounted) return;
     await svc.markTutorialSeen(widget.screenKey);
@@ -246,7 +275,7 @@ class _TutorialOverlayState extends ConsumerState<_TutorialOverlay>
     }
     final nextRoute = svc.nextTourRoute(widget.screenKey);
     if (nextRoute != null && mounted) {
-      router.go(nextRoute);
+      router?.go(nextRoute);
     }
   }
 
@@ -264,9 +293,12 @@ class _TutorialOverlayState extends ConsumerState<_TutorialOverlay>
     final brandColor = Theme.of(ctx).colorScheme.primary;
 
     // Карточка сверху, если прожектор в нижней половине экрана
+    final customized = widget.cardBuilder != null;
     final spotlightLow =
         _spotlightRect != null &&
-        _spotlightRect!.center.dy > screenHeight * 0.55;
+        _spotlightRect!.center.dy >
+            (customized ? screenHeight - 220 : screenHeight * .55);
+    final horizontal = customized ? 27.0 : 16.0;
 
     final animValue = _ctrl.value;
 
@@ -280,14 +312,17 @@ class _TutorialOverlayState extends ConsumerState<_TutorialOverlay>
               child: CustomPaint(
                 painter: _SpotlightPainter(
                   spotlight: _spotlightRect,
-                  radius: 14,
+                  radius: customized ? 0 : 14,
+                  color: customized
+                      ? const Color(0x73171611)
+                      : const Color(0xAA000000),
                 ),
               ),
             ),
           ),
 
           // ── Рамка прожектора ─────────────────────────────────────────────
-          if (_spotlightRect != null)
+          if (_spotlightRect != null && !customized)
             Positioned(
               left: _spotlightRect!.left - 2,
               top: _spotlightRect!.top - 2,
@@ -317,16 +352,18 @@ class _TutorialOverlayState extends ConsumerState<_TutorialOverlay>
           // ── Карточка-подсказка ────────────────────────────────────────────
           if (spotlightLow)
             Positioned(
-              left: 16,
-              right: 16,
+              left: horizontal,
+              right: horizontal,
               top: topPad + 16,
               child: _buildCard(ctx, brandColor),
             )
           else
             Positioned(
-              left: 16,
-              right: 16,
-              bottom: bottomPad + 90,
+              left: horizontal,
+              right: horizontal,
+              bottom: customized
+                  ? bottomPad.clamp(32.0, double.infinity)
+                  : bottomPad + 90,
               child: _buildCard(ctx, brandColor),
             ),
         ],
@@ -337,6 +374,17 @@ class _TutorialOverlayState extends ConsumerState<_TutorialOverlay>
   Widget _buildCard(BuildContext ctx, Color brandColor) {
     final step = widget.steps[_step];
     final isLast = _step == widget.steps.length - 1;
+    if (widget.cardBuilder case final builder?) {
+      return FadeTransition(
+        opacity: _ctrl,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 385),
+            child: builder(ctx, step, _step, widget.steps.length, _next),
+          ),
+        ),
+      );
+    }
 
     return SlideTransition(
       position: Tween<Offset>(
@@ -349,7 +397,7 @@ class _TutorialOverlayState extends ConsumerState<_TutorialOverlay>
           color: Colors.transparent,
           child: Container(
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.appSurface(Colors.white),
               borderRadius: BorderRadius.circular(20),
               boxShadow: [
                 BoxShadow(
@@ -476,12 +524,17 @@ class _TutorialOverlayState extends ConsumerState<_TutorialOverlay>
 class _SpotlightPainter extends CustomPainter {
   final Rect? spotlight;
   final double radius;
+  final Color color;
 
-  const _SpotlightPainter({this.spotlight, this.radius = 14});
+  const _SpotlightPainter({
+    required this.spotlight,
+    required this.radius,
+    required this.color,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = const Color(0xAA000000);
+    final paint = Paint()..color = color;
 
     if (spotlight == null) {
       canvas.drawRect(Offset.zero & size, paint);
@@ -498,5 +551,5 @@ class _SpotlightPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SpotlightPainter old) =>
-      old.spotlight != spotlight || old.radius != radius;
+      old.spotlight != spotlight || old.radius != radius || old.color != color;
 }

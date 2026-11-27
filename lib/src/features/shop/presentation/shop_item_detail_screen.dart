@@ -193,7 +193,7 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
                     style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w800,
-                      color: context.brandPrimary,
+                      color: context.brandInk,
                     ),
                   ),
                   if (selectedSku != null && selectedSku.quantity > 0) ...[
@@ -218,12 +218,12 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
                 const SizedBox(height: 24),
                 _buildDivider(),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'Характеристики',
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
+                    color: context.appInk,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -235,12 +235,12 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
                 const SizedBox(height: 24),
                 _buildDivider(),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'Описание',
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
+                    color: context.appInk,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -292,7 +292,7 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
       child: Container(
         padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + bottomPad),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.appSurface(Colors.white),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.08),
@@ -314,7 +314,7 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
                     style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w800,
-                      color: context.brandPrimary,
+                      color: context.brandInk,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -339,7 +339,7 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
                             Icons.remove,
                             size: 16,
                             color: canDecrease
-                                ? AppColors.textPrimary
+                                ? context.appInk
                                 : Colors.grey.shade400,
                           ),
                         ),
@@ -348,10 +348,10 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: Text(
                           '$_quantity',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary,
+                            color: context.appInk,
                           ),
                         ),
                       ),
@@ -372,7 +372,7 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
                             Icons.add,
                             size: 16,
                             color: canIncrease
-                                ? AppColors.textPrimary
+                                ? context.appInk
                                 : Colors.grey.shade400,
                           ),
                         ),
@@ -614,15 +614,15 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
                   Icon(
                     Icons.shopping_bag_outlined,
                     size: 18,
-                    color: context.brandPrimary,
+                    color: context.brandInk,
                   ),
                   const SizedBox(width: 8),
                   Text(
                     '${item.totalSales} продаж',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w500,
-                      color: AppColors.textPrimary,
+                      color: context.appInk,
                     ),
                   ),
                 ],
@@ -641,15 +641,15 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
                   Icon(
                     Icons.shopping_bag_outlined,
                     size: 18,
-                    color: context.brandPrimary,
+                    color: context.brandInk,
                   ),
                   const SizedBox(width: 8),
                   Text(
                     '${item.volume} покупок',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w500,
-                      color: AppColors.textPrimary,
+                      color: context.appInk,
                     ),
                   ),
                 ],
@@ -723,10 +723,10 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
         children: [
           Text(
             propertyName,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
+              color: context.appInk,
             ),
           ),
           const SizedBox(height: 8),
@@ -796,7 +796,7 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
                                 : FontWeight.w400,
                             color: isSelected
                                 ? context.brandPrimary
-                                : AppColors.textPrimary,
+                                : context.appInk,
                           ),
                         ),
                       ),
@@ -828,10 +828,7 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
             flex: 3,
             child: Text(
               attr.value,
-              style: const TextStyle(
-                fontSize: 14,
-                color: AppColors.textPrimary,
-              ),
+              style: TextStyle(fontSize: 14, color: context.appInk),
             ),
           ),
         ],

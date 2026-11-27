@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/main.dart' as entrypoint;
 import 'package:twoalogisticcabineuser/src/core/ui/startup_screen.dart';
+import 'package:twoalogisticcabineuser/src/features/splash/presentation/splash_screen.dart';
 
 // Production creates its binding in main's guarded zone. The test binding is
 // created by the harness earlier, so ignore only this harness zone mismatch.
@@ -49,7 +50,7 @@ void main() {
       unawaited(entrypoint.main());
       await tester.pump();
       expect(find.byType(StartupScreen), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(SplashScreen), findsOneWidget);
       await tester.pump(const Duration(seconds: 11));
       await tester.pump();
       expect(
@@ -58,7 +59,7 @@ void main() {
       );
       await tester.tap(find.text('Повторить / 重试'));
       await tester.pump();
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(SplashScreen), findsOneWidget);
       pending.complete({});
       await tester.pump();
       await tester.pump(const Duration(seconds: 4));

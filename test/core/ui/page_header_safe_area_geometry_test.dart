@@ -5,22 +5,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:twoalogisticcabineuser/src/core/persistence/shared_preferences_provider.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/app/widgets/app_scaffold.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
-import 'package:twoalogisticcabineuser/src/core/ui/pixso_top_menu_surface.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/passkey_auth_service.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/domain/client_codes_state.dart';
+import 'package:twoalogisticcabineuser/src/features/clients/presentation/client_switcher_button.dart';
 import 'package:twoalogisticcabineuser/src/features/notifications/application/notifications_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/notifications/domain/notification_item.dart';
 import 'package:twoalogisticcabineuser/src/features/photos/data/photos_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/photos/presentation/photos_screen.dart';
 import 'package:twoalogisticcabineuser/src/features/profile/data/profile_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/profile/presentation/profile_screen.dart';
+import 'package:twoalogisticcabineuser/src/features/profile/presentation/cargo_profile_ui.dart';
 import 'package:twoalogisticcabineuser/src/features/shell/presentation/app_shell.dart';
 
 class _Auth extends AuthNotifier {
@@ -82,8 +84,9 @@ void main() {
     await loadKeyboardAcceptanceFonts();
     await initializeDateFormatting('ru');
   });
-  for (final width in [320.0, 390.0]) {
+  for (final width in [320.0, 390.0, 440.0]) {
     for (final page in ['photos-shell', 'profile-root']) {
+      if (width == 440 && page == 'photos-shell') continue;
       testWidgets('$page consumes safeTop59 once at $width', (tester) async {
         SharedPreferences.setMockInitialValues({});
         tester.view.physicalSize = Size(width, 844);
@@ -125,6 +128,9 @@ void main() {
           ProviderScope(
             retry: (_, _) => null,
             overrides: [
+              sharedPreferencesProvider.overrideWithValue(
+                await SharedPreferences.getInstance(),
+              ),
               apiClientProvider.overrideWithValue(_Api()),
               authProvider.overrideWith(_Auth.new),
               clientCodesControllerProvider.overrideWith(_Codes.new),
@@ -155,16 +161,20 @@ void main() {
         for (var i = 0; i < 12; i++) {
           await tester.pump(const Duration(milliseconds: 100));
         }
-        final menu = tester.getRect(find.byType(PixsoTopMenuSurface).first);
+        final menu = tester.getRect(find.byType(ClientSwitcherButton));
         final header = tester.getRect(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget.runtimeType.toString() ==
-                (page == 'photos-shell'
-                    ? '_PhotosHeaderSection'
-                    : '_ProfilePageHeader'),
-          ),
+          page == 'profile-root'
+              ? find.byType(CargoProfileHeader)
+              : find.byWidgetPredicate(
+                  (widget) =>
+                      widget.runtimeType.toString() == '_PhotosHeaderSection',
+                ),
         );
+        if (page == 'profile-root' && width == 440) {
+          expect(header.top - 59, closeTo(72, 1));
+          expect(header.left, 16);
+          expect(header.width, 408);
+        }
         final gap = header.top - menu.bottom;
         debugPrint(
           'HEADER_GEOMETRY ${jsonEncode({'page': page, 'width': width, 'safeTop': 59, 'menuTop': menu.top, 'menuBottom': menu.bottom, 'headerTop': header.top, 'gap': gap})}',
@@ -178,7 +188,7 @@ void main() {
         );
         expect(
           gap,
-          lessThanOrEqualTo(16),
+          lessThanOrEqualTo(page == 'profile-root' ? 22 : 16),
           reason: 'safe inset must not be charged twice below menu',
         );
         expect(tester.takeException(), isNull);

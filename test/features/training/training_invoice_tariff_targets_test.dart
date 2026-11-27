@@ -1,10 +1,14 @@
+import 'dart:ui' as ui;
+
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/cargo_design.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/invoices/data/invoices_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/invoices/domain/invoice_item.dart';
@@ -42,6 +46,88 @@ void main() {
           ..addFont(rootBundle.load('assets/fonts/gilroy/Gilroy-Bold.ttf')))
         .load();
   });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('invoice perforation interrupts both borders in $brightness', (
+      tester,
+    ) async {
+      const capture = ValueKey('invoice-ticket-capture');
+      final invoice = InvoiceItem.fromJson({
+        'id': 'invoice-cutouts',
+        'invoiceNumber': 'TEST-123',
+        'status': 'unpaid',
+        'totalCostUSD': 124,
+      });
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            referralProvider.overrideWith(
+              (_) async => const ReferralData(
+                referralKgBalance: 0,
+                referrals: [],
+                transactions: [],
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(brightness: brightness),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => Center(
+                  child: RepaintBoundary(
+                    key: capture,
+                    child: ColoredBox(
+                      color: CargoDesign(context).background,
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: SizedBox(
+                          width: 320,
+                          child: ClientInvoiceTile(
+                            item: invoice,
+                            clientCode: 'TEST',
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await _frames(tester);
+      final boundary = find.byKey(capture);
+      final perforation = find.byType(CargoPerforation);
+      final centerY =
+          (tester.getCenter(perforation).dy - tester.getTopLeft(boundary).dy)
+              .floor();
+      final design = CargoDesign(tester.element(perforation));
+      await tester.runAsync(() async {
+        final image = await tester
+            .renderObject<RenderRepaintBoundary>(boundary)
+            .toImage();
+        try {
+          final pixels = (await image.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          ))!;
+          int pixel(int x, int y) =>
+              pixels.getUint32(4 * (y * image.width + x));
+          int rgba(Color color) {
+            final argb = color.toARGB32();
+            return ((argb << 8) & 0xffffffff) | (argb >>> 24);
+          }
+
+          for (final x in [10, 329]) {
+            expect(pixel(x, centerY), rgba(design.background));
+            expect(pixel(x, centerY - 10), rgba(design.border));
+          }
+        } finally {
+          image.dispose();
+        }
+      });
+    });
+  }
 
   for (final (bankQr, sleeping) in [
     (false, false),

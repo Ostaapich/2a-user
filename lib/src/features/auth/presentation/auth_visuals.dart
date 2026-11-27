@@ -113,7 +113,7 @@ class AuthHeroHeader extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.72),
+              color: context.appSurface(Colors.white).withValues(alpha: 0.72),
               borderRadius: BorderRadius.circular(999),
               border: Border.all(color: Colors.white.withValues(alpha: 0.8)),
               boxShadow: const [
@@ -174,7 +174,9 @@ class AuthHeroHeader extends StatelessWidget {
                     width: 22,
                     height: 22,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
+                      color: context
+                          .appSurface(Colors.white)
+                          .withValues(alpha: 0.18),
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -245,7 +247,7 @@ class _AuthTrustChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.82),
+        color: context.appSurface(Colors.white).withValues(alpha: 0.82),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: accent.withValues(alpha: 0.14)),
         boxShadow: const [
@@ -293,7 +295,7 @@ class AuthFormCard extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.92),
+        color: context.appSurface(Colors.white).withValues(alpha: 0.92),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: Colors.white.withValues(alpha: 0.74)),
         boxShadow: [

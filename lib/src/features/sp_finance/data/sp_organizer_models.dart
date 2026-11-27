@@ -208,6 +208,9 @@ class SpOrganizerProduct {
   final SpOrganizerProductMedia? primaryMedia;
   final List<SpOrganizerProductMedia> media;
   final int itemsCount;
+  final int? categoryId;
+  final String? categoryName;
+  final Map<String, dynamic> latestPrices;
 
   const SpOrganizerProduct({
     required this.id,
@@ -224,6 +227,9 @@ class SpOrganizerProduct {
     this.primaryMedia,
     this.media = const [],
     this.itemsCount = 0,
+    this.categoryId,
+    this.categoryName,
+    this.latestPrices = const {},
   });
 
   bool get isArchived => archivedAt != null;
@@ -256,6 +262,9 @@ class SpOrganizerProduct {
         json['media'],
       ).map(SpOrganizerProductMedia.fromJson).toList(growable: false),
       itemsCount: _intValue(count['items']),
+      categoryId: _mapValue(json['category'])['id'] as int?,
+      categoryName: _stringValue(_mapValue(json['category'])['name']),
+      latestPrices: _mapValue(json['latestPrices']),
     );
   }
 }
@@ -655,6 +664,9 @@ class SpOrganizerProductInput {
   final String? qrImageUrl;
   final String? description;
   final List<String> mediaUrls;
+  final int? categoryId;
+  final bool updateCategory;
+  final bool removePrimaryPhoto;
 
   const SpOrganizerProductInput({
     required this.title,
@@ -664,12 +676,16 @@ class SpOrganizerProductInput {
     this.qrImageUrl,
     this.description,
     this.mediaUrls = const [],
+    this.categoryId,
+    this.updateCategory = false,
+    this.removePrimaryPhoto = false,
   });
 
   Map<String, dynamic> toJson() => toCreateJson();
 
   Map<String, dynamic> toCreateJson() => {
     'title': title,
+    if (categoryId != null) 'categoryId': categoryId,
     if (sourceUrl != null && sourceUrl!.trim().isNotEmpty)
       'sourceUrl': sourceUrl,
     if (marketplaceCode != null && marketplaceCode!.trim().isNotEmpty)
@@ -684,6 +700,8 @@ class SpOrganizerProductInput {
 
   Map<String, dynamic> toUpdateJson() => {
     'title': title,
+    if (updateCategory) 'categoryId': categoryId,
+    if (removePrimaryPhoto) 'removePrimaryPhoto': true,
     'sourceUrl': _nullableText(sourceUrl),
     'marketplaceCode': _nullableText(marketplaceCode),
     'barcode': _nullableText(barcode),

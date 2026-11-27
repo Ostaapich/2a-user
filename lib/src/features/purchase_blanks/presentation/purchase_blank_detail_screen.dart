@@ -1,28 +1,27 @@
-import '../../../core/ui/unsaved_changes_guard.dart';
-import 'package:twoalogisticcabineuser/src/features/training/presentation/training_target.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
-import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../../core/ui/animated_hero_glow_backdrop.dart';
-import '../../../core/ui/app_colors.dart';
-import '../../../core/ui/app_layout.dart';
-import '../../../core/ui/sheet_handle.dart';
-import '../data/purchase_blank_model.dart';
+import '../../../core/ui/app_toast.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../../core/utils/locale_text.dart';
+import '../../help/presentation/help_ui.dart';
+import '../../profile/presentation/cargo_profile_ui.dart';
+import '../../training/presentation/training_target.dart';
 import '../data/blank_item_save_session.dart';
+import '../data/purchase_blank_model.dart';
 import '../data/purchase_blanks_provider.dart';
-import 'purchase_blank_ui.dart';
+import 'procurement_ui.dart';
 import 'widgets/blank_item_card.dart';
 import 'widgets/blank_item_form.dart';
+import 'widgets/blank_status_badge.dart';
 
 class PurchaseBlankDetailScreen extends ConsumerStatefulWidget {
-  final int blankId;
-
   const PurchaseBlankDetailScreen({super.key, required this.blankId});
+
+  final int blankId;
 
   @override
   ConsumerState<PurchaseBlankDetailScreen> createState() =>
@@ -31,816 +30,346 @@ class PurchaseBlankDetailScreen extends ConsumerStatefulWidget {
 
 class _PurchaseBlankDetailScreenState
     extends ConsumerState<PurchaseBlankDetailScreen> {
-  bool _showAddForm = false;
-  int? _editingItemId;
-  final _addFormKey = GlobalKey();
+  final _scroll = ScrollController();
   BlankItemSaveSession? _addSaveSession;
   final _editSaveSessions = <int, BlankItemSaveSession>{};
+  bool _busy = false;
 
-  Future<void> _openAddForm() async {
-    if ((_editingItemId != null || _showAddForm) &&
-        !await confirmDiscardChanges(context)) {
-      return;
-    }
-    if (!mounted) return;
-    setState(() {
-      _showAddForm = true;
-      _editingItemId = null;
-      _addSaveSession = BlankItemSaveSession();
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final formContext = _addFormKey.currentContext;
-      if (formContext != null) {
-        Scrollable.ensureVisible(
-          formContext,
-          duration: const Duration(milliseconds: 250),
-          alignment: 0.08,
-        );
-      }
-    });
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
-  Future<void> _openEditForm(int itemId) async {
-    if ((_editingItemId != null || _showAddForm) &&
-        !await confirmDiscardChanges(context)) {
-      return;
-    }
-    if (!mounted) return;
-    setState(() {
-      _showAddForm = false;
-      _editingItemId = itemId;
-    });
-  }
-
-  void _cancelAddForm() {
-    final savedItemId = _addSaveSession?.savedItemId;
-    setState(() {
-      _showAddForm = false;
-      _addSaveSession = null;
-    });
-    if (savedItemId != null) {
-      ref.invalidate(purchaseBlankDetailProvider(widget.blankId));
+  Future<PurchaseBlank?> _reload() async {
+    final provider = purchaseBlankDetailProvider(widget.blankId);
+    ref.invalidate(provider);
+    try {
+      return await ref.read(provider.future);
+    } catch (_) {
+      return null;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final detailAsync = ref.watch(purchaseBlankDetailProvider(widget.blankId));
-
-    return detailAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline, size: 48, color: Colors.red),
-            const SizedBox(height: 12),
-            Text('Ошибка загрузки: $e'),
-            const SizedBox(height: 12),
-            TextButton(
-              onPressed: () =>
-                  ref.invalidate(purchaseBlankDetailProvider(widget.blankId)),
-              child: const Text('Повторить'),
-            ),
-          ],
+    final state = ref.watch(purchaseBlankDetailProvider(widget.blankId));
+    final blank = state.value;
+    final design = CargoDesign(context);
+    String label(String ru, String zh) => tr(context, ru: ru, zh: zh);
+    final number = '№${widget.blankId}';
+    return HelpPageList(
+      controller: _scroll,
+      onRefresh: _reload,
+      children: [
+        ProcurementHeader(
+          blank == null
+              ? label('Бланк выкупа', '代购表单')
+              : label('Бланк $number', '表单 $number'),
+          fallback: '/purchase-blanks',
         ),
-      ),
-      data: (blank) {
-        if (blank == null) {
-          return const Center(child: Text('Бланк не найден'));
-        }
-        return _buildContent(context, blank);
-      },
-    );
-  }
-
-  Widget _buildContent(BuildContext context, PurchaseBlank blank) {
-    final isEditable = blank.status.isEditableByClient;
-    final isCancellable = blank.status.isCancellableByClient;
-    final topPad = AppLayout.topBarTotalHeight(context);
-    final bottomPad = AppLayout.bottomScrollPadding(context);
-
-    return RefreshIndicator(
-      onRefresh: () async {
-        ref.invalidate(purchaseBlankDetailProvider(widget.blankId));
-        await ref.read(purchaseBlankDetailProvider(widget.blankId).future);
-      },
-      color: context.brandPrimary,
-      child: ListView(
-        padding: EdgeInsets.fromLTRB(16, topPad * 0.7 + 16, 16, bottomPad + 16),
-        children: [
-          PurchaseBlankPageHeader(title: 'Бланк #${blank.id}'),
-          const SizedBox(height: 12),
-
-          // ── Сводка ──────────────────────────────────
-          _buildHeaderSection(context, blank),
-          const SizedBox(height: 14),
-
-          // ── Финансовая информация ────────────────────
-          _buildFinanceSection(context, blank),
-          const SizedBox(height: 14),
-
-          // ── Список товаров ───────────────────────────
-          _buildItemsHeader(context, blank, isEditable),
-          const SizedBox(height: 10),
-
-          ...blank.items.map((item) {
-            if (_editingItemId == item.id) {
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: BlankItemForm(
-                  key: ValueKey('blank-item-${item.id}'),
-                  existingItem: item,
-                  onSave:
-                      ({
-                        required String productName,
-                        required String productUrl,
-                        String? characteristics,
-                        required int quantity,
-                        required double unitPrice,
-                        List<Uint8List>? newPhotos,
-                        List<String>? newPhotoNames,
-                      }) async {
-                        await _updateItem(
-                          blank.id,
-                          item.id,
-                          productName: productName,
-                          productUrl: productUrl,
-                          characteristics: characteristics,
-                          quantity: quantity,
-                          unitPrice: unitPrice,
-                          newPhotos: newPhotos,
-                          newPhotoNames: newPhotoNames,
-                        );
-                      },
-                  onCancel: () {
-                    _editSaveSessions.remove(item.id);
-                    setState(() => _editingItemId = null);
-                    ref.invalidate(purchaseBlankDetailProvider(widget.blankId));
-                  },
-                ),
-              );
-            }
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: BlankItemCard(
-                item: item,
-                isEditable: isEditable,
-                onEdit: () => _openEditForm(item.id),
-                onDelete: () => _deleteItem(blank.id, item.id),
-              ),
-            );
-          }),
-
-          // ── Форма добавления товара ──────────────────
-          if (_showAddForm && isEditable) ...[
-            BlankItemForm(
-              key: _addFormKey,
-              onSave:
-                  ({
-                    required String productName,
-                    required String productUrl,
-                    String? characteristics,
-                    required int quantity,
-                    required double unitPrice,
-                    List<Uint8List>? newPhotos,
-                    List<String>? newPhotoNames,
-                  }) async {
-                    await _addItem(
-                      blank.id,
-                      productName: productName,
-                      productUrl: productUrl,
-                      characteristics: characteristics,
-                      quantity: quantity,
-                      unitPrice: unitPrice,
-                      newPhotos: newPhotos,
-                      newPhotoNames: newPhotoNames,
-                    );
-                  },
-              onCancel: _cancelAddForm,
-            ),
-            const SizedBox(height: 16),
-          ],
-
-          // ── Пустое состояние товаров ─────────────────
-          if (blank.items.isEmpty && !_showAddForm)
-            _buildEmptyItemsState(context, isEditable),
-
-          // ── Кнопки действий ──────────────────────────
-          if (isEditable) ...[
-            const SizedBox(height: 16),
-            _buildActionButtons(context, blank, isCancellable),
-          ] else if (!blank.status.isFinal) ...[
-            const SizedBox(height: 16),
-            _buildReadOnlyNotice(context, blank, isCancellable),
-          ],
-
-          // ── Сноска ──────────────────────────────────
-          if (!isEditable && !blank.status.isFinal) ...[
-            const SizedBox(height: 20),
-            Text(
-              'Бланк на рассмотрении. Редактирование невозможно.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.grey.shade500,
-                fontStyle: FontStyle.italic,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  // ── Заголовок ──────────────────────────────────────────────
-
-  Widget _buildHeaderSection(BuildContext context, PurchaseBlank blank) {
-    final dateFormat = DateFormat('dd.MM.yyyy HH:mm');
-
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        gradient: context.brandGradient,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: context.brandPrimary.withValues(alpha: 0.22),
-            blurRadius: 28,
-            spreadRadius: -12,
-            offset: const Offset(0, 16),
+        const SizedBox(height: 17),
+        if (blank == null) ...[
+          HelpStateCard(
+            icon: 'procurementBlank',
+            title: state.hasError
+                ? label('Не удалось загрузить бланк', '无法加载表单')
+                : state.isLoading
+                ? label('Загружаем бланк', '正在加载表单')
+                : label('Бланк не найден', '未找到表单'),
+            message: state.hasError
+                ? label('Проверьте подключение к интернету.', '请检查网络连接。')
+                : state.isLoading
+                ? null
+                : label(
+                    'Откройте список и выберите другой бланк.',
+                    '请返回列表并选择其他表单。',
+                  ),
+            loading: state.isLoading && !state.hasError,
+            onRetry: state.hasError ? _reload : null,
           ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Stack(
-          children: [
-            const Positioned.fill(child: AnimatedHeroGlowBackdrop()),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 58,
-                        height: 58,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.22),
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.assignment_rounded,
-                          color: Colors.white,
-                          size: 30,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Бланк #${blank.id}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontFamily: 'Gilroy',
-                                fontSize: 24,
-                                height: 1.04,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: -0.3,
-                              ),
-                            ),
-                            const SizedBox(height: 7),
-                            Text(
-                              'Создан ${dateFormat.format(blank.createdAt)}',
-                              style: const TextStyle(
-                                color: Color(0xE6FFFFFF),
-                                fontFamily: 'Gilroy',
-                                fontSize: 13,
-                                height: 1.2,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      PurchaseBlankHeroChip(
-                        icon: Icons.shopping_bag_rounded,
-                        label: '${blank.itemsCount} товаров',
-                      ),
-                      PurchaseBlankHeroChip(
-                        icon: Icons.currency_yuan_rounded,
-                        label: blank.clientTotalCny > 0
-                            ? '¥${blank.clientTotalCny.toStringAsFixed(2)}'
-                            : 'Сумма не указана',
-                      ),
-                      PurchaseBlankHeroChip(
-                        icon: blank.status.icon,
-                        label: blank.status.localizedLabel(context),
-                      ),
-                    ],
-                  ),
-                  if (blank.employeeComment != null &&
-                      blank.employeeComment!.isNotEmpty) ...[
-                    const SizedBox(height: 14),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.20),
-                        ),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(
-                            Icons.comment_rounded,
-                            size: 17,
-                            color: Colors.white,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              blank.employeeComment!,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontFamily: 'Gilroy',
-                                fontSize: 12.8,
-                                height: 1.24,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+          if (!state.hasError && !state.isLoading) ...[
+            const SizedBox(height: 17),
+            FilledButton(
+              style: procurementFilled(context),
+              onPressed: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go('/purchase-blanks');
+                }
+              },
+              child: Text(label('К бланкам', '返回表单列表')),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  // ── Финансовая секция ──────────────────────────────────────
-
-  Widget _buildFinanceSection(BuildContext context, PurchaseBlank blank) {
-    final chinaShippingTotal = blank.items.fold<double>(
-      0,
-      (sum, item) => sum + (item.chinaShippingCostYuan ?? 0),
-    );
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: PurchaseBlankUi.cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+        ] else ...[
+          CargoProfileCard(
+            radius: 16,
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: context.brandPrimary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(16),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
                 ),
-                child: Icon(
-                  Icons.payments_rounded,
-                  color: context.brandPrimary,
-                  size: 23,
-                ),
-              ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
+                  spacing: 8,
                   children: [
-                    Text(
-                      'Финансы',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontFamily: 'Gilroy',
-                        fontSize: 18,
-                        height: 1.05,
-                        fontWeight: FontWeight.w900,
+                    Expanded(
+                      child: Text(
+                        label(
+                          'Создан ${procurementDate(context, blank.createdAt)}',
+                          '创建于 ${procurementDate(context, blank.createdAt)}',
+                        ),
+                        style: design.text(18, FontWeight.w800, lineHeight: 23),
                       ),
                     ),
-                    SizedBox(height: 4),
-                    Text(
-                      'Стоимость товаров, комиссия и итог после проверки',
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontFamily: 'Gilroy',
-                        fontSize: 12.5,
-                        height: 1.18,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    BlankStatusBadge(status: blank.status, compact: true),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.black.withValues(alpha: 0.025)),
-            ),
-            child: Column(
+          if (blank.status == PurchaseBlankStatus.submitted ||
+              blank.status == PurchaseBlankStatus.inProgress) ...[
+            const SizedBox(height: 17),
+            CargoProfileCard(
               children: [
-                _FinanceRow(
-                  label: 'Стоимость товаров',
-                  value: blank.clientTotalCny > 0
-                      ? '¥${blank.clientTotalCny.toStringAsFixed(2)}'
-                      : '—',
-                  isEmpty: blank.clientTotalCny == 0,
-                ),
-                _FinanceRow(
-                  label: 'Комиссия за выкуп',
-                  value: blank.commissionPercent != null
-                      ? '${blank.commissionPercent!.toStringAsFixed(1)}%'
-                      : '—',
-                  isEmpty: blank.commissionPercent == null,
-                ),
-                _FinanceRow(
-                  label: 'Доставка по Китаю',
-                  value: chinaShippingTotal > 0
-                      ? '¥${chinaShippingTotal.toStringAsFixed(2)}'
-                      : '—',
-                  isEmpty: chinaShippingTotal <= 0,
-                ),
-                _FinanceRow(
-                  label: 'Курс USD/CNY',
-                  value: blank.usdToCny != null
-                      ? blank.usdToCny!.toStringAsFixed(4)
-                      : '—',
-                  isEmpty: blank.usdToCny == null,
-                ),
-                _FinanceRow(
-                  label: 'Курс USD/RUB',
-                  value: blank.usdToRub != null
-                      ? blank.usdToRub!.toStringAsFixed(2)
-                      : '—',
-                  isEmpty: blank.usdToRub == null,
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 8,
+                    children: [
+                      Text(
+                        blank.status == PurchaseBlankStatus.submitted
+                            ? label('Бланк у менеджера', '表单已提交给客服')
+                            : label('Выкуп в работе', '正在代购'),
+                        style: design.text(15, FontWeight.w700, lineHeight: 20),
+                      ),
+                      Text(
+                        blank.status == PurchaseBlankStatus.submitted
+                            ? label(
+                                'После проверки появятся комиссия, доставка и итоговая сумма.',
+                                '核实后会显示佣金、运费及总金额。',
+                              )
+                            : label(
+                                'Менеджер проверяет цены и наличие у продавца.',
+                                '客服正在核实价格和库存。',
+                              ),
+                        style: design.text(
+                          13,
+                          FontWeight.w600,
+                          color: design.secondary,
+                          lineHeight: 18,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 12),
+          ],
+          if (blank.status == PurchaseBlankStatus.completed ||
+              (blank.status != PurchaseBlankStatus.newBlank &&
+                  blank.totalAmountCny != null)) ...[
+            const SizedBox(height: 17),
+            _BlankTotals(blank: blank, draft: false),
+          ],
+          if (blank.employeeComment case final comment?
+              when comment.trim().isNotEmpty) ...[
+            const SizedBox(height: 17),
+            HelpStateCard(
+              icon: 'helpChat',
+              title: label('Комментарий менеджера', '客服备注'),
+              message: comment,
+            ),
+          ],
+          const SizedBox(height: 17),
           Row(
+            spacing: 8,
             children: [
               Expanded(
-                child: _TotalPill(
-                  label: 'Итого ¥',
-                  value: blank.totalAmountCny != null
-                      ? '¥${blank.totalAmountCny!.toStringAsFixed(2)}'
-                      : (blank.clientTotalCny > 0
-                            ? '≈ ¥${blank.clientTotalCny.toStringAsFixed(2)}'
-                            : '—'),
+                child: Text(
+                  label('Товары', '商品'),
+                  style: design.text(19, FontWeight.w800, lineHeight: 24),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _TotalPill(
-                  label: 'Итого ₽',
-                  value: blank.totalAmountRub != null
-                      ? '₽${blank.totalAmountRub!.toStringAsFixed(0)}'
-                      : '—',
+              if (blank.status.isEditableByClient && blank.items.isNotEmpty)
+                TrainingTarget(
+                  id: 'purchase.item.add',
+                  child: OutlinedButton.icon(
+                    style: procurementOutline(
+                      context,
+                      height: 42,
+                      radius: 10,
+                      size: 13,
+                    ),
+                    onPressed: _busy ? null : () => _openItemForm(blank),
+                    icon: CargoIcon(
+                      'procurementPlus',
+                      width: 17,
+                      height: 17,
+                      color: design.ink,
+                    ),
+                    label: Text(label('Добавить', '添加')),
+                  ),
+                ),
+            ],
+          ),
+          if (blank.items.isEmpty) ...[
+            const SizedBox(height: 17),
+            HelpStateCard(
+              icon: 'helpBox',
+              title: label('Товаров пока нет', '暂无商品'),
+              message: blank.status.isEditableByClient
+                  ? label(
+                      'Добавьте ссылку, количество и цену товара.',
+                      '请添加商品链接、数量和价格。',
+                    )
+                  : null,
+            ),
+            if (blank.status.isEditableByClient) ...[
+              const SizedBox(height: 17),
+              TrainingTarget(
+                id: 'purchase.item.add.empty',
+                child: FilledButton.icon(
+                  style: procurementFilled(context),
+                  onPressed: _busy ? null : () => _openItemForm(blank),
+                  icon: CargoIcon(
+                    'procurementPlus',
+                    width: 18,
+                    height: 18,
+                    color: design.onAccent,
+                  ),
+                  label: Text(label('Добавить товар', '添加商品')),
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'Прочерки заполняются сотрудником после проверки бланка.',
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              fontFamily: 'Gilroy',
-              fontSize: 11.5,
-              height: 1.2,
-              fontWeight: FontWeight.w600,
-              fontStyle: FontStyle.italic,
+          ],
+          for (final item in blank.items) ...[
+            const SizedBox(height: 17),
+            BlankItemCard(
+              item: item,
+              isEditable: blank.status.isEditableByClient,
+              cancelled: blank.status == PurchaseBlankStatus.cancelled,
+              onEdit: _busy ? null : () => _openItemForm(blank, item),
+              onDelete: _busy ? null : () => _deleteItem(blank, item),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── Заголовок списка товаров ───────────────────────────────
-
-  Widget _buildItemsHeader(
-    BuildContext context,
-    PurchaseBlank blank,
-    bool isEditable,
-  ) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: PurchaseBlankUi.cardDecoration(),
-      child: Row(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: context.brandPrimary.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(15),
-            ),
-            child: Icon(
-              Icons.shopping_bag_rounded,
-              color: context.brandPrimary,
-              size: 22,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Товары (${blank.itemsCount})',
-                  style: PurchaseBlankUi.sectionTitleStyle,
+          ],
+          if (blank.status.isEditableByClient && blank.items.isNotEmpty) ...[
+            const SizedBox(height: 17),
+            _BlankTotals(blank: blank, draft: true),
+            const SizedBox(height: 17),
+            TrainingTarget(
+              id: 'purchase.submit',
+              child: FilledButton.icon(
+                style: procurementFilled(context),
+                onPressed: _busy
+                    ? null
+                    : () => _changeStatus(blank, submit: true),
+                icon: CargoIcon(
+                  "procurementSend",
+                  width: 18,
+                  height: 18,
+                  color: design.onAccent,
                 ),
-                const SizedBox(height: 3),
-                const Text(
-                  'Ссылки, характеристики, цена и фото для выкупа',
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 12,
-                    height: 1.16,
-                    fontWeight: FontWeight.w600,
+                label: Text(label('Отправить бланк', '提交表单')),
+              ),
+            ),
+          ],
+          if (blank.status.isCancellableByClient) ...[
+            const SizedBox(height: 17),
+            OutlinedButton(
+              style: procurementOutline(context),
+              onPressed: _busy
+                  ? null
+                  : () => _changeStatus(blank, submit: false),
+              child: Text(label('Отменить бланк', '取消表单')),
+            ),
+          ],
+          for (final track
+              in blank.items
+                  .map((item) => item.trackNumber?.trim())
+                  .whereType<String>()
+                  .where((code) => code.isNotEmpty)
+                  .toSet()) ...[
+            const SizedBox(height: 17),
+            CargoProfileCard(
+              children: [
+                CargoProfileRow(
+                  title: label('Трек по Китаю', '中国境内运单'),
+                  subtitle: track,
+                  icon: 'procurementDelivery',
+                  onTap: () => context.push(
+                    Uri(
+                      path: '/tracks',
+                      queryParameters: {'trackCode': track, 'view': 'singles'},
+                    ).toString(),
                   ),
                 ),
               ],
             ),
-          ),
-          if (isEditable && !_showAddForm)
-            TrainingTarget(
-              id: 'purchase.item.add',
-              child: Material(
-                color: context.brandPrimary,
-                borderRadius: BorderRadius.circular(16),
-                child: InkWell(
-                  onTap: _openAddForm,
-                  borderRadius: BorderRadius.circular(16),
-                  child: const SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: Icon(
-                      Icons.add_rounded,
-                      size: 24,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  // ── Пустое состояние товаров ───────────────────────────────
-
-  Widget _buildEmptyItemsState(BuildContext context, bool isEditable) {
-    return Container(
-      decoration: PurchaseBlankUi.cardDecoration(),
-      padding: const EdgeInsets.all(18),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: context.brandPrimary.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Icon(
-              Icons.shopping_bag_outlined,
-              size: 25,
-              color: context.brandPrimary,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Нет товаров',
-                  style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 18,
-                    height: 22 / 18,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  isEditable
-                      ? 'Добавьте первый товар в бланк'
-                      : 'Товары ещё не добавлены',
-                  style: PurchaseBlankUi.bodyStyle.copyWith(
-                    color: PurchaseBlankUi.mutedTextColor,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (isEditable) ...[
-            const SizedBox(width: 10),
-            TrainingTarget(
-              id: 'purchase.item.add.empty',
-              child: IconButton.filled(
-                onPressed: _openAddForm,
-                style: IconButton.styleFrom(
-                  backgroundColor: context.brandPrimary,
-                  foregroundColor: Colors.white,
-                ),
-                icon: const Icon(Icons.add_rounded),
-              ),
-            ),
           ],
         ],
-      ),
+      ],
     );
   }
 
-  // ── Кнопки действий (черновик) ─────────────────────────────
-
-  Widget _buildActionButtons(
-    BuildContext context,
-    PurchaseBlank blank,
-    bool isCancellable,
-  ) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: PurchaseBlankUi.cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (blank.items.isNotEmpty)
-            SizedBox(
-              height: 52,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: context.brandGradient,
-                  borderRadius: BorderRadius.circular(18),
-                  boxShadow: [
-                    BoxShadow(
-                      color: context.brandPrimary.withValues(alpha: 0.18),
-                      blurRadius: 18,
-                      spreadRadius: -10,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
-                ),
-                child: TrainingTarget(
-                  id: 'purchase.submit',
-                  child: FilledButton.icon(
-                    onPressed: () => _submitBlank(blank.id),
-                    icon: const Icon(Icons.send_rounded, size: 20),
-                    label: const Text(
-                      'Отправить бланк на проверку',
-                      style: TextStyle(
-                        fontFamily: 'Gilroy',
-                        fontWeight: FontWeight.w900,
-                        fontSize: 15,
-                      ),
-                    ),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.transparent,
-                      foregroundColor: Colors.white,
-                      shadowColor: Colors.transparent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            )
-          else
-            const Text(
-              'Добавьте хотя бы один товар, чтобы отправить бланк на проверку.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontFamily: 'Gilroy',
-                fontSize: 13,
-                height: 1.22,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          if (isCancellable) ...[
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 46,
-              child: OutlinedButton.icon(
-                onPressed: () => _cancelBlank(blank.id),
-                icon: const Icon(Icons.cancel_rounded, size: 18),
-                label: const Text(
-                  'Отменить бланк',
-                  style: TextStyle(
-                    fontFamily: 'Gilroy',
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.red,
-                  side: BorderSide(color: Colors.red.withValues(alpha: 0.55)),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
+  Future<void> _openItemForm(
+    PurchaseBlank blank, [
+    PurchaseBlankItem? item,
+  ]) async {
+    if (_busy) return;
+    if (item == null) _addSaveSession = BlankItemSaveSession();
+    await showCargoProfileSheet<void>(
+      context,
+      (sheetContext) => BlankItemForm(
+        inSheet: true,
+        existingItem: item,
+        onCancel: () => Navigator.of(sheetContext).pop(),
+        onSave:
+            ({
+              required productName,
+              required productUrl,
+              characteristics,
+              required quantity,
+              required unitPrice,
+              newPhotos,
+              newPhotoNames,
+            }) async {
+              if (item == null) {
+                await _addItem(
+                  blank.id,
+                  productName: productName,
+                  productUrl: productUrl,
+                  characteristics: characteristics,
+                  quantity: quantity,
+                  unitPrice: unitPrice,
+                  newPhotos: newPhotos,
+                  newPhotoNames: newPhotoNames,
+                );
+              } else {
+                await _updateItem(
+                  blank.id,
+                  item.id,
+                  productName: productName,
+                  productUrl: productUrl,
+                  characteristics: characteristics,
+                  quantity: quantity,
+                  unitPrice: unitPrice,
+                  newPhotos: newPhotos,
+                  newPhotoNames: newPhotoNames,
+                );
+              }
+              if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+            },
       ),
     );
+    if (!mounted) return;
+    _addSaveSession = null;
+    if (item != null) _editSaveSessions.remove(item.id);
+    await _reload();
   }
-
-  // ── Кнопки для не-черновика ────────────────────────────────
-
-  Widget _buildReadOnlyNotice(
-    BuildContext context,
-    PurchaseBlank blank,
-    bool isCancellable,
-  ) {
-    if (!isCancellable) return const SizedBox.shrink();
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: PurchaseBlankUi.cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'Бланк уже передан сотруднику. Если он больше не нужен, его можно отменить.',
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              fontFamily: 'Gilroy',
-              fontSize: 13,
-              height: 1.22,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 46,
-            child: OutlinedButton.icon(
-              onPressed: () => _cancelBlank(blank.id),
-              icon: const Icon(Icons.cancel_rounded, size: 18),
-              label: const Text(
-                'Отменить бланк',
-                style: TextStyle(
-                  fontFamily: 'Gilroy',
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.red,
-                side: BorderSide(color: Colors.red.withValues(alpha: 0.55)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── Действия ──────────────────────────────────────────────
 
   Future<void> _addItem(
     int blankId, {
@@ -884,12 +413,6 @@ class _PurchaseBlankDetailScreenState
         newPhotoNames?[index] ?? 'photo_$index.jpg',
       ),
     );
-
-    if (mounted) {
-      setState(() => _showAddForm = false);
-      _addSaveSession = null;
-      ref.invalidate(purchaseBlankDetailProvider(widget.blankId));
-    }
   }
 
   Future<void> _updateItem(
@@ -926,403 +449,183 @@ class _PurchaseBlankDetailScreenState
         newPhotoNames?[index] ?? 'photo_$index.jpg',
       ),
     );
-
-    if (mounted) {
-      setState(() => _editingItemId = null);
-      _editSaveSessions.remove(itemId);
-      ref.invalidate(purchaseBlankDetailProvider(widget.blankId));
-    }
   }
 
-  Future<bool> _showPurchaseBlankConfirmSheet({
-    required IconData icon,
-    required String title,
-    required String message,
-    required String confirmLabel,
-    String cancelLabel = 'Отмена',
-    bool destructive = false,
-  }) async {
-    final result = await showBlurredModalBottomSheet<bool>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.42),
-      builder: (sheetContext) {
-        final bottomPadding = MediaQuery.paddingOf(sheetContext).bottom;
-        final accentColor = destructive
-            ? const Color(0xFFE53935)
-            : sheetContext.brandPrimary;
-
-        Widget confirmButton = SizedBox(
-          height: 52,
-          child: destructive
-              ? FilledButton(
-                  onPressed: () => Navigator.of(sheetContext).pop(true),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: accentColor,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                  ),
-                  child: Text(
-                    confirmLabel,
-                    style: const TextStyle(
-                      fontFamily: 'Gilroy',
-                      fontWeight: FontWeight.w900,
-                      fontSize: 15,
-                    ),
-                  ),
-                )
-              : DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: sheetContext.brandGradient,
-                    borderRadius: BorderRadius.circular(18),
-                    boxShadow: [
-                      BoxShadow(
-                        color: sheetContext.brandPrimary.withValues(
-                          alpha: 0.18,
-                        ),
-                        blurRadius: 18,
-                        spreadRadius: -10,
-                        offset: const Offset(0, 10),
-                      ),
-                    ],
-                  ),
-                  child: FilledButton(
-                    onPressed: () => Navigator.of(sheetContext).pop(true),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.transparent,
-                      foregroundColor: Colors.white,
-                      shadowColor: Colors.transparent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                    ),
-                    child: Text(
-                      confirmLabel,
-                      style: const TextStyle(
-                        fontFamily: 'Gilroy',
-                        fontWeight: FontWeight.w900,
-                        fontSize: 15,
-                      ),
-                    ),
-                  ),
-                ),
-        );
-
-        return SafeArea(
-          top: false,
-          bottom: false,
-          child: Container(
-            width: double.infinity,
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-            ),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(20, 0, 20, 18 + bottomPadding),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SheetHandle(),
-                  const SizedBox(height: 16),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: accentColor.withValues(alpha: 0.10),
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Icon(icon, color: accentColor, size: 25),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title,
-                              style: const TextStyle(
-                                color: AppColors.textPrimary,
-                                fontFamily: 'Gilroy',
-                                fontSize: 22,
-                                height: 1.05,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: -0.2,
-                              ),
-                            ),
-                            const SizedBox(height: 7),
-                            Text(
-                              message,
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
-                                fontFamily: 'Gilroy',
-                                fontSize: 13.5,
-                                height: 1.24,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SizedBox(
-                          height: 52,
-                          child: OutlinedButton(
-                            onPressed: () =>
-                                Navigator.of(sheetContext).pop(false),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.textPrimary,
-                              side: BorderSide(
-                                color: Colors.black.withValues(alpha: 0.08),
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(18),
-                              ),
-                            ),
-                            child: Text(
-                              cancelLabel,
-                              style: const TextStyle(
-                                fontFamily: 'Gilroy',
-                                fontWeight: FontWeight.w900,
-                                fontSize: 15,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(child: confirmButton),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-
-    return result ?? false;
-  }
-
-  Future<void> _deleteItem(int blankId, int itemId) async {
-    final confirmed = await _showPurchaseBlankConfirmSheet(
-      icon: Icons.delete_rounded,
-      title: 'Удалить товар?',
-      message: 'Товар будет удалён из бланка. Это действие нельзя отменить.',
-      confirmLabel: 'Удалить',
-      destructive: true,
-    );
-    if (!mounted || !confirmed) return;
-
-    await ref.read(purchaseBlanksProvider.notifier).deleteItem(blankId, itemId);
-    if (!mounted) return;
-    ref.invalidate(purchaseBlankDetailProvider(widget.blankId));
-  }
-
-  Future<void> _submitBlank(int blankId) async {
-    final confirmed = await _showPurchaseBlankConfirmSheet(
-      icon: Icons.send_rounded,
-      title: 'Отправить бланк?',
-      message:
-          'После отправки редактирование будет недоступно. Сотрудник проверит товары, комиссию и итоговую стоимость.',
-      confirmLabel: 'Отправить',
-    );
-    if (!mounted || !confirmed) return;
-
-    final success = await ref
-        .read(purchaseBlanksProvider.notifier)
-        .submitBlank(blankId);
-    if (mounted) {
-      ref.invalidate(purchaseBlankDetailProvider(widget.blankId));
-      if (success) {
-        _showSnackBar('Бланк отправлен на обработку');
-      } else {
-        _showSnackBar('Ошибка отправки бланка', isError: true);
-      }
-    }
-  }
-
-  Future<void> _cancelBlank(int blankId) async {
-    final confirmed = await _showPurchaseBlankConfirmSheet(
-      icon: Icons.cancel_rounded,
-      title: 'Отменить бланк?',
-      message:
-          'Бланк будет отменён, а обработка по нему остановится. Это действие нельзя отменить.',
-      confirmLabel: 'Отменить',
-      cancelLabel: 'Нет',
-      destructive: true,
-    );
-    if (!mounted || !confirmed) return;
-
-    final success = await ref
-        .read(purchaseBlanksProvider.notifier)
-        .cancelBlank(blankId);
-    if (mounted) {
-      ref.invalidate(purchaseBlankDetailProvider(widget.blankId));
-      if (success) {
-        _showSnackBar('Бланк отменён');
-      } else {
-        _showSnackBar('Ошибка отмены', isError: true);
-      }
-    }
-  }
-
-  void _showSnackBar(String message, {bool isError = false}) {
-    AppToast.showFromSnackBar(
+  Future<void> _deleteItem(PurchaseBlank blank, PurchaseBlankItem item) async {
+    final confirmed = await confirmProcurementAction(
       context,
-      SnackBar(
-        content: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(
-                isError
-                    ? Icons.error_outline_rounded
-                    : Icons.check_circle_outline_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                message,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontFamily: 'Gilroy',
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14,
-                ),
-              ),
-            ),
-          ],
-        ),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: isError
-            ? const Color(0xFFE53935)
-            : context.brandPrimary,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        margin: EdgeInsets.fromLTRB(
-          16,
-          0,
-          16,
-          AppLayout.bottomBarObstruction(context) + 12,
-        ),
-        duration: const Duration(seconds: 3),
+      title: tr(context, ru: 'Удалить товар?', zh: '删除商品？'),
+      message: tr(
+        context,
+        ru: '«${item.productName}» будет удалён из бланка.',
+        zh: '将从表单删除「${item.productName}」。',
       ),
+      confirmLabel: tr(context, ru: 'Удалить', zh: '删除'),
+      danger: true,
     );
+    if (!mounted || !confirmed || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final success = await ref
+          .read(purchaseBlanksProvider.notifier)
+          .deleteItem(blank.id, item.id);
+      if (!mounted) return;
+      final refreshed = await _reload();
+      if (!mounted) return;
+      if (!success &&
+          (refreshed == null ||
+              refreshed.items.any((entry) => entry.id == item.id))) {
+        _notify(
+          tr(
+            context,
+            ru: 'Не удалось подтвердить удаление товара.',
+            zh: '无法确认商品已删除。',
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
+
+  Future<void> _changeStatus(
+    PurchaseBlank blank, {
+    required bool submit,
+  }) async {
+    final confirmed = await confirmProcurementAction(
+      context,
+      title: submit
+          ? tr(context, ru: 'Отправить бланк?', zh: '提交表单？')
+          : tr(context, ru: 'Отменить бланк?', zh: '取消表单？'),
+      message: submit
+          ? tr(
+              context,
+              ru: 'Менеджер проверит позиции (${blank.itemsCount}). Комиссия и доставка появятся в бланке после проверки.',
+              zh: '客服将核实 ${blank.itemsCount} 项商品。核实后会显示佣金和运费。',
+            )
+          : tr(
+              context,
+              ru: 'Бланк останется в истории со статусом «Отменён».',
+              zh: '表单将保留在历史记录中，状态为「已取消」。',
+            ),
+      confirmLabel: submit
+          ? tr(context, ru: 'Отправить', zh: '提交')
+          : tr(context, ru: 'Отменить бланк', zh: '取消表单'),
+      danger: !submit,
+    );
+    if (!mounted || !confirmed || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final notifier = ref.read(purchaseBlanksProvider.notifier);
+      final success = await (submit
+          ? notifier.submitBlank(blank.id)
+          : notifier.cancelBlank(blank.id));
+      if (!mounted) return;
+      final refreshed = await _reload();
+      if (!mounted) return;
+      final status = refreshed?.status;
+      final applied =
+          success ||
+          (submit
+              ? status == PurchaseBlankStatus.submitted ||
+                    status == PurchaseBlankStatus.inProgress ||
+                    status == PurchaseBlankStatus.completed
+              : status == PurchaseBlankStatus.cancelled);
+      _notify(
+        applied
+            ? submit
+                  ? tr(context, ru: 'Бланк отправлен', zh: '表单已提交')
+                  : tr(context, ru: 'Бланк отменён', zh: '表单已取消')
+            : tr(
+                context,
+                ru: 'Не удалось подтвердить изменение. Проверьте статус бланка.',
+                zh: '无法确认操作结果，请查看表单状态。',
+              ),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _notify(String message) =>
+      AppToast.showFromSnackBar(context, SnackBar(content: Text(message)));
 }
 
-// ── Строка финансовых данных ─────────────────────────────────
+class _BlankTotals extends StatelessWidget {
+  const _BlankTotals({required this.blank, required this.draft});
 
-class _TotalPill extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _TotalPill({required this.label, required this.value});
+  final PurchaseBlank blank;
+  final bool draft;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: context.brandPrimary.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: context.brandPrimary.withValues(alpha: 0.12)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontFamily: 'Gilroy',
-              fontSize: 11,
-              height: 1,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: context.brandPrimary,
-              fontFamily: 'Gilroy',
-              fontSize: 16,
-              height: 1,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ],
-      ),
+    String label(String ru, String zh) => tr(context, ru: ru, zh: zh);
+    String rubles(double? value) => value == null
+        ? '—'
+        : '${procurementAmount(context, value, symbol: '')} ₽';
+    final commissioned = blank.items.where((item) => item.commission != null);
+    final shipping = blank.items.where(
+      (item) => item.chinaShippingCostYuan != null,
     );
-  }
-}
-
-class _FinanceRow extends StatelessWidget {
-  final String label;
-  final String value;
-  final bool isEmpty;
-
-  const _FinanceRow({
-    required this.label,
-    required this.value,
-    this.isEmpty = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontFamily: 'Gilroy',
-                fontSize: 13,
-                height: 16 / 13,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textSecondary,
+    final quantity = blank.items.fold(0, (sum, item) => sum + item.quantity);
+    final rows = draft
+        ? [
+            (label('Позиций', '商品种类'), '${blank.itemsCount}'),
+            (
+              label('Всего товаров', '商品总数'),
+              label('$quantity шт.', '$quantity 件'),
+            ),
+          ]
+        : [
+            (
+              label('Стоимость товаров', '商品金额'),
+              procurementAmount(context, blank.clientTotalCny),
+            ),
+            (
+              label('Комиссия за выкуп', '代购佣金'),
+              commissioned.isNotEmpty
+                  ? procurementAmount(
+                      context,
+                      commissioned.fold<double>(
+                        0.0,
+                        (sum, item) => sum + item.commission!,
+                      ),
+                    )
+                  : blank.commissionPercent != null
+                  ? '${procurementAmount(context, blank.commissionPercent, symbol: '')}%'
+                  : '—',
+            ),
+            (
+              label('Доставка по Китаю', '中国境内运费'),
+              procurementAmount(
+                context,
+                shipping.isEmpty
+                    ? null
+                    : shipping.fold<double>(
+                        0.0,
+                        (sum, item) => sum + item.chinaShippingCostYuan!,
+                      ),
               ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Text(
-            value,
-            style: TextStyle(
-              fontFamily: 'Gilroy',
-              fontSize: 13,
-              height: 16 / 13,
-              fontWeight: FontWeight.w900,
-              color: isEmpty ? Colors.grey.shade400 : AppColors.textPrimary,
-            ),
-          ),
-        ],
+            (label('Итого в рублях', '卢布总额'), rubles(blank.totalAmountRub)),
+            ('USD/CNY', procurementAmount(context, blank.usdToCny)),
+            ('USD/RUB', rubles(blank.usdToRub)),
+          ];
+    return ProcurementBalance(
+      title: draft
+          ? label('Стоимость товаров', '商品金额')
+          : label('Итого к оплате', '应付总额'),
+      amount: procurementAmount(
+        context,
+        draft ? blank.clientTotalCny : blank.totalAmountCny,
       ),
+      rows: rows,
+      note: draft
+          ? label(
+              'Менеджер уточнит комиссию и доставку по Китаю.',
+              '客服将核实佣金和中国境内运费。',
+            )
+          : null,
     );
   }
 }

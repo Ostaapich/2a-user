@@ -254,7 +254,7 @@ void main() {
             requestOptions: RequestOptions(path: '/client/chat'),
             statusCode: 200,
             data: {
-              'conversation': {},
+              'conversation': {'id': 1},
               'messages': mockMessages.map((m) => m.toJson()).toList(),
             },
           ),
@@ -292,7 +292,7 @@ void main() {
             requestOptions: RequestOptions(path: '/client/chat'),
             statusCode: 200,
             data: {
-              'conversation': {},
+              'conversation': {'id': 1},
               'messages': mockMessages.map((m) => m.toJson()).toList(),
             },
           ),
@@ -307,28 +307,30 @@ void main() {
         expect(result.last.id, 4);
       });
 
-      test('should return empty list on error', () async {
-        // Arrange
-        when(
-          () => mockApiClient.get(
-            '/client/chat',
-            queryParameters: any(named: 'queryParameters'),
-          ),
-        ).thenThrow(
-          DioException(
-            requestOptions: RequestOptions(path: '/client/chat'),
-            type: DioExceptionType.connectionTimeout,
-          ),
-        );
+      test(
+        'propagates a timeout so reconnect can keep the visible history',
+        () async {
+          // Arrange
+          when(
+            () => mockApiClient.get(
+              '/client/chat',
+              queryParameters: any(named: 'queryParameters'),
+            ),
+          ).thenThrow(
+            DioException(
+              requestOptions: RequestOptions(path: '/client/chat'),
+              type: DioExceptionType.connectionTimeout,
+            ),
+          );
 
-        // Act
-        final result = await repository.getNewMessages(1, 2);
+          await expectLater(
+            repository.getNewMessages(1, 2),
+            throwsA(isA<DioException>()),
+          );
+        },
+      );
 
-        // Assert
-        expect(result, isEmpty);
-      });
-
-      test('should handle null messages array', () async {
+      test('rejects incomplete history responses', () async {
         // Arrange
         when(
           () => mockApiClient.get(
@@ -339,15 +341,17 @@ void main() {
           (_) async => Response(
             requestOptions: RequestOptions(path: '/client/chat'),
             statusCode: 200,
-            data: {'conversation': {}, 'messages': null},
+            data: {
+              'conversation': {'id': 1},
+              'messages': null,
+            },
           ),
         );
 
-        // Act
-        final result = await repository.getNewMessages(1, 2);
-
-        // Assert
-        expect(result, isEmpty);
+        await expectLater(
+          repository.getNewMessages(1, 2),
+          throwsA(isA<FormatException>()),
+        );
       });
 
       test('should handle empty messages array', () async {
@@ -361,7 +365,10 @@ void main() {
           (_) async => Response(
             requestOptions: RequestOptions(path: '/client/chat'),
             statusCode: 200,
-            data: {'conversation': {}, 'messages': []},
+            data: {
+              'conversation': {'id': 1},
+              'messages': [],
+            },
           ),
         );
 

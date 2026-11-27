@@ -12,8 +12,10 @@ import 'keyboard_form_probe.dart';
 import '../../helpers/keyboard_acceptance.dart';
 
 const _customer = SpV2Customer(id: 3, fullName: 'Участник теста');
+const _otherCustomer = SpV2Customer(id: 5, fullName: 'Другой участник');
 const _purchase = SpV2Purchase(
   id: 7,
+  kind: 'individual',
   title: 'Тестовая закупка',
   status: 'open',
   statusLabel: 'Открыта',
@@ -56,7 +58,9 @@ Future<void> _host(WidgetTester tester, TargetPlatform platform) async {
     ProviderScope(
       overrides: [
         spV2PurchaseDetailProvider.overrideWith((ref, id) async => _purchase),
-        spV2CustomersProvider.overrideWith((ref) async => [_customer]),
+        spV2CustomersProvider.overrideWith(
+          (ref) async => [_customer, _otherCustomer],
+        ),
         spOrganizerCapabilitiesProvider.overrideWith(
           (ref) async => _capabilities,
         ),
@@ -71,7 +75,9 @@ Future<void> _host(WidgetTester tester, TargetPlatform platform) async {
           GlobalCupertinoLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate,
         ],
-        home: const Scaffold(body: SpV2PurchaseDetailScreen(purchaseId: 7)),
+        home: const Scaffold(
+          body: SpV2PurchaseDetailScreen(purchaseId: 7, workflow: true),
+        ),
       ),
     ),
   );
@@ -114,12 +120,79 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 
 void main() {
   setUpAll(loadKeyboardAcceptanceFonts);
+  testWidgets('switching the item customer keeps the unsaved item draft', (
+    tester,
+  ) async {
+    await _host(tester, TargetPlatform.iOS);
+    await _tap(tester, find.text('Тестовый товар'));
+    final title = find.widgetWithText(TextField, 'Что купить');
+    await tester.enterText(title, 'Изменённый товар');
+    await _tap(tester, find.text('Клиент товара'));
+    await _tap(tester, find.text(_otherCustomer.fullName));
+    expect(find.text(_otherCustomer.fullName), findsOneWidget);
+    final form = find
+        .byElementPredicate(
+          (element) =>
+              element.widget is Scrollable &&
+              ModalRoute.of(element)?.isCurrent == true &&
+              (element.widget as Scrollable).axisDirection ==
+                  AxisDirection.down,
+        )
+        .first;
+    tester.state<ScrollableState>(form).position.jumpTo(0);
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(title).controller!.text,
+      'Изменённый товар',
+    );
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets(
+    'yuan rate editor preserves an edited draft until dismissal is confirmed',
+    (tester) async {
+      await _host(tester, TargetPlatform.iOS);
+      await _tap(
+        tester,
+        find.descendant(
+          of: find.byKey(const ValueKey('sp-purchase-section-navigation')),
+          matching: find.text('Настройки'),
+        ),
+      );
+      await _tap(tester, find.text('Курс расчёта'));
+
+      expect(find.text('Курс юаня'), findsOneWidget);
+      expect(
+        find.widgetWithText(FilledButton, 'Сохранить курс'),
+        findsOneWidget,
+      );
+      final field = find.byType(EditableText);
+      await tester.enterText(field, '13,2475');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Отмена'));
+      await tester.pumpAndSettle();
+      expect(find.text('Не сохранять изменения?'), findsOneWidget);
+      await tester.tap(find.text('Продолжить редактирование'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<EditableText>(field).controller.text, '13,2475');
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Отмена'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Не сохранять'));
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     testWidgets(
       '$platform SP edit purchase all fields with 320px available height',
       (tester) async {
         await _host(tester, platform);
-        await _tap(tester, find.byTooltip('Изменить закупку'));
+        await _tap(
+          tester,
+          find.byKey(const ValueKey('sp-purchase-management')),
+        );
+        await _tap(tester, find.byKey(const ValueKey('sp-purchase-edit')));
         expect(await probeCurrentFormEditors(tester, minimumFields: 2), 2);
       },
     );
@@ -127,13 +200,13 @@ void main() {
       tester,
     ) async {
       await _host(tester, platform);
-      await _tap(tester, find.widgetWithText(FilledButton, 'Добавить товар'));
+      await _tap(tester, find.byKey(const ValueKey('sp-add-item-tab-action')));
       for (final title in [
         'Контакты участника',
         'Параметры и комментарий',
         'Доставка',
       ]) {
-        await _tap(tester, find.text(title));
+        await _tap(tester, find.text(title).hitTestable());
       }
       expect(await probeCurrentFormEditors(tester, minimumFields: 14), 14);
     });
@@ -150,7 +223,7 @@ void main() {
     ) async {
       await _host(tester, platform);
       await _tap(tester, find.text('Массовые действия'));
-      await _tap(tester, find.text('Рассчитать цены клиента'));
+      await _tap(tester, find.text('Цена для клиента'));
       for (final option in ['Добавить процент', 'Добавить фиксированно']) {
         await _tap(tester, find.text(option));
         expect(await probeCurrentFormEditors(tester), 1);
@@ -161,12 +234,18 @@ void main() {
     ) async {
       await _host(tester, platform);
       await _tap(tester, find.text('Массовые действия'));
-      await _tap(tester, find.text('Рассчитать доставку'));
+      await _tap(tester, find.text('Распределить доставку'));
       expect(await probeCurrentFormEditors(tester, minimumFields: 2), 2);
     });
     testWidgets('$platform SP shipment all fields320height', (tester) async {
       await _host(tester, platform);
-      await _tap(tester, find.text('Участники'));
+      await _tap(
+        tester,
+        find.descendant(
+          of: find.byKey(const ValueKey('sp-purchase-section-navigation')),
+          matching: find.text('Участники'),
+        ),
+      );
       await _tap(tester, find.text('Участник теста').first);
       await _tap(tester, find.text('Отправка клиенту'));
       expect(await probeCurrentFormEditors(tester, minimumFields: 4), 4);
@@ -194,7 +273,13 @@ void main() {
       tester,
     ) async {
       await _host(tester, platform);
-      await _tap(tester, find.text('Участники'));
+      await _tap(
+        tester,
+        find.descendant(
+          of: find.byKey(const ValueKey('sp-purchase-section-navigation')),
+          matching: find.text('Участники'),
+        ),
+      );
       await _tap(tester, find.text('Участник теста').first);
       await _tap(tester, find.text('Изменить').last);
       expect(await probeCurrentFormEditors(tester, minimumFields: 11), 11);
@@ -203,15 +288,27 @@ void main() {
       tester,
     ) async {
       await _host(tester, platform);
-      await _tap(tester, find.text('Настройки'));
-      await _tap(tester, find.text('Изменить').last);
+      await _tap(
+        tester,
+        find.descendant(
+          of: find.byKey(const ValueKey('sp-purchase-section-navigation')),
+          matching: find.text('Настройки'),
+        ),
+      );
+      await _tap(tester, find.text('Курс расчёта'));
       expect(await probeCurrentFormEditors(tester), 1);
     });
     testWidgets('$platform SP expense all fields with 320px available height', (
       tester,
     ) async {
       await _host(tester, platform);
-      await _tap(tester, find.text('Финансы'));
+      await _tap(
+        tester,
+        find.descendant(
+          of: find.byKey(const ValueKey('sp-purchase-section-navigation')),
+          matching: find.text('Оплаты'),
+        ),
+      );
       await _tap(tester, find.text('Добавить'));
       expect(await probeCurrentFormEditors(tester, minimumFields: 3), 3);
     });

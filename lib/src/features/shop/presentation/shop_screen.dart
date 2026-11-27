@@ -100,7 +100,6 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     showBlurredModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -122,7 +121,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
+                  color: context.appInk,
                 ),
               ),
               const SizedBox(height: 16),
@@ -443,7 +442,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                                 commerceText(context, 'Категория'),
                             style: TextStyle(
                               fontSize: 13,
-                              color: context.brandPrimary,
+                              color: context.brandInk,
                             ),
                           ),
                           deleteIcon: const Icon(Icons.close, size: 16),
@@ -505,7 +504,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.appSurface(Colors.white),
                   borderRadius: BorderRadius.circular(14),
                   boxShadow: [
                     BoxShadow(
@@ -517,7 +516,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                 ),
                 child: Icon(
                   Icons.receipt_long_rounded,
-                  color: context.brandPrimary,
+                  color: context.brandInk,
                   size: 22,
                 ),
               ),
@@ -681,7 +680,7 @@ class _CategoriesViewState extends ConsumerState<_CategoriesView> {
                       Icon(
                         CupertinoIcons.chevron_left,
                         size: 18,
-                        color: context.brandPrimary,
+                        color: context.brandInk,
                       ),
                       const SizedBox(width: 4),
                       Text(
@@ -691,7 +690,7 @@ class _CategoriesViewState extends ConsumerState<_CategoriesView> {
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
-                          color: context.brandPrimary,
+                          color: context.brandInk,
                         ),
                       ),
                     ],
@@ -724,7 +723,7 @@ class _CategoriesViewState extends ConsumerState<_CategoriesView> {
                         Icon(
                           Icons.grid_view,
                           size: 14,
-                          color: context.brandPrimary,
+                          color: context.brandInk,
                         ),
                         const SizedBox(width: 4),
                         Text(
@@ -732,7 +731,7 @@ class _CategoriesViewState extends ConsumerState<_CategoriesView> {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: context.brandPrimary,
+                            color: context.brandInk,
                           ),
                         ),
                       ],
@@ -829,7 +828,7 @@ class _CategoryTile extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.appSurface(Colors.white),
         borderRadius: BorderRadius.circular(14),
         boxShadow: [
           BoxShadow(
@@ -843,10 +842,10 @@ class _CategoryTile extends StatelessWidget {
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         title: Text(
           category.name,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w500,
-            color: AppColors.textPrimary,
+            color: context.appInk,
           ),
         ),
         trailing: category.isParent
@@ -898,20 +897,17 @@ class _MarketplaceSearchHint extends StatelessWidget {
               const SizedBox(height: 16),
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary,
+                  color: context.appInk,
                 ),
               ),
               const SizedBox(height: 8),
               Text(
                 description,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  height: 1.4,
-                  color: AppColors.textSecondary,
-                ),
+                style: TextStyle(height: 1.4, color: context.appSecondaryInk),
               ),
             ],
           ),

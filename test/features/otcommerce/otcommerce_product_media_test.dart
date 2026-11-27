@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:twoalogisticcabineuser/src/features/photos/presentation/photo_viewer_screen.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/media_image_viewport.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/domain/otcommerce_product.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_product_gallery.dart';
@@ -18,13 +20,15 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Padding(
-              padding: const EdgeInsets.all(16),
-              child: OtcommerceProductGallery(
-                imageUrls: _images,
-                imageBuilder: _fakeImage,
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: OtcommerceProductGallery(
+                  imageUrls: _images,
+                  imageBuilder: _fakeImage,
+                ),
               ),
             ),
           ),
@@ -39,23 +43,14 @@ void main() {
       expect(find.text('2 / 2'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('product-gallery-image-1')));
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('product-fullscreen-gallery')),
-        findsOneWidget,
-      );
+      expect(find.byType(PhotoViewerScreen), findsOneWidget);
       expect(find.byType(MediaImageViewport), findsWidgets);
-      await tester.drag(
-        find.byKey(const ValueKey('product-fullscreen-gallery')),
-        const Offset(650, 0),
-      );
+      await tester.drag(find.byType(PhotoViewerScreen), const Offset(650, 0));
       await tester.pumpAndSettle();
       expect(find.text('1 / 2'), findsOneWidget);
-      await tester.tap(find.byTooltip('Закрыть фото'));
+      await tester.tap(find.byTooltip('Закрыть просмотр'));
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('product-fullscreen-gallery')),
-        findsNothing,
-      );
+      expect(find.byType(PhotoViewerScreen), findsNothing);
       expect(find.text('1 / 2'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },

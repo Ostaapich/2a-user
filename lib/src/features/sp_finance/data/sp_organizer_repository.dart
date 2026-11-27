@@ -146,6 +146,46 @@ class SpOrganizerRepository {
     return SpOrganizerProductPage.fromJson(_mapValue(response.data));
   }
 
+  Future<SpOrganizerProductPage> getCatalogPage({
+    required String? category,
+    required String query,
+    required int page,
+    int limit = 40,
+    bool includeArchived = false,
+    String sortBy = 'title',
+    String sortDirection = 'asc',
+  }) async {
+    if (category == null) {
+      return getProducts(query: query, page: page, limit: limit, includeArchived: includeArchived,
+        sortBy: sortBy, sortDirection: sortDirection);
+    }
+    final response = await _apiClient.get('/client/sp-v2/products', queryParameters: {
+      'category': category,
+      if (query.trim().isNotEmpty) 'q': query.trim(),
+      'page': page,
+      'limit': limit,
+      if (includeArchived) 'includeArchived': true,
+      'sortBy': sortBy,
+      'sortDirection': sortDirection,
+    });
+    return SpOrganizerProductPage.fromJson(_mapValue(response.data));
+  }
+
+  Future<List<({int id, String name})>> getProductCategories(String query) async {
+    final response = await _apiClient.get('/client/sp-v2/products/categories', queryParameters: {'q': query});
+    return [
+      for (final row in _mapValue(response.data)['items'] as List? ?? const [])
+        if (row is Map && row['id'] is int && row['name'] is String)
+          (id: row['id'] as int, name: row['name'] as String),
+    ];
+  }
+
+  Future<({int id, String name})> createProductCategory(String name) async {
+    final response = await _apiClient.post('/client/sp-v2/products/categories', data: {'name': name});
+    final json = _mapValue(response.data);
+    return (id: json['id'] as int, name: json['name'] as String);
+  }
+
   Future<SpOrganizerProductDetail> getProductDetail(
     SpOrganizerProductDetailQuery query,
   ) async {

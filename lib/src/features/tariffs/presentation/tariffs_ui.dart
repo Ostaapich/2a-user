@@ -50,7 +50,7 @@ class TariffsPageHeader extends StatelessWidget {
     return Row(
       children: [
         Material(
-          color: Colors.white,
+          color: context.appSurface(Colors.white),
           borderRadius: BorderRadius.circular(16),
           child: InkWell(
             onTap: () {
@@ -78,22 +78,22 @@ class TariffsPageHeader extends StatelessWidget {
                   ),
                 ],
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.arrow_back_ios_new_rounded,
                 size: 18,
-                color: AppColors.textPrimary,
+                color: context.appInk,
               ),
             ),
           ),
         ),
         const SizedBox(width: 12),
-        const Expanded(
+        Expanded(
           child: Text(
             'Тарифы',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: context.appInk,
               fontFamily: 'Gilroy',
               fontSize: 26,
               height: 1.05,
@@ -139,7 +139,9 @@ class TariffsHeroCard extends StatelessWidget {
                     width: 58,
                     height: 58,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
+                      color: context
+                          .appSurface(Colors.white)
+                          .withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
                         color: Colors.white.withValues(alpha: 0.22),
@@ -152,7 +154,7 @@ class TariffsHeroCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 14),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -175,7 +177,7 @@ class TariffsHeroCard extends StatelessWidget {
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Color(0xE6FFFFFF),
+                            color: context.appSurface(const Color(0xE6FFFFFF)),
                             fontFamily: 'Gilroy',
                             fontSize: 13,
                             height: 1.2,
@@ -349,8 +351,8 @@ class TariffsStateCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.appInk,
                     fontFamily: 'Gilroy',
                     fontSize: 18,
                     height: 22 / 18,
@@ -362,8 +364,8 @@ class TariffsStateCard extends StatelessWidget {
                   const SizedBox(height: 5),
                   Text(
                     message!,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
+                    style: TextStyle(
+                      color: context.appSecondaryInk,
                       fontFamily: 'Gilroy',
                       fontSize: 13.5,
                       height: 18 / 13.5,
@@ -378,12 +380,12 @@ class TariffsStateCard extends StatelessWidget {
                     icon: Icon(
                       Icons.refresh_rounded,
                       size: 18,
-                      color: context.brandPrimary,
+                      color: context.brandInk,
                     ),
                     label: Text(
                       actionLabel!,
                       style: TextStyle(
-                        color: context.brandPrimary,
+                        color: context.brandInk,
                         fontFamily: 'Gilroy',
                         fontWeight: FontWeight.w900,
                       ),

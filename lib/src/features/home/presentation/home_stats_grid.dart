@@ -111,7 +111,7 @@ class _HomeStatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: Colors.white,
+    color: context.appSurface(Colors.white),
     borderRadius: BorderRadius.circular(18),
     child: InkWell(
       onTap: onTap,
@@ -134,12 +134,12 @@ class _HomeStatCard extends StatelessWidget {
                     color: context.brandPrimary.withValues(alpha: 0.10),
                     borderRadius: BorderRadius.circular(11),
                   ),
-                  child: Icon(icon, color: context.brandPrimary, size: 19),
+                  child: Icon(icon, color: context.brandInk, size: 19),
                 ),
                 const Spacer(),
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
-                  color: AppColors.textSecondary,
+                  color: context.appSecondaryInk,
                   size: 18,
                 ),
               ],
@@ -147,9 +147,9 @@ class _HomeStatCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'Gilroy',
-                color: AppColors.textSecondary,
+                color: context.appSecondaryInk,
                 fontWeight: FontWeight.w700,
                 fontSize: 13,
               ),
@@ -161,9 +161,9 @@ class _HomeStatCard extends StatelessWidget {
               child: Text(
                 value,
                 maxLines: 1,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'Gilroy',
-                  color: AppColors.textPrimary,
+                  color: context.appInk,
                   fontWeight: FontWeight.w900,
                   fontSize: 25,
                   height: 1.1,
@@ -174,11 +174,11 @@ class _HomeStatCard extends StatelessWidget {
               const SizedBox(height: 5),
               Text(
                 detail,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: 'Gilroy',
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
+                  color: context.appSecondaryInk,
                 ),
               ),
             ],

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/app_toast.dart';
@@ -117,9 +118,8 @@ class _GarageOrderDetailScreenState
           ),
         ],
       ),
-      data: (value) => RefreshIndicator(
+      data: (value) => AppRefreshIndicator(
         onRefresh: _refresh,
-        color: context.brandPrimary,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(16, top * 0.7 + 16, 16, bottom + 26),
@@ -155,8 +155,8 @@ class _GarageOrderDetailScreenState
               Expanded(
                 child: Text(
                   order.orderNumber,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.appInk,
                     fontFamily: 'Gilroy',
                     fontSize: 22,
                     fontWeight: FontWeight.w900,
@@ -204,11 +204,11 @@ class _GarageOrderDetailScreenState
     return invoice.when(
       loading: () =>
           const GarageCard(child: Center(child: CircularProgressIndicator())),
-      error: (error, _) => const GarageCard(
+      error: (error, _) => GarageCard(
         child: Text(
           'Счёт ещё формируется',
           style: TextStyle(
-            color: AppColors.textSecondary,
+            color: context.appSecondaryInk,
             fontFamily: 'Gilroy',
             fontWeight: FontWeight.w700,
           ),
@@ -308,7 +308,7 @@ class _OrderProgress extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: position <= index
                           ? context.brandPrimary
-                          : const Color(0xFFE4E7EC),
+                          : context.appBorder(const Color(0xFFE4E7EC)),
                       borderRadius: BorderRadius.circular(99),
                     ),
                   ),
@@ -320,7 +320,7 @@ class _OrderProgress extends StatelessWidget {
                     style: TextStyle(
                       color: position <= index
                           ? context.brandPrimary
-                          : AppColors.textSecondary,
+                          : context.appSecondaryInk,
                       fontFamily: 'Gilroy',
                       fontSize: 11,
                       fontWeight: position == index

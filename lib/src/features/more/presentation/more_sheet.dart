@@ -1,23 +1,65 @@
-import '../../shop/data/shop_availability_provider.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/config/sentry_config.dart';
 import '../../../core/logging/client_log_service.dart';
-import '../../../core/services/update_service.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/services/platform_helper.dart';
-import '../../../core/ui/animated_hero_glow_backdrop.dart';
-import '../../../core/ui/app_colors.dart';
+import '../../../core/services/update_service.dart';
 import '../../../core/ui/app_search_field.dart';
-import '../domain/menu_search.dart';
-import '../../../core/ui/sheet_handle.dart';
+import '../../../core/ui/app_toast.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
-import '../../clients/application/client_codes_controller.dart';
+import '../../auth/data/auth_provider.dart';
 import '../../partner_program/data/client_partner_program_provider.dart';
-import '../../self_buyout/data/self_buyout_service.dart';
 import '../../screen_translation/presentation/screen_translation_section.dart';
+import '../../self_buyout/data/self_buyout_service.dart';
+import '../../shop/data/shop_availability_provider.dart';
 import '../../training/presentation/training_target.dart';
+import '../domain/menu_search.dart';
+
+(int, String?)? menuClientSession(AuthState auth) => switch (auth) {
+  AuthState(
+    isLoading: false,
+    isLoggedIn: true,
+    clientId: final id?,
+    userDomain: final domain,
+  )
+      when id > 0 =>
+    (id, domain),
+  _ => null,
+};
+
+Future<bool> menuTranslationAllowed(ApiClient api) async {
+  try {
+    final response = await api.get<Map<String, dynamic>>(
+      '/screen-translate/session',
+    );
+    return response.statusCode == 200 && response.data?['available'] == true;
+  } catch (_) {
+    return false;
+  }
+}
+
+void showMenuServiceUnavailable(BuildContext context, MenuSearchEntry entry) {
+  final (ru, zh) = switch (entry) {
+    MenuSearchEntry.marketplace => ('Магазин временно недоступен', '商城暂不可用'),
+    MenuSearchEntry.selfBuyout => ('Самовыкуп временно недоступен', '自助采购暂不可用'),
+    MenuSearchEntry.partner => (
+      'Партнёрская программа временно недоступна',
+      '合作伙伴计划暂不可用',
+    ),
+    MenuSearchEntry.referral => (
+      'Реферальная программа временно недоступна',
+      '推荐奖励暂不可用',
+    ),
+    MenuSearchEntry.translator => ('Переводчик временно недоступен', '翻译器暂不可用'),
+    _ => ('Раздел временно недоступен', '此功能暂不可用'),
+  };
+  AppToast.showCargo(context, tr(context, ru: ru, zh: zh), isError: true);
+}
 
 class MoreSheet extends ConsumerStatefulWidget {
   const MoreSheet({
@@ -33,818 +75,636 @@ class MoreSheet extends ConsumerStatefulWidget {
 
 class _MoreSheetState extends ConsumerState<MoreSheet> {
   final _searchController = TextEditingController();
-  String _menuQuery = '';
+  String _query = '';
+  bool _updateCheckRunning = false;
+  bool _checkingTranslationAccess = false;
+
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
   }
 
-  bool _updateCheckRunning = false;
-
-  void _go(BuildContext context, String route) {
+  void _go(String route) {
+    final router = GoRouter.of(context);
     Navigator.of(context).pop();
     if (route == '/support') {
-      context.go(route);
+      router.go(route);
     } else {
-      context.push(route);
+      router.push(route);
+    }
+  }
+
+  T? _confirmed<T>(AsyncValue<T> status) =>
+      status.isLoading || status.hasError ? null : status.asData?.value;
+
+  void _openService(MenuSearchEntry entry) {
+    final available = switch (entry) {
+      MenuSearchEntry.marketplace =>
+        _confirmed(ref.read(shopAvailabilityProvider))?.otcommerceAvailable ==
+            true,
+      MenuSearchEntry.selfBuyout =>
+        _confirmed(ref.read(selfBuyoutAvailabilityProvider))?.available == true,
+      MenuSearchEntry.partner =>
+        _confirmed(ref.read(clientPartnerProgramProvider))?.active == true,
+      MenuSearchEntry.referral =>
+        menuClientSession(ref.read(authProvider)) != null,
+      _ => true,
+    };
+    if (available) {
+      _go(entry.route!);
+    } else {
+      showMenuServiceUnavailable(context, entry);
+    }
+  }
+
+  Future<void> _openTranslator(BuildContext owner, VoidCallback launch) async {
+    if (_checkingTranslationAccess) return;
+    if (menuClientSession(ref.read(authProvider)) == null) {
+      showMenuServiceUnavailable(context, MenuSearchEntry.translator);
+      return;
+    }
+    final route = ModalRoute.of(context);
+    var sessionChanged = false;
+    final sessionListener = ref.listenManual(
+      authProvider.select(menuClientSession),
+      (_, _) => sessionChanged = true,
+    );
+    setState(() => _checkingTranslationAccess = true);
+    var allowed = false;
+    try {
+      allowed = await menuTranslationAllowed(ref.read(apiClientProvider));
+    } finally {
+      sessionListener.close();
+      if (mounted) setState(() => _checkingTranslationAccess = false);
+    }
+    if (!mounted ||
+        !owner.mounted ||
+        sessionChanged ||
+        route?.isCurrent == false) {
+      return;
+    }
+    if (allowed) {
+      launch();
+    } else {
+      showMenuServiceUnavailable(context, MenuSearchEntry.translator);
     }
   }
 
   Future<void> _checkForUpdate() async {
     if (_updateCheckRunning) return;
-
     setState(() => _updateCheckRunning = true);
     ClientLogService.instance.action('Ручная проверка обновления');
-
     try {
       await UpdateService.manualCheckAndPrompt(context);
     } finally {
-      if (mounted) {
-        setState(() => _updateCheckRunning = false);
-      }
+      if (mounted) setState(() => _updateCheckRunning = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final activeCode = ref.watch(activeClientCodeProvider);
-    final bottomSafe = MediaQuery.paddingOf(context).bottom;
-    // Самовыкуп не скрываем молча, если временно недоступен только из-за курса.
-    final selfBuyoutAvailability = ref
-        .watch(selfBuyoutAvailabilityProvider)
-        .asData
-        ?.value;
-    final selfBuyoutAvailable = selfBuyoutAvailability?.available ?? false;
-    final selfBuyoutWaitingForRates = _isSelfBuyoutWaitingForRates(
-      selfBuyoutAvailability?.reason,
-    );
-    final showSelfBuyout = selfBuyoutAvailable || selfBuyoutWaitingForRates;
+    final design = CargoDesign(context);
+    final availability = _confirmed(ref.watch(selfBuyoutAvailabilityProvider));
+    final waitingForRates = const {
+      'rate_stale',
+      'no_rate',
+      'rate_invalid',
+    }.contains(availability?.reason);
     final showStore =
-        ref.watch(shopAvailabilityProvider).asData?.value.otcommerceAvailable ??
-        false;
-    final showPartnerProgram =
-        ref.watch(clientPartnerProgramProvider).asData?.value != null;
-    final showManualUpdateCheck = shouldShowManualUpdateMenu(
-      isAndroid: isAndroidImpl(),
-      isRustoreDistribution: UpdateService.isRustoreDistribution,
+        _confirmed(ref.watch(shopAvailabilityProvider))?.otcommerceAvailable ==
+        true;
+    ref.watch(clientPartnerProgramProvider);
+
+    _MenuAction action(
+      MenuSearchEntry key,
+      IconData icon, {
+      String? subtitleRu,
+      String? subtitleZh,
+      String? training,
+    }) => _MenuAction(
+      key: key,
+      icon: icon,
+      title: tr(context, ru: key.ru, zh: key.zh),
+      subtitle: subtitleRu == null
+          ? null
+          : tr(context, ru: subtitleRu, zh: subtitleZh ?? subtitleRu),
+      onTap: () => _openService(key),
+      training: training,
     );
 
-    return Container(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+    final support = [
+      action(MenuSearchEntry.support, Icons.support_agent_rounded),
+      action(MenuSearchEntry.paymentChat, Icons.account_balance_wallet_rounded),
+    ];
+    final shipping = [
+      action(
+        MenuSearchEntry.tariffs,
+        Icons.price_change_rounded,
+        subtitleRu: 'Стоимость услуг и доставки',
+        subtitleZh: '服务与运输费用',
+        training: 'menu.tariffs',
       ),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.18),
-            blurRadius: 36,
-            spreadRadius: -14,
-            offset: const Offset(0, -14),
+      action(MenuSearchEntry.calculator, Icons.calculate_rounded),
+      action(
+        MenuSearchEntry.unlinkedTrack,
+        Icons.manage_search_rounded,
+        subtitleRu: 'Поиск по трек-номеру',
+        subtitleZh: '按运单号搜索',
+      ),
+    ];
+    final account = [
+      action(MenuSearchEntry.profile, Icons.person_rounded),
+      action(MenuSearchEntry.referral, Icons.card_giftcard_rounded),
+      action(MenuSearchEntry.partner, Icons.handshake_rounded),
+    ];
+    final training = [
+      action(
+        MenuSearchEntry.training,
+        Icons.school_rounded,
+        training: 'menu.training',
+      ),
+      action(MenuSearchEntry.warehouseLesson, Icons.place_outlined),
+      action(MenuSearchEntry.tracksLesson, Icons.inventory_2_outlined),
+      action(MenuSearchEntry.assemblyLesson, Icons.layers_outlined),
+    ];
+    final rulesAndNews = [
+      action(MenuSearchEntry.rules, Icons.rule_rounded),
+      action(MenuSearchEntry.news, Icons.newspaper_rounded),
+    ];
+    final utilities = [
+      if (!kIsWeb &&
+          shouldShowManualUpdateMenu(
+            isAndroid: isAndroidImpl(),
+            isRustoreDistribution: UpdateService.isRustoreDistribution,
+          ))
+        _MenuAction(
+          key: MenuSearchEntry.updates,
+          icon: Icons.system_update_rounded,
+          title: tr(
+            context,
+            ru: _updateCheckRunning
+                ? 'Проверяем обновления…'
+                : 'Проверить обновления',
+            zh: _updateCheckRunning ? '正在检查更新…' : '检查更新',
           ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 8),
-            const SheetHandle(),
-            Flexible(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: EdgeInsets.fromLTRB(16, 14, 16, 24 + bottomSafe),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _MoreHeader(activeCode: activeCode),
-                    const SizedBox(height: 12),
-                    AppSearchField(
-                      key: const ValueKey('more-menu-search'),
-                      controller: _searchController,
-                      hintText: tr(
-                        context,
-                        ru: 'Найти раздел или услугу',
-                        zh: '查找页面或服务',
-                      ),
-                      onChanged: (value) =>
-                          setState(() => _menuQuery = value.trim()),
+          onTap: _updateCheckRunning ? null : _checkForUpdate,
+        ),
+      if (SentryConfig.verifyButtonEnabled)
+        _MenuAction(
+          key: MenuSearchEntry.sentry,
+          icon: Icons.bug_report_rounded,
+          title: 'Verify Sentry Setup',
+          onTap: () => throw StateError('Sentry verify test exception'),
+        ),
+    ];
+
+    return ScreenTranslationSection(
+      enabled: widget.screenTranslationEnabled,
+      actionBuilder: (context, launchTranslation, translationSupported) {
+        final shopping = [
+          action(
+            MenuSearchEntry.selfBuyout,
+            Icons.savings_rounded,
+            subtitleRu: waitingForRates
+                ? 'Ожидаем курсы'
+                : 'Помощь с Alipay и WeChat Pay',
+            subtitleZh: waitingForRates ? '等待汇率' : '协助使用 Alipay 和微信支付',
+            training: 'menu.self-buyout',
+          ),
+          action(
+            MenuSearchEntry.purchaseBlanks,
+            Icons.description_rounded,
+            subtitleRu: 'Выкуп товаров по ссылкам',
+            subtitleZh: '通过链接代购商品',
+          ),
+          action(
+            MenuSearchEntry.marketplace,
+            Icons.storefront_rounded,
+            subtitleRu: showStore ? '1688 · Taobao · Poizon' : null,
+            subtitleZh: showStore ? '1688 · 淘宝 · 得物' : null,
+          ),
+          action(MenuSearchEntry.jointPurchases, Icons.shopping_bag_rounded),
+          if (!kIsWeb)
+            _MenuAction(
+              key: MenuSearchEntry.translator,
+              icon: Icons.translate_rounded,
+              title: tr(
+                context,
+                ru: MenuSearchEntry.translator.ru,
+                zh: MenuSearchEntry.translator.zh,
+              ),
+              subtitle: tr(context, ru: 'Перевод экрана', zh: '屏幕翻译'),
+              onTap: !translationSupported
+                  ? () => showMenuServiceUnavailable(
+                      context,
+                      MenuSearchEntry.translator,
+                    )
+                  : _checkingTranslationAccess || launchTranslation == null
+                  ? null
+                  : () => _openTranslator(context, launchTranslation),
+            ),
+        ];
+        final sections = [
+          (tr(context, ru: 'Доставка', zh: '运输'), shipping),
+          (tr(context, ru: 'Покупки в Китае', zh: '中国采购'), shopping),
+          (tr(context, ru: 'Аккаунт', zh: '账户'), account),
+          (tr(context, ru: 'Инструкции', zh: '教程'), training),
+          (tr(context, ru: 'Правила и новости', zh: '规则与新闻'), rulesAndNews),
+        ];
+        final searching = _query.isNotEmpty;
+        final matches = searching
+            ? [
+                    ...support,
+                    ...sections.expand((section) => section.$2),
+                    ...utilities,
+                  ]
+                  .where(
+                    (entry) => matchesMenuSearch(
+                      _query,
+                      entry.key,
+                      title: entry.title,
+                      subtitle: entry.subtitle ?? '',
                     ),
-                    const SizedBox(height: 12),
-                    ScreenTranslationSection(
-                      enabled: widget.screenTranslationEnabled,
-                      actionBuilder:
-                          (
+                  )
+                  .toList()
+            : const <_MenuAction>[];
+        final window = MediaQuery.sizeOf(context);
+        final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+        return Padding(
+          padding: EdgeInsets.only(bottom: keyboard),
+          child: Container(
+            constraints: BoxConstraints(
+              maxHeight: (window.height - keyboard) * 0.9,
+            ),
+            decoration: BoxDecoration(
+              color: design.background,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const CargoSheetHandle(bottom: 15),
+                Flexible(
+                  child: SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      0,
+                      16,
+                      24 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        AppSearchField(
+                          key: const ValueKey('more-menu-search'),
+                          cargo: true,
+                          controller: _searchController,
+                          hintText: tr(
                             context,
-                            launchTranslation,
-                            translationSupported,
-                          ) => _QuickActionsGrid(
-                            query: _menuQuery,
-                            actions: [
-                              _QuickActionData(
-                                searchEntry: MenuSearchEntry.paymentChat,
-                                icon: Icons.account_balance_wallet_rounded,
-                                title: 'Чат по оплатам',
-                                subtitle: 'Оплата счетов',
-                                color: const Color(0xFF4CAF50),
-                                onTap: () => _go(context, '/payment-chat'),
-                              ),
-                              _QuickActionData(
-                                searchEntry: MenuSearchEntry.support,
-                                icon: Icons.support_agent_rounded,
-                                title: 'Чат поддержки',
-                                subtitle: 'Помощь менеджера',
-                                onTap: () => _go(context, '/support'),
-                              ),
-                              if (showSelfBuyout)
-                                _QuickActionData(
-                                  trainingTargetId: 'menu.self-buyout',
-                                  searchEntry: MenuSearchEntry.selfBuyout,
-                                  icon: Icons.savings_rounded,
-                                  title: 'Самовыкуп',
-                                  subtitle: selfBuyoutWaitingForRates
-                                      ? 'Ожидаем курсы'
-                                      : 'Оплата в юанях',
-                                  color: selfBuyoutWaitingForRates
-                                      ? const Color(0xFFF59E0B)
-                                      : const Color(0xFF10B981),
-                                  onTap: () => _go(context, '/self-buyout'),
-                                ),
-                              if (translationSupported)
-                                _QuickActionData(
-                                  searchEntry: MenuSearchEntry.translator,
-                                  icon: Icons.translate_rounded,
-                                  title: tr(
-                                    context,
-                                    ru: 'Переводчик',
-                                    zh: '翻译器',
+                            ru: 'Найти раздел или услугу',
+                            zh: '查找页面或服务',
+                          ),
+                          onChanged: (value) =>
+                              setState(() => _query = value.trim()),
+                        ),
+                        SizedBox(height: searching ? 14 : 12),
+                        if (searching)
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 142),
+                            child: Align(
+                              alignment: Alignment.topCenter,
+                              child: matches.isEmpty
+                                  ? Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.fromLTRB(
+                                        13,
+                                        13,
+                                        13,
+                                        16,
+                                      ),
+                                      constraints: const BoxConstraints(
+                                        minHeight: 77,
+                                      ),
+                                      decoration: design.box(radius: 14),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            tr(
+                                              context,
+                                              ru: 'Ничего не найдено',
+                                              zh: '没有找到结果',
+                                            ),
+                                            style: design.text(
+                                              15,
+                                              FontWeight.w800,
+                                              lineHeight: 21,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 5),
+                                          Text(
+                                            tr(
+                                              context,
+                                              ru: 'Введите другое название раздела.',
+                                              zh: '请输入其他页面名称。',
+                                            ),
+                                            style: design.text(
+                                              13,
+                                              FontWeight.w600,
+                                              color: design.secondary,
+                                              lineHeight: 18,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    )
+                                  : _MenuGroup(actions: matches),
+                            ),
+                          )
+                        else ...[
+                          Container(
+                            decoration: design.box(
+                              color: design.muted,
+                              radius: 12,
+                            ),
+                            child: IntrinsicHeight(
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: _MenuRow(
+                                      action: support.first,
+                                      compact: true,
+                                    ),
                                   ),
-                                  subtitle: tr(
-                                    context,
-                                    ru: 'Перевод экрана',
-                                    zh: '屏幕翻译',
+                                  VerticalDivider(
+                                    width: 1,
+                                    indent: 12,
+                                    endIndent: 12,
+                                    color: design.border,
                                   ),
-                                  color: const Color(0xFF6366F1),
-                                  // Keep this sheet and its session owner mounted behind
-                                  // native presentation; popping it would stop capture.
-                                  onTap: launchTranslation,
-                                ),
-                            ],
-                          ),
-                    ),
-                    const SizedBox(height: 18),
-                    _MoreSection(
-                      query: _menuQuery,
-                      title: tr(context, ru: 'Покупки и доставка', zh: '采购与运输'),
-                      children: [
-                        _MoreMenuTile(
-                          searchEntry: MenuSearchEntry.marketplace,
-                          icon: Icons.storefront_rounded,
-                          title: tr(context, ru: 'Магазин', zh: '商城'),
-                          subtitle: showStore
-                              ? '1688 · Taobao · Poizon'
-                              : tr(context, ru: 'Мои заказы', zh: '我的订单'),
-                          onTap: () => _go(context, '/shop'),
-                        ),
-                        _MoreMenuTile(
-                          searchEntry: MenuSearchEntry.purchaseBlanks,
-                          icon: Icons.description_rounded,
-                          title: 'Выкуп по бланку',
-                          subtitle: 'Заявки на выкуп товаров по ссылкам',
-                          iconColor: const Color(0xFFFF5722),
-                          onTap: () => _go(context, '/purchase-blanks'),
-                        ),
-                        _MoreMenuTile(
-                          searchEntry: MenuSearchEntry.jointPurchases,
-                          icon: Icons.shopping_bag_rounded,
-                          title: 'Совместные покупки',
-                          subtitle: 'Финансы и участие в СП',
-                          iconColor: const Color(0xFF9C27B0),
-                          onTap: () => _go(context, '/sp-finance'),
-                        ),
-                        _MoreMenuTile(
-                          searchEntry: MenuSearchEntry.unlinkedTrack,
-                          icon: Icons.travel_explore_rounded,
-                          title: 'Поиск трека без кода',
-                          subtitle: 'Если склад ещё не привязал посылку',
-                          iconColor: const Color(0xFF00BCD4),
-                          onTap: () => _go(context, '/search-nocode'),
-                        ),
-                        TrainingTarget(
-                          id: 'menu.tariffs',
-                          child: _MoreMenuTile(
-                            searchEntry: MenuSearchEntry.tariffs,
-                            icon: Icons.price_change_rounded,
-                            title: 'Тарифы',
-                            subtitle: 'Стоимость услуг и доставки',
-                            iconColor: const Color(0xFFFF9800),
-                            onTap: () => _go(context, '/tariffs'),
-                          ),
-                        ),
-                        _MoreMenuTile(
-                          searchEntry: MenuSearchEntry.calculator,
-                          icon: Icons.calculate_rounded,
-                          title: 'Калькулятор',
-                          subtitle: 'Предварительный расчёт сборки',
-                          iconColor: const Color(0xFF2196F3),
-                          onTap: () => _go(context, '/calculator'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    _MoreSection(
-                      query: _menuQuery,
-                      title: tr(
-                        context,
-                        ru: 'Аккаунт и программы',
-                        zh: '账户与奖励',
-                      ),
-                      children: [
-                        TrainingTarget(
-                          id: 'menu.training',
-                          child: _MoreMenuTile(
-                            searchEntry: MenuSearchEntry.training,
-                            icon: Icons.school_rounded,
-                            title: tr(context, ru: 'Обучение', zh: '学习'),
-                            subtitle: tr(
-                              context,
-                              ru: 'Все возможности и учебная сборка',
-                              zh: '功能介绍与集运练习',
-                            ),
-                            onTap: () => _go(context, '/training'),
-                          ),
-                        ),
-                        _MoreMenuTile(
-                          searchEntry: MenuSearchEntry.profile,
-                          icon: Icons.person_rounded,
-                          title: 'Профиль',
-                          subtitle: 'Аккаунт и настройки',
-                          onTap: () => _go(context, '/profile'),
-                        ),
-                        _MoreMenuTile(
-                          searchEntry: MenuSearchEntry.referral,
-                          icon: Icons.card_giftcard_rounded,
-                          title: 'Реферальная программа',
-                          subtitle: 'Бонусные килограммы и приглашения',
-                          iconColor: const Color(0xFF4CAF50),
-                          onTap: () => _go(context, '/referral'),
-                        ),
-                        if (showPartnerProgram)
-                          _MoreMenuTile(
-                            searchEntry: MenuSearchEntry.partner,
-                            icon: Icons.handshake_rounded,
-                            title: 'Партнёрская программа',
-                            subtitle: 'Приглашения, комиссия и выплаты',
-                            iconColor: const Color(0xFF0F9D8A),
-                            onTap: () => _go(context, '/partner-program'),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    _MoreSection(
-                      query: _menuQuery,
-                      title: tr(
-                        context,
-                        ru: 'Помощь и информация',
-                        zh: '帮助与信息',
-                      ),
-                      children: [
-                        _MoreMenuTile(
-                          searchEntry: MenuSearchEntry.news,
-                          icon: Icons.newspaper_rounded,
-                          title: 'Новости',
-                          subtitle: 'Обновления и объявления',
-                          onTap: () => _go(context, '/news'),
-                        ),
-                        _MoreMenuTile(
-                          searchEntry: MenuSearchEntry.rules,
-                          icon: Icons.rule_rounded,
-                          title: 'Правила',
-                          subtitle: 'Условия работы склада и доставки',
-                          onTap: () => _go(context, '/rules'),
-                        ),
-                        if (showManualUpdateCheck)
-                          _MoreMenuTile(
-                            searchEntry: MenuSearchEntry.updates,
-                            icon: Icons.system_update_rounded,
-                            title: _updateCheckRunning
-                                ? 'Проверяем обновления…'
-                                : 'Проверить обновления',
-                            subtitle: 'Найти новую версию приложения',
-                            iconColor: const Color(0xFF4CAF50),
-                            loading: _updateCheckRunning,
-                            onTap: _checkForUpdate,
-                          ),
-                        if (SentryConfig.verifyButtonEnabled)
-                          _MoreMenuTile(
-                            searchEntry: MenuSearchEntry.sentry,
-                            icon: Icons.bug_report_rounded,
-                            title: 'Verify Sentry Setup',
-                            subtitle: 'Тестовая ошибка для проверки Sentry',
-                            iconColor: Colors.redAccent,
-                            onTap: () {
-                              throw StateError('Sentry verify test exception');
-                            },
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MoreHeader extends StatelessWidget {
-  final String? activeCode;
-
-  const _MoreHeader({required this.activeCode});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: context.brandGradient,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: context.brandPrimary.withValues(alpha: 0.22),
-            blurRadius: 24,
-            spreadRadius: -10,
-            offset: const Offset(0, 14),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Stack(
-          children: [
-            const Positioned.fill(child: AnimatedHeroGlowBackdrop()),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.22),
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.apps_rounded,
-                          color: Colors.white,
-                          size: 24,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Ещё',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontFamily: 'Gilroy',
-                                fontWeight: FontWeight.w900,
-                                fontSize: 24,
-                                height: 1.05,
-                                letterSpacing: -0.35,
+                                  Expanded(
+                                    child: _MenuRow(
+                                      action: support.last,
+                                      compact: true,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            SizedBox(height: 4),
+                          ),
+                          for (final (title, actions) in sections) ...[
+                            const SizedBox(height: 18),
                             Text(
-                              'Быстрый доступ к сервисам кабинета',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Color(0xE6FFFFFF),
-                                fontFamily: 'Gilroy',
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12.5,
-                                height: 1.15,
+                              title,
+                              style: design.text(
+                                17,
+                                FontWeight.w800,
+                                lineHeight: 22,
                               ),
                             ),
+                            const SizedBox(height: 6),
+                            _MenuGroup(actions: actions),
                           ],
-                        ),
-                      ),
-                    ],
+                          if (utilities.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            _MenuGroup(actions: utilities),
+                          ],
+                        ],
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 15),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _HeaderPill(
-                        icon: Icons.badge_rounded,
-                        label: activeCode == null
-                            ? 'Код не выбран'
-                            : 'Код $activeCode',
-                      ),
-                      const _HeaderPill(
-                        icon: Icons.bolt_rounded,
-                        label: 'Инструменты и помощь',
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _HeaderPill extends StatelessWidget {
-  final IconData icon;
-  final String label;
-
-  const _HeaderPill({required this.icon, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.20)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: Colors.white, size: 15),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
-              fontFamily: 'Gilroy',
-              fontWeight: FontWeight.w800,
-              fontSize: 12.5,
-              height: 1.1,
+                ),
+              ],
             ),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
 
-class _QuickActionData {
-  final IconData icon;
-  final String title;
-  final MenuSearchEntry searchEntry;
-  final String subtitle;
-  final Color? color;
-  final String? trainingTargetId;
-  final VoidCallback? onTap;
-
-  const _QuickActionData({
+class _MenuAction {
+  const _MenuAction({
+    required this.key,
     required this.icon,
     required this.title,
-    required this.searchEntry,
-    required this.subtitle,
     required this.onTap,
-    this.color,
-    this.trainingTargetId,
+    this.subtitle,
+    this.training,
   });
+  final MenuSearchEntry key;
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final String? training;
+  final VoidCallback? onTap;
 }
 
-class _QuickActionsGrid extends StatelessWidget {
-  final List<_QuickActionData> actions;
-
-  final String query;
-  const _QuickActionsGrid({required this.actions, this.query = ''});
-
-  Widget _buildAction(_QuickActionData data) {
-    final child = _QuickActionCard(data: data);
-    final targetId = data.trainingTargetId;
-    return targetId == null
-        ? child
-        : TrainingTarget(id: targetId, child: child);
-  }
+class _MenuGroup extends StatelessWidget {
+  const _MenuGroup({required this.actions});
+  final List<_MenuAction> actions;
 
   @override
   Widget build(BuildContext context) {
-    final visible = actions
-        .where(
-          (a) => matchesMenuSearch(
-            query,
-            a.searchEntry,
-            title: a.title,
-            subtitle: a.subtitle,
-          ),
-        )
-        .toList();
-    final rows = <Widget>[];
-    for (var index = 0; index < visible.length; index += 2) {
-      rows.add(
-        Row(
-          children: [
-            Expanded(child: _buildAction(visible[index])),
-            const SizedBox(width: 10),
-            Expanded(
-              child: index + 1 < visible.length
-                  ? _buildAction(visible[index + 1])
-                  : const SizedBox.shrink(),
-            ),
-          ],
-        ),
-      );
-      if (index + 2 < visible.length) rows.add(const SizedBox(height: 10));
-    }
-
-    return Column(children: rows);
-  }
-}
-
-class _QuickActionCard extends StatelessWidget {
-  final _QuickActionData data;
-
-  const _QuickActionCard({required this.data});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = data.color ?? context.brandPrimary;
-
+    final design = CargoDesign(context);
     return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        onTap: data.onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Ink(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.black.withValues(alpha: 0.045)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.045),
-                blurRadius: 16,
-                spreadRadius: -8,
-                offset: const Offset(0, 10),
+      color: design.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: design.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (final (index, action) in actions.indexed) ...[
+            if (index > 0)
+              Divider(
+                indent: 44,
+                endIndent: 14,
+                height: 1,
+                color: design.border,
               ),
-            ],
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 92),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(data.icon, color: color, size: 21),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    data.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
-                      fontFamily: 'Gilroy',
-                      fontWeight: FontWeight.w900,
-                      fontSize: 14.5,
-                      height: 1.05,
-                      letterSpacing: -0.1,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    data.subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontFamily: 'Gilroy',
-                      fontWeight: FontWeight.w600,
-                      fontSize: 11.5,
-                      height: 1.1,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+            if (action.training case final String id)
+              TrainingTarget(
+                id: id,
+                child: _MenuRow(action: action),
+              )
+            else
+              _MenuRow(action: action),
+          ],
+        ],
       ),
     );
   }
 }
 
-class _MoreSection extends StatelessWidget {
-  final String title;
-  final List<Widget> children;
-
-  final String query;
-  const _MoreSection({
-    required this.title,
-    required this.children,
-    this.query = '',
-  });
+class _MenuRow extends StatelessWidget {
+  const _MenuRow({required this.action, this.compact = false});
+  final _MenuAction action;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final visible = children.where((child) {
-      final tile = child is TrainingTarget ? child.child : child;
-      return tile is! _MoreMenuTile ||
-          matchesMenuSearch(
-            query,
-            tile.searchEntry,
-            title: tile.title,
-            subtitle: tile.subtitle,
-          );
-    }).toList();
-    if (visible.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(2, 0, 2, 10),
-          child: Text(
-            title,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontFamily: 'Gilroy',
-              fontWeight: FontWeight.w800,
-              fontSize: 12,
-              height: 1.1,
-              letterSpacing: 0.2,
+    final design = CargoDesign(context);
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: action.onTap,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: compact
+                ? 52
+                : action.subtitle == null
+                ? 49
+                : 56,
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 10 : 12,
+              vertical: 7,
             ),
-          ),
-        ),
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: Colors.black.withValues(alpha: 0.04)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 18,
-                spreadRadius: -10,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: Column(
-            children: [
-              for (var i = 0; i < visible.length; i++) ...[
-                visible[i],
-                if (i < visible.length - 1)
-                  Divider(
-                    height: 1,
-                    indent: 64,
-                    endIndent: 14,
-                    color: Colors.black.withValues(alpha: 0.055),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 19,
+                  child: Center(
+                    child: switch (action.key) {
+                      MenuSearchEntry.support => CargoIcon(
+                        'menuSupport',
+                        color: design.ink,
+                      ),
+                      MenuSearchEntry.paymentChat => CargoIcon(
+                        'menuPayment',
+                        color: design.ink,
+                      ),
+                      MenuSearchEntry.tariffs => CargoIcon(
+                        'menuTariffs',
+                        color: design.ink,
+                      ),
+                      MenuSearchEntry.calculator => CargoIcon(
+                        'menuCalculator',
+                        color: design.ink,
+                      ),
+                      MenuSearchEntry.unlinkedTrack => CargoIcon(
+                        'menuNocode',
+                        color: design.ink,
+                      ),
+                      MenuSearchEntry.selfBuyout => CargoIcon(
+                        'menuSelfBuyout',
+                        color: design.ink,
+                      ),
+                      MenuSearchEntry.purchaseBlanks => CargoIcon(
+                        'menuPurchase',
+                        color: design.ink,
+                      ),
+                      MenuSearchEntry.marketplace => CargoIcon(
+                        'menuStore',
+                        color: design.ink,
+                      ),
+                      MenuSearchEntry.jointPurchases => CargoIcon(
+                        'menuJoint',
+                        color: design.ink,
+                      ),
+                      MenuSearchEntry.translator => CargoIcon(
+                        'menuTranslator',
+                        color: design.ink,
+                        width: 19,
+                        height: 18,
+                      ),
+                      MenuSearchEntry.profile => CargoIcon(
+                        'menuProfile',
+                        color: design.ink,
+                      ),
+                      MenuSearchEntry.referral => CargoIcon(
+                        'menuReferral',
+                        color: design.ink,
+                      ),
+                      MenuSearchEntry.partner => CargoIcon(
+                        'menuPartner',
+                        color: design.ink,
+                      ),
+                      MenuSearchEntry.training => CargoIcon(
+                        'menuTraining',
+                        color: design.ink,
+                      ),
+                      MenuSearchEntry.rules => CargoIcon(
+                        'menuRules',
+                        color: design.ink,
+                      ),
+                      MenuSearchEntry.warehouseLesson => CargoIcon(
+                        'helpMarker',
+                        color: design.ink,
+                      ),
+                      MenuSearchEntry.tracksLesson => CargoIcon(
+                        'helpBox',
+                        color: design.ink,
+                      ),
+                      MenuSearchEntry.assemblyLesson => CargoIcon(
+                        'helpLayers',
+                        color: design.ink,
+                      ),
+                      MenuSearchEntry.news => CargoIcon(
+                        'menuNews',
+                        color: design.ink,
+                      ),
+                      _ => Icon(action.icon, size: 18, color: design.ink),
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        action.title,
+                        style: design.text(
+                          compact ? 13.5 : 15,
+                          FontWeight.w800,
+                        ),
+                      ),
+                      if (action.subtitle case final String subtitle) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          subtitle,
+                          style: design.text(
+                            12,
+                            FontWeight.w600,
+                            color: design.secondary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (!compact)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: CargoIcon(
+                      'chevron',
+                      width: 6,
+                      color: design.secondary,
+                    ),
                   ),
               ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _MoreMenuTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final MenuSearchEntry searchEntry;
-  final String subtitle;
-  final VoidCallback onTap;
-  final Color? iconColor;
-  final bool loading;
-
-  const _MoreMenuTile({
-    required this.icon,
-    required this.title,
-    required this.searchEntry,
-    required this.subtitle,
-    required this.onTap,
-    this.iconColor,
-    this.loading = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = iconColor ?? context.brandSecondary;
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: loading ? null : onTap,
-        borderRadius: BorderRadius.circular(22),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(icon, color: color, size: 21),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontFamily: 'Gilroy',
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14.5,
-                        height: 1.12,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontFamily: 'Gilroy',
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12,
-                        height: 1.1,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              if (loading)
-                SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation<Color>(color),
-                  ),
-                )
-              else
-                Icon(
-                  Icons.chevron_right_rounded,
-                  color: AppColors.textSecondary.withValues(alpha: 0.64),
-                  size: 23,
-                ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
-}
-
-bool _isSelfBuyoutWaitingForRates(String? reason) {
-  return reason == 'rate_stale' ||
-      reason == 'no_rate' ||
-      reason == 'rate_invalid';
 }
 
 @visibleForTesting
 bool shouldShowManualUpdateMenu({
   required bool isAndroid,
   required bool isRustoreDistribution,
-}) {
-  return isAndroid && !isRustoreDistribution;
-}
+}) => isAndroid && !isRustoreDistribution;

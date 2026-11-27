@@ -1,0 +1,5 @@
+<svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="20.000000" height="20.000000" fill="none" customFrame="#000000">
+	<rect id="bell" width="20.000000" height="20.000000" x="0.000000" y="0.000000" />
+	<path id="bell" d="M10 3.79999C13 3.79999 15 4.99999 15 7.99999C15 11.5 16 12 17 13.5L3 13.5C4 12 5 11.5 5 7.99999C5 4.99999 7 3.79999 10 3.79999Z" fill-rule="nonzero" stroke="rgb(41,40,34)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.650000" />
+	<path id="bell" d="M8 16C8.5 17.4 11.5 17.4 12 16M10 2.5L10.01 2.5" stroke="rgb(41,40,34)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.650000" />
+</svg>

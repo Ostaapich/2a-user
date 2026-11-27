@@ -60,6 +60,7 @@ class UserDensityTier {
 class UserDeliveryTariff {
   final int id;
   final String name;
+  final String? nameZh;
   final double baseCost;
   final String? allowedItems;
   final String? prohibitedItems;
@@ -75,6 +76,7 @@ class UserDeliveryTariff {
   const UserDeliveryTariff({
     required this.id,
     required this.name,
+    this.nameZh,
     required this.baseCost,
     this.allowedItems,
     this.prohibitedItems,
@@ -107,6 +109,7 @@ class UserDeliveryTariff {
     return UserDeliveryTariff(
       id: _parseInt(json['id']),
       name: json['name'] as String? ?? '',
+      nameZh: json['nameZh'] as String?,
       baseCost: _parse(json['baseCost']),
       allowedItems: json['allowedItems'] as String?,
       prohibitedItems: json['prohibitedItems'] as String?,
@@ -221,24 +224,31 @@ final publicDefaultTariffsProvider = FutureProvider<List<UserDeliveryTariff>>((
   ref,
 ) async {
   final api = ref.read(apiClientProvider);
-  final response = await api.get(
-    '/public/tariffs',
-    queryParameters: const {'agentId': 1, 'take': 6},
-  );
-
-  final data = response.data;
-  final List<dynamic> list = data is Map<String, dynamic>
-      ? (data['tariffs'] as List<dynamic>? ??
-            data['data'] as List<dynamic>? ??
-            const <dynamic>[])
-      : data is List
-      ? data
-      : const <dynamic>[];
-
-  return list
-      .map((e) => UserDeliveryTariff.fromJson(e as Map<String, dynamic>))
-      .where((t) => t.isActive)
-      .toList();
+  const take = 20;
+  final tariffs = <UserDeliveryTariff>[];
+  for (var skip = 0; ; skip += take) {
+    final response = await api.get(
+      '/public/tariffs',
+      queryParameters: {'agentId': 1, 'take': take, 'skip': skip},
+    );
+    final data = response.data;
+    final list = data is Map ? data['tariffs'] ?? data['data'] : data;
+    if (list is! List) throw const FormatException('Invalid tariffs response');
+    tariffs.addAll(
+      list
+          .map(
+            (e) => UserDeliveryTariff.fromJson(
+              Map<String, dynamic>.from(e as Map),
+            ),
+          )
+          .where((tariff) => tariff.isActive),
+    );
+    final pagination = data is Map ? data['pagination'] : null;
+    if (list.isEmpty || pagination is! Map || pagination['hasMore'] != true) {
+      break;
+    }
+  }
+  return tariffs;
 });
 
 // ============================================================

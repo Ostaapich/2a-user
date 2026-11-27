@@ -21,10 +21,11 @@ class ClientNotificationPreferencesController
 
   Future<void> refresh() async {
     state = const AsyncLoading();
-    state = await AsyncValue.guard(
+    final refreshed = await AsyncValue.guard(
       () async =>
           ClientNotificationPreferencesState(items: await _repository.fetch()),
     );
+    if (ref.mounted) state = refreshed;
   }
 
   Future<void> setEnabled(String key, bool enabled) async {
@@ -42,6 +43,7 @@ class ClientNotificationPreferencesController
 
     try {
       final saved = await _repository.update(key: key, enabled: enabled);
+      if (!ref.mounted) return;
       final latest = state.asData?.value ?? current;
       state = AsyncData(
         latest.copyWith(
@@ -50,6 +52,7 @@ class ClientNotificationPreferencesController
         ),
       );
     } catch (error, stackTrace) {
+      if (!ref.mounted) return;
       final latest = state.asData?.value ?? current;
       state = AsyncData(
         latest.copyWith(

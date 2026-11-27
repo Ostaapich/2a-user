@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/track_warehouse_delivery_repository.dart';
 import '../domain/track_item.dart';
@@ -59,8 +60,8 @@ class TrackWarehouseDeliveryButton extends StatelessWidget {
                 Expanded(
                   child: Text(
                     tr(context, ru: 'Статус доставки до склада', zh: '到仓物流状态'),
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
+                    style: TextStyle(
+                      color: context.appInk,
                       fontFamily: 'Gilroy',
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
@@ -195,12 +196,11 @@ class _TrackWarehouseDeliveryPanelState
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     if (_loading) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 48),
-        child: Center(
-          child: CircularProgressIndicator(color: context.brandPrimary),
-        ),
+        child: Center(child: CircularProgressIndicator(color: design.accent)),
       );
     }
 
@@ -210,19 +210,23 @@ class _TrackWarehouseDeliveryPanelState
       children: [
         _DeliveryNotice(isPending: _isPending),
         const SizedBox(height: 12),
-        if (delivery == null)
+        if (delivery == null) ...[
           _MessageCard(
             icon: Icons.error_outline_rounded,
-            color: Colors.red.shade700,
+            color: design.statusInk('returned'),
             text: _errorText(context),
-            actionLabel: tr(context, ru: 'Повторить', zh: '重试'),
-            onAction: () => _load(initial: true),
-          )
-        else ...[
+          ),
+          const SizedBox(height: 12),
+          _RefreshButton(
+            loading: false,
+            label: tr(context, ru: 'Повторить запрос', zh: '重新查询'),
+            onPressed: () => _load(initial: true),
+          ),
+        ] else ...[
           if (!delivery.configured)
             _MessageCard(
               icon: Icons.settings_outlined,
-              color: Colors.orange.shade800,
+              color: design.statusInk('return_requested'),
               text: tr(
                 context,
                 ru: 'Сервис отслеживания временно не настроен.',
@@ -232,13 +236,13 @@ class _TrackWarehouseDeliveryPanelState
           else if (_errorCode != null || delivery.lastError != null)
             _MessageCard(
               icon: Icons.error_outline_rounded,
-              color: Colors.red.shade700,
+              color: design.statusInk('returned'),
               text: _errorText(context),
             )
           else if (delivery.isWaiting)
             _MessageCard(
               icon: Icons.sync_rounded,
-              color: context.brandPrimary,
+              color: design.statusInk('pending'),
               text: tr(
                 context,
                 ru: 'Запрос принят. Ожидаем первое обновление от службы доставки.',
@@ -248,7 +252,7 @@ class _TrackWarehouseDeliveryPanelState
           else if (!delivery.hasTracking)
             _MessageCard(
               icon: Icons.route_outlined,
-              color: AppColors.textSecondary,
+              color: design.secondary,
               text: tr(
                 context,
                 ru: 'Информация о доставке пока не получена.',
@@ -275,7 +279,7 @@ class _TrackWarehouseDeliveryPanelState
             const SizedBox(height: 12),
             _MessageCard(
               icon: Icons.warehouse_outlined,
-              color: Colors.orange.shade800,
+              color: design.statusInk('return_requested'),
               text: tr(
                 context,
                 ru: 'Перевозчик отметил доставку, но трек ещё не отсканирован на нашем складе.',
@@ -283,38 +287,24 @@ class _TrackWarehouseDeliveryPanelState
               ),
             ),
           ],
-          const SizedBox(height: 18),
-          Text(
-            tr(context, ru: 'История доставки', zh: '物流记录'),
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontFamily: 'Gilroy',
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
+          if (delivery.trace.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              tr(context, ru: 'История доставки', zh: '物流记录'),
+              style: design.text(16, FontWeight.w800, lineHeight: 21),
             ),
-          ),
-          const SizedBox(height: 10),
-          if (delivery.trace.isEmpty)
-            _MessageCard(
-              icon: Icons.route_outlined,
-              color: AppColors.textSecondary,
-              text: tr(
-                context,
-                ru: 'Информация о доставке пока не получена.',
-                zh: '暂未获取到物流信息。',
-              ),
-            )
-          else
+            const SizedBox(height: 10),
             for (var index = 0; index < delivery.trace.length; index++) ...[
               _DeliveryEventCard(
                 event: delivery.trace[index],
                 latest: index == 0,
                 color: index == 0
                     ? _stateColor(delivery, context)
-                    : AppColors.textSecondary,
+                    : design.secondary,
               ),
               if (index != delivery.trace.length - 1) const SizedBox(height: 8),
             ],
+          ],
         ],
       ],
     );
@@ -357,36 +347,18 @@ class _DeliveryNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = context.brandPrimary;
-    return _Surface(
-      backgroundColor: accent.withValues(alpha: 0.07),
-      borderColor: accent.withValues(alpha: 0.18),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.info_outline_rounded, color: accent, size: 21),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              tr(
-                context,
-                ru: isPending
-                    ? 'Это статус доставки по Китаю до нашего склада. Статус «На складе» появится только после фактического сканирования посылки.'
-                    : 'Это история доставки по Китаю до нашего склада. Статус «На складе» подтверждается фактическим сканированием посылки.',
-                zh: isPending
-                    ? '这里显示包裹在中国境内送达我司仓库前的物流状态。只有仓库实际扫码后，状态才会变为“已入库”。'
-                    : '这里显示包裹在中国境内送达我司仓库的物流记录。“已入库”状态以仓库实际扫码为准。',
-              ),
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontFamily: 'Gilroy',
-                fontSize: 13,
-                height: 1.4,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
+    final design = CargoDesign(context);
+    return _MessageCard(
+      icon: Icons.info_outline_rounded,
+      color: design.secondary,
+      text: tr(
+        context,
+        ru: isPending
+            ? 'Это статус доставки по Китаю до нашего склада. Статус «На складе» появится только после фактического сканирования посылки.'
+            : 'Это история доставки по Китаю до нашего склада. Статус «На складе» подтверждается фактическим сканированием посылки.',
+        zh: isPending
+            ? '这里显示包裹在中国境内送达我司仓库前的物流状态。只有仓库实际扫码后，状态才会变为“已入库”。'
+            : '这里显示包裹在中国境内送达我司仓库的物流记录。“已入库”状态以仓库实际扫码为准。',
       ),
     );
   }
@@ -448,17 +420,18 @@ class _SummaryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(
           child: Text(
             label,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontFamily: 'Gilroy',
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
+            style: design.text(
+              13,
+              FontWeight.w600,
+              lineHeight: 17,
+              color: design.secondary,
             ),
           ),
         ),
@@ -469,11 +442,11 @@ class _SummaryRow extends StatelessWidget {
               Text(
                 value ?? '—',
                 textAlign: TextAlign.right,
-                style: TextStyle(
-                  color: valueColor ?? AppColors.textPrimary,
-                  fontFamily: 'Gilroy',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+                style: design.text(
+                  13,
+                  FontWeight.w700,
+                  lineHeight: 17,
+                  color: valueColor,
                 ),
               ),
         ),
@@ -483,56 +456,44 @@ class _SummaryRow extends StatelessWidget {
 }
 
 class _MessageCard extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String text;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-
   const _MessageCard({
     required this.icon,
     required this.color,
     required this.text,
-    this.actionLabel,
-    this.onAction,
   });
+
+  final IconData icon;
+  final Color color;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     return _Surface(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      backgroundColor: design.inset,
+      child: Row(
+        spacing: 10,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, color: color, size: 21),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  text,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 13,
-                    height: 1.4,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: design.muted,
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Icon(icon, color: color, size: 18),
           ),
-          if (actionLabel != null && onAction != null) ...[
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: onAction,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: Text(actionLabel!),
+          Expanded(
+            child: Text(
+              text,
+              style: design.text(
+                13,
+                FontWeight.w600,
+                lineHeight: 17,
+                color: design.secondary,
               ),
             ),
-          ],
+          ),
         ],
       ),
     );
@@ -552,35 +513,29 @@ class _RefreshButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 48,
-      child: FilledButton.icon(
-        onPressed: loading ? null : onPressed,
-        style: FilledButton.styleFrom(
-          backgroundColor: context.brandPrimary,
-          foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-        ),
-        icon: loading
-            ? const SizedBox(
-                width: 17,
-                height: 17,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              )
-            : const Icon(Icons.refresh_rounded, size: 19),
-        label: Text(
-          label,
-          style: const TextStyle(
-            fontFamily: 'Gilroy',
-            fontWeight: FontWeight.w700,
-          ),
+    final design = CargoDesign(context);
+    return FilledButton.icon(
+      onPressed: loading ? null : onPressed,
+      style: design.filled().copyWith(
+        textStyle: WidgetStatePropertyAll(
+          design.text(14, FontWeight.w800, lineHeight: 18),
         ),
       ),
+      icon: loading
+          ? SizedBox.square(
+              dimension: 17,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: design.secondary,
+              ),
+            )
+          : CargoIcon(
+              'trackReviewRefresh',
+              width: 19,
+              height: 19,
+              color: design.onAccent,
+            ),
+      label: Text(label, textAlign: TextAlign.center),
     );
   }
 }
@@ -598,6 +553,7 @@ class _DeliveryEventCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     final location = event.areaName ?? event.location;
     return _Surface(
       borderColor: latest ? color.withValues(alpha: 0.25) : null,
@@ -631,11 +587,11 @@ class _DeliveryEventCard extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(
                     event.time,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontFamily: 'Gilroy',
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
+                    style: design.text(
+                      12,
+                      FontWeight.w600,
+                      lineHeight: 16,
+                      color: design.secondary,
                     ),
                   ),
                 ],
@@ -661,13 +617,15 @@ class _TranslatedText extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final baseStyle = TextStyle(
-      color: secondary ? AppColors.textSecondary : AppColors.textPrimary,
-      fontFamily: 'Gilroy',
-      fontSize: secondary ? 12 : 13,
-      height: 1.4,
-      fontWeight: secondary ? FontWeight.w500 : FontWeight.w700,
-    );
+    final design = CargoDesign(context);
+    final baseStyle = secondary
+        ? design.text(
+            12,
+            FontWeight.w600,
+            lineHeight: 16,
+            color: design.secondary,
+          )
+        : design.text(13, FontWeight.w700, lineHeight: 17);
     if (isZh(context) || !_containsCjk(text)) {
       return Text(text, style: baseStyle, textAlign: textAlign);
     }
@@ -689,25 +647,27 @@ class _Surface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: backgroundColor ?? Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor ?? const Color(0xFFE9E9EE)),
-      ),
+      padding: const EdgeInsets.all(12),
+      decoration: design
+          .box(color: backgroundColor, radius: 15)
+          .copyWith(border: Border.all(color: borderColor ?? design.border)),
       child: child,
     );
   }
 }
 
 Color _stateColor(TrackWarehouseDelivery delivery, BuildContext context) {
-  if (delivery.isDelivered) return const Color(0xFF22A06B);
+  final design = CargoDesign(context);
+  if (delivery.isDelivered) return design.statusInk('delivered');
   if (const {'2', '4', '6', '13', '14'}.contains(delivery.externalState)) {
-    return const Color(0xFFD64545);
+    return design.statusInk('returned');
   }
-  if (delivery.externalState == '5') return const Color(0xFFE5912A);
-  return context.brandPrimary;
+  if (delivery.externalState == '5') {
+    return design.statusInk('return_requested');
+  }
+  return design.statusInk('pending');
 }
 
 String _stateLabel(BuildContext context, String? state) {

@@ -2,6 +2,7 @@ import 'package:twoalogisticcabineuser/src/features/training/presentation/traini
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/app_toast.dart';
@@ -72,9 +73,8 @@ class _GarageScreenState extends ConsumerState<GarageScreen> {
             ),
           ]);
         }
-        return RefreshIndicator(
+        return AppRefreshIndicator(
           onRefresh: _refresh,
-          color: context.brandPrimary,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(16, top * 0.7 + 16, 16, bottom + 22),
@@ -129,10 +129,10 @@ class _GarageScreenState extends ConsumerState<GarageScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Добавьте автомобиль и отправьте список деталей — менеджер подберёт подходящие варианты.',
             style: TextStyle(
-              color: Color(0xE6FFFFFF),
+              color: context.appSurface(const Color(0xE6FFFFFF)),
               fontFamily: 'Gilroy',
               fontSize: 13.5,
               height: 1.3,
@@ -265,8 +265,8 @@ class _VehiclesSection extends StatelessWidget {
                         children: [
                           Text(
                             _vehicleTitle(vehicle),
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
+                            style: TextStyle(
+                              color: context.appInk,
                               fontFamily: 'Gilroy',
                               fontSize: 16,
                               fontWeight: FontWeight.w900,
@@ -275,8 +275,8 @@ class _VehiclesSection extends StatelessWidget {
                           const SizedBox(height: 4),
                           Text(
                             _vehicleSubtitle(vehicle),
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
+                            style: TextStyle(
+                              color: context.appSecondaryInk,
                               fontFamily: 'Gilroy',
                               fontSize: 12.5,
                               fontWeight: FontWeight.w700,
@@ -287,7 +287,7 @@ class _VehiclesSection extends StatelessWidget {
                             Text(
                               'Активных заявок: ${vehicle.activeRequestCount}',
                               style: TextStyle(
-                                color: context.brandPrimary,
+                                color: context.brandInk,
                                 fontFamily: 'Gilroy',
                                 fontSize: 12,
                                 fontWeight: FontWeight.w800,
@@ -363,8 +363,8 @@ class _RequestsSection extends StatelessWidget {
                                   Expanded(
                                     child: Text(
                                       request.requestNumber,
-                                      style: const TextStyle(
-                                        color: AppColors.textPrimary,
+                                      style: TextStyle(
+                                        color: context.appInk,
                                         fontFamily: 'Gilroy',
                                         fontSize: 16,
                                         fontWeight: FontWeight.w900,
@@ -384,8 +384,8 @@ class _RequestsSection extends StatelessWidget {
                               Text(
                                 '${_partsCountLabel(request.items.length)}'
                                 '${createdAt == null ? '' : ' · ${_dateLabel(createdAt)}'}',
-                                style: const TextStyle(
-                                  color: AppColors.textSecondary,
+                                style: TextStyle(
+                                  color: context.appSecondaryInk,
                                   fontFamily: 'Gilroy',
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
@@ -396,8 +396,8 @@ class _RequestsSection extends StatelessWidget {
                                 _snapshotLabel(request.vehicleSnapshot),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: AppColors.textSecondary,
+                                style: TextStyle(
+                                  color: context.appSecondaryInk,
                                   fontFamily: 'Gilroy',
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
@@ -434,7 +434,7 @@ class _HeroAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: context.appSurface(Colors.white),
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
@@ -446,7 +446,7 @@ class _HeroAction extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, color: context.brandPrimary, size: 20),
+              Icon(icon, color: context.brandInk, size: 20),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
@@ -454,7 +454,7 @@ class _HeroAction extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: context.brandPrimary,
+                    color: context.brandInk,
                     fontFamily: 'Gilroy',
                     fontSize: 15,
                     fontWeight: FontWeight.w900,
@@ -508,7 +508,7 @@ class _RoundIcon extends StatelessWidget {
         color: context.brandPrimary.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(16),
       ),
-      child: Icon(icon, color: context.brandPrimary, size: 24),
+      child: Icon(icon, color: context.brandInk, size: 24),
     );
   }
 }

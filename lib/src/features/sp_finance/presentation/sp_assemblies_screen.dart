@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/tutorial_card.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_layout.dart';
@@ -9,6 +10,7 @@ import '../../../core/ui/scroll_to_top_button.dart';
 import '../../../core/ui/empty_state.dart';
 import '../data/sp_models.dart';
 import '../data/sp_provider.dart';
+import '../../profile/presentation/cargo_profile_ui.dart';
 import 'sp_finance_ui.dart';
 
 class SpAssembliesScreen extends ConsumerStatefulWidget {
@@ -34,7 +36,6 @@ class _SpAssembliesScreenState extends ConsumerState<SpAssembliesScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(spAssembliesControllerProvider);
-    final topPad = AppLayout.topBarTotalHeight(context);
     final bottomPad = AppLayout.bottomScrollPadding(context);
 
     if (state.isLoading && state.assemblies.isEmpty) {
@@ -76,20 +77,19 @@ class _SpAssembliesScreenState extends ConsumerState<SpAssembliesScreen> {
       ],
       child: Stack(
         children: [
-          RefreshIndicator(
+          AppRefreshIndicator(
             onRefresh: () async {
               await ref
                   .read(spAssembliesControllerProvider.notifier)
                   .loadAssemblies();
             },
-            color: context.brandPrimary,
             child: ListView(
               controller: _scrollController,
               key: _assembliesListKey,
               physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.fromLTRB(
                 16,
-                topPad * 0.7 + 16,
+                cargoProfilePagePadding(context).top,
                 16,
                 bottomPad + 16,
               ),
@@ -142,7 +142,7 @@ class _SpAssembliesHero extends StatelessWidget {
             width: 58,
             height: 58,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.18),
+              color: context.appSurface(Colors.white).withValues(alpha: 0.18),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
             ),
@@ -153,7 +153,7 @@ class _SpAssembliesHero extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 14),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -172,7 +172,7 @@ class _SpAssembliesHero extends StatelessWidget {
                 Text(
                   'Проверяйте участников, заполненность треков, оплату и итоговую прибыль по каждой сборке.',
                   style: TextStyle(
-                    color: Color(0xE6FFFFFF),
+                    color: context.appSurface(const Color(0xE6FFFFFF)),
                     fontFamily: 'Gilroy',
                     fontSize: 13,
                     height: 1.2,
@@ -194,7 +194,7 @@ class _SpEmptyCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       padding: const EdgeInsets.all(18),
       child: Row(
         children: [
@@ -208,7 +208,7 @@ class _SpEmptyCard extends StatelessWidget {
             child: Icon(
               Icons.shopping_cart_outlined,
               size: 26,
-              color: context.brandPrimary,
+              color: context.brandInk,
             ),
           ),
           const SizedBox(width: 12),
@@ -218,13 +218,13 @@ class _SpEmptyCard extends StatelessWidget {
               children: [
                 Text(
                   'Нет совместных покупок',
-                  style: SpFinanceUi.sectionTitleStyle,
+                  style: SpFinanceUi.sectionTitleStyle(context),
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   'Заполните СП-данные в треках сборок — они появятся здесь автоматически.',
                   style: TextStyle(
-                    color: AppColors.textSecondary,
+                    color: context.appSecondaryInk,
                     fontFamily: 'Gilroy',
                     fontSize: 13,
                     height: 1.2,
@@ -270,7 +270,7 @@ class _AssemblyCard extends StatelessWidget {
     final hasProfit = assembly.stats.totalProfitRub >= 0;
 
     return Container(
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       child: Material(
         type: MaterialType.transparency,
         borderRadius: BorderRadius.circular(24),
@@ -293,7 +293,7 @@ class _AssemblyCard extends StatelessWidget {
                       ),
                       child: Icon(
                         Icons.inventory_2_rounded,
-                        color: context.brandPrimary,
+                        color: context.brandInk,
                         size: 25,
                       ),
                     ),
@@ -306,8 +306,8 @@ class _AssemblyCard extends StatelessWidget {
                             assembly.displayName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
+                            style: TextStyle(
+                              color: context.appInk,
                               fontFamily: 'Gilroy',
                               fontSize: 18,
                               height: 22 / 18,
@@ -317,16 +317,16 @@ class _AssemblyCard extends StatelessWidget {
                           const SizedBox(height: 4),
                           Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.add_circle_outline_rounded,
                                 size: 15,
-                                color: AppColors.textSecondary,
+                                color: context.appSecondaryInk,
                               ),
                               const SizedBox(width: 5),
                               Flexible(
                                 child: Text(
                                   dateFormat.format(assembly.createdAt),
-                                  style: SpFinanceUi.labelStyle,
+                                  style: SpFinanceUi.labelStyle(context),
                                 ),
                               ),
                             ],
@@ -341,9 +341,9 @@ class _AssemblyCard extends StatelessWidget {
                           context.brandPrimary,
                     ),
                     const SizedBox(width: 6),
-                    const Icon(
+                    Icon(
                       Icons.chevron_right_rounded,
-                      color: AppColors.textSecondary,
+                      color: context.appSecondaryInk,
                     ),
                   ],
                 ),
@@ -507,7 +507,7 @@ class _StatItem extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: SpFinanceUi.labelStyle.copyWith(fontSize: 10.5),
+                style: SpFinanceUi.labelStyle(context).copyWith(fontSize: 10.5),
               ),
               const SizedBox(height: 2),
               Text(

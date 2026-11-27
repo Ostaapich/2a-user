@@ -3,11 +3,10 @@ import 'package:twoalogisticcabineuser/src/core/media/authenticated_media.dart';
 import 'dart:async';
 import 'dart:math';
 
-import 'package:flutter/cupertino.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import '../../../core/ui/app_refresh_indicator.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -19,10 +18,10 @@ import '../../../core/network/api_client.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/tutorial_card.dart';
 import '../../../core/ui/empty_state.dart';
-import '../../../core/ui/sheet_handle.dart';
-import '../../../core/ui/status_timeline_sheet.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../../core/utils/error_utils.dart';
+import '../../../core/models/status_timeline_entry.dart';
 import '../../../core/ui/app_colors.dart';
-import '../../../core/ui/app_input_decoration.dart';
 import '../../../core/ui/app_search_field.dart';
 import '../../../core/network/api_config.dart';
 import '../../../core/utils/locale_text.dart';
@@ -32,6 +31,7 @@ import '../../payments/presentation/bank_qr_payment_screen.dart';
 import '../../payments/data/invoice_payment_options.dart';
 import '../../payments/data/invoice_payment_method_drafts.dart';
 import '../../payments/presentation/invoice_payment_method_sheet.dart';
+import '../../payments/presentation/cargo_payment_sheet.dart';
 import '../../payments/presentation/client_payment_summary_panel.dart';
 import '../../payments/presentation/payment_operator_sleeping_notice.dart';
 import '../../clients/application/client_codes_controller.dart';
@@ -39,10 +39,13 @@ import '../../assemblies/domain/box.dart';
 import '../../photos/domain/photo_item.dart';
 import '../../photos/presentation/photo_viewer_screen.dart';
 import '../../referral/data/referral_provider.dart';
+import '../../referral/presentation/referral_panels.dart';
 import '../../shell/application/shell_branch_provider.dart';
 import '../data/invoices_provider.dart';
 import '../domain/early_payment_benefit.dart';
 import '../domain/invoice_item.dart';
+import 'cargo_invoice_design.dart';
+import 'invoice_bonus_panel.dart';
 
 String _localizeMarket(String market) {
   switch (market.trim()) {
@@ -53,21 +56,6 @@ String _localizeMarket(String market) {
     default:
       return market;
   }
-}
-
-List<StatusTimelineStatus> _invoiceTimelineStatuses(
-  List<InvoiceStatus> statuses,
-) {
-  return statuses
-      .map(
-        (status) => StatusTimelineStatus(
-          code: status.code,
-          name: status.nameRu.isNotEmpty ? status.nameRu : status.code,
-          color: _parseHexColor(status.color),
-          sortOrder: status.sortOrder,
-        ),
-      )
-      .toList(growable: false);
 }
 
 /// Парсит HEX цвет из строки
@@ -464,22 +452,27 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
     final bonusBalance = referral?.referralKgBalance ?? 0;
     final maxBonusPct = referral?.maxBonusPercent ?? 0;
 
+    final bonusPreview =
+        bonusBalance > 0 && item.status.toLowerCase() == 'unpaid';
+
     showBlurredModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
+      barrierColor: bonusPreview ? const Color(0x54171611) : cargoPaymentScrim,
+      backdropBlurSigma: bonusPreview ? 3 : 6,
+      mobileBorderRadius: cargoPaymentRadius,
       builder: (sheetContext) => _InvoiceDetailSheet(
         item: item,
         clientCode: clientCode,
         bonusBalance: bonusBalance,
         maxBonusPercent: maxBonusPct,
-        onPay: () {
+        onPay: (currentItem) {
           Navigator.pop(sheetContext);
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _goToPaymentChatFromDigest(item);
+            if (mounted) _goToPaymentChatFromDigest(currentItem);
           });
         },
         onBonusApplied: () {
@@ -545,7 +538,9 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
+      barrierColor: cargoPaymentScrim,
+      backdropBlurSigma: 6,
+      mobileBorderRadius: cargoPaymentRadius,
       builder: (sheetContext) => _InvoiceFiltersSheet(
         selectedStatusCode: _selectedStatusCode,
         statuses: statuses,
@@ -613,8 +608,10 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
       invoicesAsync = AsyncData(_lastDirectoryPage!);
     }
     final statusesAsync = ref.watch(invoiceStatusesProvider);
-    final bottomPad = AppLayout.bottomScrollPadding(context);
-    final topPad = AppLayout.topBarTotalHeight(context);
+    final bottomPad = AppLayout.bottomBarObstruction(context) + 2;
+    final topPad = AppLayout.useSideNavigation(context)
+        ? 16.0
+        : AppLayout.topBarTotalHeight(context) - 3;
 
     Future<void> onRefresh() async {
       debugPrint('[Invoices] pull-to-refresh triggered');
@@ -683,19 +680,13 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
         ],
         child: Stack(
           children: [
-            RefreshIndicator(
+            AppRefreshIndicator(
               onRefresh: onRefresh,
-              color: context.brandPrimary,
               child: ListView.builder(
                 controller: _scrollController,
                 key: _invoicesListKey,
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  topPad * 0.7 + 14,
-                  16,
-                  bottomPad + 16,
-                ),
+                padding: EdgeInsets.fromLTRB(16, topPad, 16, bottomPad),
                 addAutomaticKeepAlives: false,
                 addSemanticIndexes: false,
                 itemCount: filtered.isEmpty
@@ -703,11 +694,13 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                     : filtered.length + 3 + (page.hasMore ? 1 : 0),
                 itemBuilder: (context, index) {
                   if (index == 0) {
-                    return const _InvoicesHeroHeader();
+                    return WidePageHeaderScope.isVisible(context)
+                        ? const SizedBox.shrink()
+                        : const _InvoicesHeroHeader();
                   }
                   if (index == 1) {
                     return Padding(
-                      padding: const EdgeInsets.only(top: 12),
+                      padding: const EdgeInsets.only(top: 14),
                       child: _InvoiceControlsCard(
                         filtersKey: _filtersKey,
                         isFilterActive: _selectedStatusCode != null,
@@ -719,41 +712,152 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                     );
                   }
                   if (index == 2) {
+                    final status = _selectedStatusCode;
                     return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: requestAsync.hasError
-                          ? TextFieldTapRegion(
-                              child: TextButton.icon(
-                                onPressed: onRefresh,
-                                icon: const Icon(Icons.refresh),
-                                label: Text(
-                                  filtered.isEmpty
-                                      ? tr(
-                                          context,
-                                          ru: 'Не удалось загрузить счета. Повторить',
-                                          zh: '无法加载账单，重试',
-                                        )
-                                      : tr(
-                                          context,
-                                          ru: 'Не удалось обновить счета. Показаны ранее загруженные данные. Повторить',
-                                          zh: '无法刷新账单。当前显示之前加载的数据，点击重试',
-                                        ),
+                      padding: EdgeInsets.only(
+                        top: 14,
+                        bottom: status == null ? 0 : 14,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 10,
+                        children: [
+                          if (status != null)
+                            OutlinedButton(
+                              style: CargoDesign(context)
+                                  .outline(
+                                    fill: CargoDesign(context).muted,
+                                    radius: 8,
+                                    height: 33,
+                                  )
+                                  .copyWith(
+                                    side: const WidgetStatePropertyAll(
+                                      BorderSide.none,
+                                    ),
+                                  ),
+                              onPressed: () => setState(() {
+                                _selectedStatusCode = null;
+                                _loadedPages = 1;
+                              }),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                spacing: 8,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      cargoInvoiceStatus(context, status).$1,
+                                    ),
+                                  ),
+                                  CargoIcon(
+                                    'catalogClose',
+                                    width: 18,
+                                    color: CargoDesign(context).ink,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          if (requestAsync.hasError && filtered.isNotEmpty)
+                            TextButton.icon(
+                              onPressed: onRefresh,
+                              icon: const Icon(Icons.refresh),
+                              label: Text(
+                                tr(
+                                  context,
+                                  ru: 'Не удалось обновить счета. Повторить',
+                                  zh: '无法刷新账单，点击重试',
                                 ),
                               ),
-                            )
-                          : requestAsync.isLoading
-                          ? const LinearProgressIndicator()
-                          : const SizedBox(height: 3),
+                            ),
+                        ],
+                      ),
                     );
                   }
                   if (filtered.isEmpty) {
-                    if (requestAsync.isLoading || requestAsync.hasError) {
-                      return const SizedBox.shrink();
+                    if (requestAsync.isLoading) {
+                      return const Column(
+                        spacing: 10,
+                        children: [
+                          InvoiceListPlaceholder(),
+                          InvoiceListPlaceholder(),
+                          InvoiceListPlaceholder(),
+                        ],
+                      );
                     }
-                    return const EmptyState(
-                      icon: Icons.receipt_long_outlined,
-                      title: 'Ничего не найдено',
-                      message: 'Попробуйте изменить фильтры или строку поиска.',
+                    if (requestAsync.hasError) {
+                      final info = ErrorUtils.getErrorInfo(requestAsync.error!);
+                      final offline = info.icon == Icons.wifi_off_rounded;
+                      final timeout = info.icon == Icons.access_time_rounded;
+                      return InvoiceListMessage(
+                        error: true,
+                        icon: timeout
+                            ? Icons.schedule_rounded
+                            : Icons.error_outline_rounded,
+                        title: offline
+                            ? tr(
+                                context,
+                                ru: 'Нет подключения к интернету',
+                                zh: '无网络连接',
+                              )
+                            : timeout
+                            ? tr(
+                                context,
+                                ru: 'Сервер не ответил вовремя',
+                                zh: '服务器响应超时',
+                              )
+                            : tr(
+                                context,
+                                ru: 'Не удалось загрузить счета',
+                                zh: '无法加载账单',
+                              ),
+                        message: offline
+                            ? tr(
+                                context,
+                                ru: 'Проверьте сеть и попробуйте снова.',
+                                zh: '请检查网络后重试。',
+                              )
+                            : tr(
+                                context,
+                                ru: 'Попробуйте загрузить их ещё раз.',
+                                zh: '请重新加载账单。',
+                              ),
+                        actionLabel: tr(context, ru: 'Повторить', zh: '重试'),
+                        onAction: onRefresh,
+                      );
+                    }
+                    final filteredList =
+                        _query.isNotEmpty || _selectedStatusCode != null;
+                    return InvoiceListMessage(
+                      icon: filteredList
+                          ? Icons.search_rounded
+                          : Icons.receipt_long_outlined,
+                      title: filteredList
+                          ? tr(context, ru: 'Ничего не найдено', zh: '没有找到结果')
+                          : tr(context, ru: 'Счетов пока нет', zh: '暂无账单'),
+                      message: filteredList
+                          ? tr(
+                              context,
+                              ru: 'Проверьте номер счёта или измените фильтр.',
+                              zh: '请检查账单编号或修改筛选条件。',
+                            )
+                          : tr(
+                              context,
+                              ru: 'Выставленные счета появятся здесь.',
+                              zh: '开具的账单会显示在这里。',
+                            ),
+                      actionLabel: tr(
+                        context,
+                        ru: 'Сбросить поиск и фильтр',
+                        zh: '重置搜索和筛选',
+                      ),
+                      onAction: filteredList
+                          ? () {
+                              _setQuery('');
+                              setState(() {
+                                _selectedStatusCode = null;
+                                _loadedPages = 1;
+                              });
+                            }
+                          : null,
                     );
                   }
 
@@ -828,205 +932,13 @@ class _InvoicesHeroHeader extends StatelessWidget {
   const _InvoicesHeroHeader();
 
   @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(24);
-
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        gradient: context.brandGradient,
-        borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: context.brandPrimary.withValues(alpha: 0.22),
-            blurRadius: 28,
-            spreadRadius: -12,
-            offset: const Offset(0, 16),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: Stack(
-          children: [
-            const Positioned.fill(child: _InvoicesHeaderGlowBackdrop()),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(17),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.22),
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.receipt_long_rounded,
-                          color: Colors.white,
-                          size: 25,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Счета',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontFamily: 'Gilroy',
-                                fontWeight: FontWeight.w900,
-                                fontSize: 24,
-                                height: 1.04,
-                                letterSpacing: -0.35,
-                              ),
-                            ),
-                            SizedBox(height: 6),
-                            Text(
-                              'Суммы, статусы и понятная расшифровка оплаты',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Color(0xE6FFFFFF),
-                                fontFamily: 'Gilroy',
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                                height: 1.18,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _InvoicesHeaderGlowBackdrop extends StatefulWidget {
-  const _InvoicesHeaderGlowBackdrop();
-
-  @override
-  State<_InvoicesHeaderGlowBackdrop> createState() =>
-      _InvoicesHeaderGlowBackdropState();
-}
-
-class _InvoicesHeaderGlowBackdropState
-    extends State<_InvoicesHeaderGlowBackdrop>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 5600),
-    )..repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: RepaintBoundary(
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, child) {
-            final wave = Curves.easeInOutCubic.transform(_controller.value);
-            final shift = (wave * 2) - 1;
-
-            return Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned(
-                  right: -62,
-                  top: -58,
-                  child: Transform.translate(
-                    offset: Offset(-10 * shift, 6 * shift),
-                    child: _InvoicesHeaderGlowCircle(
-                      size: 154,
-                      color: Colors.white.withValues(alpha: 0.13),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: 22,
-                  bottom: -68,
-                  child: Transform.translate(
-                    offset: Offset(9 * shift, -7 * shift),
-                    child: _InvoicesHeaderGlowCircle(
-                      size: 152,
-                      color: Colors.white.withValues(alpha: 0.08),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: -14,
-                  bottom: 16,
-                  child: Transform.translate(
-                    offset: Offset(5 * shift, -4 * shift),
-                    child: _InvoicesHeaderGlowCircle(
-                      size: 82,
-                      color: Colors.white.withValues(alpha: 0.08),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _InvoicesHeaderGlowCircle extends StatelessWidget {
-  final double size;
-  final Color color;
-
-  const _InvoicesHeaderGlowCircle({required this.size, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-    );
-  }
+  Widget build(BuildContext context) => Text(
+    tr(context, ru: 'Счета', zh: '账单'),
+    style: CargoDesign(context).text(30, FontWeight.w800, lineHeight: 36),
+  );
 }
 
 class _InvoiceControlsCard extends StatelessWidget {
-  final GlobalKey filtersKey;
-  final bool isFilterActive;
-  final String query;
-  final VoidCallback onFilterTap;
-  final ValueChanged<String> onQueryChanged;
-  final VoidCallback onClear;
-
   const _InvoiceControlsCard({
     required this.filtersKey,
     required this.isFilterActive,
@@ -1036,89 +948,54 @@ class _InvoiceControlsCard extends StatelessWidget {
     required this.onClear,
   });
 
+  final GlobalKey filtersKey;
+  final bool isFilterActive;
+  final String query;
+  final VoidCallback onFilterTap;
+  final ValueChanged<String> onQueryChanged;
+  final VoidCallback onClear;
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 24,
-            spreadRadius: -16,
-            offset: const Offset(0, 14),
+    final design = CargoDesign(context);
+    final label = tr(context, ru: 'Фильтр', zh: '筛选');
+    return Row(
+      spacing: 8,
+      children: [
+        Expanded(
+          child: _InvoiceSearchField(
+            query: query,
+            onChanged: onQueryChanged,
+            onClear: onClear,
           ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _InvoiceSearchField(
-              query: query,
-              onChanged: onQueryChanged,
-              onClear: onClear,
-            ),
-          ),
-          const SizedBox(width: 10),
-          _InvoiceHeaderIconButton(
+        ),
+        Tooltip(
+          message: label,
+          child: OutlinedButton(
             key: filtersKey,
-            icon: Icons.filter_alt_rounded,
-            tooltip: 'Фильтр',
-            isActive: isFilterActive,
-            onTap: onFilterTap,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _InvoiceHeaderIconButton extends StatelessWidget {
-  final IconData icon;
-  final String tooltip;
-  final bool isActive;
-  final VoidCallback onTap;
-
-  const _InvoiceHeaderIconButton({
-    super.key,
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-    this.isActive = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = context.brandPrimary;
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(18),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: isActive ? accent : const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-            ),
-            child: Icon(
-              icon,
-              size: 22,
-              color: isActive ? Colors.white : AppColors.textSecondary,
+            style: design
+                .outline(
+                  radius: 13,
+                  fill: isFilterActive ? design.muted : design.surface,
+                )
+                .copyWith(
+                  minimumSize: const WidgetStatePropertyAll(Size(94, 44)),
+                ),
+            onPressed: onFilterTap,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 6,
+              children: [
+                CargoIcon('invoiceFilter', width: 16, color: design.ink),
+                Text(
+                  label,
+                  style: design.text(14, FontWeight.w800, lineHeight: 18),
+                ),
+              ],
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -1165,7 +1042,10 @@ class _InvoiceSearchFieldState extends State<_InvoiceSearchField> {
   Widget build(BuildContext context) {
     return AppSearchField(
       controller: _controller,
-      hintText: tr(context, ru: 'Поиск по счёту', zh: '按账单搜索'),
+      hintText: tr(context, ru: 'Номер счёта', zh: '账单编号'),
+      cargo: true,
+      height: 46,
+      cargoIcon: 'invoiceSearch',
       onChanged: (value) {
         setState(() {});
         widget.onChanged(value);
@@ -1178,298 +1058,78 @@ class _InvoiceSearchFieldState extends State<_InvoiceSearchField> {
   }
 }
 
-class _InvoiceSheetSurface extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final Widget child;
-  final Widget? pinnedChild;
-  final Widget? footer;
-  final bool keyboardAware;
-
-  const _InvoiceSheetSurface({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.child,
-    this.pinnedChild,
-    this.footer,
-    this.keyboardAware = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final bottomPadding = MediaQuery.paddingOf(context).bottom;
-    final keyboardInset = keyboardAware
-        ? MediaQuery.viewInsetsOf(context).bottom
-        : 0.0;
-
-    return AnimatedPadding(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOutCubic,
-      padding: EdgeInsets.only(bottom: keyboardInset),
-      child: SafeArea(
-        top: false,
-        bottom: false,
-        child: Container(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.92,
-          ),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: SizedBox(
-                  width: 42,
-                  child: TrainingTarget(
-                    id: 'invoice.sheet.dismiss',
-                    onActivate: () => Navigator.of(context).pop(),
-                    child: const SheetHandle(),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                child: _InvoiceSheetHeader(
-                  icon: icon,
-                  title: title,
-                  subtitle: subtitle,
-                ),
-              ),
-              if (pinnedChild != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                  child: pinnedChild,
-                ),
-              Flexible(
-                child: SingleChildScrollView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: child,
-                  ),
-                ),
-              ),
-              if (footer != null)
-                Padding(
-                  padding: EdgeInsets.fromLTRB(16, 10, 16, 12 + bottomPadding),
-                  child: footer,
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _InvoiceSheetHeader extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  const _InvoiceSheetHeader({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        gradient: context.brandGradient,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: context.brandPrimary.withValues(alpha: 0.18),
-            blurRadius: 22,
-            spreadRadius: -12,
-            offset: const Offset(0, 12),
-          ),
-        ],
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(17),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
-            ),
-            child: Icon(icon, color: Colors.white, size: 24),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontFamily: 'Gilroy',
-                    fontSize: 21,
-                    height: 1.05,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.25,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xE6FFFFFF),
-                    fontFamily: 'Gilroy',
-                    fontSize: 12.8,
-                    height: 1.15,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _InvoiceSectionCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final Widget child;
-
   const _InvoiceSectionCard({
-    required this.icon,
     required this.title,
     required this.child,
+    this.padding = EdgeInsets.zero,
   });
+
+  final String title;
+  final Widget child;
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: context.brandPrimary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: context.brandPrimary, size: 17),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 14.5,
-                    height: 1.05,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.05,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          child,
-        ],
-      ),
+    final design = CargoDesign(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 7,
+      children: [
+        Text(title, style: design.text(17, FontWeight.w800, lineHeight: 22)),
+        Container(
+          decoration: design.box(color: cargoInvoiceInset(context), radius: 12),
+          padding: padding,
+          child: child,
+        ),
+      ],
     );
   }
 }
 
 class _InvoicePrimaryButton extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final VoidCallback? onTap;
-
   const _InvoicePrimaryButton({
     required this.label,
-    required this.icon,
+    this.icon,
+    this.cargoIcon,
     required this.onTap,
   });
+  final String label;
+  final IconData? icon;
+  final String? cargoIcon;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final enabled = onTap != null;
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          height: 50,
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            gradient: enabled ? context.brandGradient : null,
-            color: enabled ? null : const Color(0xFFE9ECEF),
-            borderRadius: BorderRadius.circular(18),
-            boxShadow: enabled
-                ? [
-                    BoxShadow(
-                      color: context.brandPrimary.withValues(alpha: 0.18),
-                      blurRadius: 18,
-                      spreadRadius: -10,
-                      offset: const Offset(0, 10),
-                    ),
-                  ]
-                : null,
+    final design = CargoDesign(context);
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton(
+        style: design.filled().copyWith(
+          textStyle: WidgetStatePropertyAll(
+            design.text(14, FontWeight.w800, lineHeight: 18),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, color: Colors.white, size: 18),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontFamily: 'Gilroy',
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            ],
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled)
+                ? design.inset
+                : design.accent,
           ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled)
+                ? design.secondary
+                : design.onAccent,
+          ),
+        ),
+        onPressed: onTap,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 7,
+          children: [
+            if (icon case final glyph?) Icon(glyph, size: 18),
+            if (cargoIcon case final svg?)
+              CargoIcon(svg, width: 18, color: design.onAccent),
+            Flexible(child: Text(label, textAlign: TextAlign.center)),
+          ],
         ),
       ),
     );
@@ -1477,41 +1137,21 @@ class _InvoicePrimaryButton extends StatelessWidget {
 }
 
 class _InvoiceSecondaryButton extends StatelessWidget {
+  const _InvoiceSecondaryButton({required this.label, required this.onTap});
   final String label;
   final VoidCallback onTap;
 
-  const _InvoiceSecondaryButton({required this.label, required this.onTap});
-
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          height: 50,
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: context.brandPrimary.withValues(alpha: 0.34),
-            ),
-          ),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: context.brandPrimary,
-              fontFamily: 'Gilroy',
-              fontSize: 14.5,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
+    final design = CargoDesign(context);
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton(
+        style: design.outline(radius: 12, height: 48),
+        onPressed: onTap,
+        child: Text(
+          label,
+          style: design.text(14, FontWeight.w800, lineHeight: 18),
         ),
       ),
     );
@@ -1524,21 +1164,14 @@ class _InvoiceFiltersResult {
   const _InvoiceFiltersResult(this.statusCode);
 }
 
-class _InvoiceStatusOption {
-  final String? code;
-  final String label;
-
-  const _InvoiceStatusOption({required this.code, required this.label});
-}
-
 class _InvoiceFiltersSheet extends StatefulWidget {
-  final String? selectedStatusCode;
-  final List<InvoiceStatus> statuses;
-
   const _InvoiceFiltersSheet({
     required this.selectedStatusCode,
     required this.statuses,
   });
+
+  final String? selectedStatusCode;
+  final List<InvoiceStatus> statuses;
 
   @override
   State<_InvoiceFiltersSheet> createState() => _InvoiceFiltersSheetState();
@@ -1549,51 +1182,124 @@ class _InvoiceFiltersSheetState extends State<_InvoiceFiltersSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final options = <_InvoiceStatusOption>[
-      const _InvoiceStatusOption(code: null, label: 'Все'),
-      ...widget.statuses.map(
-        (status) =>
-            _InvoiceStatusOption(code: status.code, label: status.nameRu),
-      ),
+    final design = CargoDesign(context);
+    final options = [
+      ('unpaid', 'Ожидает оплаты'),
+      ('processing', 'В обработке'),
+      ('payment_review', 'На проверке'),
+      ('paid', 'Оплачен'),
+      ('cancelled', 'Отменён'),
     ];
-
-    return _InvoiceSheetSurface(
-      icon: Icons.filter_alt_rounded,
-      title: 'Фильтр',
-      subtitle: 'Выберите нужный статус счёта',
+    final supported = options.map((option) => option.$1).toSet();
+    final custom = widget.statuses
+        .where(
+          (status) =>
+              !supported.contains(status.code) &&
+              status.code != 'draft' &&
+              status.code != 'pending',
+        )
+        .map((status) => (status.code, status.nameRu));
+    final rows = [
+      (null, tr(context, ru: 'Все статусы', zh: '全部状态')),
+      ...options,
+      ...custom,
+    ];
+    return CargoPaymentSheet(
+      title: tr(context, ru: 'Фильтр счетов', zh: '筛选账单'),
       footer: Row(
+        spacing: 8,
         children: [
           Expanded(
             child: _InvoiceSecondaryButton(
-              label: 'Сбросить',
+              label: tr(context, ru: 'Сбросить', zh: '重置'),
               onTap: () =>
                   Navigator.pop(context, const _InvoiceFiltersResult(null)),
             ),
           ),
-          const SizedBox(width: 10),
           Expanded(
             child: _InvoicePrimaryButton(
-              label: 'Применить',
-              icon: Icons.check_rounded,
+              label: tr(context, ru: 'Применить', zh: '应用'),
               onTap: () =>
                   Navigator.pop(context, _InvoiceFiltersResult(_statusCode)),
             ),
           ),
         ],
       ),
-      child: _InvoiceSectionCard(
-        icon: Icons.flag_rounded,
-        title: 'Статус счёта',
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+        decoration: design.box(color: design.inset, radius: 14),
+        child: Column(
           children: [
-            for (final option in options)
-              _InvoiceFilterChip(
-                label: option.label,
-                selected: option.code == _statusCode,
-                onTap: () => setState(() => _statusCode = option.code),
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0)
+                Divider(
+                  height: 1,
+                  indent: 10,
+                  endIndent: 10,
+                  color: design.border,
+                ),
+              Builder(
+                builder: (context) {
+                  final (code, label) = rows[i];
+                  final selected = code == _statusCode;
+                  final info = code == null
+                      ? null
+                      : cargoInvoiceStatus(context, code, fallback: label);
+                  return Semantics(
+                    selected: selected,
+                    child: Material(
+                      color: selected ? design.muted : Colors.transparent,
+                      borderRadius: BorderRadius.circular(10),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => setState(() => _statusCode = code),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 43),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            child: Row(
+                              spacing: 9,
+                              children: [
+                                if (info == null)
+                                  CargoIcon(
+                                    'invoiceFilter',
+                                    color: design.ink,
+                                    width: 16,
+                                  )
+                                else
+                                  DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: info.$2,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const SizedBox.square(dimension: 7),
+                                  ),
+                                Expanded(
+                                  child: Text(
+                                    info?.$1 ?? label,
+                                    style: design.text(
+                                      15,
+                                      selected
+                                          ? FontWeight.w800
+                                          : FontWeight.w700,
+                                      lineHeight: 20,
+                                    ),
+                                  ),
+                                ),
+                                CargoPaymentRadio(selected: selected),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
+            ],
           ],
         ),
       ),
@@ -1601,132 +1307,137 @@ class _InvoiceFiltersSheetState extends State<_InvoiceFiltersSheet> {
   }
 }
 
-class _InvoiceFilterChip extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _InvoiceFilterChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = context.brandPrimary;
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(999),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-          decoration: BoxDecoration(
-            color: selected ? accent : Colors.white,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: selected ? accent : Colors.black.withValues(alpha: 0.06),
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (selected) ...[
-                const Icon(Icons.check_rounded, color: Colors.white, size: 15),
-                const SizedBox(width: 5),
-              ],
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: selected ? Colors.white : AppColors.textPrimary,
-                  fontFamily: 'Gilroy',
-                  fontSize: 13,
-                  height: 1,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _InvoiceDetailSummaryCard extends StatelessWidget {
+  const _InvoiceDetailSummaryCard({
+    required this.item,
+    required this.payable,
+    this.showUsd = true,
+  });
   final InvoiceItem item;
-
-  const _InvoiceDetailSummaryCard({required this.item});
+  final bool payable;
+  final bool showUsd;
 
   @override
   Widget build(BuildContext context) {
-    final amountUsd = _formatUsdAmount(item.totalCostUsd);
-
+    final design = CargoDesign(context);
+    final method = item.paymentMethod;
+    final methodLabel = switch (method) {
+      'bank_qr' => tr(context, ru: 'Рубли · банковский QR', zh: '卢布 · 银行二维码'),
+      'usdt_trc20' ||
+      'alipay' ||
+      'manager' => invoicePaymentMethodLabel(context, method!, action: false),
+      _ => null,
+    };
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-      ),
+      decoration: design.box(color: cargoInvoiceInset(context), radius: 15),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Стоимость в долларах',
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              fontFamily: 'Gilroy',
-              fontSize: 11.5,
-              height: 1,
-              fontWeight: FontWeight.w700,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(13, 10, 13, 9),
+            child: Column(
+              spacing: 6,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (showUsd) ...[
+                  Text(
+                    payable
+                        ? tr(context, ru: 'К оплате', zh: '应付金额')
+                        : tr(context, ru: 'Сумма счёта', zh: '账单金额'),
+                    style: design.text(
+                      13,
+                      FontWeight.w700,
+                      color: design.secondary,
+                      lineHeight: 17,
+                    ),
+                  ),
+                  TrainingTarget(
+                    id: 'invoice.amount',
+                    child: Text(
+                      _formatUsdAmount(item.totalCostUsd),
+                      style: design.text(39, FontWeight.w800, lineHeight: 43),
+                    ),
+                  ),
+                ],
+                Container(
+                  decoration: BoxDecoration(
+                    color: design.surface,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      if (item.totalCostRub > 0 || item.totalCostCny <= 0)
+                        Expanded(
+                          child: _InvoiceSmallAmount(
+                            label: tr(
+                              context,
+                              ru: 'Стоимость в рублях',
+                              zh: '卢布金额',
+                            ),
+                            value: item.totalCostRub > 0
+                                ? '${_formatInvoiceAmount(item.totalCostRub)} ₽'
+                                : '—',
+                          ),
+                        ),
+                      if (item.totalCostCny > 0) ...[
+                        if (item.totalCostRub > 0)
+                          Container(width: 1, height: 30, color: design.border),
+                        Expanded(
+                          child: _InvoiceSmallAmount(
+                            label: tr(
+                              context,
+                              ru: 'Стоимость в юанях',
+                              zh: '人民币金额',
+                            ),
+                            value:
+                                '${_formatInvoiceAmount(item.totalCostCny)} ¥',
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 6),
-          TrainingTarget(
-            id: 'invoice.amount',
-            child: Text(
-              amountUsd,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontFamily: 'Gilroy',
-                fontSize: 31,
-                height: 1,
-                fontWeight: FontWeight.w900,
-                letterSpacing: -0.65,
+          if (methodLabel != null || payable) ...[
+            CargoPerforation(
+              background: design.surface,
+              height: 10,
+              lineInset: 13,
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+              child: Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: Text(
+                      tr(context, ru: 'Способ оплаты', zh: '付款方式'),
+                      style: design.text(
+                        13,
+                        FontWeight.w600,
+                        color: design.secondary,
+                        lineHeight: 18,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      methodLabel ?? tr(context, ru: 'Не выбран', zh: '未选择'),
+                      textAlign: TextAlign.right,
+                      style: design.text(14, FontWeight.w700, lineHeight: 19),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _InvoiceSmallAmount(
-                  label: 'Стоимость в рублях',
-                  value: item.totalCostRub > 0
-                      ? '${_formatInvoiceAmount(item.totalCostRub)} ₽'
-                      : '—',
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _InvoiceSmallAmount(
-                  label: 'Стоимость в юанях',
-                  value: item.totalCostCny > 0
-                      ? '¥${_formatInvoiceAmount(item.totalCostCny)}'
-                      : '—',
-                ),
-              ),
-            ],
-          ),
+          ],
         ],
       ),
     );
@@ -1734,60 +1445,37 @@ class _InvoiceDetailSummaryCard extends StatelessWidget {
 }
 
 class _InvoiceSmallAmount extends StatelessWidget {
+  const _InvoiceSmallAmount({required this.label, required this.value});
   final String label;
   final String value;
 
-  const _InvoiceSmallAmount({required this.label, required this.value});
-
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontFamily: 'Gilroy',
-              fontSize: 10.5,
-              height: 1,
-              fontWeight: FontWeight.w700,
-            ),
+    final design = CargoDesign(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: design.text(
+            12,
+            FontWeight.w600,
+            color: design.secondary,
+            lineHeight: 16,
           ),
-          const SizedBox(height: 5),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontFamily: 'Gilroy',
-              fontSize: 14,
-              height: 1,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ],
-      ),
+        ),
+        Text(value, style: design.text(15, FontWeight.w800, lineHeight: 20)),
+      ],
     );
   }
 }
-
-// ─── Карточка счёта в списке ──────────────────────────────────────────────────
 
 class ClientInvoiceTile extends ConsumerStatefulWidget {
   final InvoiceItem item;
   final String clientCode;
   final bool trainingTarget;
   final bool trainingPayableTarget;
+  final Widget Function(VoidCallback openDetails)? detailTriggerBuilder;
 
   const ClientInvoiceTile({
     super.key,
@@ -1795,6 +1483,7 @@ class ClientInvoiceTile extends ConsumerStatefulWidget {
     required this.clientCode,
     this.trainingTarget = false,
     this.trainingPayableTarget = false,
+    this.detailTriggerBuilder,
   });
 
   @override
@@ -1804,43 +1493,32 @@ class ClientInvoiceTile extends ConsumerStatefulWidget {
 class ClientInvoiceTileState extends ConsumerState<ClientInvoiceTile> {
   bool _isNavigatingToPayment = false;
 
-  void _showInvoiceStatusTimeline(
-    BuildContext context,
-    List<InvoiceStatus> statuses,
-  ) {
-    final item = widget.item;
-    showStatusTimelineSheet(
-      context: context,
-      title: 'Статус счёта',
-      currentStatusCode: item.status,
-      currentStatusName: item.statusName ?? item.status,
-      currentStatusColor: _parseHexColor(item.statusColor),
-      history: item.statusHistory,
-      statuses: _invoiceTimelineStatuses(statuses),
-    );
-  }
-
   void _openDetail(
     BuildContext context,
     double bonusBalance,
     double maxBonusPct,
   ) {
+    final bonusPreview =
+        bonusBalance > 0 && widget.item.status.toLowerCase() == 'unpaid';
+
     showBlurredModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
+      barrierColor: bonusPreview ? const Color(0x54171611) : cargoPaymentScrim,
+      backdropBlurSigma: bonusPreview ? 3 : 6,
+      mobileBorderRadius: cargoPaymentRadius,
       builder: (sheetContext) => _InvoiceDetailSheet(
         item: widget.item,
         clientCode: widget.clientCode,
         bonusBalance: bonusBalance,
         maxBonusPercent: maxBonusPct,
-        onPay: () {
+        onPay: (currentItem) {
           Navigator.pop(sheetContext);
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _goToPayment(context);
+            if (mounted) _goToPayment(context, currentItem);
           });
         },
         onBonusApplied: () {
@@ -1856,11 +1534,10 @@ class ClientInvoiceTileState extends ConsumerState<ClientInvoiceTile> {
     );
   }
 
-  Future<void> _goToPayment(BuildContext context) async {
+  Future<void> _goToPayment(BuildContext context, InvoiceItem item) async {
     if (_isNavigatingToPayment) return;
     _isNavigatingToPayment = true;
 
-    final item = widget.item;
     final paymentRequested = await _requestInvoicePaymentStatus(
       context,
       ref,
@@ -1983,92 +1660,60 @@ class ClientInvoiceTileState extends ConsumerState<ClientInvoiceTile> {
   Widget build(BuildContext context) {
     final item = widget.item;
     final isPartial = item.paymentSummary?.isPartial == true;
-    final statusColor = isPartial
-        ? const Color(0xFFD97706)
-        : _parseHexColor(item.statusColor);
-    final statusText = isPartial
-        ? tr(context, ru: 'Частично оплачено', zh: '部分付款')
-        : item.statusName ?? item.status;
+    final design = CargoDesign(context);
+    final status = isPartial
+        ? (
+            tr(context, ru: 'Частично оплачено', zh: '部分付款'),
+            cargoInvoiceStatus(context, 'unpaid').$2,
+            cargoInvoiceStatus(context, 'unpaid').$3,
+          )
+        : cargoInvoiceStatus(
+            context,
+            item.status,
+            fallback: item.statusName,
+            fallbackColor: _parseHexColor(item.statusColor),
+          );
     final referralAsync = ref.watch(referralProvider);
-    final invoiceStatuses =
-        ref.watch(invoiceStatusesProvider).asData?.value ??
-        const <InvoiceStatus>[];
-
     final double bonusBalance =
         referralAsync.whenOrNull(data: (r) => r.referralKgBalance) ?? 0;
     final double maxBonusPct =
         referralAsync.whenOrNull(data: (r) => r.maxBonusPercent) ?? 0;
 
-    final createdText = _formatListDate(item.createdAt);
-    final updatedAt =
-        item.updatedAt ??
-        item.paidAt ??
-        item.sendDate ??
-        item.arrivalDate ??
-        item.createdAt;
-    final updatedText = _formatListDate(updatedAt);
-
-    final amountUsdText = _formatUsdAmount(item.totalCostUsd);
-    final earlyPaymentBenefit = item.earlyPaymentBenefit;
     void openDetail() => _openDetail(context, bonusBalance, maxBonusPct);
+    if (widget.detailTriggerBuilder case final builder?) {
+      return builder(openDetail);
+    }
+
+    final date = item.createdAt ?? item.updatedAt;
+    final dateText = date == null
+        ? '—'
+        : DateFormat('dd MMM yyyy', isZh(context) ? 'zh' : 'ru').format(date);
 
     return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(24),
+      color: design.surface,
+      borderOnForeground: false,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(17),
+        side: BorderSide(color: design.border),
+      ),
       child: InkWell(
         onTap: openDetail,
-        borderRadius: BorderRadius.circular(24),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.05),
-                blurRadius: 24,
-                spreadRadius: -16,
-                offset: const Offset(0, 14),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: context.brandPrimary.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-                    child: Icon(
-                      Icons.receipt_long_rounded,
-                      color: context.brandPrimary,
-                      size: 21,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Номер счёта',
-                          style: TextStyle(
-                            color: AppColors.textSecondary,
-                            fontFamily: 'Gilroy',
-                            fontSize: 11.5,
-                            height: 1,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                        TrainingTarget(
+        borderRadius: BorderRadius.circular(17),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 49),
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Row(
+                    spacing: 10,
+                    children: [
+                      Expanded(
+                        child: TrainingTarget(
                           id: widget.trainingTarget
                               ? 'invoice.open'
                               : 'invoice.open.${item.id}',
@@ -2080,150 +1725,80 @@ class ClientInvoiceTileState extends ConsumerState<ClientInvoiceTile> {
                             onActivate: openDetail,
                             child: Text(
                               item.invoiceNumber,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: 'Gilroy',
-                                fontSize: 19,
-                                height: 1.04,
-                                fontWeight: FontWeight.w900,
-                                color: AppColors.textPrimary,
-                                letterSpacing: -0.25,
+                              style: design.text(
+                                19,
+                                FontWeight.w800,
+                                lineHeight: 24,
                               ),
                             ),
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth * .49,
+                        ),
+                        child: CargoInvoiceStatus(status),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 10),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () =>
-                        _showInvoiceStatusTimeline(context, invoiceStatuses),
-                    child: _InvoiceCardStatusPill(
-                      text: statusText,
-                      color: statusColor,
-                    ),
-                  ),
-                ],
+                ),
               ),
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: context.brandPrimary.withValues(alpha: 0.055),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: context.brandPrimary.withValues(alpha: 0.10),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: context.brandPrimary.withValues(alpha: 0.11),
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      child: Icon(
-                        Icons.attach_money_rounded,
-                        color: context.brandPrimary,
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(width: 11),
-                    Expanded(
-                      child: const Text(
-                        'Итого к оплате',
-                        style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontFamily: 'Gilroy',
-                          fontSize: 13,
-                          height: 1.1,
-                          fontWeight: FontWeight.w800,
+            ),
+            CargoPerforation(
+              background: design.background,
+              height: 10,
+              strokeWidth: 1,
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Row(
+                    spacing: 8,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          dateText,
+                          style: design.text(
+                            13,
+                            FontWeight.w600,
+                            color: design.secondary,
+                            lineHeight: 17,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      amountUsdText,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'Gilroy',
-                        fontSize: 25,
-                        height: 1,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.textPrimary,
-                        letterSpacing: -0.45,
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth * .60,
+                        ),
+                        child: Text(
+                          _formatUsdAmount(item.totalCostUsd),
+                          textAlign: TextAlign.right,
+                          style: design.text(
+                            27,
+                            FontWeight.w800,
+                            lineHeight: 32,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  if (earlyPaymentBenefit != null)
-                    EarlyPaymentBenefitPill(benefit: earlyPaymentBenefit),
-                  _InvoiceDateMeta(
-                    icon: CupertinoIcons.plus_circle,
-                    label: createdText,
-                  ),
-                  _InvoiceDateMeta(
-                    icon: CupertinoIcons.arrow_2_circlepath_circle,
-                    label: updatedText,
-                  ),
-                ],
+            ),
+            if (item.earlyPaymentBenefit case final benefit?)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: EarlyPaymentBenefitPill(benefit: benefit),
+                ),
               ),
-            ],
-          ),
+          ],
         ),
       ),
-    );
-  }
-
-  String _formatListDate(DateTime? date) {
-    if (date == null) return '--.--.--';
-    return DateFormat('dd.MM.yy', 'ru').format(date);
-  }
-}
-
-class _InvoiceDateMeta extends StatelessWidget {
-  final IconData icon;
-  final String label;
-
-  const _InvoiceDateMeta({required this.icon, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        const SizedBox(width: 1),
-        Icon(icon, size: 14, color: AppColors.textSecondary),
-        const SizedBox(width: 4),
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
-            fontFamily: 'Gilroy',
-            fontSize: 12,
-            height: 1.1,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ],
     );
   }
 }
@@ -2291,33 +1866,36 @@ class _EarlyPaymentBenefitPillState extends State<EarlyPaymentBenefitPill> {
               ? tr(context, ru: 'Бонус отменён', zh: '优惠已撤销')
               : tr(context, ru: 'Выберите бонус', zh: '选择优惠')
         : _earlyPaymentBenefitTitle(context, selectedType);
+    final design = CargoDesign(context);
     final accent =
         !benefit.isSelectionWindowOpen ||
             benefit.state == EarlyPaymentBenefitState.expired ||
             benefit.state == EarlyPaymentBenefitState.cancelled ||
             benefit.state == EarlyPaymentBenefitState.reversed
-        ? AppColors.textSecondary
-        : context.brandPrimary;
+        ? design.secondary
+        : design.accent;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.09),
-        borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: accent.withValues(alpha: 0.16)),
+        color: design.inset,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: design.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(Icons.card_giftcard_rounded, size: 14, color: accent),
           const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(
-              color: accent,
-              fontFamily: 'Gilroy',
-              fontSize: 11.5,
-              fontWeight: FontWeight.w800,
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: accent,
+                fontFamily: 'Gilroy',
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
         ],
@@ -2349,15 +1927,15 @@ class EarlyPaymentBenefitCard extends StatelessWidget {
     final deadline = benefit.expiresAt;
 
     return _InvoiceSectionCard(
-      icon: Icons.card_giftcard_rounded,
+      padding: const EdgeInsets.all(11),
       title: tr(context, ru: 'Бонус за быструю оплату', zh: '快速付款优惠'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             _earlyPaymentBenefitStateText(context, benefit),
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.appInk,
               fontFamily: 'Gilroy',
               fontSize: 13.5,
               height: 1.35,
@@ -2382,8 +1960,8 @@ class EarlyPaymentBenefitCard extends StatelessWidget {
                       ru: 'Выбор доступен до ${DateFormat('dd.MM.yyyy HH:mm').format(deadline.toLocal())}',
                       zh: '可选择至 ${DateFormat('dd.MM.yyyy HH:mm').format(deadline.toLocal())}',
                     ),
-              style: const TextStyle(
-                color: AppColors.textSecondary,
+              style: TextStyle(
+                color: context.appSecondaryInk,
                 fontFamily: 'Gilroy',
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
@@ -2436,7 +2014,7 @@ class _EarlyPaymentBenefitOptionSummary extends StatelessWidget {
           Icon(
             _earlyPaymentBenefitIcon(option.type),
             size: 19,
-            color: enabled ? context.brandPrimary : AppColors.textSecondary,
+            color: enabled ? context.brandPrimary : context.appSecondaryInk,
           ),
           const SizedBox(width: 9),
           Expanded(
@@ -2446,9 +2024,7 @@ class _EarlyPaymentBenefitOptionSummary extends StatelessWidget {
                 Text(
                   _earlyPaymentBenefitTitle(context, option.type),
                   style: TextStyle(
-                    color: enabled
-                        ? AppColors.textPrimary
-                        : AppColors.textSecondary,
+                    color: enabled ? context.appInk : context.appSecondaryInk,
                     fontFamily: 'Gilroy',
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
@@ -2462,8 +2038,8 @@ class _EarlyPaymentBenefitOptionSummary extends StatelessWidget {
                           context,
                           option.unavailableReason,
                         ),
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: context.appSecondaryInk,
                     fontFamily: 'Gilroy',
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
@@ -2504,7 +2080,7 @@ class _EarlyPaymentBenefitChoiceTile extends StatelessWidget {
             color: selected
                 ? context.brandPrimary.withValues(alpha: 0.09)
                 : option.available
-                ? const Color(0xFFF8FAFC)
+                ? context.appInset(const Color(0xFFF8FAFC))
                 : const Color(0xFFF1F3F5),
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
@@ -2526,7 +2102,7 @@ class _EarlyPaymentBenefitChoiceTile extends StatelessWidget {
                   _earlyPaymentBenefitIcon(option.type),
                   color: option.available
                       ? context.brandPrimary
-                      : AppColors.textSecondary,
+                      : context.appSecondaryInk,
                 ),
               ),
               const SizedBox(width: 11),
@@ -2536,8 +2112,8 @@ class _EarlyPaymentBenefitChoiceTile extends StatelessWidget {
                   children: [
                     Text(
                       _earlyPaymentBenefitTitle(context, option.type),
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: context.appInk,
                         fontFamily: 'Gilroy',
                         fontSize: 14,
                         fontWeight: FontWeight.w900,
@@ -2551,8 +2127,8 @@ class _EarlyPaymentBenefitChoiceTile extends StatelessWidget {
                               context,
                               option.unavailableReason,
                             ),
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
+                      style: TextStyle(
+                        color: context.appSecondaryInk,
                         fontFamily: 'Gilroy',
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
@@ -2568,7 +2144,7 @@ class _EarlyPaymentBenefitChoiceTile extends StatelessWidget {
                     : Icons.radio_button_off_rounded,
                 color: option.available
                     ? context.brandPrimary
-                    : AppColors.textSecondary,
+                    : context.appSecondaryInk,
               ),
             ],
           ),
@@ -2656,105 +2232,48 @@ String _earlyPaymentUnavailableText(BuildContext context, String? reason) {
   };
 }
 
-class _InvoiceCardStatusPill extends StatelessWidget {
-  final String text;
-  final Color? color;
-
-  const _InvoiceCardStatusPill({required this.text, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = color ?? context.brandPrimary;
-    final isLight = accent.computeLuminance() > 0.58;
-    final bg = isLight
-        ? accent.withValues(alpha: 0.42)
-        : accent.withValues(alpha: 0.12);
-    final textColor = isLight ? AppColors.textPrimary : accent;
-
-    return Container(
-      constraints: const BoxConstraints(minHeight: 26, maxWidth: 96),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: accent.withValues(alpha: 0.20)),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          fontFamily: 'Gilroy',
-          fontSize: 11.6,
-          height: 1,
-          fontWeight: FontWeight.w900,
-          color: textColor,
-          letterSpacing: 0,
-        ),
-      ),
-    );
-  }
-}
-
 class _InvoicePaymentReviewBanner extends StatelessWidget {
   const _InvoicePaymentReviewBanner();
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final (_, ink, fill) = cargoInvoiceStatus(context, 'payment_review');
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
-        color: context.brandPrimary.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: context.brandPrimary.withValues(alpha: 0.16)),
+        color: fill,
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 9,
         children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: context.brandPrimary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Icon(
-              Icons.hourglass_top_rounded,
-              color: context.brandPrimary,
-              size: 18,
-            ),
-          ),
-          const SizedBox(width: 11),
+          Icon(Icons.schedule_rounded, size: 19, color: ink),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
               children: [
                 Text(
-                  tr(context, ru: 'Оплата на проверке', zh: '付款正在审核'),
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 14.5,
-                    height: 1.05,
-                    fontWeight: FontWeight.w900,
+                  tr(context, ru: 'Проверяем оплату', zh: '正在审核付款'),
+                  style: design.text(
+                    15,
+                    FontWeight.w800,
+                    color: ink,
+                    lineHeight: 20,
                   ),
                 ),
-                const SizedBox(height: 6),
                 Text(
                   tr(
                     context,
-                    ru: 'Ваша оплата в обработке. Как только мы подтвердим платёж, статус счёта изменится на «Оплачен».',
-                    zh: '您的付款正在处理中。我们确认付款后，账单状态将变为“已付款”。',
+                    ru: 'Статус обновится после подтверждения платежа.',
+                    zh: '付款确认后将更新状态。',
                   ),
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 12.8,
-                    height: 1.25,
-                    fontWeight: FontWeight.w700,
+                  style: design.text(
+                    13,
+                    FontWeight.w600,
+                    color: design.secondary,
+                    lineHeight: 17,
                   ),
                 ),
               ],
@@ -2791,7 +2310,7 @@ class _InvoiceBankQrRateBanner extends StatelessWidget {
             ),
             child: Icon(
               Icons.currency_exchange_rounded,
-              color: context.brandPrimary,
+              color: context.brandInk,
               size: 18,
             ),
           ),
@@ -2806,8 +2325,8 @@ class _InvoiceBankQrRateBanner extends StatelessWidget {
                     ru: 'Оплата в рублях временно недоступна',
                     zh: '卢布支付暂不可用',
                   ),
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.appInk,
                     fontFamily: 'Gilroy',
                     fontSize: 14.5,
                     height: 1.05,
@@ -2821,8 +2340,8 @@ class _InvoiceBankQrRateBanner extends StatelessWidget {
                     ru: 'Оплатить счёт в рублях можно будет после обновления курса валют на текущий день. Пока можно выбрать оплату через менеджера.',
                     zh: '当天汇率更新后即可使用卢布支付。目前可选择通过经理付款。',
                   ),
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: context.appSecondaryInk,
                     fontFamily: 'Gilroy',
                     fontSize: 12.8,
                     height: 1.25,
@@ -2845,7 +2364,7 @@ class _InvoiceDetailSheet extends ConsumerStatefulWidget {
   final String clientCode;
   final double bonusBalance;
   final double maxBonusPercent;
-  final VoidCallback onPay;
+  final ValueChanged<InvoiceItem> onPay;
   final VoidCallback onBonusApplied;
 
   const _InvoiceDetailSheet({
@@ -2862,10 +2381,32 @@ class _InvoiceDetailSheet extends ConsumerStatefulWidget {
       _InvoiceDetailSheetState();
 }
 
+class _PendingInvoiceBonus {
+  _PendingInvoiceBonus(this.amount, this.previouslyApplied);
+  final double amount;
+  final double previouslyApplied;
+  double? discount;
+  bool accepted = false;
+}
+
+final _pendingInvoiceBonusesProvider =
+    Provider<Map<String, _PendingInvoiceBonus>>((ref) {
+      ref.watch(
+        authProvider.select((state) => (state.clientId, state.userDomain)),
+      );
+      return {};
+    });
+
 class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
+  final _expandedBoxIds = <int>{};
+  final _sheetKey = GlobalKey();
+  final _detailsScroll = ScrollController(keepScrollOffset: false);
   final _bonusKgCtrl = TextEditingController();
   final Map<EarlyPaymentBenefitType, String> _selectionKeys = {};
   bool _isApplyingBonus = false;
+  bool _showingUnknownBonus = false;
+  double? _confirmedBonusDiscount;
+  double? _confirmedBonusBalance;
   bool _isSelectingEarlyPaymentBenefit = false;
   EarlyPaymentBenefit? _selectedBenefitOverride;
   Timer? _earlyPaymentExpiryTimer;
@@ -2882,6 +2423,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
   void dispose() {
     _earlyPaymentExpiryTimer?.cancel();
     _bonusKgCtrl.dispose();
+    _detailsScroll.dispose();
     super.dispose();
   }
 
@@ -3034,17 +2576,17 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
+      barrierColor: cargoPaymentScrim,
+      backdropBlurSigma: 6,
+      mobileBorderRadius: cargoPaymentRadius,
       builder: (sheetContext) {
         _benefitChoiceNavigator = Navigator.of(sheetContext);
         return StatefulBuilder(
-          builder: (sheetContext, setSheetState) => _InvoiceSheetSurface(
-            icon: Icons.card_giftcard_rounded,
-            title: tr(sheetContext, ru: 'Выберите бонус', zh: '选择优惠'),
-            subtitle: tr(
+          builder: (sheetContext, setSheetState) => CargoPaymentSheet(
+            title: tr(
               sheetContext,
               ru: 'Один бонус за быструю оплату',
-              zh: '快速付款可选一项优惠',
+              zh: '选择一项提前付款优惠',
             ),
             footer: _InvoicePrimaryButton(
               label: _isSelectingEarlyPaymentBenefit
@@ -3086,6 +2628,10 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
   }
 
   Future<void> _openInvoicePayment() async {
+    if (_isApplyingBonus ||
+        ref.read(_pendingInvoiceBonusesProvider).containsKey(widget.item.id)) {
+      return;
+    }
     final item = _currentItem;
     final paymentOwner = ref.read(authProvider);
     final ownerKey = (
@@ -3178,13 +2724,20 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
             isScrollControlled: true,
             useSafeArea: true,
             backgroundColor: Colors.transparent,
-            builder: (_) => InvoicePaymentMethodSheet(invoiceId: item.id),
+            barrierColor: cargoPaymentScrim,
+            backdropBlurSigma: 6,
+            mobileBorderRadius: cargoPaymentRadius,
+            builder: (_) => InvoicePaymentMethodSheet(
+              invoiceId: item.id,
+              invoiceNumber: item.invoiceNumber,
+              amountUsd: _formatUsdAmount(item.totalCostUsd),
+            ),
           );
       resume = null;
       if (!mounted || !sameOwner() || selection == null) return;
       _invalidateInvoiceData();
       if (selection.method == 'manager') {
-        widget.onPay();
+        widget.onPay(_currentItem);
         return;
       }
       var changeRequested = false;
@@ -3194,7 +2747,9 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
         isScrollControlled: true,
         useSafeArea: true,
         backgroundColor: Colors.transparent,
-        barrierColor: Colors.black.withValues(alpha: 0.22),
+        barrierColor: cargoPaymentScrim,
+        backdropBlurSigma: 6,
+        mobileBorderRadius: cargoPaymentRadius,
         builder: (paymentContext) => BankQrPaymentSheet(
           invoiceId: item.id,
           invoiceNumber: item.invoiceNumber,
@@ -3241,113 +2796,303 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
     return false;
   }
 
-  List<PhotoItem> _scalePhotoItems(InvoiceItem item) {
-    final date = item.updatedAt ?? item.createdAt ?? DateTime.now();
-    return item.scalePhotoUrls
-        .map((url) => PhotoItem(url: ApiConfig.getMediaUrl(url), date: date))
-        .toList(growable: false);
-  }
-
-  void _openScalePhoto(InvoiceItem item, int index) {
-    final photos = _scalePhotoItems(item);
+  void _openInvoicePhotos(
+    InvoiceItem item,
+    List<String> urls,
+    int index,
+    String title,
+  ) {
+    final photos = [
+      for (final url in urls)
+        PhotoItem(
+          url: ApiConfig.getMediaUrl(url),
+          date: item.updatedAt ?? item.createdAt ?? DateTime.now(),
+        ),
+    ];
     if (index < 0 || index >= photos.length) return;
 
-    Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
-        builder: (_) => PhotoViewerScreen(
-          item: photos[index],
-          allPhotos: photos,
-          initialIndex: index,
-        ),
-      ),
-    );
-  }
-
-  void _openWaybillPhoto(InvoiceItem item) {
-    final url = item.tkWaybillPhotoUrl;
-    if (url == null || url.isEmpty) return;
-
-    final photo = PhotoItem(
-      url: ApiConfig.getMediaUrl(url),
-      date: item.updatedAt ?? item.createdAt ?? DateTime.now(),
-    );
-
-    Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute<void>(
-        fullscreenDialog: true,
-        builder: (_) =>
-            PhotoViewerScreen(item: photo, allPhotos: [photo], initialIndex: 0),
-      ),
+    PhotoViewerScreen.openFullscreen(
+      context,
+      item: photos[index],
+      gallery: photos,
+      initialIndex: index,
+      title: title,
     );
   }
 
   void _showInvoiceStatusTimeline(List<InvoiceStatus> statuses) {
     final item = _currentItem;
-    showStatusTimelineSheet(
+    final history = [...item.statusHistory]
+      ..sort(
+        (a, b) =>
+            (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)),
+      );
+    if (history.isEmpty) {
+      history.add(
+        StatusTimelineEntry(
+          statusCode: item.status,
+          createdAt: item.updatedAt ?? item.createdAt,
+        ),
+      );
+    }
+    final design = CargoDesign(context);
+    showBlurredModalBottomSheet<void>(
       context: context,
-      title: 'Статус счёта',
-      currentStatusCode: item.status,
-      currentStatusName: item.statusName ?? item.status,
-      currentStatusColor: _parseHexColor(item.statusColor),
-      history: item.statusHistory,
-      statuses: _invoiceTimelineStatuses(statuses),
+      useRootNavigator: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: cargoPaymentScrim,
+      mobileBorderRadius: cargoPaymentRadius,
+      backdropBlurSigma: 6,
+      builder: (sheetContext) => CargoPaymentSheet(
+        title: tr(context, ru: 'История статусов', zh: '状态记录'),
+        subtitle: item.invoiceNumber,
+        footer: _InvoiceSecondaryButton(
+          label: tr(context, ru: 'К счёту', zh: '返回账单'),
+          onTap: () => Navigator.of(sheetContext).pop(),
+        ),
+        child: Container(
+          decoration: design.box(color: cargoInvoiceInset(context), radius: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 3),
+          child: Column(
+            children: [
+              for (var i = 0; i < history.length; i++) ...[
+                if (i > 0) Divider(height: 1, color: design.border),
+                _buildHistoryRow(history[i], statuses),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHistoryRow(
+    StatusTimelineEntry event,
+    List<InvoiceStatus> statuses,
+  ) {
+    final design = CargoDesign(context);
+    final configuredName = statuses
+        .where((status) => status.code == event.statusCode)
+        .firstOrNull
+        ?.nameRu;
+    final (title, color, _) = cargoInvoiceStatus(
+      context,
+      event.statusCode,
+      fallback: configuredName,
+    );
+    final date = event.createdAt?.toLocal();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      child: Row(
+        spacing: 8,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            child: const SizedBox.square(dimension: 8),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: design.text(
+                    15,
+                    FontWeight.w800,
+                    color: color,
+                    lineHeight: 19,
+                  ),
+                ),
+                if (event.description case final description?
+                    when description.trim().isNotEmpty)
+                  Text(
+                    description,
+                    style: design.text(
+                      12,
+                      FontWeight.w600,
+                      color: design.secondary,
+                      lineHeight: 17,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (date != null)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 110),
+              child: Text(
+                DateFormat(
+                  'dd MMM · HH:mm',
+                  isZh(context) ? 'zh' : 'ru',
+                ).format(date),
+                textAlign: TextAlign.right,
+                style: design.text(
+                  12,
+                  FontWeight.w700,
+                  color: design.secondary,
+                  lineHeight: 17,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  double get _enteredBonus =>
+      double.tryParse(_bonusKgCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+
+  double _bonusLimit(InvoiceItem item, double balance, double percent) {
+    final remaining = item.weight * (percent / 100) - item.bonusKgApplied;
+    final available = max(0.0, min(balance, remaining));
+    return ((available * 100) + 1e-8).floor() / 100;
+  }
+
+  void _showBonusToast(String title, {String? message, bool isError = false}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final frame = _sheetKey.currentContext?.findRenderObject();
+      final top = frame is RenderBox
+          ? frame.localToGlobal(Offset.zero).dy
+          : 0.0;
+      final height = MediaQuery.sizeOf(context).height;
+      final inset = top >= MediaQuery.viewPaddingOf(context).top + 86
+          ? height - top + 13
+          : null;
+      AppToast.showCargo(
+        context,
+        title,
+        message: message,
+        isError: isError,
+        bottomInset: inset,
+      );
+    });
+  }
+
+  void _showBonusError([DioException? error]) {
+    final status = error?.response?.statusCode;
+    _showBonusToast(
+      tr(context, ru: 'Не удалось применить бонусы', zh: '无法抵扣奖励'),
+      message: status == 401 || status == 403
+          ? ErrorUtils.getErrorInfo(error).getMessage(context)
+          : tr(context, ru: 'Попробуйте ещё раз.', zh: '请重试。'),
+      isError: true,
     );
   }
 
   Future<void> _applyBonusKg() async {
+    if (_isApplyingBonus) return;
+    final pending = ref.read(_pendingInvoiceBonusesProvider);
     final item = _currentItem;
-    final kg = double.tryParse(_bonusKgCtrl.text.replaceAll(',', '.'));
-    if (kg == null || kg <= 0) return;
+    final kg = _enteredBonus;
+    final current = ref.read(referralProvider).asData?.value;
+    final balance = current?.referralKgBalance ?? widget.bonusBalance;
+    final percent = current?.maxBonusPercent ?? widget.maxBonusPercent;
+    if (pending.containsKey(item.id) ||
+        item.status.toLowerCase() != 'unpaid' ||
+        item.bonusKgApplied > 0 ||
+        !kg.isFinite ||
+        kg <= 0 ||
+        kg > _bonusLimit(item, balance, percent)) {
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (_detailsScroll.hasClients) _detailsScroll.jumpTo(0);
+    final operation = _PendingInvoiceBonus(kg, item.bonusKgApplied);
+    pending[item.id] = operation;
+    setState(() {
+      _isApplyingBonus = true;
+      _showingUnknownBonus = false;
+    });
 
-    final maxKg = (item.weight * widget.maxBonusPercent / 100).clamp(
-      0.0,
-      widget.bonusBalance,
-    );
-    if (kg > maxKg) {
-      AppToast.showFromSnackBar(
-        context,
-        SnackBar(
-          content: Text('Максимум: ${maxKg.toStringAsFixed(2)} кг'),
-          backgroundColor: Colors.red.shade600,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    try {
+      final response = await ref
+          .read(apiClientProvider)
+          .postOnce<Map<String, dynamic>>(
+            '/client/invoices/${item.id}/apply-bonus',
+            data: {'bonusKg': kg},
+          );
+      operation.accepted = true;
+      final data = response.data?['data'];
+      if (data is Map && data['discountUsd'] is num) {
+        operation.discount = (data['discountUsd'] as num).toDouble();
+      }
+      if (mounted) await _checkBonusStatus(operation);
+    } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      final definitiveFailure =
+          error.type == DioExceptionType.connectionError ||
+          error.type == DioExceptionType.connectionTimeout ||
+          (status != null && status >= 400 && status < 500 && status != 408);
+      if (!operation.accepted && definitiveFailure) {
+        pending.remove(item.id);
+        if (mounted) _showBonusError(error);
+      } else if (!operation.accepted &&
+          status != null &&
+          status >= 500 &&
+          mounted) {
+        try {
+          await _checkBonusStatus(operation);
+        } catch (_) {
+          // The outcome remains unknown if the read fails.
+        }
+      }
+    } catch (_) {
+      // Keep the operation available for verification after a lost response.
+    } finally {
+      if (mounted) setState(() => _isApplyingBonus = false);
+    }
+  }
+
+  Future<void> _checkBonusStatus(_PendingInvoiceBonus operation) async {
+    final id = widget.item.id;
+    final pending = ref.read(_pendingInvoiceBonusesProvider);
+    final invoice = await ref.refresh(invoiceByIdProvider(id).future);
+    if (!mounted ||
+        invoice == null ||
+        invoice.id != id ||
+        pending[id] != operation) {
       return;
     }
 
-    setState(() => _isApplyingBonus = true);
+    if (invoice.bonusKgApplied <= operation.previouslyApplied) {
+      if (operation.accepted) return;
+      pending.remove(id);
+      _showBonusError();
+      return;
+    }
+    final applied = invoice.bonusKgApplied - operation.previouslyApplied;
+    final previousBalance =
+        ref.read(referralProvider).asData?.value.referralKgBalance ??
+        widget.bonusBalance;
+    final discount = operation.discount;
+    _confirmedBonusDiscount = discount;
+    _confirmedBonusBalance = max(0.0, previousBalance - applied);
+    pending.remove(id);
+    if (_detailsScroll.hasClients) _detailsScroll.jumpTo(0);
+    _bonusKgCtrl.clear();
+    widget.onBonusApplied();
+    _showBonusToast(
+      tr(
+        context,
+        ru: 'Списано ${invoiceBonusNumber(context, applied)} бонусных кг',
+        zh: '已抵扣 ${invoiceBonusKg(context, applied)}奖励',
+      ),
+    );
+  }
+
+  Future<void> _verifyBonus(_PendingInvoiceBonus operation) async {
+    if (_isApplyingBonus) return;
+    setState(() {
+      _isApplyingBonus = true;
+      _showingUnknownBonus = true;
+    });
     try {
-      final api = ref.read(apiClientProvider);
-      await api.post(
-        '/client/invoices/${item.id}/apply-bonus',
-        data: {'bonusKg': kg},
-      );
-      _bonusKgCtrl.selection = const TextSelection.collapsed(offset: 0);
-      _bonusKgCtrl.clear();
-      widget.onBonusApplied();
-      if (mounted) {
-        AppToast.showFromSnackBar(
-          context,
-          SnackBar(
-            content: Text('Применено ${kg.toStringAsFixed(2)} бонусных кг'),
-            backgroundColor: Colors.green.shade600,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-        Navigator.pop(context);
-      }
+      await _checkBonusStatus(operation);
     } catch (_) {
-      if (mounted) {
-        AppToast.showFromSnackBar(
-          context,
-          const SnackBar(
-            content: Text('Ошибка применения бонуса'),
-            backgroundColor: Colors.red,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
+      // Keep the check action available after a failed read.
     } finally {
       if (mounted) setState(() => _isApplyingBonus = false);
     }
@@ -3355,36 +3100,99 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final item =
-        ref.watch(invoiceByIdProvider(widget.item.id)).asData?.value ??
-        widget.item;
+    final pending = ref.watch(_pendingInvoiceBonusesProvider)[widget.item.id];
+    if (pending != null && (!_isApplyingBonus || _showingUnknownBonus)) {
+      return _buildUnknownBonus(pending);
+    }
+    final details = ref.watch(invoiceByIdProvider(widget.item.id));
+    final complete = details.asData?.value;
+    if (complete == null && widget.item.detailRequired) {
+      return CargoPaymentSheet(
+        title: tr(
+          context,
+          ru: 'Счёт ${widget.item.invoiceNumber}',
+          zh: '账单 ${widget.item.invoiceNumber}',
+        ),
+        child: details.isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : Column(
+                children: [
+                  Text(
+                    tr(
+                      context,
+                      ru: 'Не удалось загрузить детали счёта.',
+                      zh: '账单详情加载失败。',
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () =>
+                        ref.invalidate(invoiceByIdProvider(widget.item.id)),
+                    child: Text(tr(context, ru: 'Повторить', zh: '重试')),
+                  ),
+                ],
+              ),
+      );
+    }
+    final item = complete ?? widget.item;
     final operatorsSleeping = paymentOperatorStatusOrWorking(
       ref.watch(paymentOperatorStatusProvider),
     ).sleeping;
-    final df = DateFormat('dd MMM yyyy', 'ru');
-    final statusColor = _parseHexColor(item.statusColor);
+    final df = DateFormat('dd MMM yyyy', isZh(context) ? 'zh' : 'ru');
+    final status = cargoInvoiceStatus(
+      context,
+      item.status,
+      fallback: item.statusName,
+      fallbackColor: _parseHexColor(item.statusColor),
+    );
     final invoiceStatuses =
         ref.watch(invoiceStatusesProvider).asData?.value ??
         const <InvoiceStatus>[];
-    final pricePerKg = item.clientPricePerKg ?? item.tariffBaseCost ?? 0;
-    final maxKg = (item.weight * widget.maxBonusPercent / 100).clamp(
-      0.0,
-      widget.bonusBalance,
+    final referral = ref.watch(referralProvider).asData?.value;
+    final balance =
+        referral?.referralKgBalance ??
+        _confirmedBonusBalance ??
+        widget.bonusBalance;
+    final maxKg = _bonusLimit(
+      item,
+      balance,
+      referral?.maxBonusPercent ?? widget.maxBonusPercent,
     );
-    final enteredKg =
-        double.tryParse(_bonusKgCtrl.text.replaceAll(',', '.')) ?? 0;
-    final bonusDiscount = (enteredKg * pricePerKg).clamp(
-      0.0,
-      item.totalCostUsd,
-    );
+    final pricePerKg = item.bonusPricePerKg;
+    final enteredKg = _enteredBonus;
+    final bonusDiscount = pricePerKg > 0
+        ? ((item.bonusKgApplied > 0 ? item.bonusKgApplied : enteredKg) *
+                      pricePerKg *
+                      100)
+                  .round() /
+              100
+        : null;
     final isPaymentReview = item.status.toLowerCase() == 'payment_review';
     final paymentSummary = item.paymentSummary;
     final isUnpaid = _isInvoiceUnpaid(item);
     final canOpenPayment = canOpenInvoicePayment(item);
+    final paymentLabel = paymentSummary?.isPartial == true
+        ? tr(context, ru: 'Доплатить', zh: '补付款项')
+        : tr(context, ru: 'Оплатить', zh: '付款');
+    final packagingBreakdown = item.packagingBreakdown;
     final earlyPaymentBenefit = _benefitFor(item);
     _scheduleBenefitExpiry(earlyPaymentBenefit);
     final showBonusSection =
-        isUnpaid && widget.bonusBalance > 0 && pricePerKg > 0;
+        item.bonusKgApplied > 0 ||
+        (item.status.toLowerCase() == 'unpaid' &&
+            balance > 0 &&
+            pricePerKg > 0);
+    final compactBonus = showBonusSection && canOpenPayment;
+    final previewHeight = item.bonusKgApplied > 0
+        ? 181.0
+        : enteredKg > maxKg
+        ? 291.0
+        : enteredKg > 0 && bonusDiscount != null
+        ? 330.0
+        : 269.0;
+    final previewTextScale = MediaQuery.textScalerOf(context).scale(15) / 15;
+    final bonusViewport =
+        previewHeight * max(1.0, previewTextScale) +
+        (MediaQuery.sizeOf(context).width < 360 && enteredKg > maxKg ? 17 : 0);
     final showBankQrRateBanner =
         isUnpaid &&
         !item.bankQrPaymentAvailable &&
@@ -3392,587 +3200,815 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
             item.bankQrPaymentUnavailableReason == 'no_rate' ||
             item.bankQrPaymentUnavailableReason == 'rate_invalid');
 
-    return GestureDetector(
-      onTap: () => FocusScope.of(context).unfocus(),
-      child: _InvoiceSheetSurface(
-        icon: Icons.receipt_long_rounded,
-        title: 'Счёт ${item.invoiceNumber}',
-        subtitle: 'Разбивка суммы и данные для оплаты',
-        keyboardAware: true,
-        pinnedChild: _InvoiceDetailSummaryCard(item: item),
-        footer: canOpenPayment
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (operatorsSleeping) ...[
-                    const TrainingTarget(
-                      id: 'invoice.pay.unavailable',
-                      child: PaymentOperatorSleepingNotice(compact: true),
-                    ),
-                    const SizedBox(height: 8),
-                    _InvoiceSecondaryButton(
-                      label: tr(context, ru: 'Закрыть', zh: '关闭'),
-                      onTap: () => Navigator.of(context).pop(),
-                    ),
-                  ] else ...[
-                    TrainingTarget(
-                      id: 'invoice.pay',
-                      child: _InvoicePrimaryButton(
-                        label: tr(
-                          context,
-                          ru: paymentSummary?.isPartial == true
-                              ? 'Доплатить'
-                              : 'Оплатить',
-                          zh: paymentSummary?.isPartial == true ? '补付款项' : '付款',
-                        ),
-                        icon: Icons.payments_rounded,
-                        onTap: _openInvoicePayment,
+    return PopScope(
+      canPop: !_isApplyingBonus,
+      child: GestureDetector(
+        onTap: () => FocusScope.of(context).unfocus(),
+        child: CargoPaymentSheet(
+          key: _sheetKey,
+          compact: compactBonus,
+          bodyPreviewHeight: compactBonus ? bonusViewport : null,
+          bodyController: _detailsScroll,
+          title: tr(
+            context,
+            ru: 'Счёт ${item.invoiceNumber}',
+            zh: '账单 ${item.invoiceNumber}',
+          ),
+          trailing: compactBonus
+              ? null
+              : CargoInvoiceStatus(status, filled: true),
+          handle: Center(
+            child: SizedBox(
+              width: 42,
+              child: TrainingTarget(
+                id: 'invoice.sheet.dismiss',
+                onActivate: _isApplyingBonus
+                    ? null
+                    : () => Navigator.of(context).pop(),
+                child: CargoSheetHandle(bottom: compactBonus ? 14 : 10),
+              ),
+            ),
+          ),
+          keyboardAware: true,
+          summary: compactBonus
+              ? TrainingTarget(
+                  id: 'invoice.amount',
+                  child: InvoiceBonusPayable(
+                    amount: _formatUsdAmount(item.totalCostUsd),
+                  ),
+                )
+              : _InvoiceDetailSummaryCard(item: item, payable: canOpenPayment),
+          footer: canOpenPayment
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (operatorsSleeping) ...[
+                      const TrainingTarget(
+                        id: 'invoice.pay.unavailable',
+                        child: PaymentOperatorSleepingNotice(compact: true),
                       ),
-                    ),
+                      const SizedBox(height: 8),
+                      _InvoiceSecondaryButton(
+                        label: tr(context, ru: 'Закрыть', zh: '关闭'),
+                        onTap: () => Navigator.of(context).pop(),
+                      ),
+                    ] else ...[
+                      TrainingTarget(
+                        id: 'invoice.pay',
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: showBonusSection
+                              ? ReferralAction(
+                                  label: paymentLabel,
+                                  icon: 'invoiceWallet',
+                                  primary:
+                                      item.bonusKgApplied > 0 ||
+                                      enteredKg <= 0 ||
+                                      enteredKg > maxKg ||
+                                      _isApplyingBonus,
+                                  onPressed: _isApplyingBonus
+                                      ? null
+                                      : _openInvoicePayment,
+                                )
+                              : _InvoicePrimaryButton(
+                                  label: paymentLabel,
+                                  cargoIcon: 'invoiceWallet',
+                                  onTap: _openInvoicePayment,
+                                ),
+                        ),
+                      ),
+                    ],
                   ],
+                )
+              : _InvoiceSecondaryButton(
+                  label: 'Закрыть',
+                  onTap: () => Navigator.of(context).pop(),
+                ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showBonusSection) ...[
+                InvoiceBonusPanel(
+                  controller: _bonusKgCtrl,
+                  balance: balance,
+                  limit: maxKg,
+                  entered: enteredKg,
+                  applied: item.bonusKgApplied,
+                  discount: _confirmedBonusDiscount ?? bonusDiscount,
+                  busy: _isApplyingBonus,
+                  onChanged: () => setState(() {}),
+                  onApply: _applyBonusKg,
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (compactBonus) ...[
+                CargoInvoiceStatus(status, filled: true),
+                const SizedBox(height: 8),
+                _InvoiceDetailSummaryCard(
+                  item: item,
+                  payable: canOpenPayment,
+                  showUsd: false,
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (earlyPaymentBenefit != null) ...[
+                EarlyPaymentBenefitCard(
+                  benefit: earlyPaymentBenefit,
+                  selecting: _isSelectingEarlyPaymentBenefit,
+                  onChoose: earlyPaymentBenefit.canSelect
+                      ? () =>
+                            _showEarlyPaymentBenefitChoice(earlyPaymentBenefit)
+                      : null,
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (isPaymentReview) ...[
+                const _InvoicePaymentReviewBanner(),
+                const SizedBox(height: 12),
+              ],
+              if (showBankQrRateBanner) ...[
+                const _InvoiceBankQrRateBanner(),
+                const SizedBox(height: 12),
+              ],
+              if (paymentSummary != null && paymentSummary.isPartial) ...[
+                ClientPaymentSummaryPanel(
+                  summary: paymentSummary,
+                  terminalRefund: const {
+                    'cancelled',
+                    'refunded',
+                  }.contains(item.status.toLowerCase()),
+                ),
+                const SizedBox(height: 12),
+              ],
+              _buildSection(tr(context, ru: 'Данные счёта', zh: '账单信息'), [
+                if (item.createdAt != null)
+                  _buildInfoRow(
+                    context,
+                    'Дата выставления',
+                    df.format(item.createdAt!),
+                  ),
+                if (item.paidAt != null)
+                  _buildInfoRow(
+                    context,
+                    'Дата оплаты',
+                    df.format(item.paidAt!),
+                  ),
+                if (item.arrivalDate != null)
+                  _buildInfoRow(
+                    context,
+                    'Дата прибытия',
+                    df.format(item.arrivalDate!),
+                  ),
+                if (item.arrivalMarket != null &&
+                    item.arrivalMarket!.isNotEmpty)
+                  _buildInfoRow(
+                    context,
+                    'Рынок прибытия',
+                    _localizeMarket(item.arrivalMarket!),
+                  ),
+                _buildStatusInfoRow(
+                  context,
+                  onTap: () => _showInvoiceStatusTimeline(invoiceStatuses),
+                ),
+              ]),
+              if (int.tryParse(item.id) case final invoiceId?)
+                ClientCarrierTrackingPanel(
+                  target: (assemblyId: null, invoiceId: invoiceId),
+                  boxes: item.boxes,
+                ),
+              const SizedBox(height: 12),
+              _buildSection(tr(context, ru: 'Курсы по счёту', zh: '账单汇率'), [
+                if (item.clientRubRate != null)
+                  _buildInfoRow(
+                    context,
+                    tr(context, ru: 'Доллар / рубль', zh: '美元 / 卢布'),
+                    '1 \$ = ${_formatInvoiceAmount(item.clientRubRate!)} ₽',
+                  ),
+                if (item.clientCnyRubRate != null)
+                  _buildInfoRow(
+                    context,
+                    tr(context, ru: 'Юань / рубль', zh: '人民币 / 卢布'),
+                    "1 ¥ = ${NumberFormat.decimalPatternDigits(locale: 'ru', decimalDigits: 4).format(item.clientCnyRubRate!)} ₽",
+                  )
+                else if (item.clientYuanRate != null)
+                  _buildInfoRow(
+                    context,
+                    'Курс \$/юань',
+                    item.clientYuanRate!.toStringAsFixed(4),
+                  ),
+              ]),
+              const SizedBox(height: 12),
+              if (item.totalTracks > 0 ||
+                  item.assemblyIds.isNotEmpty ||
+                  item.placesCount > 0 ||
+                  item.weight > 0 ||
+                  item.volume > 0)
+                _buildCargoSummary(item),
+              if (item.boxes.isNotEmpty || item.scalePhotoUrls.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _buildBoxesSection(item, packagingBreakdown),
+              ],
+              const SizedBox(height: 12),
+              _buildSection(
+                tr(context, ru: 'Расчёт суммы', zh: '费用计算'),
+                [
+                  if (item.tariffName case final tariff? when tariff.isNotEmpty)
+                    _buildInfoRow(
+                      context,
+                      tr(context, ru: 'Тариф', zh: '费率'),
+                      tariff,
+                    ),
+                  if (item.clientPricePerKg != null &&
+                      item.clientPricePerKg! > 0)
+                    _buildInfoRow(
+                      context,
+                      tr(context, ru: 'Тариф за кг', zh: '每公斤费率'),
+                      '${_formatUsdAmount(item.clientPricePerKg!)} / ${tr(context, ru: 'кг', zh: '公斤')}',
+                    ),
+                  if (item.packagingSurchargePerKg > 0)
+                    _buildPackagingSurchargeBlock(context, item),
+                  if (item.photoReportCoefficient != null &&
+                      item.photoReportCoefficient! > 1.0)
+                    _buildInfoRow(
+                      context,
+                      'Коэфф. фото',
+                      '×${item.photoReportCoefficient!.toStringAsFixed(2)}',
+                    ),
+                  if (item.clientPricePerKgWithPhoto != null &&
+                      item.clientPricePerKgWithPhoto! > 0 &&
+                      item.clientPricePerKgWithPhoto != item.clientPricePerKg)
+                    _buildInfoRow(
+                      context,
+                      'Итоговый тариф',
+                      '\$${item.clientPricePerKgWithPhoto!.toStringAsFixed(2)}/кг',
+                    ),
+                  if (item.shippingCost != null && item.shippingCost! > 0)
+                    _buildInfoRow(
+                      context,
+                      tr(context, ru: 'Доставка по тарифу', zh: '运费'),
+                      _formatUsdAmount(item.shippingCost!),
+                    ),
+                  if (item.photoReportCostUsd > 0)
+                    _buildInfoRow(
+                      context,
+                      tr(context, ru: 'Фотоотчёты, итог', zh: '拍照报告合计'),
+                      _formatUsdAmount(item.photoReportCostUsd),
+                    ),
+                  for (final charge in item.photoReportCharges)
+                    _buildInfoRow(
+                      context,
+                      tr(
+                        context,
+                        ru: 'Фотоотчёт · ${charge.trackNumber}',
+                        zh: '拍照报告 · ${charge.trackNumber}',
+                      ),
+                      _formatUsdAmount(charge.amountUsd),
+                    ),
+                  if (item.transshipmentCost != null &&
+                      item.transshipmentCost! > 0)
+                    _buildInfoRow(
+                      context,
+                      tr(context, ru: 'Разгрузка', zh: '卸货'),
+                      _formatUsdAmount(item.transshipmentCost!),
+                    ),
+                  ..._buildInvoicePackagingRows(item, packagingBreakdown),
+                  if (item.insuranceCostClient != null &&
+                      item.insuranceCostClient! > 0)
+                    _buildInfoRow(
+                      context,
+                      tr(context, ru: 'Страховка', zh: '保险'),
+                      _formatUsdAmount(item.insuranceCostClient!),
+                    )
+                  else if (item.insuranceCost != null &&
+                      item.insuranceCost! > 0)
+                    _buildInfoRow(
+                      context,
+                      tr(context, ru: 'Страховка', zh: '保险'),
+                      _formatUsdAmount(item.insuranceCost!),
+                    ),
+                  if (item.discountAmount != null && item.discountAmount! > 0)
+                    _buildInfoRow(
+                      context,
+                      'Скидка',
+                      '−\$${item.discountAmount!.toStringAsFixed(2)}',
+                    ),
+                  if (item.bonusKgApplied > 0)
+                    _buildInfoRow(
+                      context,
+                      'Бонусные кг',
+                      '−${item.bonusKgApplied.toStringAsFixed(2)} кг',
+                    ),
                 ],
-              )
-            : _InvoiceSecondaryButton(
-                label: 'Закрыть',
-                onTap: () => Navigator.of(context).pop(),
+                total: _formatUsdAmount(item.totalCostUsd),
               ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (earlyPaymentBenefit != null) ...[
-              EarlyPaymentBenefitCard(
-                benefit: earlyPaymentBenefit,
-                selecting: _isSelectingEarlyPaymentBenefit,
-                onChoose: earlyPaymentBenefit.canSelect
-                    ? () => _showEarlyPaymentBenefitChoice(earlyPaymentBenefit)
-                    : null,
-              ),
-              const SizedBox(height: 12),
+              if (item.tkWaybillPhotoUrl != null) ...[
+                const SizedBox(height: 12),
+                _buildMediaSection(item),
+              ],
             ],
-            if (isPaymentReview) ...[
-              const _InvoicePaymentReviewBanner(),
-              const SizedBox(height: 12),
-            ],
-            if (showBankQrRateBanner) ...[
-              const _InvoiceBankQrRateBanner(),
-              const SizedBox(height: 12),
-            ],
-            if (const {
-              'bank_qr',
-              'usdt_trc20',
-              'alipay',
-              'manager',
-            }.contains(item.paymentMethod)) ...[
-              _InvoiceSectionCard(
-                icon: Icons.payments_rounded,
-                title: tr(context, ru: 'Способ оплаты', zh: '付款方式'),
-                child: Text(
-                  invoicePaymentMethodLabel(
-                    context,
-                    item.paymentMethod!,
-                    action: false,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            if (paymentSummary != null && paymentSummary.isPartial) ...[
-              ClientPaymentSummaryPanel(
-                summary: paymentSummary,
-                terminalRefund: const {
-                  'cancelled',
-                  'refunded',
-                }.contains(item.status.toLowerCase()),
-              ),
-              const SizedBox(height: 12),
-            ],
-            if (int.tryParse(item.id) case final invoiceId?)
-              ClientCarrierTrackingPanel(
-                target: (assemblyId: null, invoiceId: invoiceId),
-                boxes: item.boxes,
-                sectionBuilder: (context, child) => _InvoiceSectionCard(
-                  icon: Icons.local_shipping_outlined,
-                  title: tr(context, ru: 'Движение груза', zh: '货物运输动态'),
-                  child: child,
-                ),
-              ),
-            _buildSection('Курсы', [
-              if (item.clientRubRate != null)
-                _buildInfoRow(
-                  context,
-                  'Курс \$/рубль',
-                  item.clientRubRate!.toStringAsFixed(2),
-                ),
-              if (item.clientCnyRubRate != null)
-                _buildInfoRow(
-                  context,
-                  'Курс юань/рубль',
-                  item.clientCnyRubRate!.toStringAsFixed(4),
-                )
-              else if (item.clientYuanRate != null)
-                _buildInfoRow(
-                  context,
-                  'Курс \$/юань',
-                  item.clientYuanRate!.toStringAsFixed(4),
-                ),
-            ], icon: Icons.currency_exchange_rounded),
-            const SizedBox(height: 12),
-            _buildSection('Данные счёта', [
-              _buildStatusInfoRow(
-                context,
-                item: item,
-                statusColor: statusColor,
-                onTap: () => _showInvoiceStatusTimeline(invoiceStatuses),
-              ),
-              if (item.createdAt != null)
-                _buildInfoRow(
-                  context,
-                  'Дата выставления',
-                  df.format(item.createdAt!),
-                ),
-              if (item.paidAt != null)
-                _buildInfoRow(context, 'Дата оплаты', df.format(item.paidAt!)),
-              if (item.arrivalDate != null)
-                _buildInfoRow(
-                  context,
-                  'Дата прибытия',
-                  df.format(item.arrivalDate!),
-                ),
-              if (item.arrivalMarket != null && item.arrivalMarket!.isNotEmpty)
-                _buildInfoRow(
-                  context,
-                  'Рынок прибытия',
-                  _localizeMarket(item.arrivalMarket!),
-                ),
-            ], icon: Icons.receipt_long_rounded),
-            const SizedBox(height: 12),
-            _buildSection('Груз', [
-              if (item.totalTracks > 0)
-                _buildInfoRow(
-                  context,
-                  'Количество трек-номеров',
-                  '${item.totalTracks}',
-                ),
-              if (item.placesCount > 0)
-                _buildInfoRow(
-                  context,
-                  'Количество мест',
-                  '${item.placesCount}',
-                ),
-              if (item.weight > 0)
-                _buildInfoRow(
-                  context,
-                  'Вес',
-                  '${item.weight.toStringAsFixed(2)} кг',
-                ),
-              if (item.volume > 0)
-                _buildInfoRow(
-                  context,
-                  'Объём',
-                  '${item.volume.toStringAsFixed(3)} м³',
-                ),
-              if (item.weight > 0 && item.volume > 0)
-                _buildInfoRow(
-                  context,
-                  'Плотность',
-                  '${(item.weight / item.volume).toStringAsFixed(2)} кг/м³',
-                ),
-            ], icon: Icons.inventory_2_rounded),
-            if (item.boxes.isNotEmpty || item.scalePhotoUrls.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              _buildBoxesSection(item),
-            ],
-            const SizedBox(height: 12),
-            _buildSection('Расчёт суммы', [
-              if (item.clientPricePerKg != null && item.clientPricePerKg! > 0)
-                _buildInfoRow(
-                  context,
-                  'Тариф за кг',
-                  '\$${item.clientPricePerKg!.toStringAsFixed(2)}/кг',
-                ),
-              if (item.packagingSurchargePerKg > 0)
-                _buildPackagingSurchargeBlock(context, item),
-              if (item.photoReportCoefficient != null &&
-                  item.photoReportCoefficient! > 1.0)
-                _buildInfoRow(
-                  context,
-                  'Коэфф. фото',
-                  '×${item.photoReportCoefficient!.toStringAsFixed(2)}',
-                ),
-              if (item.clientPricePerKgWithPhoto != null &&
-                  item.clientPricePerKgWithPhoto! > 0 &&
-                  item.clientPricePerKgWithPhoto != item.clientPricePerKg)
-                _buildInfoRow(
-                  context,
-                  'Итоговый тариф',
-                  '\$${item.clientPricePerKgWithPhoto!.toStringAsFixed(2)}/кг',
-                ),
-              if (item.shippingCost != null && item.shippingCost! > 0)
-                _buildInfoRow(
-                  context,
-                  'Доставка по тарифу',
-                  '\$${item.shippingCost!.toStringAsFixed(2)}',
-                ),
-              if (item.photoReportCostUsd > 0)
-                _buildInfoRow(
-                  context,
-                  tr(context, ru: 'Фотоотчёты, итог', zh: '拍照报告合计'),
-                  '\$${item.photoReportCostUsd.toStringAsFixed(2)}',
-                ),
-              for (final charge in item.photoReportCharges)
-                _buildInfoRow(
-                  context,
-                  tr(
-                    context,
-                    ru: 'Фотоотчёт · ${charge.trackNumber}',
-                    zh: '拍照报告 · ${charge.trackNumber}',
-                  ),
-                  '\$${charge.amountUsd.toStringAsFixed(2)}',
-                ),
-              if (item.transshipmentCost != null && item.transshipmentCost! > 0)
-                _buildInfoRow(
-                  context,
-                  'Разгрузка',
-                  '\$${item.transshipmentCost!.toStringAsFixed(2)}',
-                ),
-              if (item.hasDetailedPackagingUsage)
-                _buildPackagingUsageBlock(context, item)
-              else if (item.resolvedPackagingCostTotal != null &&
-                  item.resolvedPackagingCostTotal! > 0)
-                _buildInfoRow(
-                  context,
-                  'Упаковка, итог',
-                  '\$${item.resolvedPackagingCostTotal!.toStringAsFixed(2)}',
-                ),
-              if (!item.hasDetailedPackagingUsage &&
-                  item.packagingNames.isNotEmpty)
-                _buildInfoRow(
-                  context,
-                  'Использованные упаковки',
-                  item.packagingNames,
-                ),
-              if (item.insuranceCostClient != null &&
-                  item.insuranceCostClient! > 0)
-                _buildInfoRow(
-                  context,
-                  'Страховка',
-                  '\$${item.insuranceCostClient!.toStringAsFixed(2)}',
-                )
-              else if (item.insuranceCost != null && item.insuranceCost! > 0)
-                _buildInfoRow(
-                  context,
-                  'Страховка',
-                  '\$${item.insuranceCost!.toStringAsFixed(2)}',
-                ),
-              if (item.discountAmount != null && item.discountAmount! > 0)
-                _buildInfoRow(
-                  context,
-                  'Скидка',
-                  '−\$${item.discountAmount!.toStringAsFixed(2)}',
-                ),
-              if (item.bonusKgApplied > 0)
-                _buildInfoRow(
-                  context,
-                  'Бонусные кг',
-                  '−${item.bonusKgApplied.toStringAsFixed(2)} кг',
-                ),
-            ], icon: Icons.payments_rounded),
-            if (showBonusSection) ...[
-              const SizedBox(height: 12),
-              _buildBonusSection(
-                context: context,
-                item: item,
-                maxKg: maxKg,
-                enteredKg: enteredKg,
-                bonusDiscount: bonusDiscount,
-              ),
-            ],
-            if (item.tkWaybillPhotoUrl != null) ...[
-              const SizedBox(height: 12),
-              _buildMediaSection(item),
-            ],
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildBonusSection({
-    required BuildContext context,
-    required InvoiceItem item,
-    required double maxKg,
-    required double enteredKg,
-    required double bonusDiscount,
-  }) {
-    return _buildSection('Бонусные кг', [
-      _buildInfoRow(
-        context,
-        'Доступно',
-        '${widget.bonusBalance.toStringAsFixed(2)} кг',
-      ),
-      _buildInfoRow(context, 'Можно списать', '${maxKg.toStringAsFixed(2)} кг'),
-      if (item.bonusKgApplied > 0)
-        _buildInfoRow(
+  Widget _buildUnknownBonus(_PendingInvoiceBonus operation) {
+    return PopScope(
+      canPop: !_isApplyingBonus,
+      child: CargoPaymentSheet(
+        compact: true,
+        title: tr(
           context,
-          'Уже применено',
-          '${item.bonusKgApplied.toStringAsFixed(2)} кг',
+          ru: 'Счёт ${widget.item.invoiceNumber}',
+          zh: '账单 ${widget.item.invoiceNumber}',
         ),
-      const SizedBox(height: 10),
-      Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _bonusKgCtrl,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'^\d+[.,]?\d*')),
-              ],
-              decoration: appInputDecoration(
-                context,
-                hintText: 'Кол-во кг',
-                fillColor: Colors.white,
-                isDense: true,
-                borderColor: Colors.green.shade300,
-                focusedBorderColor: Colors.green.shade600,
-                focusedWidth: 2,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 12,
-                ),
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            height: 46,
-            child: ElevatedButton(
-              onPressed: _isApplyingBonus ? null : _applyBonusKg,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.green.shade600,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-              ),
-              child: _isApplyingBonus
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Text('Применить'),
-            ),
-          ),
-        ],
+        footer: ReferralAction(
+          label: tr(context, ru: 'Проверить счёт', zh: '查询账单'),
+          icon: 'referralRetry',
+          busy: _isApplyingBonus,
+          onPressed: _isApplyingBonus ? null : () => _verifyBonus(operation),
+        ),
+        child: InvoiceBonusUnknownPanel(amount: operation.amount),
       ),
-      if (enteredKg > 0) ...[
-        const SizedBox(height: 8),
-        Text(
-          'Предварительная скидка: ~\$${bonusDiscount.toStringAsFixed(2)}',
-          style: TextStyle(
-            fontSize: 13,
-            color: Colors.green.shade700,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ],
-    ], icon: Icons.redeem_rounded);
+    );
   }
 
   Widget _buildStatusInfoRow(
     BuildContext context, {
-    required InvoiceItem item,
-    required Color? statusColor,
     required VoidCallback onTap,
   }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+    final design = CargoDesign(context);
+    return TextButton(
+      style: TextButton.styleFrom(
+        minimumSize: const Size.fromHeight(39),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+        foregroundColor: design.ink,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      onPressed: onTap,
       child: Row(
+        spacing: 8,
         children: [
-          const Expanded(
+          CargoIcon('trackSortClock', width: 16, color: design.ink),
+          Expanded(
             child: Text(
-              'Статус счёта',
-              style: TextStyle(
-                color: Color(0xFF666666),
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-              ),
+              tr(context, ru: 'История статусов', zh: '状态记录'),
+              style: design.text(14, FontWeight.w800),
             ),
           ),
-          const SizedBox(width: 12),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: _InvoiceCardStatusPill(
-              text: item.statusName ?? item.status,
-              color: statusColor,
-            ),
-          ),
+          CargoIcon('chevron', width: 12, color: design.secondary),
         ],
       ),
     );
   }
 
-  Widget _buildBoxesSection(InvoiceItem item) {
-    final children = <Widget>[];
-    if (item.boxes.isNotEmpty) {
-      for (var index = 0; index < item.boxes.length; index++) {
-        if (index > 0) children.add(const SizedBox(height: 10));
-        children.add(_buildInvoiceBoxCard(item, item.boxes[index]));
-      }
-    } else if (item.scalePhotoUrls.isNotEmpty) {
-      children.add(_buildScalePhotoStrip(item, item.scalePhotoUrls));
-    }
-    return _buildSection(
-      'Информация по коробкам',
-      children,
-      icon: Icons.inventory_2_outlined,
+  Widget _buildCargoSummary(InvoiceItem invoice) {
+    final design = CargoDesign(context);
+    final results = [
+      if (invoice.totalTracks == 0 || invoice.assemblyIds.length > 1)
+        for (final id in invoice.assemblyIds)
+          ref.watch(invoiceAssemblyTrackCountProvider(id)).asData?.value,
+    ];
+    final trackCount = results.isEmpty
+        ? '${invoice.totalTracks}'
+        : results.any((count) => count == null)
+        ? '—'
+        : '${results.fold(0, (sum, count) => sum + count!)}';
+    final totals = [
+      (tr(context, ru: 'Трек-номера', zh: '运单'), trackCount),
+      (tr(context, ru: 'Места', zh: '件数'), '${invoice.placesCount}'),
+      (
+        tr(context, ru: 'Общий вес', zh: '总重量'),
+        '${_formatInvoiceAmount(invoice.weight)} кг',
+      ),
+    ];
+    final measurements = [
+      if (invoice.volume > 0)
+        (
+          tr(context, ru: 'Объём', zh: '体积'),
+          "${NumberFormat.decimalPatternDigits(locale: 'ru', decimalDigits: 3).format(invoice.volume)} м³",
+        ),
+      if (invoice.weight > 0 && invoice.volume > 0)
+        (
+          tr(context, ru: 'Плотность', zh: '密度'),
+          '${_formatInvoiceAmount(invoice.weight / invoice.volume)} кг/м³',
+        ),
+    ];
+    Widget row(List<(String, String)> values) => IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < values.length; i++) ...[
+            if (i > 0)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: VerticalDivider(width: 1, color: design.border),
+              ),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(left: i == 0 ? 0 : 8, right: 6),
+                child: _InvoiceSmallAmount(
+                  label: values[i].$1,
+                  value: values[i].$2,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+    return _InvoiceSectionCard(
+      title: tr(context, ru: 'Груз', zh: '货物'),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            row(totals),
+            if (measurements.isNotEmpty) ...[
+              Divider(height: 18, color: design.border),
+              row(measurements),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _buildInvoiceBoxCard(InvoiceItem item, Box box) {
+  Widget _buildBoxesSection(
+    InvoiceItem item,
+    List<InvoicePackagingUsage> packagingBreakdown,
+  ) {
+    final design = CargoDesign(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 7,
+      children: [
+        Text(
+          tr(context, ru: 'Коробки', zh: '箱件'),
+          style: design.text(17, FontWeight.w800, lineHeight: 22),
+        ),
+        if (item.boxes.isEmpty)
+          _buildScalePhotoCard(item, item.scalePhotoUrls)
+        else
+          for (final box in item.boxes)
+            _buildInvoiceBoxCard(
+              item,
+              box,
+              packagingBreakdown
+                  .where((usage) => usage.boxId == box.id)
+                  .toList(),
+            ),
+      ],
+    );
+  }
+
+  Widget _buildInvoiceBoxCard(
+    InvoiceItem item,
+    Box box,
+    List<InvoicePackagingUsage> packaging,
+  ) {
+    final design = CargoDesign(context);
+    final expanded = _expandedBoxIds.contains(box.id);
     final photoUrls = box.photos
         .map((photo) => photo.url)
         .where((url) => url.isNotEmpty)
         .toList(growable: false);
+    final title = tr(
+      context,
+      ru: 'Коробка №${box.number}',
+      zh: '${box.number} 号箱',
+    );
+    final dimensions = box.height > 0 && box.width > 0 && box.length > 0
+        ? box.dimensionsDisplay.replaceAll('×', ' × ')
+        : null;
+    final weight = box.weight > 0
+        ? '${_formatInvoiceAmount(box.weight)} кг'
+        : null;
+    final subtitle = [
+      if (weight != null) weight,
+      if (dimensions != null) dimensions,
+    ].join(' · ');
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.04)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      decoration: design.box(color: cargoInvoiceInset(context), radius: 13),
+      child: ExpansionTile(
+        key: PageStorageKey((item.id, box.id)),
+        shape: const Border(),
+        collapsedShape: const Border(),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+        childrenPadding: const EdgeInsets.fromLTRB(11, 0, 11, 11),
+        collapsedIconColor: design.secondary,
+        iconColor: design.secondary,
+        minTileHeight: expanded ? 49 : 59,
+        onExpansionChanged: (open) => setState(() {
+          if (open) {
+            _expandedBoxIds.add(box.id);
+          } else {
+            _expandedBoxIds.remove(box.id);
+          }
+        }),
+        title: Text(title, style: design.text(15, FontWeight.w800)),
+        subtitle: !expanded && subtitle.isNotEmpty
+            ? Text(
+                subtitle,
+                style: design.text(
+                  13,
+                  FontWeight.w600,
+                  color: design.secondary,
+                ),
+              )
+            : null,
         children: [
-          Text(
-            'Коробка №${box.number}',
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontFamily: 'Gilroy',
-              fontSize: 15,
-              fontWeight: FontWeight.w900,
-            ),
+          Divider(height: 1, color: design.border),
+          const SizedBox(height: 9),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 9,
+            children: [
+              if (photoUrls.isNotEmpty)
+                _buildScalePhotoCard(item, photoUrls, boxTitle: title),
+              _buildInvoiceBoxMetrics(box, weight, dimensions),
+              if (packaging.isNotEmpty ||
+                  box.packagingUsages.isNotEmpty ||
+                  box.packagingTypes.isNotEmpty) ...[
+                Text(
+                  tr(context, ru: 'Упаковка', zh: '包装'),
+                  style: design.text(14, FontWeight.w800, lineHeight: 19),
+                ),
+                _buildInvoiceBoxPackaging(box, packaging),
+              ],
+            ],
           ),
-          if (photoUrls.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            _buildScalePhotoStrip(item, photoUrls),
-          ],
-          const SizedBox(height: 8),
-          if (box.weight > 0)
-            _buildInfoRow(context, 'Вес коробки', box.weightDisplay),
-          if (box.height > 0 && box.width > 0 && box.length > 0)
-            _buildInfoRow(context, 'Габариты коробки', box.dimensionsDisplay),
-          if (box.density > 0)
-            _buildInfoRow(context, 'Плотность коробки', box.densityDisplay),
-          if (box.volume > 0)
-            _buildInfoRow(context, 'Объём коробки', box.volumeDisplay),
         ],
       ),
     );
   }
 
-  Widget _buildScalePhotoStrip(InvoiceItem item, List<String> urls) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'Фото с весов',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 104,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: urls.length,
-            addAutomaticKeepAlives: false,
-            addSemanticIndexes: false,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final url = urls[index];
-              final allPhotoIndex = item.scalePhotoUrls.indexOf(url);
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: allPhotoIndex < 0
-                    ? null
-                    : () => _openScalePhoto(item, allPhotoIndex),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: AuthenticatedImage.network(
-                    ApiConfig.getMediaUrl(url),
-                    width: 104,
-                    height: 104,
-                    cacheWidth: 240,
-                    cacheHeight: 240,
-                    fit: BoxFit.cover,
-                    filterQuality: FilterQuality.low,
-                    errorBuilder: (_, _, _) => Container(
-                      width: 104,
-                      height: 104,
-                      color: const Color(0xFFEEEEEE),
-                      child: const Icon(Icons.broken_image, color: Colors.grey),
+  Widget _buildInvoiceBoxMetrics(Box box, String? weight, String? dimensions) {
+    final design = CargoDesign(context);
+    final rows = [
+      [
+        if (weight != null) (tr(context, ru: 'Вес', zh: '重量'), weight),
+        if (dimensions != null)
+          (tr(context, ru: 'Габариты', zh: '尺寸'), dimensions),
+      ],
+      [
+        if (box.volume > 0)
+          (
+            tr(context, ru: 'Объём', zh: '体积'),
+            "${NumberFormat.decimalPatternDigits(locale: 'ru', decimalDigits: 3).format(box.volume)} м³",
+          ),
+        if (box.density > 0)
+          (
+            tr(context, ru: 'Плотность', zh: '密度'),
+            '${_formatInvoiceAmount(box.density)} кг/м³',
+          ),
+      ],
+    ].where((row) => row.isNotEmpty).toList();
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Container(
+      decoration: design.box(radius: 12),
+      child: Column(
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 1,
+                indent: 12,
+                endIndent: 12,
+                color: design.border,
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: IntrinsicHeight(
+                child: Row(
+                  spacing: 8,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var j = 0; j < rows[i].length; j++) ...[
+                      if (j > 0)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: VerticalDivider(
+                            width: 1,
+                            color: design.border,
+                          ),
+                        ),
+                      Expanded(
+                        child: _InvoiceSmallAmount(
+                          label: rows[i][j].$1,
+                          value: rows[i][j].$2,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInvoiceBoxPackaging(Box box, List<InvoicePackagingUsage> usage) {
+    final design = CargoDesign(context);
+    final chinese = isZh(context);
+    final rows = [
+      if (usage.isNotEmpty)
+        for (final item in usage)
+          (
+            item.displayName(chinese: chinese),
+            '${item.quantityDisplay(chinese: chinese)} × ${_formatUsdAmount(item.clientUnitCost)}',
+            _formatUsdAmount(item.effectiveClientTotalCost),
+          )
+      else if (box.packagingUsages.isNotEmpty)
+        for (final item in box.packagingUsages) (item.displayValue, null, null)
+      else
+        for (final name in box.packagingTypes) (name, null, null),
+    ];
+    return Container(
+      decoration: design.box(radius: 9),
+      child: Column(
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0)
+              Divider(height: 1, indent: 9, endIndent: 9, color: design.border),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+              child: Row(
+                spacing: 7,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          rows[i].$1,
+                          style: design.text(
+                            13,
+                            FontWeight.w700,
+                            lineHeight: 17,
+                          ),
+                        ),
+                        if (rows[i].$2 case final detail?)
+                          Text(
+                            detail,
+                            style: design.text(
+                              12,
+                              FontWeight.w600,
+                              color: design.secondary,
+                              lineHeight: 16,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
+                  if (rows[i].$3 case final total?)
+                    Text(
+                      total,
+                      style: design.text(14, FontWeight.w800, lineHeight: 19),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildScalePhotoCard(
+    InvoiceItem item,
+    List<String> urls, {
+    String? boxTitle,
+  }) {
+    final design = CargoDesign(context);
+    final title = tr(context, ru: 'Фото с весов', zh: '称重照片');
+    return Material(
+      color: design.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: design.border),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => _openInvoicePhotos(
+          item,
+          urls,
+          0,
+          boxTitle == null ? title : '$title · $boxTitle',
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(9, 6, 7, 6),
+          child: Row(
+            spacing: 11,
+            children: [
+              _invoiceThumbnail(urls.first, width: 98, height: 76),
+              Expanded(
+                child: Text(
+                  title,
+                  style: design.text(14, FontWeight.w800, lineHeight: 18),
                 ),
-              );
-            },
+              ),
+              CargoIcon('invoicePhotoZoom', width: 19, color: design.secondary),
+            ],
           ),
         ),
-      ],
+      ),
+    );
+  }
+
+  Widget _invoiceThumbnail(
+    String url, {
+    required double width,
+    required double height,
+  }) {
+    final design = CargoDesign(context);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: AuthenticatedImage.network(
+        ApiConfig.getMediaUrl(url),
+        width: width,
+        height: height,
+        cacheWidth: 240,
+        cacheHeight: 240,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.low,
+        errorBuilder: (_, _, _) => Container(
+          width: width,
+          height: height,
+          color: design.muted,
+          child: Icon(Icons.broken_image_outlined, color: design.secondary),
+        ),
+      ),
     );
   }
 
   Widget _buildMediaSection(InvoiceItem item) {
-    return _buildSection('Фото накладной', [
-      if (item.tkWaybillPhotoUrl != null) ...[
-        Align(
-          alignment: Alignment.centerLeft,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _openWaybillPhoto(item),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: AuthenticatedImage.network(
-                ApiConfig.getMediaUrl(item.tkWaybillPhotoUrl!),
-                width: 104,
-                height: 104,
-                cacheWidth: 240,
-                cacheHeight: 240,
-                fit: BoxFit.cover,
-                filterQuality: FilterQuality.low,
-                errorBuilder: (_, _, _) => Container(
-                  width: 104,
-                  height: 104,
-                  color: const Color(0xFFEEEEEE),
-                  child: const Icon(Icons.broken_image, color: Colors.grey),
+    final design = CargoDesign(context);
+    final url = item.tkWaybillPhotoUrl;
+    if (url == null || url.isEmpty) return const SizedBox.shrink();
+    final title = tr(context, ru: 'Накладная ТК', zh: '承运运单');
+    return Material(
+      color: design.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: design.border),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => _openInvoicePhotos(item, [url], 0, title),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(9, 6, 7, 6),
+          child: Row(
+            spacing: 11,
+            children: [
+              _invoiceThumbnail(url, width: 98, height: 76),
+              Expanded(
+                child: Text(
+                  title,
+                  style: design.text(14, FontWeight.w800, lineHeight: 18),
                 ),
               ),
-            ),
+              Icon(Icons.zoom_in_rounded, size: 19, color: design.secondary),
+            ],
           ),
         ),
-      ],
-    ], icon: Icons.photo_library_rounded);
+      ),
+    );
   }
 
-  Widget _buildSection(
-    String title,
-    List<Widget> children, {
-    required IconData icon,
-  }) {
+  Widget _buildSection(String title, List<Widget> children, {String? total}) {
     if (children.isEmpty) return const SizedBox.shrink();
     return _InvoiceSectionCard(
-      icon: icon,
       title: title,
-      child: Column(children: children),
+      child: Column(
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i != 0)
+              Divider(
+                height: 1,
+                indent: 12,
+                endIndent: 12,
+                color: CargoDesign(context).border,
+              ),
+            children[i],
+          ],
+          if (total != null) ...[
+            CargoPerforation(
+              background: CargoDesign(context).surface,
+              height: 10,
+            ),
+            _buildInfoRow(
+              context,
+              tr(context, ru: 'Итого', zh: '合计'),
+              total,
+              isTotal: true,
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -3982,37 +4018,43 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
     String value, {
     bool isTotal = false,
   }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 2,
-            child: Text(
-              label,
-              style: TextStyle(
-                color: isTotal
-                    ? const Color(0xFF333333)
-                    : const Color(0xFF666666),
-                fontSize: isTotal ? 15 : 14,
-                fontWeight: isTotal ? FontWeight.w700 : FontWeight.w500,
+    final design = CargoDesign(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 35),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: LayoutBuilder(
+          builder: (context, constraints) => Row(
+            spacing: 9,
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: design.text(
+                    13,
+                    isTotal ? FontWeight.w700 : FontWeight.w600,
+                    color: isTotal ? design.ink : design.secondary,
+                    lineHeight: 18,
+                  ),
+                ),
               ),
-            ),
-          ),
-          Expanded(
-            flex: 3,
-            child: Text(
-              value,
-              style: TextStyle(
-                color: isTotal ? context.brandPrimary : const Color(0xFF333333),
-                fontSize: isTotal ? 18 : 14,
-                fontWeight: isTotal ? FontWeight.w900 : FontWeight.w600,
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: constraints.maxWidth * .6,
+                ),
+                child: Text(
+                  value,
+                  style: design.text(
+                    14,
+                    isTotal ? FontWeight.w800 : FontWeight.w700,
+                    lineHeight: 19,
+                  ),
+                  textAlign: TextAlign.right,
+                ),
               ),
-              textAlign: TextAlign.right,
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -4056,112 +4098,41 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
     );
   }
 
-  Widget _buildPackagingUsageBlock(BuildContext context, InvoiceItem item) {
+  List<Widget> _buildInvoicePackagingRows(
+    InvoiceItem item,
+    List<InvoicePackagingUsage> packagingBreakdown,
+  ) {
     final total =
-        item.resolvedPackagingCostTotal ?? item.packagingUsageClientTotal;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Упаковка, итог',
-                  style: TextStyle(
-                    color: Color(0xFF666666),
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              Text(
-                '\$${total.toStringAsFixed(2)}',
-                style: const TextStyle(
-                  color: Color(0xFF333333),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Использованные упаковки',
-            style: TextStyle(
-              color: Color(0xFF888888),
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF7F8FA),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE8EAEE)),
-            ),
-            child: Column(
-              children: item.packagingUsage.map((usage) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        margin: const EdgeInsets.only(top: 2),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: usage.isPrimary
-                              ? context.brandPrimary.withValues(alpha: 0.10)
-                              : Colors.blue.withValues(alpha: 0.10),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          usage.isPrimary ? 'Основа' : 'Доп',
-                          style: TextStyle(
-                            color: usage.isPrimary
-                                ? context.brandPrimary
-                                : Colors.blue.shade700,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '${usage.name} × ${usage.quantityDisplay()}',
-                          style: const TextStyle(
-                            color: Color(0xFF333333),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '\$${usage.effectiveClientTotalCost.toStringAsFixed(2)}',
-                        style: const TextStyle(
-                          color: Color(0xFF333333),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-        ],
-      ),
+        item.resolvedPackagingCostTotal ??
+        (item.hasDetailedPackagingUsage
+            ? item.packagingUsageClientTotal
+            : null);
+    final visibleBoxIds = item.boxes.map((box) => box.id).toSet();
+    final unassignedUsage = packagingBreakdown.where(
+      (usage) => !visibleBoxIds.contains(usage.boxId),
     );
+    final legacyNames =
+        !item.hasDetailedPackagingUsage &&
+            item.boxes.every((box) => box.packagingTypes.isEmpty)
+        ? item.packagingNames
+        : '';
+    final label = tr(context, ru: 'Упаковка', zh: '包装');
+    final chinese = isZh(context);
+
+    return [
+      if (total != null) _buildInfoRow(context, label, _formatUsdAmount(total)),
+      for (final usage in unassignedUsage)
+        _buildInfoRow(
+          context,
+          '${usage.displayName(chinese: chinese)} × ${usage.quantityDisplay(chinese: chinese)}',
+          _formatUsdAmount(usage.effectiveClientTotalCost),
+        ),
+      if (legacyNames.isNotEmpty)
+        _buildInfoRow(
+          context,
+          total == null ? label : tr(context, ru: 'Материалы', zh: '包装材料'),
+          legacyNames,
+        ),
+    ];
   }
 }

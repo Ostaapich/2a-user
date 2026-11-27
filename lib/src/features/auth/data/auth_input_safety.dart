@@ -3,6 +3,27 @@ String normalizeAuthEmail(String value) => value.trim().toLowerCase();
 bool isValidAuthEmail(String value) =>
     RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value.trim());
 
+bool isAuthClientCode(String value) =>
+    value.length <= 64 &&
+    RegExp(r'^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)+$').hasMatch(value.trim());
+
+bool isAuthCabinetDomain(String value) {
+  final raw = value.trim();
+  if (raw.length > 253 || raw.contains(RegExp(r'\s'))) return false;
+  final uri = Uri.tryParse(raw.contains('://') ? raw : 'https://$raw');
+  if (uri == null ||
+      (uri.scheme != 'http' && uri.scheme != 'https') ||
+      uri.userInfo.isNotEmpty ||
+      uri.hasQuery ||
+      uri.hasFragment) {
+    return false;
+  }
+  return RegExp(
+    r'^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$',
+    caseSensitive: false,
+  ).hasMatch(uri.host);
+}
+
 /// Uses the deadline, so suspension and delayed timer callbacks do not extend it.
 int verificationSecondsLeft(DateTime expiresAt, {DateTime? now}) {
   final millis = expiresAt.difference(now ?? DateTime.now()).inMilliseconds;
@@ -44,9 +65,9 @@ class PendingAuthDestination {
     _location = uri.toString();
   }
 
-  String? take() {
-    final location = _location;
-    _location = null;
-    return location;
+  String? get location => _location;
+
+  void didNavigate(Uri uri) {
+    if (uri.toString() == _location) _location = null;
   }
 }

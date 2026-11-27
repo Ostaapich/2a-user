@@ -7,13 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/app_toast.dart';
-import '../../../core/ui/sheet_handle.dart';
 import '../../../core/utils/gallery_image_save_helper.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../payments/data/payment_operator_status.dart';
-import '../../payments/presentation/payment_operator_sleeping_notice.dart';
 import '../../payments/presentation/payment_qr_timing_warning.dart';
 import '../../payments/presentation/payment_receipt_picker.dart';
 import '../data/self_buyout_models.dart';
@@ -24,14 +22,12 @@ import 'self_buyout_ui.dart';
 class SelfBuyoutQrSheet extends ConsumerStatefulWidget {
   final int requestId;
   final String requestNumber;
-  final double cnyAmount;
   final bool hasExistingPayment;
 
   const SelfBuyoutQrSheet({
     super.key,
     required this.requestId,
     required this.requestNumber,
-    required this.cnyAmount,
     this.hasExistingPayment = false,
   });
 
@@ -49,7 +45,10 @@ class _SelfBuyoutQrSheetState extends ConsumerState<SelfBuyoutQrSheet> {
   String? _fileMime;
   bool _uploading = false;
   bool _downloadingQr = false;
-  bool _timingWarningShown = false;
+  bool _sleepingWithoutPayment = false;
+  String? _receiptError;
+  bool _receiptNeedsCheck = false;
+  bool _timingExpanded = false;
 
   @override
   void initState() {
@@ -62,24 +61,26 @@ class _SelfBuyoutQrSheetState extends ConsumerState<SelfBuyoutQrSheet> {
   }
 
   Future<void> _start() async {
-    final current = ref.read(paymentOperatorStatusProvider).asData?.value;
-    final operatorStatus =
-        current ??
-        await ref.read(paymentOperatorStatusProvider.future) ??
-        PaymentOperatorStatus.workingFallback;
     if (!mounted) return;
-    if (operatorStatus.sleeping && !widget.hasExistingPayment) {
-      setState(() {
-        _loading = false;
-        _error = null;
-      });
-      return;
-    }
     setState(() {
       _loading = true;
       _error = null;
+      _sleepingWithoutPayment = false;
     });
     try {
+      final current = ref.read(paymentOperatorStatusProvider).asData?.value;
+      final operatorStatus =
+          current ??
+          await ref.read(paymentOperatorStatusProvider.future) ??
+          PaymentOperatorStatus.workingFallback;
+      if (!mounted) return;
+      if (operatorStatus.sleeping && !widget.hasExistingPayment) {
+        setState(() {
+          _loading = false;
+          _sleepingWithoutPayment = true;
+        });
+        return;
+      }
       final service = ref.read(selfBuyoutServiceProvider);
       final res = operatorStatus.sleeping
           ? (await service.getDetail(widget.requestId)).payment
@@ -88,7 +89,14 @@ class _SelfBuyoutQrSheetState extends ConsumerState<SelfBuyoutQrSheet> {
       if (res == null) {
         setState(() {
           _loading = false;
-          _error = tr(context, ru: 'Не удалось начать оплату', zh: '无法开始支付');
+          _sleepingWithoutPayment = operatorStatus.sleeping;
+          if (!_sleepingWithoutPayment) {
+            _error = tr(
+              context,
+              ru: 'Не удалось начать оплату. Попробуйте ещё раз.',
+              zh: '无法开始支付，请重试。',
+            );
+          }
         });
         return;
       }
@@ -96,20 +104,20 @@ class _SelfBuyoutQrSheetState extends ConsumerState<SelfBuyoutQrSheet> {
         _result = res;
         _loading = false;
       });
-      if (!_timingWarningShown) {
-        _timingWarningShown = true;
+      if (res.qrPayload.trim().isNotEmpty) {
         await showPaymentQrTimingWarning(
           context,
           paymentAttemptKey: 'self-buyout:${widget.requestId}:${res.paymentId}',
+          builder: _timingDialog,
         );
       }
-    } on DioException {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _loading = false;
         _error = tr(
           context,
-          ru: 'Оплата недоступна. Повторите.',
+          ru: 'Не удалось начать оплату. Попробуйте ещё раз.',
           zh: '支付不可用，请重试',
         );
       });
@@ -148,7 +156,7 @@ class _SelfBuyoutQrSheetState extends ConsumerState<SelfBuyoutQrSheet> {
           zh: '二维码已下载',
         ),
       };
-      AppToast.show(
+      AppToast.showCargo(
         context,
         saveResult.success
             ? successMessage
@@ -157,7 +165,7 @@ class _SelfBuyoutQrSheetState extends ConsumerState<SelfBuyoutQrSheet> {
       );
     } catch (_) {
       if (mounted) {
-        AppToast.show(
+        AppToast.showCargo(
           context,
           tr(context, ru: 'Не удалось сохранить QR', zh: '无法保存二维码'),
           isError: true,
@@ -172,7 +180,10 @@ class _SelfBuyoutQrSheetState extends ConsumerState<SelfBuyoutQrSheet> {
     if (_uploading) return;
     setState(() => _uploading = true);
     try {
-      final receipt = await pickPaymentReceipt(context);
+      final receipt = await pickPaymentReceipt(
+        context,
+        chooseSource: _receiptSource,
+      );
       if (!mounted) return;
       setState(() => _uploading = false);
       if (receipt == null) return;
@@ -180,12 +191,13 @@ class _SelfBuyoutQrSheetState extends ConsumerState<SelfBuyoutQrSheet> {
         _fileBytes = receipt.bytes;
         _fileName = receipt.fileName;
         _fileMime = receipt.mimeType;
+        _receiptError = null;
       });
       await _confirmPaid();
     } catch (_) {
       if (!mounted) return;
       setState(() => _uploading = false);
-      AppToast.show(
+      AppToast.showCargo(
         context,
         tr(context, ru: 'Не удалось выбрать чек', zh: '无法选择付款凭证'),
         isError: true,
@@ -197,7 +209,14 @@ class _SelfBuyoutQrSheetState extends ConsumerState<SelfBuyoutQrSheet> {
     final res = _result;
     final bytes = _fileBytes;
     if (res == null || bytes == null || _uploading) return;
-    setState(() => _uploading = true);
+    if (_receiptNeedsCheck) {
+      await _checkReceipt(res.paymentId);
+      return;
+    }
+    setState(() {
+      _uploading = true;
+      _receiptError = null;
+    });
     try {
       final ok = await ref
           .read(selfBuyoutServiceProvider)
@@ -208,412 +227,501 @@ class _SelfBuyoutQrSheetState extends ConsumerState<SelfBuyoutQrSheet> {
             mimeType: _fileMime ?? 'application/octet-stream',
           );
       if (!mounted) return;
-      setState(() => _uploading = false);
-      if (!ok) {
-        AppToast.show(
-          context,
-          tr(context, ru: 'Не удалось отправить чек', zh: '无法发送凭证'),
-          isError: true,
-        );
-        return;
+      if (ok) {
+        _receiptSent();
+      } else {
+        await _checkReceipt(res.paymentId);
       }
-      AppToast.show(
-        context,
-        tr(context, ru: 'Чек отправлен на проверку', zh: '凭证已提交审核'),
-      );
-      Navigator.of(context).pop(true);
     } catch (error) {
       if (!mounted) return;
-      setState(() => _uploading = false);
-      AppToast.show(
-        context,
-        error is DioException && error.response?.statusCode == 409
-            ? tr(
-                context,
-                ru: 'Платёж изменился. Обновите данные и проверьте статус чека.',
-                zh: '付款状态已变更，请刷新并查看凭证状态。',
-              )
-            : tr(
-                context,
-                ru: 'Ошибка отправки чека. Повторите отправку.',
-                zh: '发送凭证出错，请重试。',
-              ),
-        isError: true,
-      );
+      if (error is DioException &&
+          (error.response == null ||
+              error.response?.statusCode == 409 ||
+              (error.response?.statusCode ?? 0) >= 500)) {
+        await _checkReceipt(res.paymentId);
+      } else {
+        _showReceiptFailure();
+      }
     }
+  }
+
+  Future<void> _checkReceipt(int paymentId) async {
+    setState(() => _uploading = true);
+    try {
+      final detail = await ref
+          .read(selfBuyoutServiceProvider)
+          .getDetail(widget.requestId);
+      if (!mounted) return;
+      final payment = detail.payment;
+      if (payment?.paymentId != paymentId) {
+        Navigator.of(context).pop(true);
+      } else if (detail.request.status == 'payment_review' ||
+          payment?.receiptStatus == 'approved' ||
+          payment?.receiptStatus == 'pending_review') {
+        _receiptSent();
+      } else if (detail.request.status == 'awaiting_payment') {
+        _showReceiptFailure();
+      } else {
+        Navigator.of(context).pop(true);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _uploading = false;
+        _receiptNeedsCheck = true;
+        _receiptError = tr(
+          context,
+          ru: 'Не удалось проверить статус чека. Файл остался выбранным.',
+          zh: '无法查看凭证状态，已保留所选文件。',
+        );
+      });
+    }
+  }
+
+  void _showReceiptFailure() {
+    setState(() {
+      _uploading = false;
+      _receiptNeedsCheck = false;
+      _receiptError = tr(
+        context,
+        ru: 'Не удалось отправить чек. Повторите отправку или замените файл.',
+        zh: '发送凭证失败，请重试或替换文件。',
+      );
+    });
+  }
+
+  void _receiptSent() {
+    AppToast.showCargo(
+      context,
+      tr(context, ru: 'Чек отправлен на проверку', zh: '凭证已提交审核'),
+    );
+    Navigator.of(context).pop(true);
   }
 
   @override
   Widget build(BuildContext context) {
-    final bottomPadding = MediaQuery.paddingOf(context).bottom;
-    final operatorsSleeping = paymentOperatorStatusOrWorking(
+    final operators = paymentOperatorStatusOrWorking(
       ref.watch(paymentOperatorStatusProvider),
-    ).sleeping;
-    return SafeArea(
-      top: false,
-      bottom: false,
-      child: Container(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.92,
-        ),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SheetHandle(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-              child: SelfBuyoutGradientHeader(
-                icon: Icons.qr_code_2_rounded,
-                title: tr(context, ru: 'Оплата в рублях', zh: '卢布支付'),
-                subtitle: tr(
-                  context,
-                  ru: 'Заявка ${widget.requestNumber}',
-                  zh: '申请 ${widget.requestNumber}',
+    );
+    final result = _result;
+    final qr = result == null || result.qrPayload.trim().isEmpty
+        ? null
+        : QrValidator.validate(
+            data: result.qrPayload,
+            version: QrVersions.auto,
+          ).qrCode;
+    final ready = !_loading && _error == null && result != null;
+    final noQrWhileSleeping = _sleepingWithoutPayment || operators.sleeping;
+    final close = SelfBuyoutSecondaryButton(
+      label: tr(context, ru: 'Закрыть', zh: '关闭'),
+      onTap: () => Navigator.of(context).pop(),
+    );
+    return SelfBuyoutSheet(
+      title: tr(context, ru: 'Оплата в рублях', zh: '卢布支付'),
+      subtitle: tr(
+        context,
+        ru: 'Заявка ${widget.requestNumber}',
+        zh: '申请 ${widget.requestNumber}',
+      ),
+      busy: _uploading,
+      body: _loading
+          ? SelfBuyoutNotice(
+              title: tr(context, ru: 'Готовим QR', zh: '正在准备二维码'),
+              description: tr(
+                context,
+                ru: 'Загружаем реквизиты для оплаты.',
+                zh: '正在加载付款信息。',
+              ),
+              loading: true,
+            )
+          : ready
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                if (operators.sleeping) _operatorsNotice(hasQr: true),
+                _timingPanel(),
+                _qrPanel(result, qr, showQrError: !operators.sleeping),
+                _receiptPanel(),
+              ],
+            )
+          : noQrWhileSleeping
+          ? _operatorsNotice(hasQr: false)
+          : SelfBuyoutNotice(
+              title: tr(context, ru: 'Оплата недоступна', zh: '暂时无法支付'),
+              description:
+                  _error ?? tr(context, ru: 'Попробуйте ещё раз.', zh: '请重试。'),
+              asset: 'Warn',
+              tone: SelfBuyoutTone.danger,
+            ),
+      footer: _loading
+          ? SelfBuyoutPrimaryButton(
+              label: tr(context, ru: 'Подготовка QR…', zh: '正在准备二维码…'),
+              onTap: null,
+            )
+          : ready
+          ? SelfBuyoutPrimaryButton(
+              label: _uploading
+                  ? tr(context, ru: 'Отправляем чек…', zh: '正在发送凭证…')
+                  : _receiptNeedsCheck
+                  ? tr(context, ru: 'Проверить статус чека', zh: '查看凭证状态')
+                  : _fileBytes != null
+                  ? tr(context, ru: 'Повторить отправку', zh: '重新发送')
+                  : tr(context, ru: 'Приложить чек', zh: '上传凭证'),
+              asset: _fileBytes == null ? 'Upload' : null,
+              isLoading: _uploading,
+              onTap: _uploading
+                  ? null
+                  : _fileBytes == null
+                  ? _pickReceipt
+                  : _confirmPaid,
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                if (!noQrWhileSleeping)
+                  SelfBuyoutPrimaryButton(
+                    label: tr(context, ru: 'Повторить', zh: '重试'),
+                    onTap: _start,
+                  ),
+                close,
+              ],
+            ),
+    );
+  }
+
+  Widget _operatorsNotice({required bool hasQr}) => SelfBuyoutNotice(
+    title: tr(context, ru: 'Операторы оплаты отдыхают', zh: '支付人员休息中'),
+    description: hasQr
+        ? tr(
+            context,
+            ru: 'Если уже оплатили, приложите чек. Его проверят после возобновления работы.',
+            zh: '如果您已付款，请上传凭证。恢复工作后将进行核验。',
+          )
+        : tr(
+            context,
+            ru: 'Новый QR можно получить после возобновления работы.',
+            zh: '恢复工作后可获取新二维码。',
+          ),
+    asset: 'Warn',
+    tone: SelfBuyoutTone.warning,
+  );
+
+  Widget _timingDialog(BuildContext context) => PopScope(
+    canPop: false,
+    child: SelfBuyoutSheet(
+      title: tr(context, ru: 'Условия оплаты', zh: '付款说明'),
+      subtitle: tr(context, ru: 'Оплата по QR и зачисление', zh: '二维码付款与入账'),
+      body: SelfBuyoutPanel(child: _timingRules(context)),
+      footer: SelfBuyoutPrimaryButton(
+        label: tr(context, ru: 'Я понял', zh: '我明白了'),
+        onTap: () => Navigator.of(context).pop(true),
+      ),
+    ),
+  );
+
+  Widget _timingRules(BuildContext context) {
+    final design = CargoDesign(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        for (final (index, (title, description)) in [
+          (
+            tr(context, ru: 'Зачисление вне рабочего времени', zh: '非工作时间入账'),
+            tr(
+              context,
+              ru: 'Если оплатить после уведомления об окончании работы операторов, платёж зачислят на следующий день по курсу юаня на этот день. При изменении курса может потребоваться доплата.',
+              zh: '支付人员下班后付款，款项将在次日按次日汇率入账。汇率变化时可能需要补款。',
+            ),
+          ),
+          (
+            tr(context, ru: 'Когда приложить чек', zh: '何时上传凭证'),
+            tr(
+              context,
+              ru: 'Оплатите после получения QR и сразу приложите чек. После загрузки платёж автоматически уйдёт на проверку.',
+              zh: '获取二维码后付款并立即上传凭证。上传后付款将自动提交审核。',
+            ),
+          ),
+        ].indexed) ...[
+          if (index != 0) Divider(height: 1, color: design.border),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 5,
+            children: [
+              Text(
+                title,
+                style: design.text(14, FontWeight.w800, lineHeight: 18),
+              ),
+              Text(
+                description,
+                style: design.text(
+                  13,
+                  FontWeight.w600,
+                  lineHeight: 18,
+                  color: design.secondary,
                 ),
               ),
-            ),
-            Flexible(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: operatorsSleeping && _result == null
-                    ? const PaymentOperatorSleepingNotice()
-                    : _loading
-                    ? _SelfBuyoutCard(
-                        icon: Icons.hourglass_empty_rounded,
-                        title: tr(context, ru: 'Готовим QR', zh: '正在生成二维码'),
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 22),
-                          child: Center(child: CircularProgressIndicator()),
-                        ),
-                      )
-                    : _error != null
-                    ? _buildError()
-                    : _buildContent(),
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(16, 10, 16, 12 + bottomPadding),
-              child: operatorsSleeping && _result == null
-                  ? SelfBuyoutSecondaryButton(
-                      label: tr(context, ru: 'Закрыть', zh: '关闭'),
-                      icon: Icons.close_rounded,
-                      onTap: () => Navigator.of(context).pop(false),
-                    )
-                  : _buildFooter(),
-            ),
-          ],
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _timingPanel() {
+    final design = CargoDesign(context);
+    return SelfBuyoutPanel(
+      padding: EdgeInsets.zero,
+      child: ListTileTheme(
+        data: ListTileTheme.of(
+          context,
+        ).copyWith(horizontalTitleGap: 8, minLeadingWidth: 19),
+        child: ExpansionTile(
+          shape: const Border(),
+          collapsedShape: const Border(),
+          minTileHeight: 66,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          leading: const SelfBuyoutIcon('Info', size: 19),
+          trailing: AnimatedRotation(
+            turns: _timingExpanded ? .5 : 0,
+            duration: const Duration(milliseconds: 180),
+            child: const SelfBuyoutIcon('Down', size: 17),
+          ),
+          onExpansionChanged: (expanded) =>
+              setState(() => _timingExpanded = expanded),
+          title: Text(
+            tr(context, ru: 'Условия оплаты и зачисления', zh: '付款及入账说明'),
+            style: design.text(15, FontWeight.w800, lineHeight: 19),
+          ),
+          children: [_timingRules(context)],
         ),
       ),
     );
   }
 
-  Widget _buildError() {
-    return _SelfBuyoutCard(
-      icon: Icons.error_outline_rounded,
-      title: tr(context, ru: 'Оплата недоступна', zh: '支付不可用'),
+  Widget _qrPanel(
+    SelfBuyoutPaymentInfo result,
+    QrCode? qr, {
+    required bool showQrError,
+  }) {
+    final design = CargoDesign(context);
+    return SelfBuyoutPanel(
+      padding: EdgeInsets.zero,
+      hasEdgeCutouts: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            _error!,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontFamily: 'Gilroy',
-              fontSize: 14,
-              height: 1.25,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 14),
-          SelfBuyoutPrimaryButton(
-            label: tr(context, ru: 'Повторить', zh: '重试'),
-            icon: Icons.refresh_rounded,
-            onTap: _start,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildContent() {
-    final res = _result!;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const PaymentQrTimingNotice(),
-        if (paymentOperatorStatusOrWorking(
-          ref.watch(paymentOperatorStatusProvider),
-        ).sleeping)
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              tr(
-                context,
-                ru: 'Операторы отдыхают. Если вы уже оплатили, отправьте чек сейчас. Его проверят после возобновления работы.',
-                zh: '付款人员正在休息。如果您已经付款，请立即提交凭证。恢复工作后将进行审核。',
-              ),
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr(context, ru: 'QR для оплаты', zh: '付款二维码'),
+                        style: design.text(16, FontWeight.w800, lineHeight: 20),
+                      ),
+                      Text(
+                        tr(context, ru: 'Банковский платёж', zh: '银行付款'),
+                        style: design.text(
+                          12,
+                          FontWeight.w600,
+                          color: design.secondary,
+                          lineHeight: 16,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    '${formatSelfBuyoutMoney(context, result.amountRub)} ₽',
+                    textAlign: TextAlign.end,
+                    style: design.text(24, FontWeight.w900, lineHeight: 30),
+                  ),
+                ),
+              ],
             ),
           ),
-        _SelfBuyoutCard(
-          icon: Icons.qr_code_2_rounded,
-          title: tr(context, ru: 'QR для оплаты', zh: '付款二维码'),
-          child: Column(
-            children: [
-              const PaymentRecipientWarning(),
-              if (res.qrPayload.isNotEmpty)
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(
-                        color: Colors.black.withValues(alpha: 0.04),
-                      ),
+          CargoPerforation(
+            background: design.surface,
+            height: 12,
+            lineInset: 16,
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 9,
+              children: [
+                SelfBuyoutNotice(
+                  title: tr(
+                    context,
+                    ru: 'Не оплачивайте с ИП или ООО',
+                    zh: '请勿使用个体工商户或公司账户付款',
+                  ),
+                  asset: 'Warn',
+                  tone: SelfBuyoutTone.danger,
+                ),
+                if (qr == null && showQrError)
+                  SelfBuyoutNotice(
+                    title: tr(context, ru: 'Ошибка QR', zh: '二维码错误'),
+                    description: tr(
+                      context,
+                      ru: 'Код не отобразился.',
+                      zh: '二维码未显示。',
                     ),
-                    child: QrImageView(
-                      data: res.qrPayload,
-                      version: QrVersions.auto,
-                      size: 220,
-                      backgroundColor: Colors.white,
-                      errorStateBuilder: (context, error) => SizedBox(
-                        width: 220,
-                        height: 220,
-                        child: Center(
-                          child: Text(
-                            tr(context, ru: 'Ошибка QR', zh: 'QR 错误'),
+                    tone: SelfBuyoutTone.danger,
+                  )
+                else if (qr != null)
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 225),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: QrImageView.withQr(
+                          qr: qr,
+                          backgroundColor: Colors.white,
+                          padding: const EdgeInsets.all(12),
+                          semanticsLabel: tr(
+                            context,
+                            ru: 'Банковский QR для оплаты заявки',
+                            zh: '申请付款二维码',
                           ),
                         ),
                       ),
                     ),
                   ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 3,
+                  children: [
+                    Text(
+                      tr(context, ru: 'Назначение платежа', zh: '付款用途'),
+                      style: design.text(
+                        12,
+                        FontWeight.w600,
+                        color: design.secondary,
+                        lineHeight: 16,
+                      ),
+                    ),
+                    SelectableText(
+                      result.purpose,
+                      style: design.text(13, FontWeight.w800, lineHeight: 18),
+                    ),
+                  ],
                 ),
-              const SizedBox(height: 10),
-              Text(
-                '${formatSelfBuyoutMoney(context, res.amountRub)} ₽',
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontFamily: 'Gilroy',
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                res.purpose,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontFamily: 'Gilroy',
-                  fontSize: 12,
-                  height: 1.25,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 12),
-              if (res.qrPayload.isNotEmpty)
-                SelfBuyoutSecondaryButton(
-                  label: _downloadingQr
-                      ? tr(context, ru: 'Готовим файл…', zh: '正在准备文件…')
-                      : tr(context, ru: 'Сохранить QR-код', zh: '保存二维码'),
-                  icon: Icons.save_alt_rounded,
-                  onTap: _downloadingQr ? null : _downloadQr,
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        _SelfBuyoutCard(
-          icon: Icons.upload_file_rounded,
-          title: tr(context, ru: 'Чек об оплате', zh: '付款凭证'),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                tr(
-                  context,
-                  ru: 'Оплатите по QR и приложите чек. После успешной отправки заявка уйдёт сотруднику на проверку.',
-                  zh: '扫码付款后附上凭证，发送成功后申请将提交审核。',
-                ),
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontFamily: 'Gilroy',
-                  fontSize: 13,
-                  height: 1.28,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 12),
-              if (_fileBytes != null)
-                SelfBuyoutSecondaryButton(
-                  label: tr(context, ru: 'Заменить чек', zh: '更换凭证'),
-                  icon: Icons.attach_file_rounded,
-                  onTap: _uploading ? null : _pickReceipt,
-                ),
-              if (_fileBytes != null) ...[
-                const SizedBox(height: 10),
-                _receiptPreview(),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildFooter() {
-    if (_loading) {
-      return SelfBuyoutPrimaryButton(
-        label: tr(context, ru: 'Подготовка QR…', zh: '正在生成二维码…'),
-        icon: Icons.hourglass_empty_rounded,
-        onTap: null,
-      );
-    }
-    if (_error != null) {
-      return SelfBuyoutSecondaryButton(
-        label: tr(context, ru: 'Закрыть', zh: '关闭'),
-        icon: Icons.close_rounded,
-        onTap: () => Navigator.of(context).pop(false),
-      );
-    }
-    return SelfBuyoutPrimaryButton(
-      label: _fileBytes == null
-          ? tr(context, ru: 'Приложить чек', zh: '附加付款凭证')
-          : tr(context, ru: 'Повторить отправку', zh: '重新发送'),
-      icon: Icons.check_circle_outline_rounded,
-      isLoading: _uploading,
-      onTap: _uploading
-          ? null
-          : (_fileBytes == null ? _pickReceipt : _confirmPaid),
-    );
-  }
-
-  Widget _receiptPreview() {
-    final bytes = _fileBytes!;
-    final isPdf = _fileMime == 'application/pdf';
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: Colors.black.withValues(alpha: 0.06)),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: isPdf
-                  ? Colors.redAccent.withValues(alpha: 0.10)
-                  : context.brandPrimary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: isPdf
-                ? const Icon(
-                    Icons.picture_as_pdf_rounded,
-                    size: 28,
-                    color: Colors.redAccent,
-                  )
-                : Image.memory(bytes, fit: BoxFit.cover),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              _fileName ?? '',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontFamily: 'Gilroy',
-                fontSize: 13,
-                height: 1.15,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          IconButton(
-            onPressed: _uploading
-                ? null
-                : () => setState(() {
-                    _fileBytes = null;
-                    _fileName = null;
-                    _fileMime = null;
-                  }),
-            icon: const Icon(Icons.close_rounded),
-            color: AppColors.textSecondary,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SelfBuyoutCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final Widget child;
-
-  const _SelfBuyoutCard({
-    required this.icon,
-    required this.title,
-    required this.child,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: context.brandPrimary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: context.brandPrimary, size: 17),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 14.5,
-                    height: 1.05,
-                    fontWeight: FontWeight.w900,
+                if (qr != null)
+                  SelfBuyoutSecondaryButton(
+                    label: tr(context, ru: 'Сохранить QR-код', zh: '保存二维码'),
+                    asset: 'Download',
+                    onTap: _downloadingQr ? null : _downloadQr,
                   ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 10),
-          child,
         ],
       ),
     );
   }
+
+  Widget _receiptPanel() {
+    final design = CargoDesign(context);
+    final bytes = _fileBytes;
+    final name = _fileName;
+    return SelfBuyoutPanel(
+      title: tr(context, ru: 'Чек об оплате', zh: '付款凭证'),
+      asset: 'Receipt',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          if (bytes == null || name == null)
+            Text(
+              tr(
+                context,
+                ru: 'После оплаты приложите чек. Он автоматически отправится на проверку.',
+                zh: '付款后请上传凭证，凭证将自动提交审核。',
+              ),
+              style: design.text(
+                13,
+                FontWeight.w600,
+                color: design.secondary,
+                lineHeight: 18,
+              ),
+            )
+          else ...[
+            SelfBuyoutNotice(
+              title: name,
+              description:
+                  '${paymentReceiptExtension(name)?.toUpperCase() ?? ''} · ${(bytes.length / 1024).ceil()} ${tr(context, ru: 'КБ', zh: 'KB')}',
+              asset: 'File',
+            ),
+            if (_receiptError case final error?)
+              SelfBuyoutNotice(
+                title: error,
+                tone: SelfBuyoutTone.danger,
+                asset: 'Warn',
+              ),
+            if (!_uploading && !_receiptNeedsCheck)
+              SelfBuyoutSecondaryButton(
+                label: tr(context, ru: 'Заменить чек', zh: '更换凭证'),
+                asset: 'Upload',
+                onTap: _pickReceipt,
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<PaymentReceiptSource?> _receiptSource(BuildContext context) =>
+      showSelfBuyoutSheet<PaymentReceiptSource>(
+        context,
+        (sheet) => SelfBuyoutSheet(
+          title: tr(sheet, ru: 'Приложить чек', zh: '上传凭证'),
+          body: SelfBuyoutPanel(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                SelfBuyoutSourceRow(
+                  asset: 'Photo',
+                  title: tr(sheet, ru: 'Галерея', zh: '相册'),
+                  description: tr(
+                    sheet,
+                    ru: 'Фото или скриншот оплаты',
+                    zh: '付款照片或截图',
+                  ),
+                  onTap: () =>
+                      Navigator.of(sheet).pop(PaymentReceiptSource.gallery),
+                ),
+                Divider(
+                  height: 1,
+                  indent: 12,
+                  endIndent: 12,
+                  color: CargoDesign(sheet).border,
+                ),
+                SelfBuyoutSourceRow(
+                  asset: 'Folder',
+                  title: tr(sheet, ru: 'Файлы', zh: '文件'),
+                  description: tr(
+                    sheet,
+                    ru: 'Изображение или PDF · до 15 МБ',
+                    zh: '图片或 PDF · 最大 15 MB',
+                  ),
+                  onTap: () =>
+                      Navigator.of(sheet).pop(PaymentReceiptSource.files),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
 }

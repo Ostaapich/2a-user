@@ -406,6 +406,7 @@ class SpV2Item {
   final String? comment;
   final double supplierPriceYuan;
   final double purchasePriceYuan;
+  final double? purchaseRate;
   final double clientPriceYuan;
   final double costPriceRub;
   final double clientPriceRub;
@@ -433,6 +434,7 @@ class SpV2Item {
     this.comment,
     this.supplierPriceYuan = 0,
     this.purchasePriceYuan = 0,
+    this.purchaseRate,
     this.clientPriceYuan = 0,
     this.costPriceRub = 0,
     this.clientPriceRub = 0,
@@ -467,6 +469,9 @@ class SpV2Item {
       comment: _stringValue(json['comment']),
       supplierPriceYuan: _doubleValue(json['supplierPriceYuan']),
       purchasePriceYuan: _doubleValue(json['purchasePriceYuan']),
+      purchaseRate: json['purchaseRate'] == null
+          ? null
+          : _doubleValue(json['purchaseRate']),
       clientPriceYuan: _doubleValue(json['clientPriceYuan']),
       costPriceRub: _doubleValue(json['costPriceRub']),
       clientPriceRub: _doubleValue(json['clientPriceRub']),
@@ -747,12 +752,17 @@ class SpV2Purchase {
   final String commissionMode;
   final SpV2ClientCardSections clientCardSections;
   final DateTime? startedAt;
+  final DateTime? plannedCompletionAt;
+  final DateTime? purchasedAt;
   final DateTime? dispatchedFromChinaAt;
   final DateTime? completedAt;
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final SpV2ClientCodeRef? clientCode;
   final SpV2PurchaseStats stats;
+  final bool assemblyReceived;
+  final double? workflowDeliveryDue;
+  final double? workflowDeliveryPaid;
   final SpV2PurchaseDirectoryCard directory;
   final List<SpV2Item> items;
   final List<SpV2Expense> expenses;
@@ -772,12 +782,17 @@ class SpV2Purchase {
     this.commissionMode = 'hidden_margin',
     this.clientCardSections = const SpV2ClientCardSections(),
     this.startedAt,
+    this.plannedCompletionAt,
+    this.purchasedAt,
     this.dispatchedFromChinaAt,
     this.completedAt,
     this.createdAt,
     this.updatedAt,
     this.clientCode,
     this.stats = const SpV2PurchaseStats(),
+    this.assemblyReceived = false,
+    this.workflowDeliveryDue,
+    this.workflowDeliveryPaid,
     this.directory = const SpV2PurchaseDirectoryCard(),
     this.items = const [],
     this.expenses = const [],
@@ -787,6 +802,8 @@ class SpV2Purchase {
 
   factory SpV2Purchase.fromJson(Map<String, dynamic> json) {
     final status = _stringValue(json['status']) ?? 'open';
+    final summary = json['workflowSummary'];
+    final workflow = summary is Map<String, dynamic> ? summary : null;
     return SpV2Purchase(
       id: _intValue(json['id']),
       kind: _stringValue(json['kind']) ?? 'group',
@@ -796,12 +813,21 @@ class SpV2Purchase {
       statusLabel:
           _stringValue(json['statusLabel']) ??
           SpV2PurchaseStatusInfo.labelFor(status),
+      assemblyReceived: _boolValue(workflow?['assemblyReceived']),
+      workflowDeliveryDue: workflow?['deliveryDue'] == null
+          ? null
+          : _doubleValue(workflow?['deliveryDue']),
+      workflowDeliveryPaid: workflow?['deliveryPaid'] == null
+          ? null
+          : _doubleValue(workflow?['deliveryPaid']),
       isAcceptingItems: _boolValue(json['isAcceptingItems'], status == 'open'),
       currency: (_stringValue(json['currency']) ?? 'CNY').toUpperCase(),
       purchaseRate: _doubleValue(json['purchaseRate']),
       commissionMode: _stringValue(json['commissionMode']) ?? 'hidden_margin',
       clientCardSections: SpV2ClientCardSections.fromJson(json),
       startedAt: _dateValue(json['startedAt']),
+      plannedCompletionAt: _calendarDate(json['plannedCompletionAt']),
+      purchasedAt: _dateValue(json['purchasedAt']),
       dispatchedFromChinaAt: _dateValue(json['dispatchedFromChinaAt']),
       completedAt: _dateValue(json['completedAt']),
       createdAt: _dateValue(json['createdAt']),
@@ -958,6 +984,7 @@ const _spDirectoryUnset = Object();
 class SpV2PurchaseDirectoryQuery {
   final String query;
   final String? status;
+  final String? stageGroup;
   final String? kind;
   final String scope;
   final DateTime? dateFrom;
@@ -970,6 +997,7 @@ class SpV2PurchaseDirectoryQuery {
   const SpV2PurchaseDirectoryQuery({
     this.query = '',
     this.status,
+    this.stageGroup,
     this.kind,
     this.scope = 'active',
     this.dateFrom,
@@ -1007,6 +1035,7 @@ class SpV2PurchaseDirectoryQuery {
     'sortDirection': sortDirection,
     if (query.trim().isNotEmpty) 'q': query.trim(),
     if (status != null) 'status': status,
+    if (stageGroup != null) 'stageGroup': stageGroup,
     if (kind != null) 'kind': kind,
     if (dateFrom != null) 'dateFrom': _spDirectoryDate(dateFrom!),
     if (dateTo != null) 'dateTo': _spDirectoryDate(dateTo!),
@@ -1015,6 +1044,7 @@ class SpV2PurchaseDirectoryQuery {
   SpV2PurchaseDirectoryQuery copyWith({
     String? query,
     Object? status = _spDirectoryUnset,
+    Object? stageGroup = _spDirectoryUnset,
     Object? kind = _spDirectoryUnset,
     String? scope,
     Object? dateFrom = _spDirectoryUnset,
@@ -1029,6 +1059,9 @@ class SpV2PurchaseDirectoryQuery {
       status: identical(status, _spDirectoryUnset)
           ? this.status
           : status as String?,
+      stageGroup: identical(stageGroup, _spDirectoryUnset)
+          ? this.stageGroup
+          : stageGroup as String?,
       kind: identical(kind, _spDirectoryUnset) ? this.kind : kind as String?,
       scope: scope ?? this.scope,
       dateFrom: identical(dateFrom, _spDirectoryUnset)
@@ -1106,6 +1139,7 @@ class SpV2PurchaseDirectoryPagination {
 
 class SpV2PurchaseDirectorySummary {
   final int purchasesCount;
+  final bool hasPurchases;
   final int activePurchasesCount;
   final int itemsCount;
   final double totalDueRub;
@@ -1113,6 +1147,7 @@ class SpV2PurchaseDirectorySummary {
 
   const SpV2PurchaseDirectorySummary({
     this.purchasesCount = 0,
+    this.hasPurchases = false,
     this.activePurchasesCount = 0,
     this.itemsCount = 0,
     this.totalDueRub = 0,
@@ -1128,6 +1163,7 @@ class SpV2PurchaseDirectorySummary {
     }
     return SpV2PurchaseDirectorySummary(
       purchasesCount: _intValue(json['purchasesCount']),
+      hasPurchases: _boolValue(json['hasPurchases'], purchases.isNotEmpty),
       activePurchasesCount: _intValue(json['activePurchasesCount']),
       itemsCount: _intValue(json['itemsCount']),
       totalDueRub: _doubleValue(json['totalDueRub']),
@@ -1140,6 +1176,7 @@ class SpV2PurchaseDirectorySummary {
   ) {
     return SpV2PurchaseDirectorySummary(
       purchasesCount: purchases.length,
+      hasPurchases: purchases.isNotEmpty,
       activePurchasesCount: purchases
           .where(
             (purchase) =>
@@ -1241,6 +1278,7 @@ class SpV2PurchaseDirectoryPage {
 
 class CreateSpV2PurchaseInput {
   final String title;
+  final bool workflow;
   final String? kind;
   final String? description;
   final int? clientCodeId;
@@ -1248,12 +1286,14 @@ class CreateSpV2PurchaseInput {
   final String currency;
   final double? purchaseRate;
   final DateTime? startedAt;
+  final DateTime? plannedCompletionAt;
   final DateTime? dispatchedFromChinaAt;
   final DateTime? completedAt;
   final SpV2ClientCardSections clientCardSections;
 
   const CreateSpV2PurchaseInput({
     required this.title,
+    this.workflow = false,
     this.kind,
     this.description,
     this.clientCodeId,
@@ -1261,6 +1301,7 @@ class CreateSpV2PurchaseInput {
     this.currency = 'CNY',
     this.purchaseRate,
     this.startedAt,
+    this.plannedCompletionAt,
     this.dispatchedFromChinaAt,
     this.completedAt,
     this.clientCardSections = const SpV2ClientCardSections(),
@@ -1268,6 +1309,7 @@ class CreateSpV2PurchaseInput {
 
   Map<String, dynamic> toJson() => {
     'title': title,
+    if (workflow) 'workflow': true,
     if (kind != null) 'kind': kind,
     if (description != null && description!.trim().isNotEmpty)
       'description': description,
@@ -1276,11 +1318,18 @@ class CreateSpV2PurchaseInput {
     'currency': currency,
     if (purchaseRate != null) 'purchaseRate': purchaseRate,
     if (startedAt != null) 'startedAt': spDateOnly(startedAt!),
+    if (plannedCompletionAt != null)
+      'plannedCompletionAt': spDateOnly(plannedCompletionAt!),
     if (dispatchedFromChinaAt != null)
       'dispatchedFromChinaAt': spDateOnly(dispatchedFromChinaAt!),
     if (completedAt != null) 'completedAt': spDateOnly(completedAt!),
     ...clientCardSections.toJson(),
   };
+}
+
+DateTime? _calendarDate(Object? input) {
+  final date = _dateValue(input);
+  return date == null ? null : DateTime(date.year, date.month, date.day);
 }
 
 String spDateOnly(DateTime value) {
@@ -1290,6 +1339,9 @@ String spDateOnly(DateTime value) {
 }
 
 class CreateSpV2ItemInput {
+  final String? requestKey;
+  final bool saveToCatalog;
+  final int? categoryId;
   final int? spCustomerId;
   final int? spProductId;
   final String? customerName;
@@ -1311,6 +1363,9 @@ class CreateSpV2ItemInput {
   final List<String> mediaUrls;
 
   const CreateSpV2ItemInput({
+    this.requestKey,
+    this.saveToCatalog = false,
+    this.categoryId,
     this.spCustomerId,
     this.spProductId,
     this.customerName,
@@ -1333,6 +1388,8 @@ class CreateSpV2ItemInput {
   });
 
   Map<String, dynamic> toJson() => {
+    if (requestKey != null) 'requestKey': requestKey,
+    if (saveToCatalog) 'newCatalogProduct': {'categoryId': categoryId},
     if (spCustomerId != null) 'spCustomerId': spCustomerId,
     if (spProductId != null) 'spProductId': spProductId,
     if (spCustomerId == null)

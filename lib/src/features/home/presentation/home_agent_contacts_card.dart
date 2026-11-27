@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/utils/company_link_launcher.dart';
 import '../../../core/utils/locale_text.dart';
@@ -24,134 +24,93 @@ class HomeAgentContactsCard extends StatelessWidget {
     final companyName =
         _textOrNull(agent.name) ?? tr(context, ru: 'Ваша компания', zh: '您的公司');
 
-    return Semantics(
-      container: true,
-      label: tr(context, ru: 'Контакты $companyName', zh: '$companyName 联系方式'),
-      child: Container(
-        key: const ValueKey('home-agent-contacts-card'),
-        width: double.infinity,
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: Colors.black.withValues(alpha: 0.04)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.055),
-              offset: const Offset(0, 9),
-              blurRadius: 24,
+    final design = CargoDesign(context);
+    return Container(
+      key: const ValueKey('home-agent-contacts-card'),
+      padding: const EdgeInsets.fromLTRB(13, 13, 13, 8),
+      decoration: design.box(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 2, bottom: 8),
+            child: Text(
+              tr(context, ru: 'Контакты $companyName', zh: '$companyName 联系方式'),
+              style: design.text(19, FontWeight.w800, lineHeight: 24),
             ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    gradient: context.brandGradient,
-                    borderRadius: BorderRadius.circular(15),
-                    boxShadow: [
-                      BoxShadow(
-                        color: context.brandPrimary.withValues(alpha: 0.22),
-                        offset: const Offset(0, 6),
-                        blurRadius: 14,
-                      ),
-                    ],
-                  ),
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.support_agent_rounded,
-                    color: Colors.white,
-                    size: 23,
-                  ),
-                ),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        tr(context, ru: 'Контакты', zh: '联系方式'),
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
-                          fontFamily: 'Gilroy',
-                          fontWeight: FontWeight.w900,
-                          fontSize: 17,
-                          height: 1.15,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        companyName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
-                          fontFamily: 'Gilroy',
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12.5,
-                          height: 1.15,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: context.brandPrimary.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    tr(context, ru: 'На связи', zh: '联系我们'),
-                    style: TextStyle(
-                      color: context.brandPrimary,
-                      fontFamily: 'Gilroy',
-                      fontWeight: FontWeight.w800,
-                      fontSize: 11.5,
-                      height: 1,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 13),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                const gap = 9.0;
-                final columns = constraints.maxWidth >= 760
-                    ? 3
-                    : constraints.maxWidth >= 330
-                    ? 2
-                    : 1;
-                final itemWidth =
-                    (constraints.maxWidth - gap * (columns - 1)) / columns;
-
-                return Wrap(
-                  spacing: gap,
-                  runSpacing: gap,
+          ),
+          Divider(height: 1, color: design.border),
+          for (final (index, contact) in contacts.indexed) ...[
+            if (index > 0) Divider(height: 1, color: design.border, indent: 39),
+            InkWell(
+              key: ValueKey('home-contact-${contact.label}'),
+              onTap: () => _openLink(context, contact),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Row(
                   children: [
-                    for (final contact in contacts)
-                      SizedBox(
-                        width: itemWidth,
-                        child: _HomeContactTile(
-                          contact: contact,
-                          onTap: () => _openLink(context, contact),
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: design.inset,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Center(
+                        child: switch (contact.icon) {
+                          Icons.phone_rounded => CargoIcon(
+                            'phone',
+                            width: 14,
+                            color: design.ink,
+                          ),
+                          Icons.send_rounded => CargoIcon(
+                            'telegram',
+                            width: 14,
+                            color: design.ink,
+                          ),
+                          Icons.chat_bubble_outline_rounded => CargoIcon(
+                            'whatsapp',
+                            width: 14,
+                            color: design.ink,
+                          ),
+                          Icons.alternate_email_rounded => CargoIcon(
+                            'email',
+                            width: 14,
+                            color: design.ink,
+                          ),
+                          _ => Icon(contact.icon, size: 16, color: design.ink),
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Text(
+                        contact.label,
+                        style: design.text(13.5, FontWeight.w800),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        contact.value,
+                        textAlign: TextAlign.end,
+                        style: design.text(
+                          12.5,
+                          FontWeight.w600,
+                          color: design.secondary,
                         ),
                       ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 16, right: 3),
+                      child: CargoIcon('chevron', width: 6, color: design.ink),
+                    ),
                   ],
-                );
-              },
+                ),
+              ),
             ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -173,13 +132,6 @@ class HomeAgentContactsCard extends StatelessWidget {
           value: companyPhone,
           uri: Uri(scheme: 'tel', path: companyPhone),
         ),
-      if (companyEmail != null)
-        _HomeContact(
-          icon: Icons.alternate_email_rounded,
-          label: 'Email',
-          value: companyEmail,
-          uri: Uri(scheme: 'mailto', path: companyEmail),
-        ),
       if (telegramManager != null)
         _HomeContact(
           icon: Icons.send_rounded,
@@ -188,14 +140,6 @@ class HomeAgentContactsCard extends StatelessWidget {
           uri: _messengerUri(telegramManager, isTelegram: true),
           destination: CompanyLinkDestination.telegramContact,
         ),
-      if (telegramChannel != null)
-        _HomeContact(
-          icon: Icons.campaign_rounded,
-          label: tr(context, ru: 'Telegram-канал', zh: 'Telegram 频道'),
-          value: _linkDisplayValue(telegramChannel),
-          uri: _messengerUri(telegramChannel, isTelegram: true),
-          destination: CompanyLinkDestination.telegramChannel,
-        ),
       if (whatsapp != null)
         _HomeContact(
           icon: Icons.chat_bubble_outline_rounded,
@@ -203,6 +147,21 @@ class HomeAgentContactsCard extends StatelessWidget {
           value: _linkDisplayValue(whatsapp),
           uri: _messengerUri(whatsapp),
           destination: CompanyLinkDestination.whatsapp,
+        ),
+      if (companyEmail != null)
+        _HomeContact(
+          icon: Icons.alternate_email_rounded,
+          label: tr(context, ru: 'Почта', zh: '邮箱'),
+          value: companyEmail,
+          uri: Uri(scheme: 'mailto', path: companyEmail),
+        ),
+      if (telegramChannel != null)
+        _HomeContact(
+          icon: Icons.campaign_rounded,
+          label: tr(context, ru: 'Telegram-канал', zh: 'Telegram 频道'),
+          value: _linkDisplayValue(telegramChannel),
+          uri: _messengerUri(telegramChannel, isTelegram: true),
+          destination: CompanyLinkDestination.telegramChannel,
         ),
       if (vk != null)
         _HomeContact(
@@ -278,98 +237,6 @@ class HomeAgentContactsCard extends StatelessWidget {
         .replaceFirst(RegExp(r'^https?://'), '')
         .replaceFirst(RegExp(r'^www\.'), '')
         .replaceFirst(RegExp(r'/$'), '');
-  }
-}
-
-class _HomeContactTile extends StatelessWidget {
-  const _HomeContactTile({required this.contact, required this.onTap});
-
-  final _HomeContact contact;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: '${contact.label}: ${contact.value}',
-      child: Material(
-        color: context.brandPrimary.withValues(alpha: 0.055),
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          key: ValueKey('home-contact-${contact.label}'),
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            height: 68,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            decoration: BoxDecoration(
-              border: Border.all(
-                color: context.brandPrimary.withValues(alpha: 0.11),
-              ),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    contact.icon,
-                    size: 18,
-                    color: context.brandPrimary,
-                  ),
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        contact.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
-                          fontFamily: 'Gilroy',
-                          fontSize: 12.5,
-                          height: 1,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        contact.value,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
-                          fontFamily: 'Gilroy',
-                          fontSize: 11.5,
-                          height: 1,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 3),
-                Icon(
-                  Icons.north_east_rounded,
-                  size: 15,
-                  color: context.brandPrimary.withValues(alpha: 0.7),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
 

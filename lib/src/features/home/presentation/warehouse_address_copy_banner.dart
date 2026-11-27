@@ -1,14 +1,30 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 
-import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
+import 'warehouse_address_feedback.dart';
 
 Future<void> showWarehouseAddressCopyBanner(BuildContext context) {
   return showDialog<void>(
     context: context,
     useRootNavigator: true,
+    useSafeArea: false,
     barrierDismissible: false,
-    builder: (_) => const WarehouseAddressCopyBannerContent(),
+    barrierColor: const Color(0x66171611),
+    builder: (_) => Stack(
+      fit: StackFit.expand,
+      children: [
+        IgnorePointer(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+            child: const SizedBox.expand(),
+          ),
+        ),
+        const SafeArea(child: WarehouseAddressCopyBannerContent()),
+      ],
+    ),
   );
 }
 
@@ -17,121 +33,110 @@ class WarehouseAddressCopyBannerContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = tr(context, ru: 'Адрес склада скопирован', zh: '仓库地址已复制');
-    final message = tr(
-      context,
-      ru:
-          'После заполнения данных в китайском маркетплейсе сделайте '
-          'скриншот и нажмите в блоке «Склад и маркировка» кнопку '
-          '«Проверить заполнение». Приложение автоматически сравнит '
-          'адрес, код клиента и телефон с данными на скриншоте.',
-      zh:
-          '在中国电商平台填写信息后，请截图并点击“仓库和标记”模块中的“检查填写”按钮。'
-          '应用会自动比较截图中的仓库地址、客户代码和电话号码。',
-    );
-
-    final action = tr(context, ru: 'Понятно', zh: '明白了');
-
+    final design = CargoDesign(context);
+    const tone = WarehouseAddressTone.success;
     return PopScope(
       canPop: false,
       child: Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: EdgeInsets.zero,
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 24),
-          constraints: const BoxConstraints(maxWidth: 500),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.2),
-                blurRadius: 30,
-                offset: const Offset(0, 15),
-              ),
-            ],
-          ),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.85,
-            ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Semantics(
-                container: true,
-                liveRegion: true,
-                label: '$title. $message',
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Align(
-                      child: Container(
-                        padding: const EdgeInsets.all(16),
+        backgroundColor: design.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.all(24),
+        constraints: const BoxConstraints(maxWidth: 392),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: BorderSide(color: design.border),
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Semantics(
+                  header: true,
+                  liveRegion: true,
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
                         decoration: BoxDecoration(
-                          color: context.brandPrimary.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(20),
+                          color: tone.fill(design),
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Icon(
-                          Icons.verified_user_outlined,
-                          size: 48,
-                          color: context.brandPrimary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Text(
-                      title,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Color(0xFF1A1A1A),
-                        fontFamily: 'Gilroy',
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        height: 1.15,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      message,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.grey.shade700,
-                        fontFamily: 'Gilroy',
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        height: 1.5,
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    FilledButton.icon(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.done_rounded, size: 22),
-                      label: Text(
-                        action,
-                        style: const TextStyle(
-                          fontFamily: 'Gilroy',
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
+                        child: Center(
+                          child: CargoIcon(
+                            tone.icon,
+                            width: 22,
+                            color: tone.ink(design),
+                          ),
                         ),
                       ),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: context.brandPrimary,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 32,
-                          vertical: 18,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          tr(
+                            context,
+                            ru: 'Адрес склада скопирован',
+                            zh: '仓库地址已复制',
+                          ),
+                          style: design
+                              .text(23, FontWeight.w800)
+                              .copyWith(height: 26 / 23),
                         ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        elevation: 4,
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
+              const SizedBox(height: 14),
+              Text(
+                tr(
+                  context,
+                  ru: 'Вставьте адрес с кодом в заказ на маркетплейсе.',
+                  zh: '请将带客户代码的地址粘贴到电商订单中。',
+                ),
+                style: design
+                    .text(15, FontWeight.w600)
+                    .copyWith(height: 21 / 15),
+              ),
+              const SizedBox(height: 7),
+              Text(
+                tr(
+                  context,
+                  ru: 'Сделайте скриншот с адресом, кодом и телефоном. Затем на Главной нажмите «Проверить адрес».',
+                  zh: '截取含地址、客户代码和电话的页面，然后在首页点击“核对地址”。',
+                ),
+                style: design
+                    .text(
+                      14,
+                      FontWeight.w600,
+                      color: warehouseAddressSecondary(design),
+                    )
+                    .copyWith(height: 20 / 14),
+              ),
+              const SizedBox(height: 14),
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(),
+                style: design
+                    .filled(height: 52)
+                    .copyWith(
+                      elevation: const WidgetStatePropertyAll(0),
+                      padding: const WidgetStatePropertyAll(
+                        EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      ),
+                      textStyle: WidgetStatePropertyAll(
+                        design
+                            .text(15, FontWeight.w800)
+                            .copyWith(height: 20 / 15),
+                      ),
+                    ),
+                child: Text(tr(context, ru: 'Понятно', zh: '明白了')),
+              ),
+            ],
           ),
         ),
       ),

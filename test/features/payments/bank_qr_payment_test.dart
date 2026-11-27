@@ -159,11 +159,7 @@ void main() {
       final service = _FakeSelfBuyoutService();
 
       await tester.pumpApp(
-        const SelfBuyoutQrSheet(
-          requestId: 1,
-          requestNumber: 'SB-1',
-          cnyAmount: 100,
-        ),
+        const SelfBuyoutQrSheet(requestId: 1, requestNumber: 'SB-1'),
         overrides: [
           selfBuyoutServiceProvider.overrideWithValue(service),
           paymentOperatorStatusProvider.overrideWith(
@@ -173,7 +169,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Операторы оплаты сейчас отдыхают'), findsOneWidget);
+      expect(find.text('Операторы оплаты отдыхают'), findsOneWidget);
       expect(find.byType(QrImageView), findsNothing);
       expect(service.startCalls, 0);
     });
@@ -305,11 +301,7 @@ void main() {
         final service = _FakeSelfBuyoutService();
 
         await tester.pumpApp(
-          const SelfBuyoutQrSheet(
-            requestId: 1,
-            requestNumber: 'SB-1',
-            cnyAmount: 100,
-          ),
+          const SelfBuyoutQrSheet(requestId: 1, requestNumber: 'SB-1'),
           overrides: [
             selfBuyoutServiceProvider.overrideWithValue(service),
             paymentOperatorStatusProvider.overrideWith(

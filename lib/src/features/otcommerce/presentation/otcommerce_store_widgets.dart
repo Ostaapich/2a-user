@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/utils/locale_text.dart';
 import '../domain/otcommerce_product.dart';
@@ -19,7 +20,7 @@ class OtcommerceProductCard extends StatelessWidget {
   final VoidCallback onOpen, onFavorite;
   @override
   Widget build(BuildContext context) => Material(
-    color: Colors.white,
+    color: context.appSurface(Colors.white),
     borderRadius: BorderRadius.circular(14),
     clipBehavior: Clip.antiAlias,
     child: InkWell(
@@ -54,7 +55,9 @@ class OtcommerceProductCard extends StatelessWidget {
                   right: 7,
                   top: 7,
                   child: Material(
-                    color: Colors.white.withValues(alpha: .94),
+                    color: context
+                        .appSurface(Colors.white)
+                        .withValues(alpha: .94),
                     borderRadius: BorderRadius.circular(12),
                     child: IconButton(
                       tooltip: tr(
@@ -72,7 +75,7 @@ class OtcommerceProductCard extends StatelessWidget {
                             ? Icons.favorite_rounded
                             : Icons.favorite_border_rounded,
                         size: 20,
-                        color: context.brandPrimary,
+                        color: context.brandInk,
                       ),
                     ),
                   ),
@@ -88,7 +91,7 @@ class OtcommerceProductCard extends StatelessWidget {
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
-                color: context.brandPrimary,
+                color: context.brandInk,
               ),
             ),
           ),
@@ -105,11 +108,11 @@ class OtcommerceProductCard extends StatelessWidget {
               product.title.isEmpty ? product.originalTitle : product.title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
                 height: 1.25,
-                color: AppColors.textPrimary,
+                color: context.appInk,
               ),
             ),
           ),
@@ -120,9 +123,9 @@ class OtcommerceProductCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     product.provider.label,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
-                      color: AppColors.textSecondary,
+                      color: context.appSecondaryInk,
                     ),
                   ),
                 ),
@@ -151,13 +154,13 @@ class OtcommerceStoreNotice extends StatelessWidget {
     margin: const EdgeInsets.only(bottom: 14),
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: context.appSurface(Colors.white),
       borderRadius: BorderRadius.circular(14),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: context.brandPrimary),
+        Icon(icon, color: context.brandInk),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -173,8 +176,8 @@ class OtcommerceStoreNotice extends StatelessWidget {
               const SizedBox(height: 5),
               Text(
                 message,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
+                style: TextStyle(
+                  color: context.appSecondaryInk,
                   fontSize: 13,
                   height: 1.3,
                 ),
@@ -214,7 +217,7 @@ class OtcommerceCategoryTiles extends StatelessWidget {
               (category) => SizedBox(
                 width: width,
                 child: Material(
-                  color: Colors.white,
+                  color: context.appSurface(Colors.white),
                   borderRadius: BorderRadius.circular(18),
                   child: InkWell(
                     onTap: () => onSelected(category),
@@ -227,7 +230,7 @@ class OtcommerceCategoryTiles extends StatelessWidget {
                             category.children.isEmpty
                                 ? Icons.category_outlined
                                 : Icons.folder_open_rounded,
-                            color: context.brandPrimary,
+                            color: context.brandInk,
                             size: 23,
                           ),
                           const SizedBox(width: 9),
@@ -253,5 +256,16 @@ class OtcommerceCategoryTiles extends StatelessWidget {
             .toList(),
       );
     },
+  );
+}
+
+class StorePurchaseListLink extends StatelessWidget {
+  const StorePurchaseListLink({super.key});
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    onPressed: () => context.push('/shop/cart'),
+    icon: const Icon(Icons.list_alt_rounded, size: 18),
+    label: Text(tr(context, ru: 'Список выкупа', zh: '代购清单')),
   );
 }

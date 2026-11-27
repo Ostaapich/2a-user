@@ -3,10 +3,12 @@ import 'dart:typed_data';
 import 'package:excel/excel.dart' as xls;
 
 import 'sp_organizer_export_models.dart';
+import 'sp_workflow_repository.dart';
 
 Uint8List buildSpOrganizerPurchaseXlsx(
   SpOrganizerPurchaseExport export, {
   required String languageCode,
+  SpWorkflow? workflow,
 }) {
   final excel = xls.Excel.createExcel();
   final summarySheet = excel[languageCode == 'zh' ? '汇总' : 'Сводка'];
@@ -28,12 +30,34 @@ Uint8List buildSpOrganizerPurchaseXlsx(
     export.summary['itemsCount'] ?? export.totalRows,
   );
   summaryRow('Клиентов', '客户数', export.summary['customersCount'] ?? 0);
-  summaryRow('К оплате, ₽', '应付, ₽', export.summary['totalDueRub'] ?? 0);
-  summaryRow('Оплачено, ₽', '已付, ₽', export.summary['paidRub'] ?? 0);
+  summaryRow(
+    'К оплате, ₽',
+    '应付, ₽',
+    workflow == null
+        ? export.summary['totalDueRub'] ?? 0
+        : (workflow.total('goodsDue') +
+                  workflow.total('deliveryDue') +
+                  workflow.total('workDue')) /
+              100,
+  );
+  summaryRow(
+    'Оплачено, ₽',
+    '已付, ₽',
+    workflow == null
+        ? export.summary['paidRub'] ?? 0
+        : (workflow.total('goodsPaid') +
+                  workflow.total('deliveryPaid') +
+                  workflow.total('workPaid')) /
+              100,
+  );
   summaryRow(
     'Расчётная прибыль, ₽',
     '预计利润, ₽',
-    export.summary['totalProfitRub'] ?? 0,
+    workflow == null
+        ? export.summary['totalProfitRub'] ?? 0
+        : (workflow.earnings['expected'] as num?)?.toDouble() == null
+        ? null
+        : spWorkflowInt(workflow.earnings, 'expected') / 100,
   );
 
   itemsSheet.appendRow(
@@ -56,6 +80,73 @@ Uint8List buildSpOrganizerPurchaseXlsx(
   summarySheet.setColumnWidth(0, 26);
   summarySheet.setColumnWidth(1, 28);
 
+  if (workflow != null) {
+    final zh = languageCode == 'zh';
+    final clients = excel[zh ? '客户' : 'Клиенты'];
+    final payments = excel[zh ? '付款' : 'Оплаты'];
+    void headers(xls.Sheet sheet, List<String> labels) {
+      sheet.appendRow(labels.map(xls.TextCellValue.new).toList());
+      for (var i = 0; i < labels.length; i++) {
+        sheet.setColumnWidth(i, i == 0 ? 30 : 20);
+      }
+    }
+
+    headers(
+      clients,
+      zh
+          ? ['客户', '商品应付', '商品实付', '运费应付', '运费实付', '运费余额', '服务费', '服务费实付']
+          : [
+              'Клиент',
+              'Товары, ₽',
+              'За товары получено, ₽',
+              'Доставка, ₽',
+              'За доставку получено, ₽',
+              'Остаток по доставке, ₽',
+              'Работа, ₽',
+              'За работу получено, ₽',
+            ],
+    );
+    headers(
+      payments,
+      zh
+          ? ['客户', '日期', '类型', '实收，₽']
+          : ['Клиент', 'Дата', 'Вид оплаты', 'Получено, ₽'],
+    );
+    for (final row in workflow.customers) {
+      final due = spWorkflowInt(row, 'deliveryDue');
+      final paid = spWorkflowInt(row, 'deliveryPaid');
+      clients.appendRow([
+        xls.TextCellValue(row['name'] as String? ?? ''),
+        for (final amount in [
+          spWorkflowInt(row, 'goodsDue'),
+          spWorkflowInt(row, 'goodsPaid'),
+          due,
+          paid,
+          due - paid,
+          spWorkflowInt(row, 'workDue'),
+          spWorkflowInt(row, 'workPaid'),
+        ])
+          xls.DoubleCellValue(amount / 100),
+      ]);
+    }
+    for (final row in workflow.receipts) {
+      final kind = switch (row['kind']) {
+        'goods' => zh ? '商品' : 'Товары',
+        'delivery' => zh ? '运费' : 'Доставка',
+        _ => zh ? '服务费' : 'Работа',
+      };
+      payments.appendRow([
+        xls.TextCellValue(
+          workflow.customer(spWorkflowInt(row, 'customerId'))?['name']
+                  as String? ??
+              '',
+        ),
+        xls.TextCellValue(row['date'] as String? ?? ''),
+        xls.TextCellValue(kind),
+        xls.DoubleCellValue(spWorkflowInt(row, 'amount') / 100),
+      ]);
+    }
+  }
   excel.delete('Sheet1');
   final bytes = excel.encode();
   if (bytes == null || bytes.isEmpty) {

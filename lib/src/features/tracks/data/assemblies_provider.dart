@@ -101,6 +101,7 @@ class Assembly {
   final String? recipientPhone; // Телефон получателя (для ТК)
   final String? recipientCity; // Город получателя (для ТК)
   final String? transportCompanyName; // Название транспортной компании
+  final int? deliveryDeclaredValueKopeks;
   final bool hasFragileGoods;
   final String placePreference;
   final String packagingRemoval;
@@ -134,6 +135,7 @@ class Assembly {
     this.recipientPhone,
     this.recipientCity,
     this.transportCompanyName,
+    this.deliveryDeclaredValueKopeks,
     this.hasFragileGoods = false,
     this.placePreference = 'unspecified',
     this.packagingRemoval = 'none',
@@ -189,6 +191,9 @@ class Assembly {
       recipientPhone: json['recipientPhone'] as String?,
       recipientCity: json['recipientCity'] as String?,
       transportCompanyName: json['transportCompanyName'] as String?,
+      deliveryDeclaredValueKopeks: int.tryParse(
+        json['deliveryDeclaredValueKopeks']?.toString() ?? '',
+      ),
       hasFragileGoods:
           json['hasFragileGoods'] == true || json['hasFragileGoods'] == 'true',
       placePreference: json['placePreference']?.toString() ?? 'unspecified',
@@ -483,6 +488,7 @@ class AssembliesApiService {
   Future<bool> updateAssemblyDelivery({
     required int assemblyId,
     required String deliveryMethod,
+    required int? deliveryDeclaredValueKopeks,
     String? recipientName,
     String? recipientPhone,
     String? recipientCity,
@@ -493,6 +499,8 @@ class AssembliesApiService {
         '/assemblies/$assemblyId',
         data: {
           'deliveryMethod': deliveryMethod,
+          if (deliveryMethod == 'transport_company')
+            'deliveryDeclaredValueKopeks': deliveryDeclaredValueKopeks,
           if (recipientName != null) 'recipientName': recipientName,
           if (recipientPhone != null) 'recipientPhone': recipientPhone,
           if (recipientCity != null) 'recipientCity': recipientCity,

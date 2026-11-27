@@ -1,24 +1,37 @@
 /// Search aliases describe existing menu actions, never grant access to them.
-/// The caller supplies only entries already permitted by the current UI state.
+/// Entries use the same access checks in the menu and in search results.
 enum MenuSearchEntry {
-  paymentChat,
-  support,
-  selfBuyout,
-  translator,
-  purchaseBlanks,
-  marketplace,
-  jointPurchases,
-  unlinkedTrack,
-  tariffs,
-  calculator,
-  training,
-  profile,
-  referral,
-  partner,
-  news,
-  rules,
-  updates,
-  sentry,
+  paymentChat('Чат по оплатам', '付款咨询', '/payment-chat'),
+  support('Поддержка', '客服', '/support'),
+  selfBuyout('Самовыкуп', '自助采购', '/self-buyout'),
+  translator('Переводчик', '翻译器'),
+  purchaseBlanks('Выкуп по бланку', '表单代购', '/purchase-blanks'),
+  marketplace('Магазин', '商城', '/shop'),
+  jointPurchases('Совместные покупки', '团购', '/sp-finance'),
+  unlinkedTrack('Товары без кода', '无客户代码的货物', '/search-nocode'),
+  tariffs('Тарифы', '运费', '/tariffs'),
+  calculator('Калькулятор доставки', '运费计算器', '/calculator'),
+  training('Обучение', '使用教程', '/training'),
+  warehouseLesson(
+    'Где взять адрес склада',
+    '在哪里查看仓库地址',
+    '/training?lesson=warehouse',
+  ),
+  tracksLesson('Как добавить трек', '如何添加运单', '/training?lesson=tracks'),
+  assemblyLesson('Как создать сборку', '如何创建集运单', '/training?lesson=assembly'),
+  profile('Профиль', '个人资料', '/profile'),
+  referral('Реферальная программа', '推荐奖励', '/referral'),
+  partner('Партнёрская программа', '合作伙伴计划', '/partner-program'),
+  news('Новости', '新闻', '/news'),
+  rules('Правила', '服务规则', '/rules'),
+  updates('Проверить обновления', '检查更新'),
+  sentry('Verify Sentry Setup', 'Verify Sentry Setup');
+
+  const MenuSearchEntry(this.ru, this.zh, [this.route]);
+
+  final String ru;
+  final String zh;
+  final String? route;
 }
 
 const menuSearchAliases = <MenuSearchEntry, String>{
@@ -44,7 +57,13 @@ const menuSearchAliases = <MenuSearchEntry, String>{
   MenuSearchEntry.calculator:
       'Калькулятор предварительный расчет сборки рассчитать посчитать стоимость доставка цены вес объем calculator 计算器 计算 运费计算 估算 集运',
   MenuSearchEntry.training:
-      'Обучение инструкция инструкции как пользоваться возможности учебная сборка урок руководство training tutorial 学习 教程 使用说明 功能介绍 集运练习',
+      'Обучение справка сервисы инструкция инструкции как пользоваться возможности учебная сборка урок руководство training tutorial 学习 帮助与服务 教程 使用说明 功能介绍 集运练习',
+  MenuSearchEntry.warehouseLesson:
+      'Где взять адрес склада китайский адрес куда отправить посылку 详址 仓库地址 如何发货',
+  MenuSearchEntry.tracksLesson:
+      'Как добавить трек создать зарегистрировать посылку трек-номер 添加运单 运单号',
+  MenuSearchEntry.assemblyLesson:
+      'Как создать сборку собрать посылки оформить отправку объединить грузы 创建集运单 合包',
   MenuSearchEntry.profile:
       'Профиль аккаунт настройки личные данные имя телефон email пароль profile account 个人资料 账户 设置 密码 手机 邮箱',
   MenuSearchEntry.referral:

@@ -1,33 +1,27 @@
-import '../../../core/services/analytics_service.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'package:uuid/uuid.dart';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:phone_form_field/phone_form_field.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/services/agent_domain_resolver.dart';
-import '../../../core/ui/app_background.dart';
-import '../../../core/ui/app_colors.dart';
+import '../../../core/services/analytics_service.dart';
+import '../../../core/ui/phone_input_field.dart';
+import '../../../core/ui/unsaved_changes_guard.dart';
 import '../../../core/utils/locale_text.dart';
+import '../data/auth_form_exit_guards.dart';
+import '../data/auth_input_safety.dart';
 import '../data/client_partner_invite_provider.dart';
 import '../data/partner_link_provider.dart';
-import '../data/auth_input_safety.dart';
-import '../data/auth_form_exit_guards.dart';
 import '../data/registration_draft.dart';
-import '../../../core/ui/unsaved_changes_guard.dart';
-import '../../../core/ui/phone_input_field.dart';
 import '../data/registration_provider.dart';
-import 'auth_visuals.dart';
-import 'auth_verification_help.dart';
-
-enum _PhoneVerificationStatus { idle, waiting, verified }
+import 'auth_pixso.dart';
 
 enum _RegistrationStep { contacts, password, codes }
 
@@ -38,40 +32,35 @@ class RegisterScreen extends ConsumerStatefulWidget {
   ConsumerState<RegisterScreen> createState() => _RegisterScreenState();
 }
 
-class _RegisterScreenState extends ConsumerState<RegisterScreen>
-    with WidgetsBindingObserver {
+class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   late final RegistrationDraftStore _draftStore;
   late final AuthFormExitGuards _exitGuards;
-  bool _leaving = false;
-  String? _ordinaryRegistrationPayload;
-  String _ordinaryRegistrationKey = const Uuid().v4();
-  final _nameCtrl = TextEditingController();
-  late final PhoneController _phoneCtrl;
-  final _emailCtrl = TextEditingController();
-  final _passwordCtrl = TextEditingController();
-  final _confirmPasswordCtrl = TextEditingController();
-  final _agentCodeCtrl = TextEditingController();
-  final _referralCodeCtrl = TextEditingController();
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _confirm = TextEditingController();
+  final _domain = TextEditingController();
+  final _referral = TextEditingController();
+  late final PhoneController _phone;
 
-  bool _obscurePassword = true;
-  bool _obscureConfirm = true;
-  bool _isPhoneVerificationLoading = false;
-  bool _isPhoneVerificationChecking = false;
-  _RegistrationStep _currentStep = _RegistrationStep.contacts;
-
-  _PhoneVerificationStatus _phoneVerificationStatus =
-      _PhoneVerificationStatus.idle;
-  String? _pendingPhoneVerificationToken;
-  String? _confirmedPhoneVerificationToken;
-  String? _verificationPhone;
+  _RegistrationStep _step = _RegistrationStep.contacts;
+  String? _verificationProof;
   String? _verifiedPhone;
-  String? _callPhone;
-  String? _callPhonePretty;
-  String? _phoneVerificationError;
-  Timer? _phoneVerificationPollTimer;
-  Timer? _phoneVerificationCountdownTimer;
-  int _phoneVerificationSecondsLeft = 300;
-  DateTime? _phoneVerificationExpiresAt;
+  String? _nameError;
+  String? _emailError;
+  String? _phoneError;
+  String? _passwordError;
+  String? _confirmError;
+  String? _domainError;
+  String? _referralError;
+  String? _notice;
+  String? _submittedPayload;
+  String _idempotencyKey = const Uuid().v4();
+  bool _showPassword = false;
+  bool _showConfirmation = false;
+  bool _verifying = false;
+  bool _leaving = false;
+  bool _created = false;
 
   @override
   void initState() {
@@ -80,24 +69,22 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
       WorkflowAction.registration,
       WorkflowStage.viewed,
     );
-    WidgetsBinding.instance.addObserver(this);
-    AppToast.hide();
     _draftStore = ref.read(registrationDraftStoreProvider);
     _exitGuards = ref.read(authFormExitGuardsProvider)
       ..registration = _confirmExit;
     final draft = _draftStore.value;
-    _nameCtrl.text = draft?.name ?? '';
-    _emailCtrl.text = draft?.email ?? '';
-    _agentCodeCtrl.text =
+    _name.text = draft?.name ?? '';
+    _email.text = draft?.email ?? '';
+    _domain.text =
         draft?.agentCode ?? ref.read(currentAgentDomainProvider) ?? '';
-    _referralCodeCtrl.text = draft?.referralCode ?? '';
-    _phoneCtrl = PhoneController(
+    _referral.text = draft?.referralCode ?? '';
+    _phone = PhoneController(
       initialValue:
           PhoneInputField.parse(draft?.phone) ??
           const PhoneNumber(isoCode: IsoCode.RU, nsn: ''),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(registrationProvider.notifier).reset();
+      if (mounted) ref.read(registrationProvider.notifier).reset();
     });
   }
 
@@ -106,34 +93,34 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     if (_exitGuards.registration == _confirmExit) {
       _exitGuards.registration = null;
     }
-    if (_draftStore.authenticated) {
+    if (_created || _draftStore.authenticated) {
       _draftStore.clear();
     } else {
       _draftStore.value = RegistrationContactDraft(
-        name: _nameCtrl.text,
-        phone: _normalizePhoneForApi() ?? _phoneCtrl.value.international,
-        email: _emailCtrl.text,
-        agentCode: _agentCodeCtrl.text,
-        referralCode: _referralCodeCtrl.text,
+        name: _name.text,
+        phone: _phone.value.international,
+        email: _email.text,
+        agentCode: _domain.text,
+        referralCode: _referral.text,
       );
     }
-    WidgetsBinding.instance.removeObserver(this);
-    _cancelPhoneVerificationTimers();
-    _nameCtrl.dispose();
-    _phoneCtrl.dispose();
-    _emailCtrl.dispose();
-    _passwordCtrl.dispose();
-    _confirmPasswordCtrl.dispose();
-    _agentCodeCtrl.dispose();
-    _referralCodeCtrl.dispose();
+    for (final controller in [
+      _name,
+      _email,
+      _password,
+      _confirm,
+      _domain,
+      _referral,
+    ]) {
+      controller.dispose();
+    }
+    _phone.dispose();
     super.dispose();
   }
 
   Future<bool> _confirmExit() async {
     if (_leaving || ref.read(registrationProvider).isLoading) return false;
-    if (_passwordCtrl.text.isEmpty && _confirmPasswordCtrl.text.isEmpty) {
-      return true;
-    }
+    if (_password.text.isEmpty && _confirm.text.isEmpty) return true;
     _leaving = true;
     try {
       return await confirmDiscardChanges(context);
@@ -142,1213 +129,812 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     }
   }
 
-  void _cancelPhoneVerificationTimers() {
-    _phoneVerificationPollTimer?.cancel();
-    _phoneVerificationPollTimer = null;
-    _phoneVerificationCountdownTimer?.cancel();
-    _phoneVerificationCountdownTimer = null;
-  }
-
-  String? _normalizePhoneForApi() {
-    return PhoneInputField.internationalValue(_phoneCtrl.value);
-  }
-
-  String? _validatePhone() {
-    if (_phoneCtrl.value.nsn.trim().isEmpty) return 'Введите номер телефона';
-    if (_normalizePhoneForApi() == null) {
-      return 'Введите корректный номер телефона';
-    }
-    return null;
-  }
-
-  void _handlePhoneChanged(PhoneNumber _) {
-    final currentPhone = _normalizePhoneForApi();
-    final trackedPhone = _verifiedPhone ?? _verificationPhone;
-    if (trackedPhone != null && currentPhone != trackedPhone) {
-      _resetPhoneVerification();
-    } else if (_phoneVerificationError != null && currentPhone != null) {
-      setState(() => _phoneVerificationError = null);
-    }
-  }
-
-  void _resetPhoneVerification({String? error}) {
-    _cancelPhoneVerificationTimers();
-    if (!mounted) return;
+  void _changePhone(PhoneNumber number) {
     setState(() {
-      _phoneVerificationStatus = _PhoneVerificationStatus.idle;
-      _pendingPhoneVerificationToken = null;
-      _confirmedPhoneVerificationToken = null;
-      _verificationPhone = null;
-      _verifiedPhone = null;
-      _callPhone = null;
-      _callPhonePretty = null;
-      _phoneVerificationError = error;
-      _phoneVerificationSecondsLeft = 300;
-      _isPhoneVerificationLoading = false;
-      _isPhoneVerificationChecking = false;
+      _phoneError = null;
+      if (_verifiedPhone != PhoneInputField.internationalValue(number)) {
+        _verifiedPhone = null;
+        _verificationProof = null;
+      }
     });
   }
 
-  Future<void> _requestPhoneVerification() async {
-    final phoneError = _validatePhone();
-    if (phoneError != null) {
-      setState(() => _phoneVerificationError = phoneError);
+  bool _validateContacts() {
+    final number = PhoneInputField.internationalValue(_phone.value);
+    final nameValid = _name.text.trim().isNotEmpty;
+    final emailValid = isValidAuthEmail(_email.text);
+    setState(() {
+      _nameError = nameValid
+          ? null
+          : tr(context, ru: 'Введите имя и фамилию.', zh: '请输入姓名。');
+      _emailError = emailValid
+          ? null
+          : tr(
+              context,
+              ru: 'Проверьте адрес электронной почты.',
+              zh: '请检查电子邮箱地址。',
+            );
+      _phoneError = number != null
+          ? null
+          : tr(context, ru: 'Проверьте номер и код страны.', zh: '请检查号码和国家区号。');
+    });
+    return nameValid && emailValid && number != null;
+  }
+
+  void _progressTo(_RegistrationStep step) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _notice = null;
+      _step = step;
+    });
+  }
+
+  Future<void> _verifyOrContinue() async {
+    if (_verifying || !_validateContacts()) return;
+    final number = PhoneInputField.internationalValue(_phone.value)!;
+    if (_verifiedPhone == number && _verificationProof != null) {
+      _progressTo(_RegistrationStep.password);
       return;
     }
 
-    final phone = _normalizePhoneForApi()!;
-    _cancelPhoneVerificationTimers();
-    setState(() {
-      _isPhoneVerificationLoading = true;
-      _phoneVerificationError = null;
-      _phoneVerificationStatus = _PhoneVerificationStatus.idle;
-      _pendingPhoneVerificationToken = null;
-      _confirmedPhoneVerificationToken = null;
-      _verificationPhone = phone;
-      _verifiedPhone = null;
-      _callPhone = null;
-      _callPhonePretty = null;
-      _phoneVerificationSecondsLeft = 300;
-    });
-
-    try {
-      final apiClient = ref.read(apiClientProvider);
-      final response = await apiClient.post(
-        '/register/phone-verification/request',
-        data: {'phone': phone},
-      );
-
-      if (!mounted) return;
-
-      if (response.statusCode == 200 && response.data != null) {
-        final data = response.data as Map<String, dynamic>;
-        final token = data['verificationToken'] as String?;
-        final callPhone = data['callPhone'] as String?;
-
-        if (token == null || callPhone == null) {
-          throw StateError('Phone verification response is incomplete');
-        }
-
-        setState(() {
-          _pendingPhoneVerificationToken = token;
-          _callPhone = callPhone;
-          _callPhonePretty = data['callPhonePretty'] as String? ?? callPhone;
-          _phoneVerificationExpiresAt =
-              DateTime.tryParse(data['expiresAt']?.toString() ?? '') ??
-              DateTime.now().add(const Duration(minutes: 5));
-          _phoneVerificationSecondsLeft = verificationSecondsLeft(
-            _phoneVerificationExpiresAt!,
-          );
-          _phoneVerificationStatus = _PhoneVerificationStatus.waiting;
-          _isPhoneVerificationLoading = false;
-        });
-
-        _startPhoneVerificationPolling();
-        _startPhoneVerificationCountdown();
-      } else {
-        final error =
-            response.data?['error'] as String? ??
-            'Не удалось начать проверку телефона';
-        _resetPhoneVerification(error: error);
-      }
-    } catch (_) {
-      if (!mounted) return;
-      _resetPhoneVerification(error: 'Не удалось начать проверку телефона');
-    }
-  }
-
-  void _startPhoneVerificationPolling() {
-    _phoneVerificationPollTimer?.cancel();
-    _phoneVerificationPollTimer = Timer.periodic(const Duration(seconds: 3), (
-      _,
-    ) {
-      _checkPhoneVerification();
-    });
-  }
-
-  void _startPhoneVerificationCountdown() {
-    _phoneVerificationCountdownTimer?.cancel();
-    _phoneVerificationCountdownTimer = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => _refreshVerificationDeadline(),
+    FocusScope.of(context).unfocus();
+    setState(() => _verifying = true);
+    final proof = await showAuthSheet<String>(
+      context,
+      (_) => _RegisterCallSheet(phone: number),
     );
-  }
-
-  void _refreshVerificationDeadline() {
-    if (!mounted ||
-        _phoneVerificationStatus != _PhoneVerificationStatus.waiting) {
-      return;
-    }
-    final seconds = verificationSecondsLeft(
-      _phoneVerificationExpiresAt ?? DateTime.now(),
-    );
-    if (seconds == 0) {
-      _resetPhoneVerification(
-        error: tr(
-          context,
-          ru: 'Время проверки истекло. Запросите новый звонок.',
-          zh: '验证已过期，请重新请求通话。',
-        ),
-      );
-    } else {
-      setState(() => _phoneVerificationSecondsLeft = seconds);
-    }
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) return;
-    _refreshVerificationDeadline();
-    if (_phoneVerificationStatus == _PhoneVerificationStatus.waiting) {
-      unawaited(_checkPhoneVerification());
-    }
-  }
-
-  Future<void> _checkPhoneVerification({
-    bool showPendingMessage = false,
-  }) async {
-    final token = _pendingPhoneVerificationToken;
-    if (token == null || _isPhoneVerificationChecking) return;
-
-    _isPhoneVerificationChecking = true;
-    try {
-      final apiClient = ref.read(apiClientProvider);
-      final response = await apiClient.post(
-        '/register/phone-verification/verify',
-        data: {'verificationToken': token},
-      );
-
-      if (!mounted || _pendingPhoneVerificationToken != token) return;
-
-      if (response.statusCode == 200 && response.data != null) {
-        final data = response.data as Map<String, dynamic>;
-        if (data['confirmed'] == true) {
-          _cancelPhoneVerificationTimers();
-          HapticFeedback.heavyImpact();
-          setState(() {
-            _confirmedPhoneVerificationToken =
-                data['phoneVerificationToken'] as String?;
-            _verifiedPhone = _verificationPhone;
-            _phoneVerificationStatus = _PhoneVerificationStatus.verified;
-            _phoneVerificationError = null;
-          });
-        } else if (data['expired'] == true) {
-          _resetPhoneVerification(
-            error: 'Время проверки истекло. Запросите новый звонок.',
-          );
-        } else if (showPendingMessage) {
-          _showError('Звонок пока не подтверждён');
-        }
-      }
-    } catch (_) {
-      if (showPendingMessage && mounted) {
-        _showError('Не удалось проверить статус звонка');
-      }
-    } finally {
-      _isPhoneVerificationChecking = false;
-    }
-  }
-
-  Future<void> _makeVerificationCall() async {
-    final callPhone = _callPhone;
-    if (callPhone == null) return;
-
-    final uri = Uri(scheme: 'tel', path: callPhone);
-    final canLaunch = await canLaunchUrl(uri);
     if (!mounted) return;
-
-    if (canLaunch) {
-      await launchUrl(uri);
-    } else {
-      _showError('Не удалось открыть приложение телефона');
-    }
-  }
-
-  String _formatPhoneVerificationCountdown() {
-    final minutes = _phoneVerificationSecondsLeft ~/ 60;
-    final seconds = _phoneVerificationSecondsLeft % 60;
-    return '$minutes:${seconds.toString().padLeft(2, '0')}';
-  }
-
-  bool _validateContactsStep() {
-    if (_nameCtrl.text.trim().isEmpty) {
-      _showError('Введите ваше ФИО');
-      return false;
-    }
-    final phoneError = _validatePhone();
-    if (phoneError != null) {
-      _showError(phoneError);
-      return false;
-    }
-    final phoneForApi = _normalizePhoneForApi()!;
-    if (_confirmedPhoneVerificationToken == null ||
-        _verifiedPhone != phoneForApi) {
-      _showError('Подтвердите номер телефона');
-      return false;
-    }
-    if (!isValidAuthEmail(_emailCtrl.text)) {
-      _showError(tr(context, ru: 'Введите корректный email', zh: '请输入有效的邮箱地址'));
-      return false;
-    }
-    return true;
-  }
-
-  bool _validatePasswordStep() {
-    if (_passwordCtrl.text.isEmpty) {
-      _showError('Введите пароль');
-      return false;
-    }
-    if (_passwordCtrl.text.length < 6) {
-      _showError('Пароль должен быть не менее 6 символов');
-      return false;
-    }
-    if (_passwordCtrl.text != _confirmPasswordCtrl.text) {
-      _showError('Пароли не совпадают');
-      return false;
-    }
-    return true;
-  }
-
-  void _goToPasswordStep() {
-    if (!_validateContactsStep()) return;
-    FocusScope.of(context).unfocus();
-    setState(() => _currentStep = _RegistrationStep.password);
-  }
-
-  void _goToCodesStep() {
-    if (!_validatePasswordStep()) return;
-    FocusScope.of(context).unfocus();
-    setState(() => _currentStep = _RegistrationStep.codes);
-  }
-
-  void _goToPreviousStep() {
-    FocusScope.of(context).unfocus();
     setState(() {
-      _currentStep = switch (_currentStep) {
-        _RegistrationStep.contacts => _RegistrationStep.contacts,
-        _RegistrationStep.password => _RegistrationStep.contacts,
-        _RegistrationStep.codes => _RegistrationStep.password,
-      };
+      _verifying = false;
+      if (proof != null &&
+          proof.isNotEmpty &&
+          number == PhoneInputField.internationalValue(_phone.value)) {
+        _verificationProof = proof;
+        _verifiedPhone = number;
+      }
     });
+    if (proof == '') {
+      FocusScope.of(context).nextFocus();
+    }
+  }
+
+  bool _validatePassword() {
+    final password = _password.text;
+    final goodLength =
+        password.length >= 6 && utf8.encode(password).length <= 72;
+    final goodConfirmation = password == _confirm.text;
+    setState(() {
+      _passwordError = goodLength
+          ? null
+          : tr(
+              context,
+              ru: 'Введите пароль от 6 символов и не длиннее 72 байт.',
+              zh: '密码至少为 6 个字符，且不超过 72 字节。',
+            );
+      _confirmError = goodConfirmation
+          ? null
+          : tr(context, ru: 'Пароли не совпадают.', zh: '两次输入的密码不一致。');
+    });
+    return goodLength && goodConfirmation;
+  }
+
+  void _back() {
+    if (_verifying || ref.read(registrationProvider).isLoading) return;
+    switch (_step) {
+      case _RegistrationStep.contacts:
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go('/login');
+        }
+      case _RegistrationStep.password:
+        _progressTo(_RegistrationStep.contacts);
+      case _RegistrationStep.codes:
+        _progressTo(_RegistrationStep.password);
+    }
   }
 
   Future<void> _submit() async {
-    if (!_validateContactsStep()) {
-      setState(() => _currentStep = _RegistrationStep.contacts);
+    final notifier = ref.read(registrationProvider.notifier);
+    if (ref.read(registrationProvider).isLoading) return;
+    final number = PhoneInputField.internationalValue(_phone.value);
+    if (!_validateContacts() ||
+        _verifiedPhone != number ||
+        _verificationProof == null) {
+      _progressTo(_RegistrationStep.contacts);
       return;
     }
-    if (!_validatePasswordStep()) {
-      setState(() => _currentStep = _RegistrationStep.password);
+    if (!_validatePassword()) {
+      _progressTo(_RegistrationStep.password);
       return;
     }
-
-    final partnerLink = ref.read(partnerLinkProvider);
-    final clientPartnerInvite = ref.read(clientPartnerInviteProvider);
-    if (clientPartnerInvite.blocksRegistration) {
-      _showError(
-        tr(
+    final invite = ref.read(clientPartnerInviteProvider);
+    final partner = ref.read(partnerLinkProvider);
+    if (invite.blocksRegistration) {
+      setState(
+        () => _notice = tr(
           context,
-          ru: 'Дождитесь проверки партнёрской ссылки',
-          zh: '请等待合作伙伴邀请链接验证完成',
+          ru: 'Сначала проверьте приглашение партнёра.',
+          zh: '请先验证合作伙伴邀请。',
         ),
       );
       return;
     }
-    final clientPartnerInviteActive = clientPartnerInvite.hasPendingInvite;
-    final payload = jsonEncode([
-      _nameCtrl.text.trim(),
-      _normalizePhoneForApi(),
-      normalizeAuthEmail(_emailCtrl.text),
-      _passwordCtrl.text,
-      _agentCodeCtrl.text.trim(),
-      _referralCodeCtrl.text.trim().toUpperCase(),
-    ]);
-    if (_ordinaryRegistrationPayload != null &&
-        _ordinaryRegistrationPayload != payload) {
-      _ordinaryRegistrationKey = const Uuid().v4();
+    final hasInvite = invite.hasPendingInvite || partner.hasPendingToken;
+    final domain = hasInvite ? '' : _domain.text.trim();
+    if (domain.isNotEmpty && !isAuthCabinetDomain(domain)) {
+      setState(
+        () => _domainError = tr(
+          context,
+          ru: 'Проверьте написание домена.',
+          zh: '请检查域名。',
+        ),
+      );
+      return;
     }
-    _ordinaryRegistrationPayload = payload;
-    final success = await ref
-        .read(registrationProvider.notifier)
-        .register(
-          fullName: _nameCtrl.text,
-          phone: _normalizePhoneForApi()!,
-          email: _emailCtrl.text,
-          password: _passwordCtrl.text,
-          confirmPassword: _confirmPasswordCtrl.text,
-          phoneVerificationToken: _confirmedPhoneVerificationToken!,
-          agentCode: partnerLink.hasPendingToken || clientPartnerInviteActive
-              ? null
-              : _agentCodeCtrl.text,
-          referralCode: clientPartnerInviteActive
-              ? null
-              : _referralCodeCtrl.text,
-          partnerLinkToken:
-              partnerLink.hasPendingToken && !clientPartnerInviteActive
-              ? partnerLink.token
-              : null,
-          clientPartnerInviteToken: clientPartnerInviteActive
-              ? clientPartnerInvite.token
-              : null,
-          registrationIdempotencyKey: clientPartnerInviteActive
-              ? clientPartnerInvite.registrationIdempotencyKey
-              : _ordinaryRegistrationKey,
-        );
-
+    final referral = hasInvite ? '' : _referral.text.trim().toUpperCase();
+    final payload = jsonEncode([
+      _name.text.trim(),
+      number,
+      normalizeAuthEmail(_email.text),
+      _password.text,
+      domain,
+      referral,
+    ]);
+    if (_submittedPayload != null && _submittedPayload != payload) {
+      _idempotencyKey = const Uuid().v4();
+    }
+    _submittedPayload = payload;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _notice = null;
+      _referralError = null;
+      _domainError = null;
+    });
+    final created = await notifier.register(
+      fullName: _name.text,
+      phone: number!,
+      email: _email.text,
+      password: _password.text,
+      confirmPassword: _confirm.text,
+      phoneVerificationToken: _verificationProof!,
+      agentCode: domain,
+      referralCode: referral,
+      partnerLinkToken: !invite.hasPendingInvite && partner.hasPendingToken
+          ? partner.token
+          : null,
+      clientPartnerInviteToken: invite.hasPendingInvite ? invite.token : null,
+      registrationIdempotencyKey: invite.hasPendingInvite
+          ? invite.registrationIdempotencyKey
+          : _idempotencyKey,
+      deferLogin: true,
+    );
     if (!mounted) return;
-
-    if (success) {
+    if (created) {
+      _created = true;
       _draftStore.authenticated = true;
       _draftStore.clear();
-    } else {
-      final error = ref.read(registrationProvider).error;
-      _showError(error ?? 'Не удалось зарегистрироваться');
+      _password.clear();
+      _confirm.clear();
+      _submittedPayload = null;
+      _verificationProof = null;
+      return;
     }
-    // При успехе: loginWithData меняет authState → роутер сам редиректит на главную
+    final status = ref.read(registrationProvider);
+    setState(() {
+      switch (status.errorCode) {
+        case 'INVALID_REFERRAL_CODE':
+          _referralError = tr(
+            context,
+            ru: 'Проверьте реферальный код. Его можно удалить и продолжить.',
+            zh: '请检查推荐码，也可以删除后继续。',
+          );
+        case 'INVALID_REGISTRATION_DOMAIN':
+          _domainError = tr(
+            context,
+            ru: 'Проверьте домен агента.',
+            zh: '请检查代理域名。',
+          );
+        case 'REGISTRATION_PHONE_CONFIRMATION_REQUIRED':
+          _step = _RegistrationStep.contacts;
+          _verificationProof = null;
+          _verifiedPhone = null;
+          _phoneError = tr(
+            context,
+            ru: 'Подтверждение истекло. Подтвердите телефон снова.',
+            zh: '验证已过期，请重新验证手机。',
+          );
+        case 'CLIENT_ALREADY_EXISTS':
+          _notice = tr(
+            context,
+            ru: 'Аккаунт уже существует. Войдите или восстановите пароль.',
+            zh: '账户已存在，请登录或找回密码。',
+          );
+        case 'NO_CONNECTION':
+          _notice = tr(
+            context,
+            ru: 'Проверьте подключение и повторите отправку. Данные сохранены в форме.',
+            zh: '请检查网络并重试，表单内容已保留。',
+          );
+        default:
+          _notice = tr(
+            context,
+            ru: 'Не удалось создать аккаунт. Проверьте данные и попробуйте снова.',
+            zh: '无法创建账户，请检查信息后重试。',
+          );
+      }
+    });
   }
 
-  void _showError(String message) {
-    AppToast.showFromSnackBar(
-      context,
-      SnackBar(content: Text(message), backgroundColor: Colors.red.shade700),
+  Future<void> _openAccount() async {
+    final notifier = ref.read(registrationProvider.notifier);
+    var opened = false;
+    try {
+      opened = await notifier.openRegisteredAccount();
+    } catch (_) {
+      // The account has already been created. Keep the action available.
+    }
+    if (!mounted || opened) return;
+    setState(
+      () => _notice = tr(
+        context,
+        ru: 'Не удалось открыть кабинет. Попробуйте ещё раз.',
+        zh: '无法打开账户，请重试。',
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(registrationProvider);
-    final partnerLinkActive = ref.watch(
-      partnerLinkProvider.select((value) => value.hasPendingToken),
-    );
-    final clientPartnerInvite = ref.watch(clientPartnerInviteProvider);
-    final clientPartnerInviteActive = clientPartnerInvite.hasPendingInvite;
-    final bottomPadding = MediaQuery.paddingOf(context).bottom;
-    final topPadding = MediaQuery.paddingOf(context).top;
-
-    return AutofillGroup(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        resizeToAvoidBottomInset: true,
-        body: Stack(
-          children: [
-            const AppBackground(),
-            GestureDetector(
-              onTap: () => FocusScope.of(context).unfocus(),
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  24,
-                  topPadding + 28,
-                  24,
-                  bottomPadding + 24,
-                ),
-                child: AuthResponsiveContent(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const AuthHeroHeader(
-                        icon: Icons.how_to_reg_rounded,
-                        title: 'Станьте клиентом',
-                        subtitle:
-                            'Зарегистрируйтесь, подтвердите телефон и сразу начинайте пользоваться нашим складом для работы с грузами.',
-                      ),
-                      const SizedBox(height: 24),
-
-                      AuthFormCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildStepProgress(),
-                            const SizedBox(height: 20),
-                            AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 320),
-                              switchInCurve: Curves.easeOutCubic,
-                              switchOutCurve: Curves.easeInCubic,
-                              transitionBuilder: _stepTransition,
-                              child: _buildCurrentStep(
-                                state,
-                                partnerLinkActive:
-                                    partnerLinkActive &&
-                                    !clientPartnerInviteActive,
-                                clientPartnerInvite: clientPartnerInvite,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Text(
-                            'Уже есть аккаунт? ',
-                            style: TextStyle(color: Color(0xFF666666)),
-                          ),
-                          GestureDetector(
-                            onTap: () => context.go('/login'),
-                            child: Text(
-                              'Войти',
-                              style: TextStyle(
-                                color: AuthVisuals.primary(context),
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStepProgress() {
-    return Row(
-      children: [
-        Expanded(
-          child: _buildStepChip(
-            step: _RegistrationStep.contacts,
-            label: 'Контакты',
-            icon: Icons.person_pin_rounded,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _buildStepChip(
-            step: _RegistrationStep.password,
-            label: 'Пароль',
-            icon: Icons.lock_rounded,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _buildStepChip(
-            step: _RegistrationStep.codes,
-            label: 'Коды',
-            icon: Icons.card_giftcard_rounded,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStepChip({
-    required _RegistrationStep step,
-    required String label,
-    required IconData icon,
-  }) {
-    final accent = AuthVisuals.primary(context);
-    final isActive = step == _currentStep;
-    final isDone = step.index < _currentStep.index;
-    final foreground = isActive || isDone
-        ? accent
-        : AppColors.textSecondary.withValues(alpha: 0.86);
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 240),
-      curve: Curves.easeOutCubic,
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 9),
-      decoration: BoxDecoration(
-        color: isActive
-            ? accent.withValues(alpha: 0.12)
-            : isDone
-            ? accent.withValues(alpha: 0.07)
-            : Colors.white.withValues(alpha: 0.62),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: isActive
-              ? accent.withValues(alpha: 0.28)
-              : isDone
-              ? accent.withValues(alpha: 0.16)
-              : const Color(0xFF2F2F2F).withValues(alpha: 0.08),
-        ),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
+    final status = ref.watch(registrationProvider);
+    final partner = ref.watch(partnerLinkProvider);
+    final invite = ref.watch(clientPartnerInviteProvider);
+    if (status.accountCreated) {
+      return AuthPage(
         children: [
-          Icon(
-            isDone ? Icons.check_rounded : icon,
-            color: foreground,
-            size: 15,
+          AuthHeading(
+            title: tr(context, ru: 'Аккаунт создан', zh: '账户已创建'),
+            icon: 'check',
           ),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: foreground,
-                fontSize: 12,
-                fontWeight: isActive ? FontWeight.w800 : FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCurrentStep(
-    RegistrationState state, {
-    required bool partnerLinkActive,
-    required ClientPartnerInviteState clientPartnerInvite,
-  }) {
-    return switch (_currentStep) {
-      _RegistrationStep.contacts => _buildContactsStep(state),
-      _RegistrationStep.password => _buildPasswordStep(state),
-      _RegistrationStep.codes => _buildCodesStep(
-        state,
-        partnerLinkActive: partnerLinkActive,
-        clientPartnerInvite: clientPartnerInvite,
-      ),
-    };
-  }
-
-  Widget _buildContactsStep(RegistrationState state) {
-    return Column(
-      key: const ValueKey('contacts-step'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _buildStepTitle(
-          icon: Icons.person_pin_rounded,
-          title: 'Контактные данные',
-          subtitle: 'Сначала подтвердим, кто вы и куда отправлять уведомления.',
-        ),
-        const SizedBox(height: 18),
-        _buildTextField(
-          controller: _nameCtrl,
-          label: 'ФИО *',
-          hint: 'Иванов Иван Иванович',
-          prefixIcon: Icons.person_rounded,
-        ),
-        const SizedBox(height: 16),
-        const Text(
-          'Телефон *',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF333333),
-          ),
-        ),
-        const SizedBox(height: 8),
-        PhoneInputField(
-          controller: _phoneCtrl,
-          hintText: 'Номер телефона',
-          textInputAction: TextInputAction.next,
-          onChanged: _handlePhoneChanged,
-        ),
-        const SizedBox(height: 10),
-        _buildPhoneVerificationSection(state),
-        AuthVerificationHelp(company: _agentCodeCtrl.text),
-        const SizedBox(height: 16),
-        _buildTextField(
-          controller: _emailCtrl,
-          label: 'Email *',
-          hint: 'example@mail.com',
-          prefixIcon: Icons.email_rounded,
-          keyboardType: TextInputType.emailAddress,
-        ),
-        const SizedBox(height: 24),
-        FilledButton.icon(
-          onPressed: state.isLoading ? null : _goToPasswordStep,
-          style: AuthVisuals.primaryButtonStyle(context),
-          icon: const Icon(Icons.arrow_forward_rounded),
-          label: const Text(
-            'Продолжить',
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildPasswordStep(RegistrationState state) {
-    return Column(
-      key: const ValueKey('password-step'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _buildStepTitle(
-          icon: Icons.lock_rounded,
-          title: 'Защита аккаунта',
-          subtitle: 'Придумайте пароль для входа в личный кабинет.',
-        ),
-        const SizedBox(height: 18),
-        _buildPasswordField(
-          controller: _passwordCtrl,
-          label: 'Пароль *',
-          hint: 'Не менее 6 символов',
-          obscure: _obscurePassword,
-          onToggle: () => setState(() => _obscurePassword = !_obscurePassword),
-        ),
-        const SizedBox(height: 16),
-        _buildPasswordField(
-          controller: _confirmPasswordCtrl,
-          label: 'Подтвердите пароль *',
-          hint: 'Повторите пароль',
-          obscure: _obscureConfirm,
-          onToggle: () => setState(() => _obscureConfirm = !_obscureConfirm),
-        ),
-        const SizedBox(height: 24),
-        Row(
-          children: [
-            SizedBox(
-              width: 96,
-              child: OutlinedButton.icon(
-                onPressed: state.isLoading ? null : _goToPreviousStep,
-                style: AuthVisuals.outlinedButtonStyle(context),
-                icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                label: const FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    'Назад',
-                    maxLines: 1,
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: state.isLoading ? null : _goToCodesStep,
-                style: AuthVisuals.primaryButtonStyle(context),
-                icon: const Icon(Icons.arrow_forward_rounded),
-                label: const Text(
-                  'Продолжить',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCodesStep(
-    RegistrationState state, {
-    required bool partnerLinkActive,
-    required ClientPartnerInviteState clientPartnerInvite,
-  }) {
-    final clientPartnerInviteActive = clientPartnerInvite.hasPendingInvite;
-    return Column(
-      key: const ValueKey('codes-step'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _buildStepTitle(
-          icon: Icons.card_giftcard_rounded,
-          title: 'Коды и привязка',
-          subtitle: clientPartnerInviteActive
-              ? tr(
-                  context,
-                  ru: 'Компания ${clientPartnerInvite.agentName ?? 'партнёра'} и префикс ${clientPartnerInvite.prefix ?? 'клиента'} будут назначены автоматически.',
-                  zh: '系统将自动分配合作伙伴公司和客户前缀 ${clientPartnerInvite.prefix ?? ''}。',
-                )
-              : partnerLinkActive
-              ? 'Партнёр и клиентский код будут назначены автоматически.'
-              : 'Если кодов нет — просто оставьте поля пустыми.',
-        ),
-        const SizedBox(height: 18),
-        if (clientPartnerInviteActive)
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AuthVisuals.primary(context).withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: AuthVisuals.primary(context).withValues(alpha: 0.2),
-              ),
-            ),
-            child: Row(
+          const SizedBox(height: 14),
+          AuthCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
               children: [
-                const Icon(Icons.handshake_rounded, size: 21),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    tr(
-                      context,
-                      ru: 'Регистрация по приглашению ${clientPartnerInvite.partnerName ?? 'партнёра'}. Агент и префикс защищены от изменения.',
-                      zh: '通过 ${clientPartnerInvite.partnerName ?? '合作伙伴'} 的邀请注册。公司和客户前缀无法更改。',
-                    ),
-                    style: const TextStyle(fontSize: 13, height: 1.3),
+                Text(
+                  tr(
+                    context,
+                    ru: 'Телефон подтверждён. Можно открыть личный кабинет.',
+                    zh: '手机号码已验证，现在可以打开个人中心。',
                   ),
+                  style: authText(
+                    context,
+                    14,
+                    19,
+                    weight: FontWeight.w600,
+                    color: AuthPalette.of(context).muted,
+                  ),
+                ),
+                if (_notice != null) AuthNotice(_notice!, tone: AuthTone.error),
+                AuthButton(
+                  tr(context, ru: 'Открыть кабинет', zh: '打开个人中心'),
+                  onPressed: _openAccount,
+                  icon: 'next',
+                  busy: status.isLoading,
                 ),
               ],
             ),
-          )
-        else if (partnerLinkActive)
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AuthVisuals.primary(context).withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: AuthVisuals.primary(context).withValues(alpha: 0.2),
-              ),
-            ),
-            child: const Row(
-              children: [
-                Icon(Icons.verified_user_rounded, size: 21),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Регистрация по защищённой ссылке партнёра: агент и префикс нельзя изменить.',
-                    style: TextStyle(fontSize: 13, height: 1.3),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else ...[
-          _buildTextField(
-            controller: _agentCodeCtrl,
-            label: 'Код агента',
-            hint: 'Код агента',
-            prefixIcon: Icons.badge_rounded,
-            textCapitalization: TextCapitalization.characters,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Если кода нет, оставьте поле пустым.',
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.25,
-              color: AppColors.textSecondary.withValues(alpha: 0.9),
-              fontWeight: FontWeight.w500,
-            ),
           ),
         ],
-        if (clientPartnerInviteActive &&
-            clientPartnerInvite.phase == ClientPartnerInvitePhase.error) ...[
-          const SizedBox(height: 10),
-          Text(
-            clientPartnerInvite.error ??
-                tr(
-                  context,
-                  ru: 'Не удалось проверить партнёрскую ссылку',
-                  zh: '无法验证合作伙伴邀请链接',
-                ),
-            style: const TextStyle(color: Colors.red),
+      );
+    }
+    return AutofillGroup(
+      onDisposeAction: AutofillContextAction.cancel,
+      child: AuthPage(
+        children: [
+          AuthHeading(
+            title: tr(context, ru: 'Регистрация', zh: '注册'),
+            icon: 'user',
+            onBack: _back,
           ),
-          TextButton.icon(
-            onPressed: () =>
-                ref.read(clientPartnerInviteProvider.notifier).validate(),
-            icon: const Icon(Icons.refresh_rounded),
-            label: Text(tr(context, ru: 'Повторить проверку', zh: '重试')),
-          ),
-        ],
-        if (!clientPartnerInviteActive) ...[
-          const SizedBox(height: 16),
-          _buildTextField(
-            controller: _referralCodeCtrl,
-            label: 'Реферальный код (необязательно)',
-            hint: 'ABC123',
-            prefixIcon: Icons.card_giftcard_rounded,
-            textCapitalization: TextCapitalization.characters,
-          ),
-        ],
-        const SizedBox(height: 24),
-        Row(
-          children: [
-            SizedBox(
-              width: 96,
-              child: OutlinedButton.icon(
-                onPressed: state.isLoading ? null : _goToPreviousStep,
-                style: AuthVisuals.outlinedButtonStyle(context),
-                icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                label: const FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    'Назад',
-                    maxLines: 1,
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FilledButton.icon(
-                onPressed:
-                    state.isLoading || clientPartnerInvite.blocksRegistration
-                    ? null
-                    : _submit,
-                style: AuthVisuals.primaryButtonStyle(context),
-                icon: state.isLoading
-                    ? const SizedBox(
-                        height: 18,
-                        width: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.how_to_reg_rounded, size: 18),
-                label: const FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    'Зарегистрироваться',
-                    maxLines: 1,
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStepTitle({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-  }) {
-    final accent = AuthVisuals.primary(context);
-
-    return Row(
-      children: [
-        Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(icon, color: accent, size: 21),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  color: Color(0xFF2F2F2F),
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  color: AppColors.textSecondary.withValues(alpha: 0.9),
-                  fontSize: 12,
-                  height: 1.25,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
+          const SizedBox(height: 14),
+          AuthSteps(
+            current: _step.index,
+            labels: [
+              tr(context, ru: 'Контакты', zh: '联系方式'),
+              tr(context, ru: 'Пароль', zh: '密码'),
+              tr(context, ru: 'Коды', zh: '代码'),
             ],
           ),
-        ),
-      ],
-    );
-  }
-
-  Widget _stepTransition(Widget child, Animation<double> animation) {
-    final curved = CurvedAnimation(
-      parent: animation,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeInCubic,
-    );
-
-    return FadeTransition(
-      opacity: curved,
-      child: SizeTransition(
-        sizeFactor: curved,
-        axisAlignment: -1,
-        child: child,
+          const SizedBox(height: 14),
+          switch (_step) {
+            _RegistrationStep.contacts => _contacts(),
+            _RegistrationStep.password => _passwordStep(),
+            _RegistrationStep.codes => _codes(status, invite, partner),
+          },
+          if (_step == _RegistrationStep.contacts) ...[
+            const SizedBox(height: 14),
+            AuthButton(
+              tr(context, ru: 'Уже есть аккаунт? Войти', zh: '已有账户？登录'),
+              kind: AuthButtonKind.text,
+              height: 42,
+              fontSize: 13,
+              onPressed: () => context.go('/login'),
+            ),
+          ],
+        ],
       ),
     );
   }
 
-  Widget _buildPhoneVerificationSection(RegistrationState registrationState) {
-    final isBusy = registrationState.isLoading || _isPhoneVerificationLoading;
-    final accent = AuthVisuals.primary(context);
-
-    if (_phoneVerificationStatus == _PhoneVerificationStatus.verified) {
-      return Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: const Color(0xFFEFFAF3),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFBFE8CC)),
-        ),
-        child: const Row(
-          children: [
-            Icon(Icons.verified_rounded, color: Color(0xFF1E8E3E), size: 20),
-            SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Телефон подтверждён. Можно завершить регистрацию.',
-                style: TextStyle(
-                  color: Color(0xFF166534),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (_phoneVerificationStatus == _PhoneVerificationStatus.waiting) {
-      final phoneText = _callPhonePretty ?? _callPhone ?? 'номер для звонка';
-      return Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: accent.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: accent.withValues(alpha: 0.2)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.phone_callback_rounded, color: accent, size: 20),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Подтвердите телефон звонком',
-                    style: TextStyle(
-                      color: accent,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                Text(
-                  _formatPhoneVerificationCountdown(),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF444444),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Позвоните со своего номера на $phoneText. SMS.RU сразу сбросит звонок, поэтому он будет бесплатным. После подтверждения регистрация станет доступна.',
-              style: const TextStyle(
-                color: Color(0xFF4B5563),
-                fontSize: 13,
-                height: 1.32,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                FilledButton.icon(
-                  onPressed: _callPhone == null ? null : _makeVerificationCall,
-                  style: AuthVisuals.primaryButtonStyle(context),
-                  icon: const Icon(Icons.call_rounded, size: 18),
-                  label: const Text('Позвонить'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _isPhoneVerificationChecking
-                      ? null
-                      : () => _checkPhoneVerification(showPendingMessage: true),
-                  style: AuthVisuals.outlinedButtonStyle(context),
-                  icon: const Icon(Icons.refresh_rounded, size: 18),
-                  label: const Text('Проверить'),
-                ),
-                TextButton(
-                  onPressed: isBusy ? null : _requestPhoneVerification,
-                  child: const Text('Отправить заново'),
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        OutlinedButton.icon(
-          onPressed: isBusy ? null : _requestPhoneVerification,
-          style: AuthVisuals.outlinedButtonStyle(context),
-          icon: _isPhoneVerificationLoading
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.verified_user_rounded, size: 18),
-          label: const Text('Подтвердить телефон звонком'),
-        ),
-        if (_phoneVerificationError != null) ...[
-          const SizedBox(height: 6),
+  Widget _contacts() {
+    final verified = _verificationProof != null;
+    final filled =
+        _name.text.trim().isNotEmpty &&
+        _email.text.trim().isNotEmpty &&
+        _phone.value.nsn.isNotEmpty;
+    return AuthCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
           Text(
-            _phoneVerificationError!,
-            style: TextStyle(
-              color: Colors.red.shade700,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
+            tr(context, ru: 'Контактные данные', zh: '联系方式'),
+            style: authText(context, 17, 22),
           ),
-        ] else ...[
-          const SizedBox(height: 6),
-          const Text(
-            'После ввода номера нажмите кнопку: мы покажем бесплатный номер, на который нужно позвонить в течение 5 минут.',
-            style: TextStyle(
-              color: Color(0xFF777777),
-              fontSize: 12,
-              height: 1.25,
-              fontWeight: FontWeight.w500,
+          AuthField(
+            controller: _name,
+            label: tr(context, ru: 'Имя и фамилия', zh: '姓名'),
+            hint: tr(context, ru: 'Введите имя и фамилию', zh: '输入姓名'),
+            icon: 'user',
+            error: _nameError,
+            onChanged: (_) => setState(() => _nameError = null),
+          ),
+          AuthField(
+            controller: _email,
+            label: 'Email',
+            hint: 'name@example.com',
+            icon: 'mail',
+            error: _emailError,
+            keyboardType: TextInputType.emailAddress,
+            onChanged: (_) => setState(() => _emailError = null),
+          ),
+          AuthPhoneField(
+            controller: _phone,
+            onChanged: _changePhone,
+            error: _phoneError,
+            enabled: !_verifying,
+          ),
+          if (verified)
+            AuthNotice(
+              tr(context, ru: 'Телефон подтверждён', zh: '手机号码已验证'),
+              detail: authMaskedPhone(_verifiedPhone!),
+              icon: 'check',
+              tone: AuthTone.success,
             ),
+          AuthButton(
+            verified
+                ? tr(context, ru: 'Продолжить', zh: '继续')
+                : tr(
+                    context,
+                    ru: 'Подтвердить телефон звонком',
+                    zh: '通过拨打电话验证手机',
+                  ),
+            onPressed: filled ? _verifyOrContinue : null,
+            icon: verified ? 'next' : 'phone',
+            busy: _verifying,
           ),
         ],
-      ],
+      ),
     );
   }
 
-  Widget _buildTextField({
-    required TextEditingController controller,
-    required String label,
-    required String hint,
-    required IconData prefixIcon,
-    TextInputType? keyboardType,
-    List<TextInputFormatter>? inputFormatters,
-    int maxLines = 1,
-    TextCapitalization textCapitalization = TextCapitalization.none,
-  }) {
-    final accent = AuthVisuals.primary(context);
+  Widget _passwordStep() {
+    void goToCodes() {
+      if (_validatePassword()) _progressTo(_RegistrationStep.codes);
+    }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF333333),
+    return AuthCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          Text(
+            tr(context, ru: 'Придумайте пароль', zh: '设置密码'),
+            style: authText(context, 17, 22),
           ),
-        ),
-        const SizedBox(height: 8),
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.78),
-            border: Border.all(color: accent.withValues(alpha: 0.16)),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: TextField(
-            controller: controller,
-            autofillHints: controller == _emailCtrl
-                ? const [AutofillHints.email]
-                : controller == _nameCtrl
-                ? const [AutofillHints.name]
-                : null,
-            keyboardType: keyboardType,
-            inputFormatters: inputFormatters,
-            maxLines: maxLines,
-            textCapitalization: textCapitalization,
-            decoration: InputDecoration(
-              hintText: hint,
-              hintStyle: const TextStyle(
-                color: Color(0xFFAAAAAA),
-                fontSize: 14,
-              ),
-              prefixIcon: Icon(
-                prefixIcon,
-                color: accent.withValues(alpha: 0.72),
-                size: 20,
-              ),
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 14,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildPasswordField({
-    required TextEditingController controller,
-    required String label,
-    required String hint,
-    required bool obscure,
-    required VoidCallback onToggle,
-  }) {
-    final accent = AuthVisuals.primary(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF333333),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.78),
-            border: Border.all(color: accent.withValues(alpha: 0.16)),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: TextField(
-            controller: controller,
+          AuthField(
+            controller: _password,
+            label: tr(context, ru: 'Пароль', zh: '密码'),
+            hint: '••••••••',
+            icon: 'lock',
+            obscure: !_showPassword,
+            error: _passwordError,
             autofillHints: const [AutofillHints.newPassword],
-            obscureText: obscure,
-            decoration: InputDecoration(
-              hintText: hint,
-              hintStyle: const TextStyle(
-                color: Color(0xFFAAAAAA),
-                fontSize: 14,
-              ),
-              prefixIcon: Icon(
-                Icons.lock_rounded,
-                color: accent.withValues(alpha: 0.72),
-                size: 20,
-              ),
-              suffixIcon: IconButton(
-                tooltip: tr(
-                  context,
-                  ru: obscure ? 'Показать пароль' : 'Скрыть пароль',
-                  zh: obscure ? '显示密码' : '隐藏密码',
-                ),
-                icon: Icon(
-                  obscure
-                      ? Icons.visibility_off_rounded
-                      : Icons.visibility_rounded,
-                  color: const Color(0xFF999999),
-                  size: 20,
-                ),
-                onPressed: onToggle,
-              ),
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 14,
-              ),
-            ),
+            onChanged: (_) => setState(() => _passwordError = null),
+            onShow: () => setState(() => _showPassword = !_showPassword),
           ),
+          AuthField(
+            controller: _confirm,
+            label: tr(context, ru: 'Повторите пароль', zh: '重复密码'),
+            hint: '••••••••',
+            icon: 'lock',
+            obscure: !_showConfirmation,
+            error: _confirmError,
+            onChanged: (_) => setState(() => _confirmError = null),
+            onShow: () =>
+                setState(() => _showConfirmation = !_showConfirmation),
+            action: TextInputAction.done,
+            onSubmitted: (_) => goToCodes(),
+          ),
+          AuthButton(
+            tr(context, ru: 'Продолжить', zh: '继续'),
+            onPressed: _password.text.isNotEmpty && _confirm.text.isNotEmpty
+                ? goToCodes
+                : null,
+            icon: 'next',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _codes(
+    RegistrationState status,
+    ClientPartnerInviteState invite,
+    PartnerLinkState partner,
+  ) {
+    final fromInvitation = invite.hasPendingInvite || partner.hasPendingToken;
+    final ready = !invite.blocksRegistration;
+    final optional = tr(context, ru: 'Необязательно', zh: '选填');
+    return AuthCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 11,
+        children: [
+          Text(
+            tr(context, ru: 'Коды и привязка', zh: '代码和绑定'),
+            style: authText(context, 17, 22),
+          ),
+          if (fromInvitation) ...[
+            AuthNotice(
+              tr(context, ru: 'Регистрация по приглашению', zh: '通过邀请注册'),
+              detail: tr(
+                context,
+                ru: 'Компания и префикс заполняются автоматически.',
+                zh: '公司和客户代码前缀将自动填写。',
+              ),
+              icon: 'idcard',
+            ),
+            AuthDatumCard(
+              values: [
+                (
+                  label: tr(context, ru: 'Компания', zh: '公司'),
+                  value:
+                      invite.agentName ??
+                      partner.partnerName ??
+                      partnerLinkAgentDomain,
+                  icon: 'globe',
+                ),
+                if (invite.prefix != null)
+                  (
+                    label: tr(context, ru: 'Префикс клиента', zh: '客户代码前缀'),
+                    value: invite.prefix!,
+                    icon: 'idcard',
+                  ),
+              ],
+            ),
+            if (invite.phase == ClientPartnerInvitePhase.error)
+              AuthButton(
+                tr(context, ru: 'Повторить проверку приглашения', zh: '重新验证邀请'),
+                kind: AuthButtonKind.outline,
+                onPressed: () =>
+                    ref.read(clientPartnerInviteProvider.notifier).validate(),
+              ),
+          ] else ...[
+            AuthField(
+              controller: _domain,
+              label: tr(context, ru: 'Домен агента', zh: '代理域名'),
+              hint: optional,
+              icon: 'globe',
+              error: _domainError,
+              enabled: !status.isLoading,
+              keyboardType: TextInputType.url,
+              onChanged: (_) => setState(() {
+                _domainError = null;
+                _notice = null;
+              }),
+            ),
+            AuthField(
+              controller: _referral,
+              label: tr(context, ru: 'Реферальный код', zh: '推荐码'),
+              hint: optional,
+              icon: 'gift',
+              error: _referralError,
+              enabled: !status.isLoading,
+              onChanged: (_) => setState(() {
+                _referralError = null;
+                _notice = null;
+              }),
+            ),
+          ],
+          if (_notice != null)
+            AuthNotice(_notice!, tone: AuthTone.error, icon: 'idcard'),
+          AuthButton(
+            status.isLoading
+                ? tr(context, ru: 'Создаём аккаунт…', zh: '正在创建账户…')
+                : tr(context, ru: 'Создать аккаунт', zh: '创建账户'),
+            onPressed: ready ? _submit : null,
+            busy: status.isLoading,
+            icon: 'next',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RegisterCallSheet extends ConsumerStatefulWidget {
+  const _RegisterCallSheet({required this.phone});
+  final String phone;
+
+  @override
+  ConsumerState<_RegisterCallSheet> createState() => _RegisterCallSheetState();
+}
+
+class _RegisterCallSheetState extends ConsumerState<_RegisterCallSheet>
+    with WidgetsBindingObserver {
+  Timer? _timer;
+  Timer? _poll;
+  DateTime? _deadline;
+  String? _token;
+  String? _number;
+  String? _pretty;
+  String? _notice;
+  bool _busy = true;
+  bool _checking = false;
+  bool _manual = false;
+  bool _expired = false;
+  int _seconds = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_request());
+    });
+  }
+
+  @override
+  void dispose() {
+    _stopTimers();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _tick();
+      unawaited(_verify());
+    }
+  }
+
+  void _stopTimers() {
+    _timer?.cancel();
+    _poll?.cancel();
+  }
+
+  void _tick() {
+    final deadline = _deadline;
+    if (deadline == null || _token == null) return;
+    final seconds = verificationSecondsLeft(deadline);
+    if (seconds == 0 && !_checking) {
+      _expire();
+    } else if (seconds != _seconds) {
+      setState(() => _seconds = seconds);
+    }
+  }
+
+  void _expire() {
+    _stopTimers();
+    setState(() {
+      _token = null;
+      _expired = true;
+      _notice = null;
+    });
+  }
+
+  Future<void> _request() async {
+    setState(() {
+      _busy = true;
+      _notice = null;
+    });
+    try {
+      final response = await ref
+          .read(apiClientProvider)
+          .post<Map<String, dynamic>>(
+            '/register/phone-verification/request',
+            data: {'phone': widget.phone},
+          );
+      if (!mounted) return;
+      final data = response.data;
+      final token = data?['verificationToken'] as String?;
+      final number = data?['callPhone'] as String?;
+      if (token == null || number == null) {
+        throw const FormatException('Incomplete call response');
+      }
+      final deadline =
+          DateTime.tryParse(data?['expiresAt']?.toString() ?? '') ??
+          DateTime.now().add(const Duration(minutes: 5));
+      setState(() {
+        _token = token;
+        _number = number;
+        _pretty = data?['callPhonePretty'] as String? ?? number;
+        _deadline = deadline;
+        _seconds = verificationSecondsLeft(deadline);
+        _expired = false;
+      });
+      _stopTimers();
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+      _poll = Timer.periodic(
+        const Duration(seconds: 3),
+        (_) => unawaited(_verify()),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(
+        () =>
+            _notice = error is DioException && error.response?.statusCode == 429
+            ? tr(
+                context,
+                ru: 'Слишком много запросов. Попробуйте позже.',
+                zh: '请求过多，请稍后重试。',
+              )
+            : tr(
+                context,
+                ru: 'Не удалось получить номер для звонка. Попробуйте ещё раз.',
+                zh: '无法获取拨打号码，请重试。',
+              ),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _verify({bool manual = false}) async {
+    final token = _token;
+    if (token == null || _checking) return;
+    _checking = true;
+    if (manual) {
+      setState(() {
+        _manual = true;
+        _notice = null;
+      });
+    }
+    try {
+      final response = await ref
+          .read(apiClientProvider)
+          .post<Map<String, dynamic>>(
+            '/register/phone-verification/verify',
+            data: {'verificationToken': token},
+          );
+      if (!mounted || _token != token) return;
+      final data = response.data;
+      final proof = data?['phoneVerificationToken'] as String?;
+      if (data?['confirmed'] == true && proof != null) {
+        _stopTimers();
+        if (ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.pop(context, proof);
+        }
+      } else if (data?['expired'] == true) {
+        _expire();
+      } else if (manual) {
+        setState(
+          () => _notice = tr(
+            context,
+            ru: 'Звонок пока не подтверждён.',
+            zh: '通话尚未确认。',
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted && manual) {
+        setState(
+          () => _notice = tr(
+            context,
+            ru: 'Не удалось проверить звонок. Попробуйте ещё раз.',
+            zh: '无法确认通话，请重试。',
+          ),
+        );
+      }
+    } finally {
+      _checking = false;
+      if (mounted && manual) setState(() => _manual = false);
+    }
+  }
+
+  Future<void> _dial() async {
+    final number = _number;
+    if (number == null) return;
+    try {
+      if (await launchUrl(
+        Uri(scheme: 'tel', path: '+${number.replaceAll(RegExp(r'\D'), '')}'),
+      )) {
+        return;
+      }
+    } catch (_) {}
+    if (mounted) {
+      setState(
+        () => _notice = tr(
+          context,
+          ru: 'Наберите указанный номер в приложении «Телефон».',
+          zh: '请在电话应用中手动拨打该号码。',
         ),
-      ],
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasCall = _token != null;
+    return AuthSheet(
+      title: _expired
+          ? tr(context, ru: 'Нужен новый звонок', zh: '需要重新拨打')
+          : tr(context, ru: 'Подтвердить телефон', zh: '验证手机号码'),
+      body: hasCall
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                AuthCallCard(
+                  callNumber: _pretty!,
+                  sourceNumber: authCallSource(widget.phone),
+                  seconds: _seconds,
+                  onCall: _dial,
+                  onVerify: () => _verify(manual: true),
+                  checking: _manual,
+                  notice: _notice,
+                ),
+                AuthButton(
+                  tr(context, ru: 'Изменить номер телефона', zh: '更改手机号码'),
+                  kind: AuthButtonKind.text,
+                  icon: 'edit',
+                  height: 42,
+                  fontSize: 13,
+                  onPressed: () => Navigator.pop(context, ''),
+                ),
+              ],
+            )
+          : AuthNotice(
+              _expired
+                  ? tr(context, ru: 'Время для звонка истекло', zh: '通话验证已超时')
+                  : tr(context, ru: 'Номер для звонка', zh: '拨打号码'),
+              detail:
+                  _notice ??
+                  (_expired
+                      ? tr(
+                          context,
+                          ru: 'Получите новый номер, чтобы подтвердить ${authCallSource(widget.phone)}.',
+                          zh: '获取新号码以验证 ${authCallSource(widget.phone)}。',
+                        )
+                      : tr(
+                          context,
+                          ru: 'Получаем номер для звонка…',
+                          zh: '正在获取拨打号码…',
+                        )),
+              tone: _expired ? AuthTone.warning : AuthTone.info,
+            ),
+      footer: !hasCall
+          ? AuthButton(
+              tr(context, ru: 'Получить новый номер', zh: '获取新号码'),
+              onPressed: _request,
+              busy: _busy,
+              icon: 'phone',
+            )
+          : null,
     );
   }
 }

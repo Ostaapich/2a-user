@@ -21,7 +21,7 @@ void main() {
       'invoice bonus numeric field focus and dismiss ${platform.name}',
       (t) async {
         t.view.devicePixelRatio = 1;
-        t.view.physicalSize = const Size(390, 844);
+        t.view.physicalSize = const Size(320, 640);
         addTearDown(t.view.resetDevicePixelRatio);
         addTearDown(t.view.resetPhysicalSize);
         addTearDown(t.view.resetViewInsets);

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/cache/stale_data_cache.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/demo_mode_provider.dart';
+import '../../auth/data/auth_provider.dart';
 import '../domain/invoice_item.dart';
 import '../domain/early_payment_benefit.dart';
 
@@ -171,6 +172,7 @@ Future<InvoiceDirectoryPage> fetchInvoiceDirectoryPage(
       'clientCode': query.clientCode,
       'skip': (query.page - 1) * size,
       'take': size,
+      'projection': 'client_list',
       if (query.search.trim().isNotEmpty) 'search': query.search.trim(),
       if (query.status != null) 'status': query.status,
     },
@@ -235,7 +237,7 @@ final invoiceDirectoryProvider = FutureProvider.autoDispose
       );
     });
 
-/// Провайдер для дайджеста счетов (последние 10, сортировка по updatedAt)
+/// Последние выставленные счета для ленты на главной.
 final invoicesDigestProvider = FutureProvider.family<List<InvoiceItem>, String>(
   (ref, clientCode) async {
     if (ref.watch(demoModeProvider)) return const <InvoiceItem>[];
@@ -245,7 +247,7 @@ final invoicesDigestProvider = FutureProvider.family<List<InvoiceItem>, String>(
       final queryParams = {
         'clientCode': clientCode,
         'take': 10,
-        'sortBy': 'updatedAt',
+        'sortBy': 'createdAt',
       };
       final data = await StaleDataCache.getJson(
         ref: ref,
@@ -344,6 +346,7 @@ final invoicesCountProvider = FutureProvider.family<int, String>((
     final queryParams = {
       'clientCode': clientCode,
       'take': 1,
+      'projection': 'count',
       'status': 'unpaid',
     };
     final data = await StaleDataCache.getJson(
@@ -373,6 +376,7 @@ final invoicesWeeklyCountProvider = FutureProvider.family<int, String>((
     final queryParams = {
       'clientCode': clientCode,
       'take': 1,
+      'projection': 'count',
       'dateFrom': weekStart.toUtc().toIso8601String(),
       'sortBy': 'createdAt',
     };
@@ -416,6 +420,28 @@ final invoiceByIdProvider = FutureProvider.family<InvoiceItem?, String>((
     return null;
   }
 });
+
+final invoiceAssemblyTrackCountProvider = FutureProvider.autoDispose
+    .family<int?, int>((ref, assemblyId) async {
+      if (ref.watch(demoModeProvider)) return null;
+      final owner = ref.watch(
+        authProvider.select(
+          (auth) =>
+              (auth.isLoggedIn, auth.isLoading, auth.clientId, auth.userDomain),
+        ),
+      );
+      if (!owner.$1 || owner.$2) return null;
+      final response = await ref
+          .watch(apiClientProvider)
+          .get<dynamic>('/assemblies/$assemblyId');
+      final body = response.data;
+      if (body is! Map) return null;
+      final assembly = body['data'] is Map ? body['data'] as Map : body;
+      final tracks = assembly['tracks'];
+      final count = int.tryParse('${assembly['trackCount'] ?? ''}');
+      if (count != null && count >= 0) return count;
+      return tracks is List ? tracks.length : null;
+    }, retry: (_, _) => null);
 
 /// Payment TG username — cached after first load
 String? _paymentTgUsername;

@@ -13,7 +13,11 @@ void main() {
     expect(find.byType(Dialog), findsOneWidget);
     expect(find.text('Адрес склада скопирован'), findsOneWidget);
     expect(
-      find.textContaining('Приложение автоматически сравнит'),
+      find.text('Вставьте адрес с кодом в заказ на маркетплейсе.'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Сделайте скриншот с адресом, кодом и телефоном.'),
       findsOneWidget,
     );
     expect(find.text('Проверить заполнение'), findsNothing);
@@ -37,7 +41,7 @@ void main() {
 
     expect(find.byType(Dialog), findsOneWidget);
     expect(find.text('仓库地址已复制'), findsOneWidget);
-    expect(find.textContaining('应用会自动比较截图中的仓库地址'), findsOneWidget);
+    expect(find.textContaining('截取含地址、客户代码和电话的页面'), findsOneWidget);
     expect(find.text('检查填写'), findsNothing);
     expect(find.text('明白了'), findsOneWidget);
 

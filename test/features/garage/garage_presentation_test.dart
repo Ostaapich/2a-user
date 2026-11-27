@@ -1067,10 +1067,16 @@ void main() {
       await tester.ensureVisible(image);
       await tester.tap(image);
       await tester.pump();
-      expect(find.byIcon(Icons.download_rounded), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byTooltip('Сохранить файл'), findsOneWidget);
       expect(find.text('filter.jpg'), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded).last);
-      await tester.pump();
+      final close = find.byWidgetPredicate(
+        (widget) =>
+            widget is IconButton && widget.tooltip == 'Закрыть просмотр',
+      );
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(close, findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

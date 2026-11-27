@@ -38,7 +38,7 @@
       const prefix = api.pathname.replace(/\/$/, '') + '/';
       const path = url.pathname.slice(prefix.length);
       if (url.origin !== api.origin || !url.pathname.startsWith(prefix) ||
-          !/^(uploads\/|support\/attachments\/[0-9]+$|assembly-scan-media\/playback$)/.test(path) ||
+          !/^(uploads\/|support\/attachments\/[0-9]+$)/.test(path) ||
           /%2e|%2f|%5c|%00|%25/i.test(url.pathname) || url.pathname.includes('\\')) throw fail('invalid_private_url');
     }
     return url;

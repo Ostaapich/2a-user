@@ -84,13 +84,13 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('OLD-RETURN-CODE'), findsOneWidget);
-        final editButton = find.text('Изменить код возврата');
+        final editButton = find.text('Изменить');
         expect(editButton, findsOneWidget);
         await tester.ensureVisible(editButton);
         await tester.tap(editButton);
         await tester.pumpAndSettle();
 
-        expect(find.text('Новый код возврата'), findsOneWidget);
+        expect(find.text('Новый код'), findsOneWidget);
         expect(find.text('Сохранить код'), findsOneWidget);
         final editor = tester.widget<TextFormField>(find.byType(TextFormField));
         expect(editor.initialValue, 'OLD-RETURN-CODE');

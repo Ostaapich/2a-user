@@ -609,11 +609,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('积分与会员等级'), findsOneWidget);
-      expect(find.text('积分：10'), findsOneWidget);
-      expect(find.text('白银等级礼品：已发放'), findsOneWidget);
-      expect(find.text('申请白银等级礼品'), findsNothing);
-      expect(find.text('申请黄金等级礼品'), findsOneWidget);
+      expect(find.text('当前等级'), findsOneWidget);
+      expect(find.text('10 积分'), findsOneWidget);
+      expect(find.text('礼品已发放'), findsOneWidget);
+      expect(find.text('申请礼品'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -684,19 +683,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.text(
-          locale == 'ru'
-              ? 'У 3 треков не заполнена информация о товаре'
-              : '3个运单尚未填写商品资料',
-        ),
+        find.text(locale == 'ru' ? 'У 3 треков в ожидании' : '3 个待入库运单'),
         findsOneWidget,
       );
       expect(
-        find.text(
-          locale == 'ru'
-              ? 'У 2 сборок не заполнена доставка по России'
-              : '2个集运包裹尚未填写俄罗斯境内配送资料',
-        ),
+        find.text(locale == 'ru' ? 'У 2 сборок' : '2 个集运包裹'),
         findsOneWidget,
       );
       final delivery = find.byKey(const Key('loyalty-complete-delivery'));

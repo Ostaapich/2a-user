@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'agent_palette.dart';
 import 'app_colors.dart';
 
 class AppBackground extends StatelessWidget {
@@ -7,6 +8,9 @@ class AppBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (AgentPalette.of(context) case final palette?) {
+      return ColoredBox(color: palette.background);
+    }
     return IgnorePointer(
       child: Stack(
         children: [

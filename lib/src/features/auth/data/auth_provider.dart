@@ -32,6 +32,7 @@ import '../../sp_finance/data/sp_v2_provider.dart';
 import '../../support/data/chat_provider.dart';
 import '../../tracks/data/assemblies_provider.dart' as tracks_assemblies;
 import '../../tracks/data/tracks_provider.dart';
+import 'auth_input_safety.dart';
 
 const _kIsLoggedInKey = 'is_logged_in';
 const _kUserEmailKey = 'user_email';
@@ -106,6 +107,7 @@ class AuthState {
   final String? userDomain;
   final bool isLoading;
   final String? error;
+  final String? loginFailureCode;
   final int? clientId;
   final String? clientName;
   final Map<String, dynamic>? clientData;
@@ -117,6 +119,7 @@ class AuthState {
     this.userDomain,
     this.isLoading = true,
     this.error,
+    this.loginFailureCode,
     this.clientId,
     this.clientName,
     this.clientData,
@@ -129,6 +132,7 @@ class AuthState {
     String? userDomain,
     bool? isLoading,
     String? error,
+    String? loginFailureCode,
     bool clearError = false,
     int? clientId,
     String? clientName,
@@ -142,6 +146,9 @@ class AuthState {
       userDomain: userDomain ?? this.userDomain,
       isLoading: isLoading ?? this.isLoading,
       error: clearError ? null : (error ?? this.error),
+      loginFailureCode: clearError
+          ? null
+          : (loginFailureCode ?? this.loginFailureCode),
       clientId: clientId ?? this.clientId,
       clientName: clientName ?? this.clientName,
       clientData: clientData ?? this.clientData,
@@ -331,12 +338,18 @@ class AuthNotifier extends Notifier<AuthState> {
   /// Обновляет clientData из /auth/me в фоне.
   /// Критично для того, чтобы codes содержали актуальный id (нужен для clientCodeId в сборках).
   Future<void> _refreshClientDataInBackground() async {
+    final clientId = state.clientId;
+    final generation = clientSessionGeneration;
     try {
       final response = await _apiClient.get('/auth/me');
+      if (!isCurrentClientSession(clientId, generation)) return;
       if (response.statusCode == 200 && response.data != null) {
         final userData = response.data as Map<String, dynamic>;
+        if (userData['id'] != clientId) return;
         final prefs = await SharedPreferences.getInstance();
+        if (!isCurrentClientSession(clientId, generation)) return;
         await prefs.setString(_kClientDataKey, jsonEncode(userData));
+        if (!isCurrentClientSession(clientId, generation)) return;
         unawaited(cacheClientProfileData(userData));
         state = state.copyWith(clientData: userData);
         _setLogUserContextFromData(
@@ -368,15 +381,17 @@ class AuthNotifier extends Notifier<AuthState> {
         );
 
         try {
+          final codeLogin = isAuthClientCode(domain);
           final response = await _apiClient.post(
             '/login',
             data: {
               'email': email,
               'password': password,
-              'type': 'client', // Важно! Для клиентов type = 'client'
-              // PU-C1: передаём domain, чтобы backend нашёл агента и не
-              // подхватил клиента с тем же email из другого тенанта.
-              'domain': domain,
+              'type': codeLogin ? 'client_code' : 'client',
+              if (codeLogin)
+                'clientCode': domain.toUpperCase()
+              else
+                'domain': domain,
             },
           );
 
@@ -478,7 +493,8 @@ class AuthNotifier extends Notifier<AuthState> {
               : responseData is Map
               ? Map<String, dynamic>.from(responseData)
               : null;
-          final responseCode = responseMap?['code'] as String?;
+          final code = responseMap?['code'];
+          final responseCode = code is String ? code : null;
 
           // Специфичные ошибки авторизации
           if (e.response?.statusCode == 423 &&
@@ -523,6 +539,13 @@ class AuthNotifier extends Notifier<AuthState> {
           state = state.copyWith(
             isLoading: false,
             error: errorMessage,
+            loginFailureCode:
+                responseCode ??
+                switch (e.response?.statusCode) {
+                  null => 'NO_CONNECTION',
+                  >= 500 => 'LOGIN_UNAVAILABLE',
+                  _ => 'LOGIN_FAILED',
+                },
             clearLoginVerificationChallenge: true,
           );
           return false;
@@ -538,7 +561,7 @@ class AuthNotifier extends Notifier<AuthState> {
 
           state = state.copyWith(
             isLoading: false,
-            error: 'Произошла ошибка: $e',
+            error: 'Произошла ошибка при входе',
           );
           return false;
         }
@@ -554,7 +577,9 @@ class AuthNotifier extends Notifier<AuthState> {
   }) async {
     final response = await _apiClient.post(
       '/login/verification/request',
-      data: {'login': login, 'domain': domain},
+      data: isAuthClientCode(domain)
+          ? {'identifier': login, 'clientCode': domain.toUpperCase()}
+          : {'login': login, 'domain': domain},
     );
     final data = response.data as Map<String, dynamic>;
     final checkId = data['checkId'] as String?;
@@ -922,6 +947,16 @@ class AuthNotifier extends Notifier<AuthState> {
 
   bool _isLoggingOut = false;
 
+  int get clientSessionGeneration => _pushSessionGeneration;
+
+  bool isCurrentClientSession(int? clientId, int generation) =>
+      ref.mounted &&
+      !_isLoggingOut &&
+      generation == clientSessionGeneration &&
+      clientId != null &&
+      state.isLoggedIn &&
+      state.clientId == clientId;
+
   Future<void> logout() async {
     // Another browser tab owns shared storage now. Forget this tab's identity
     // without deleting that tab's token, preferences or push installation.
@@ -1133,6 +1168,7 @@ class AuthNotifier extends Notifier<AuthState> {
     // Assemblies (assemblies module)
     inv(assembliesCountProvider);
     inv(homeAssembliesCountProvider);
+    inv(homeAssemblyStageCountProvider);
 
     // Invoices
     inv(invoicesListProvider);

@@ -1,0 +1,5 @@
+<svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="20.000000" height="20.000000" fill="none" customFrame="#000000">
+	<rect id="scan" width="20.000000" height="20.000000" x="0.000000" y="0.000000" />
+	<path id="scan" d="M3 7L3 4C3 3.33333 3.33333 3 4 3L7 3M13 3L16 3C16.6667 3 17 3.33333 17 4L17 7M17 13L17 16C17 16.6667 16.6667 17 16 17L13 17M7 17L4 17C3.33333 17 3 16.6667 3 16L3 13" stroke="rgb(21,43,35)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.650000" />
+	<path id="scan" d="M3 10L17 10M7 7L12 7M7 13L13 13" stroke="rgb(21,43,35)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.650000" />
+</svg>

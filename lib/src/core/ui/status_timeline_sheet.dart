@@ -3,7 +3,9 @@ import 'package:intl/intl.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.dart';
 
 import '../models/status_timeline_entry.dart';
+import '../utils/locale_text.dart';
 import 'app_colors.dart';
+import 'cargo_design.dart';
 import 'sheet_handle.dart';
 
 class StatusTimelineStatus {
@@ -28,16 +30,26 @@ Future<void> showStatusTimelineSheet({
   required Color? currentStatusColor,
   required List<StatusTimelineEntry> history,
   required List<StatusTimelineStatus> statuses,
+  String? cargoSubtitle,
+  bool assembly = false,
 }) {
+  final cargo = cargoSubtitle != null;
   return showBlurredModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: Colors.white,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+    backgroundColor: cargo ? CargoDesign(context).surface : null,
+    barrierColor: cargo ? const Color(0x5E14110F) : null,
+    backdropBlurSigma: cargo ? 6 : 4,
+    mobileBorderRadius: BorderRadius.vertical(
+      top: Radius.circular(cargo ? 29 : 30),
     ),
+    shape: cargo
+        ? null
+        : const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+          ),
     builder: (_) => StatusTimelineSheet(
       title: title,
       currentStatusCode: currentStatusCode,
@@ -45,6 +57,8 @@ Future<void> showStatusTimelineSheet({
       currentStatusColor: currentStatusColor,
       history: history,
       statuses: statuses,
+      cargoSubtitle: cargoSubtitle,
+      assembly: assembly,
     ),
   );
 }
@@ -56,6 +70,8 @@ class StatusTimelineSheet extends StatelessWidget {
   final Color? currentStatusColor;
   final List<StatusTimelineEntry> history;
   final List<StatusTimelineStatus> statuses;
+  final String? cargoSubtitle;
+  final bool assembly;
 
   const StatusTimelineSheet({
     super.key,
@@ -65,6 +81,8 @@ class StatusTimelineSheet extends StatelessWidget {
     required this.currentStatusColor,
     required this.history,
     required this.statuses,
+    this.cargoSubtitle,
+    this.assembly = false,
   });
 
   @override
@@ -75,6 +93,10 @@ class StatusTimelineSheet extends StatelessWidget {
       for (final status in sortedStatuses) status.code: status,
     };
     final entries = _normalizedHistory();
+
+    if (cargoSubtitle case final subtitle?) {
+      return _buildCargo(context, subtitle, entries, statusByCode);
+    }
 
     return SafeArea(
       top: false,
@@ -92,8 +114,8 @@ class StatusTimelineSheet extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
-                      color: Color(0xFF2F2F2F),
+                    style: TextStyle(
+                      color: context.appForeground(const Color(0xFF2F2F2F)),
                       fontFamily: 'Gilroy',
                       fontSize: 22,
                       height: 26 / 22,
@@ -134,6 +156,128 @@ class StatusTimelineSheet extends StatelessWidget {
     );
   }
 
+  Widget _buildCargo(
+    BuildContext context,
+    String subtitle,
+    List<StatusTimelineEntry> entries,
+    Map<String, StatusTimelineStatus> statusByCode,
+  ) {
+    final design = CargoDesign(context);
+    final currentIndex = entries.indexWhere(
+      (entry) => entry.statusCode == currentStatusCode,
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SheetHandle(color: design.border, bottom: 12),
+        Flexible(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              22 + MediaQuery.paddingOf(context).bottom,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  title,
+                  style: design.text(24, FontWeight.w800, lineHeight: 29),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: design.text(
+                    14,
+                    FontWeight.w700,
+                    color: design.secondary,
+                    lineHeight: 19,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: design.inset,
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: entries.isEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(
+                            tr(
+                              context,
+                              ru: 'История статусов пока пуста',
+                              zh: '暂无状态记录',
+                            ),
+                            style: design.text(14, FontWeight.w600),
+                          ),
+                        )
+                      : Column(
+                          children: [
+                            for (var i = 0; i < entries.length; i++)
+                              _CargoTimelineRow(
+                                entry: entries[i],
+                                status: statusByCode[entries[i].statusCode],
+                                description: _cargoDescription(
+                                  context,
+                                  entries[i].description,
+                                  statusByCode,
+                                ),
+                                current: i == currentIndex,
+                                fallbackName:
+                                    entries[i].statusCode == currentStatusCode
+                                    ? currentStatusName
+                                    : entries[i].statusCode,
+                                fallbackColor:
+                                    entries[i].statusCode == currentStatusCode
+                                    ? currentStatusColor
+                                    : null,
+                                assembly: assembly,
+                                first: i == 0,
+                                last: i == entries.length - 1,
+                              ),
+                          ],
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String? _cargoDescription(
+    BuildContext context,
+    String? description,
+    Map<String, StatusTimelineStatus> statuses,
+  ) {
+    final text = description?.trim();
+    if (!assembly || text == null) return text;
+    final transition = _assemblyTransition.firstMatch(text);
+    if (transition == null) return text;
+
+    String label(String value) {
+      final code = value.toLowerCase();
+      final name = statuses[code]?.name;
+      if (name != null && name.toLowerCase() != code) return name;
+      return code == 'new' ? tr(context, ru: 'Новая', zh: '新建') : value;
+    }
+
+    final from = label(transition[1]!.trim());
+    final to = label(transition[2]!.trim());
+    return tr(
+      context,
+      ru: 'Статус изменён: $from → $to',
+      zh: '状态已变更：$from → $to',
+    );
+  }
+
+  static final _assemblyTransition = RegExp(
+    r'^Статус измен[её]н:\s*(.+?)\s*→\s*(.+)$',
+  );
+
   List<StatusTimelineEntry> _normalizedHistory() {
     final entries = history
         .where((entry) => entry.statusCode.trim().isNotEmpty)
@@ -164,6 +308,148 @@ class StatusTimelineSheet extends StatelessWidget {
   }
 }
 
+class _CargoTimelineRow extends StatelessWidget {
+  const _CargoTimelineRow({
+    required this.entry,
+    required this.status,
+    required this.description,
+    required this.current,
+    required this.fallbackName,
+    required this.fallbackColor,
+    required this.assembly,
+    required this.first,
+    required this.last,
+  });
+
+  final StatusTimelineEntry entry;
+  final StatusTimelineStatus? status;
+  final String? description;
+  final bool current;
+  final String fallbackName;
+  final Color? fallbackColor;
+  final bool assembly;
+  final bool first;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final color = design.statusInk(
+      entry.statusCode,
+      fallback: status?.color ?? fallbackColor,
+    );
+    final date = entry.createdAt;
+    final description = this.description;
+    final author = entry.createdByName?.trim();
+    return Stack(
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(assembly ? 43 : 47, 8, 12, 8),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: assembly ? 40 : 52),
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: assembly ? 1 : 2,
+                    children: [
+                      Text(
+                        status?.name ?? fallbackName,
+                        style: design.text(
+                          assembly ? 15 : 17,
+                          FontWeight.w800,
+                          lineHeight: assembly ? 20 : 22,
+                        ),
+                      ),
+                      if (current)
+                        Text(
+                          tr(context, ru: 'Текущий статус', zh: '当前状态'),
+                          style: design.text(
+                            12,
+                            FontWeight.w700,
+                            color: design.secondary,
+                            lineHeight: 16,
+                          ),
+                        ),
+                      if (description != null &&
+                          description.isNotEmpty &&
+                          description != 'Текущий статус')
+                        Text(
+                          description,
+                          style: design.text(12, FontWeight.w600),
+                        ),
+                      if (author != null && author.isNotEmpty)
+                        Text(author, style: design.text(12, FontWeight.w600)),
+                    ],
+                  ),
+                ),
+                if (date != null)
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    spacing: 1,
+                    children: [
+                      Text(
+                        DateFormat('dd.MM.yyyy').format(date),
+                        style: design.text(
+                          assembly ? 12 : 13,
+                          FontWeight.w700,
+                          color: assembly ? design.secondary : design.ink,
+                          lineHeight: assembly ? 16 : 17,
+                        ),
+                      ),
+                      if (!assembly)
+                        Text(
+                          DateFormat('HH:mm').format(date),
+                          style: design.text(
+                            12,
+                            FontWeight.w600,
+                            color: design.secondary,
+                            lineHeight: 15,
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+        Positioned(
+          left: 12,
+          top: 0,
+          bottom: 0,
+          width: assembly ? 22 : 25,
+          child: Column(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  width: 1,
+                  child: first ? null : ColoredBox(color: design.border),
+                ),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                child: SizedBox.square(
+                  dimension: (assembly ? 8 : 9) + (current ? 4 : 0),
+                ),
+              ),
+              Expanded(
+                child: SizedBox(
+                  width: 1,
+                  child: last ? null : ColoredBox(color: design.border),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _CurrentStatusCard extends StatelessWidget {
   final String text;
   final Color color;
@@ -186,8 +472,8 @@ class _CurrentStatusCard extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(
-                color: Color(0xFF2F2F2F),
+              style: TextStyle(
+                color: context.appForeground(const Color(0xFF2F2F2F)),
                 fontFamily: 'Gilroy',
                 fontSize: 18,
                 height: 22 / 18,
@@ -210,8 +496,8 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: const TextStyle(
-        color: Color(0xFF2F2F2F),
+      style: TextStyle(
+        color: context.appForeground(const Color(0xFF2F2F2F)),
         fontFamily: 'Gilroy',
         fontSize: 18,
         height: 22 / 18,
@@ -257,8 +543,8 @@ class _TimelineRow extends StatelessWidget {
               children: [
                 Text(
                   status?.name ?? fallbackName,
-                  style: const TextStyle(
-                    color: Color(0xFF2F2F2F),
+                  style: TextStyle(
+                    color: context.appForeground(const Color(0xFF2F2F2F)),
                     fontFamily: 'Gilroy',
                     fontSize: 16,
                     height: 20 / 16,

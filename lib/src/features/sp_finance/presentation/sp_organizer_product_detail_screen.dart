@@ -1,3 +1,4 @@
+import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_search_field.dart';
 import 'dart:async';
 
@@ -9,6 +10,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/ui/app_cached_media_image.dart';
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../../core/utils/error_utils.dart';
+import '../../help/presentation/help_ui.dart';
+import '../../purchase_blanks/presentation/procurement_ui.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/empty_state.dart';
@@ -16,14 +21,28 @@ import '../../../core/ui/scroll_to_top_button.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/sp_organizer_models.dart';
 import '../data/sp_organizer_provider.dart';
+import '../../profile/presentation/cargo_profile_ui.dart';
 import 'sp_finance_ui.dart';
-import 'sp_organizer_navigation.dart';
 import 'sp_organizer_purchase_kind.dart';
+import 'sp_workflow_ui.dart';
+import 'sp_workflow_customer.dart';
+import 'sp_organizer_catalog_item_sheet.dart';
+import 'sp_organizer_products_screen.dart';
+import '../data/sp_v2_models.dart';
+import '../data/sp_v2_provider.dart';
+import '../../../core/network/api_config.dart';
+import '../../photos/domain/photo_item.dart';
+import '../../photos/presentation/photo_viewer_screen.dart';
 
 class SpOrganizerProductDetailScreen extends ConsumerStatefulWidget {
   final int productId;
+  final bool compact;
 
-  const SpOrganizerProductDetailScreen({super.key, required this.productId});
+  const SpOrganizerProductDetailScreen({
+    super.key,
+    required this.productId,
+    this.compact = false,
+  });
 
   @override
   ConsumerState<SpOrganizerProductDetailScreen> createState() =>
@@ -36,6 +55,7 @@ class _SpOrganizerProductDetailScreenState
   final _searchController = TextEditingController();
   Timer? _searchDebounce;
   late SpOrganizerProductDetailQuery _query;
+  bool _showHistory = false;
 
   @override
   void initState() {
@@ -54,13 +74,12 @@ class _SpOrganizerProductDetailScreenState
   @override
   Widget build(BuildContext context) {
     final capabilitiesAsync = ref.watch(spOrganizerCapabilitiesProvider);
-    final topPad = AppLayout.topBarTotalHeight(context);
     final bottomPad = AppLayout.bottomScrollPadding(context);
+    final compact = widget.compact && !_showHistory;
 
     return Stack(
       children: [
-        RefreshIndicator(
-          color: context.brandPrimary,
+        AppRefreshIndicator(
           onRefresh: () async {
             ref.invalidate(spOrganizerProductDetailProvider(_query));
             await ref.read(spOrganizerProductDetailProvider(_query).future);
@@ -70,16 +89,33 @@ class _SpOrganizerProductDetailScreenState
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
               16,
-              topPad * 0.7 + 16,
+              cargoProfilePagePadding(context).top,
               16,
               bottomPad + 20,
             ),
             children: [
               SpPageHeader(
-                title: tr(context, ru: 'Карточка товара', zh: '商品详情'),
+                title: compact
+                    ? tr(context, ru: 'Товар', zh: '商品')
+                    : tr(context, ru: 'Карточка товара', zh: '商品详情'),
+                trailing: !widget.compact
+                    ? null
+                    : SpFinanceHeaderActionButton(
+                        tooltip: _showHistory
+                            ? tr(context, ru: 'Карточка товара', zh: '商品详情')
+                            : tr(context, ru: 'Ещё', zh: '更多'),
+                        onTap: _showHistory
+                            ? () => setState(() => _showHistory = false)
+                            : _showActions,
+                        child: CargoIcon(
+                          'sp22More',
+                          width: 18,
+                          color: CargoDesign(context).ink,
+                        ),
+                      ),
                 fallbackRoute: '/sp-finance/products',
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 17),
               capabilitiesAsync.when(
                 loading: () => const _ProductDetailLoading(),
                 error: (_, _) => _ProductDetailUnavailable(
@@ -117,97 +153,444 @@ class _SpOrganizerProductDetailScreenState
     final detailAsync = ref.watch(spOrganizerProductDetailProvider(_query));
     return detailAsync.when(
       loading: () => const _ProductDetailLoading(),
-      error: (error, _) => EmptyState(
-        icon: Icons.error_outline_rounded,
-        title: tr(context, ru: 'Не удалось открыть товар', zh: '无法打开商品'),
-        message: error.toString(),
+      error: (error, _) => HelpStateCard(
+        title: tr(context, ru: 'Карточка товара недоступна', zh: '商品详情不可用'),
+        message: ErrorUtils.getErrorInfo(error).getMessage(context),
+        onRetry: () => ref.invalidate(spOrganizerProductDetailProvider(_query)),
       ),
-      data: (detail) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _ProductDetailHero(product: detail.product),
-          const SizedBox(height: 12),
-          SpOrganizerNavigation(
-            capabilities: capabilities,
-            selected: SpOrganizerSection.products,
-          ),
-          const SizedBox(height: 12),
-          _ProductSummaryGrid(summary: detail.summary),
-          const SizedBox(height: 12),
-          _ProductFactsCard(
-            product: detail.product,
-            onOpenSource: detail.product.sourceUrl == null
-                ? null
-                : () => _openSource(detail.product.sourceUrl!),
-          ),
-          const SizedBox(height: 12),
-          SpInfoNotice(
-            icon: Icons.history_rounded,
-            title: tr(
-              context,
-              ru: 'Полная история использования',
-              zh: '完整使用历史',
-            ),
-            message: tr(
-              context,
-              ru: 'Показатели считаются на сервере по всем связанным закупкам. Архивные позиции сохраняются и не удаляются.',
-              zh: '指标由服务器按所有关联采购计算，归档明细会保留且不会删除。',
-            ),
-          ),
-          const SizedBox(height: 12),
-          _HistoryToolbar(
-            controller: _searchController,
-            query: _query,
-            detail: detail,
-            onSearchChanged: _onSearchChanged,
-            onScopeChanged: (scope) =>
-                _changeQuery(_query.copyWith(scope: scope, page: 1)),
-            onStatusChanged: (status) =>
-                _changeQuery(_query.copyWith(status: status, page: 1)),
-            onSortChanged: (sort) =>
-                _changeQuery(_query.copyWith(sortBy: sort, page: 1)),
-          ),
-          const SizedBox(height: 12),
-          if (detail.history.items.isEmpty)
-            EmptyState(
-              icon: Icons.inventory_2_outlined,
-              title: tr(context, ru: 'История пока пуста', zh: '暂无使用历史'),
-              message: tr(
-                context,
-                ru: 'Позиции этого товара из закупок появятся здесь.',
-                zh: '采购中使用该商品的明细会显示在这里。',
-              ),
-            )
-          else
-            ...detail.history.items.map(
-              (item) => Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: _ProductHistoryCard(
-                  item: item,
-                  status: detail.statusOptions
-                      .where((option) => option.code == item.status)
-                      .firstOrNull,
+      data: (detail) => widget.compact && !_showHistory
+          ? _compactContent(detail.product)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _ProductDetailHero(
+                  product: detail.product,
+                  summary: detail.summary,
                 ),
+                const SizedBox(height: 17),
+                Text(
+                  tr(context, ru: 'Информация о товаре', zh: '商品信息'),
+                  style: SpFinanceUi.sectionTitleStyle(context),
+                ),
+                const SizedBox(height: 17),
+                _ProductFactsCard(
+                  product: detail.product,
+                  onOpenSource: detail.product.sourceUrl == null
+                      ? null
+                      : () => _openSource(detail.product.sourceUrl!),
+                ),
+                const SizedBox(height: 12),
+                _HistoryToolbar(
+                  controller: _searchController,
+                  query: _query,
+                  detail: detail,
+                  onSearchChanged: _onSearchChanged,
+                  onScopeChanged: (scope) =>
+                      _changeQuery(_query.copyWith(scope: scope, page: 1)),
+                  onStatusChanged: (status) =>
+                      _changeQuery(_query.copyWith(status: status, page: 1)),
+                  onSortChanged: (sort) =>
+                      _changeQuery(_query.copyWith(sortBy: sort, page: 1)),
+                ),
+                const SizedBox(height: 12),
+                if (detail.history.items.isEmpty)
+                  EmptyState(
+                    icon: Icons.inventory_2_outlined,
+                    title: tr(context, ru: 'История пока пуста', zh: '暂无使用历史'),
+                    message: tr(
+                      context,
+                      ru: 'Позиции этого товара из закупок появятся здесь.',
+                      zh: '采购中使用该商品的明细会显示在这里。',
+                    ),
+                  )
+                else
+                  ...detail.history.items.map(
+                    (item) => Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _ProductHistoryCard(
+                        item: item,
+                        status: detail.statusOptions
+                            .where((option) => option.code == item.status)
+                            .firstOrNull,
+                      ),
+                    ),
+                  ),
+                if (detail.history.totalPages > 1)
+                  _HistoryPagination(
+                    page: detail.history.page,
+                    totalPages: detail.history.totalPages,
+                    onPrevious: detail.history.page > 1
+                        ? () => _changeQuery(
+                            _query.copyWith(page: detail.history.page - 1),
+                          )
+                        : null,
+                    onNext: detail.history.hasMore
+                        ? () => _changeQuery(
+                            _query.copyWith(page: detail.history.page + 1),
+                          )
+                        : null,
+                  ),
+                const SizedBox(height: 17),
+                _ProductSummaryGrid(summary: detail.summary),
+                const SizedBox(height: 17),
+                SpInfoNotice(
+                  icon: Icons.history_rounded,
+                  title: tr(
+                    context,
+                    ru: 'Полная история использования',
+                    zh: '完整使用历史',
+                  ),
+                  message: tr(
+                    context,
+                    ru: 'Показатели считаются на сервере по всем связанным закупкам. Архивные позиции сохраняются и не удаляются.',
+                    zh: '指标由服务器按所有关联采购计算，归档明细会保留且不会删除。',
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+            ),
+    );
+  }
+
+  Widget _compactContent(SpOrganizerProduct product) {
+    final design = CargoDesign(context);
+    String t(String ru, String zh) => tr(context, ru: ru, zh: zh);
+    final url = product.sourceUrl;
+    final host = url == null ? null : Uri.tryParse(url)?.host;
+    final marketplace = host == null || host.isEmpty
+        ? null
+        : host.contains('1688.com')
+        ? '1688'
+        : host.replaceFirst(RegExp(r'^www\.'), '');
+    final image = product.imageUrl;
+    final hasPhoto = image != null && image.isNotEmpty;
+    final metadata = [
+      product.categoryName ?? t('Без категории', '未分类'),
+      if (product.marketplaceCode case final code? when code.isNotEmpty)
+        t('арт. $code', '货号 $code'),
+    ].join(' · ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 17,
+      children: [
+        CargoProfileCard(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                spacing: 11,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(9),
+                    child: SizedBox.square(
+                      dimension: 72,
+                      child: hasPhoto
+                          ? InkWell(
+                              onTap: () => _openPhotos(product),
+                              child: AppCachedMediaImage(
+                                url: image,
+                                fit: BoxFit.cover,
+                              ),
+                            )
+                          : ColoredBox(
+                              color: design.inset,
+                              child: Center(
+                                child: CargoIcon(
+                                  'procurementPhoto',
+                                  width: 24,
+                                  color: design.ink,
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 3,
+                      children: [
+                        Text(
+                          product.title,
+                          style: design.text(
+                            17,
+                            FontWeight.w800,
+                            lineHeight: 21,
+                          ),
+                        ),
+                        Text(
+                          metadata,
+                          style: design.text(
+                            13,
+                            FontWeight.w600,
+                            lineHeight: 18,
+                            color: design.secondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-          if (detail.history.totalPages > 1)
-            _HistoryPagination(
-              page: detail.history.page,
-              totalPages: detail.history.totalPages,
-              onPrevious: detail.history.page > 1
-                  ? () => _changeQuery(
-                      _query.copyWith(page: detail.history.page - 1),
-                    )
-                  : null,
-              onNext: detail.history.hasMore
-                  ? () => _changeQuery(
-                      _query.copyWith(page: detail.history.page + 1),
-                    )
-                  : null,
+          ],
+        ),
+        if (!product.isArchived)
+          SpWorkflowButton(
+            t('Добавить в СП', '添加到采购'),
+            icon: 'sp22Plus',
+            onPressed: () => _addToPurchase(product),
+          ),
+        CargoProfileCard(
+          children: [
+            SpWorkflowRow(
+              title: t('Категория', '类别'),
+              subtitle: product.categoryName ?? t('Без категории', '未分类'),
+              icon: 'procurementFilter',
+              onTap: product.isArchived ? null : () => _edit(product),
             ),
-        ],
+            const CargoProfileDivider(),
+            SpWorkflowRow(
+              title: t('Площадка', '平台'),
+              subtitle: marketplace ?? t('Ссылка не указана', '尚无链接'),
+              icon: 'sp22Exchange',
+              onTap: url == null
+                  ? (product.isArchived ? null : () => _edit(product))
+                  : () => _openSource(url),
+            ),
+            const CargoProfileDivider(),
+            SpWorkflowRow(
+              title: t('Фотографии', '图片'),
+              subtitle: hasPhoto
+                  ? t('Основное фото', '主图')
+                  : t('Фото пока нет', '暂无图片'),
+              icon: 'procurementPhoto',
+              onTap: hasPhoto
+                  ? () => _openPhotos(product)
+                  : (product.isArchived ? null : () => _edit(product)),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showActions() async {
+    final product = ref
+        .read(spOrganizerProductDetailProvider(_query))
+        .asData
+        ?.value
+        .product;
+    if (product == null) return;
+    String t(String ru, String zh) => tr(context, ru: ru, zh: zh);
+    final action = await showSpFinanceModalSheet<String>(
+      context: context,
+      builder: (sheet) => CargoProfileSheet(
+        title: t('Товар', '商品'),
+        child: CargoProfileCard(
+          children: [
+            if (!product.isArchived) ...[
+              SpWorkflowRow(
+                title: t('Изменить товар', '编辑商品'),
+                icon: 'profileEdit',
+                onTap: () => Navigator.of(sheet).pop('edit'),
+              ),
+              const CargoProfileDivider(),
+            ],
+            SpWorkflowRow(
+              title: t('История использования', '使用历史'),
+              icon: 'supportChatClock',
+              onTap: () => Navigator.of(sheet).pop('history'),
+            ),
+            const CargoProfileDivider(),
+            SpWorkflowRow(
+              title: product.isArchived
+                  ? t('Восстановить', '恢复')
+                  : t('В архив', '归档'),
+              icon: 'procurementBlank',
+              onTap: () => Navigator.of(sheet).pop('archive'),
+            ),
+          ],
+        ),
       ),
     );
+    if (!mounted || action == null) return;
+    if (action == 'history') {
+      setState(() => _showHistory = true);
+      return;
+    }
+    if (action == 'edit') {
+      await _edit(product);
+      return;
+    }
+    if (!product.isArchived) {
+      final confirmed = await showSpFinanceConfirmationSheet(
+        context: context,
+        icon: Icons.archive_outlined,
+        title: t('Перенести товар в архив?', '将商品归档？'),
+        message: t('Товар можно будет восстановить из архива.', '可从归档恢复商品。'),
+        confirmLabel: t('В архив', '归档'),
+        cancelLabel: t('Отмена', '取消'),
+      );
+      if (!mounted || confirmed != true) return;
+    }
+    try {
+      final controller = ref.read(
+        spOrganizerProductsControllerProvider.notifier,
+      );
+      if (product.isArchived) {
+        await controller.restoreProduct(product.id);
+      } else {
+        await controller.archiveProduct(product.id);
+      }
+      if (mounted) ref.invalidate(spOrganizerProductDetailProvider(_query));
+    } catch (error) {
+      if (mounted) {
+        AppToast.show(
+          context,
+          ErrorUtils.getErrorInfo(error).getMessage(context),
+          isError: true,
+        );
+      }
+    }
+  }
+
+  Future<void> _edit(SpOrganizerProduct product) async {
+    final saved = await showSpCatalogProductEditor(context, product);
+    if (mounted && saved == true) {
+      ref.invalidate(spOrganizerProductDetailProvider(_query));
+    }
+  }
+
+  void _openPhotos(SpOrganizerProduct product) {
+    final photos =
+        <String>{
+              if (product.primaryMedia case final primary?) primary.url,
+              ...product.media.map((item) => item.url),
+              if (product.qrImageUrl case final qr?) qr,
+            }
+            .where((url) => url.isNotEmpty)
+            .map(
+              (url) => PhotoItem(
+                url: ApiConfig.getMediaUrl(url),
+                date: product.updatedAt ?? DateTime.now(),
+              ),
+            )
+            .toList();
+    if (photos.isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            PhotoViewerScreen(item: photos.first, allPhotos: photos),
+      ),
+    );
+  }
+
+  Future<void> _addToPurchase(SpOrganizerProduct product) async {
+    final repository = ref.read(spV2RepositoryProvider);
+    final query = TextEditingController();
+    var results = repository.getPurchasesPage(
+      const SpV2PurchaseDirectoryQuery(status: 'open', limit: 40),
+    );
+    SpV2Purchase? purchase;
+    try {
+      purchase = await showSpFinanceModalSheet<SpV2Purchase>(
+        context: context,
+        waitForExit: true,
+        builder: (sheet) => StatefulBuilder(
+          builder: (context, update) {
+            String t(String ru, String zh) => tr(context, ru: ru, zh: zh);
+            void search(String value) => update(
+              () => results = repository.getPurchasesPage(
+                SpV2PurchaseDirectoryQuery(
+                  status: 'open',
+                  query: value,
+                  limit: 40,
+                ),
+              ),
+            );
+            return SpFinanceModalSurface(
+              title: t('Выбрать СП', '选择采购'),
+              icon: Icons.add_box_outlined,
+              showCloseButton: false,
+              keyboardAware: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+              body: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: [
+                    AppSearchField(
+                      cargo: true,
+                      controller: query,
+                      hintText: t('Название закупки', '采购名称'),
+                      onChanged: (_) {},
+                      onSubmitted: search,
+                      trailingAction: IconButton(
+                        tooltip: t('Найти закупку', '查找采购'),
+                        onPressed: () => search(query.text),
+                        icon: const Icon(Icons.search),
+                      ),
+                    ),
+                    FutureBuilder(
+                      future: results,
+                      builder: (context, state) {
+                        if (state.hasError) {
+                          return SpWorkflowButton(
+                            t('Повторить', '重试'),
+                            outline: true,
+                            onPressed: () => search(query.text),
+                          );
+                        }
+                        if (!state.hasData) {
+                          return const Center(
+                            child: CircularProgressIndicator(),
+                          );
+                        }
+                        final purchases = state.data!.purchases
+                            .where((item) => item.isAcceptingItems)
+                            .toList();
+                        if (purchases.isEmpty) {
+                          return Text(
+                            t('Открытые закупки не найдены', '没有正在接单的采购'),
+                          );
+                        }
+                        return CargoProfileCard(
+                          children: [
+                            for (final (index, item) in purchases.indexed) ...[
+                              if (index > 0) const CargoProfileDivider(),
+                              SpWorkflowRow(
+                                title: item.title,
+                                subtitle: 'СП №${item.id}',
+                                icon: 'helpBox',
+                                onTap: () => Navigator.of(sheet).pop(item),
+                              ),
+                            ],
+                          ],
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    } finally {
+      query.dispose();
+    }
+    if (!mounted || purchase == null) return;
+    final customer = await showSpOrderCustomer(context, repository);
+    if (!mounted || customer == null) return;
+    final saved = await showSpOrganizerCatalogItemSheet(
+      context: context,
+      purchaseId: purchase.id,
+      customer: customer,
+      product: product,
+    );
+    if (mounted && saved == true) {
+      ref.invalidate(spOrganizerProductDetailProvider(_query));
+    }
   }
 
   void _onSearchChanged(String value) {
@@ -244,83 +627,48 @@ class _SpOrganizerProductDetailScreenState
 }
 
 class _ProductDetailHero extends StatelessWidget {
-  final SpOrganizerProduct product;
+  const _ProductDetailHero({required this.product, required this.summary});
 
-  const _ProductDetailHero({required this.product});
+  final SpOrganizerProduct product;
+  final SpOrganizerProductUsageSummary summary;
 
   @override
   Widget build(BuildContext context) {
-    return SpAnimatedHeroSurface(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: SizedBox(
-              width: 78,
-              height: 78,
-              child: product.imageUrl == null
-                  ? Container(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      child: const Icon(
-                        Icons.inventory_2_outlined,
-                        color: Colors.white,
-                        size: 34,
-                      ),
-                    )
-                  : AppCachedMediaImage(
-                      url: product.imageUrl!,
-                      fit: BoxFit.cover,
-                    ),
-            ),
+    final design = CargoDesign(context);
+    return ProcurementTicket(
+      title: product.title,
+      subtitle: [
+        product.marketplaceCode,
+        product.barcode,
+      ].whereType<String>().join(' · '),
+      leading: SizedBox.square(
+        dimension: 52,
+        child: Material(
+          color: design.inset,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: design.border),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  product.title,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontFamily: 'Gilroy',
-                    fontSize: 22,
-                    height: 1.05,
-                    fontWeight: FontWeight.w900,
+          clipBehavior: Clip.antiAlias,
+          child: product.imageUrl == null
+              ? Center(
+                  child: CargoIcon(
+                    'procurementPhoto',
+                    width: 20,
+                    height: 20,
+                    color: design.secondary,
                   ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 7,
-                  runSpacing: 7,
-                  children: [
-                    if (product.marketplaceCode != null)
-                      SpHeroChip(
-                        icon: Icons.storefront_rounded,
-                        label: product.marketplaceCode!,
-                      ),
-                    SpHeroChip(
-                      icon: Icons.shopping_bag_outlined,
-                      label: tr(
-                        context,
-                        ru: '${product.itemsCount} позиций',
-                        zh: '${product.itemsCount} 个明细',
-                      ),
-                    ),
-                    if (product.isArchived)
-                      SpHeroChip(
-                        icon: Icons.archive_outlined,
-                        label: tr(context, ru: 'В архиве', zh: '已归档'),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
+                )
+              : AppCachedMediaImage(url: product.imageUrl!, fit: BoxFit.cover),
+        ),
       ),
+      metrics: [
+        (
+          tr(context, ru: 'Позиции в закупках', zh: '采购中的商品'),
+          '${summary.itemsCount}',
+        ),
+        (tr(context, ru: 'Покупатели', zh: '买家'), '${summary.customersCount}'),
+      ],
     );
   }
 }
@@ -387,18 +735,18 @@ class _ProductSummaryGrid extends StatelessWidget {
                   width: cardWidth,
                   child: Container(
                     padding: const EdgeInsets.all(12),
-                    decoration: SpFinanceUi.cardDecoration(),
+                    decoration: SpFinanceUi.cardDecoration(context),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(metric.$3, color: context.brandPrimary, size: 20),
+                        Icon(metric.$3, color: context.brandInk, size: 20),
                         const SizedBox(height: 8),
                         Text(
                           metric.$2,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
+                          style: TextStyle(
+                            color: context.appInk,
                             fontFamily: 'Gilroy',
                             fontSize: 16,
                             fontWeight: FontWeight.w900,
@@ -409,7 +757,7 @@ class _ProductSummaryGrid extends StatelessWidget {
                           metric.$1,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: SpFinanceUi.labelStyle,
+                          style: SpFinanceUi.labelStyle(context),
                         ),
                       ],
                     ),
@@ -453,17 +801,17 @@ class _ProductFactsCard extends StatelessWidget {
     ];
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             tr(context, ru: 'Информация о товаре', zh: '商品信息'),
-            style: SpFinanceUi.sectionTitleStyle,
+            style: SpFinanceUi.sectionTitleStyle(context),
           ),
           if (product.description != null) ...[
             const SizedBox(height: 8),
-            Text(product.description!, style: SpFinanceUi.bodyStyle),
+            Text(product.description!, style: SpFinanceUi.bodyStyle(context)),
           ],
           if (facts.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -473,16 +821,19 @@ class _ProductFactsCard extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(fact.$1, color: context.brandPrimary, size: 19),
+                    Icon(fact.$1, color: context.brandInk, size: 19),
                     const SizedBox(width: 9),
                     SizedBox(
                       width: 112,
-                      child: Text(fact.$2, style: SpFinanceUi.labelStyle),
+                      child: Text(
+                        fact.$2,
+                        style: SpFinanceUi.labelStyle(context),
+                      ),
                     ),
                     Expanded(
                       child: SelectableText(
                         fact.$3,
-                        style: SpFinanceUi.bodyStyle,
+                        style: SpFinanceUi.bodyStyle(context),
                       ),
                     ),
                   ],
@@ -529,7 +880,7 @@ class _HistoryToolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -538,7 +889,7 @@ class _HistoryToolbar extends StatelessWidget {
               Expanded(
                 child: Text(
                   tr(context, ru: 'История по закупкам', zh: '采购使用历史'),
-                  style: SpFinanceUi.sectionTitleStyle,
+                  style: SpFinanceUi.sectionTitleStyle(context),
                 ),
               ),
               Container(
@@ -549,7 +900,7 @@ class _HistoryToolbar extends StatelessWidget {
                 decoration: SpFinanceUi.softDecoration(context),
                 child: Text(
                   '${detail.history.total}',
-                  style: SpFinanceUi.labelStyle,
+                  style: SpFinanceUi.labelStyle(context),
                 ),
               ),
             ],
@@ -654,7 +1005,7 @@ class _HistoryMenuChip<T> extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: context.brandPrimary, size: 16),
+            Icon(icon, color: context.brandInk, size: 16),
             const SizedBox(width: 6),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 180),
@@ -662,7 +1013,7 @@ class _HistoryMenuChip<T> extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: SpFinanceUi.labelStyle,
+                style: SpFinanceUi.labelStyle(context),
               ),
             ),
             const SizedBox(width: 3),
@@ -703,7 +1054,7 @@ class _ProductHistoryCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         child: Ink(
           padding: const EdgeInsets.all(14),
-          decoration: SpFinanceUi.cardDecoration(),
+          decoration: SpFinanceUi.cardDecoration(context),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -719,7 +1070,7 @@ class _ProductHistoryCard extends StatelessWidget {
                     ),
                     child: Icon(
                       spOrganizerPurchaseKindIcon(item.purchase.kind),
-                      color: context.brandPrimary,
+                      color: context.brandInk,
                       size: 22,
                     ),
                   ),
@@ -732,14 +1083,14 @@ class _ProductHistoryCard extends StatelessWidget {
                           item.purchase.title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: SpFinanceUi.sectionTitleStyle,
+                          style: SpFinanceUi.sectionTitleStyle(context),
                         ),
                         const SizedBox(height: 5),
                         Text(
                           item.customer.displayName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: SpFinanceUi.bodyStyle,
+                          style: SpFinanceUi.bodyStyle(context),
                         ),
                       ],
                     ),
@@ -780,7 +1131,7 @@ class _ProductHistoryCard extends StatelessWidget {
                     _HistoryBadge(
                       label: tr(context, ru: 'Архив', zh: '归档'),
                       icon: Icons.archive_outlined,
-                      color: AppColors.textSecondary,
+                      color: context.appSecondaryInk,
                     ),
                 ],
               ),
@@ -886,8 +1237,8 @@ class _HistoryMetric extends StatelessWidget {
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.appInk,
               fontFamily: 'Gilroy',
               fontSize: 14,
               fontWeight: FontWeight.w900,
@@ -898,7 +1249,7 @@ class _HistoryMetric extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: SpFinanceUi.labelStyle,
+            style: SpFinanceUi.labelStyle(context),
           ),
         ],
       ),
@@ -936,7 +1287,7 @@ class _HistoryPagination extends StatelessWidget {
               zh: '第 $page / $totalPages 页',
             ),
             textAlign: TextAlign.center,
-            style: SpFinanceUi.bodyStyle,
+            style: SpFinanceUi.bodyStyle(context),
           ),
         ),
         IconButton.outlined(
@@ -956,7 +1307,7 @@ class _ProductDetailLoading extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 210,
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       child: const Center(child: CircularProgressIndicator()),
     );
   }

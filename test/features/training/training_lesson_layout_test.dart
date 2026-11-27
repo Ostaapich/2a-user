@@ -136,7 +136,7 @@ void main() {
         closeTo(
           MediaQuery.paddingOf(tester.element(find.byType(AppScaffold))).top +
               AppLayout.topBarTotalHeight(context) +
-              16,
+              6,
           1,
         ),
       );
@@ -155,6 +155,8 @@ void main() {
           image.dispose();
         });
       }
+      await tester.ensureVisible(find.byKey(const Key('training-practice')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('training-practice')));
       await tester.pumpAndSettle();
       expect(practiceLaunches, 1);

@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.dart';
 
@@ -12,15 +13,14 @@ Future<void> showHelpDialog(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: Colors.white,
     builder: (context) {
       final bottomPadding = MediaQuery.paddingOf(context).bottom;
       return Container(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * 0.82,
         ),
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        decoration: BoxDecoration(
+          color: context.appSurface(Colors.white),
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: Column(

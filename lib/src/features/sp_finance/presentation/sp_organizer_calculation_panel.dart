@@ -4,6 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/branding/company_branding_provider.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_toast.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../../core/utils/error_utils.dart';
+import '../../help/presentation/help_ui.dart';
+import '../../purchase_blanks/presentation/procurement_ui.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/sp_organizer_calculation_models.dart';
 import '../data/sp_organizer_provider.dart';
@@ -32,113 +36,68 @@ class _SpOrganizerCalculationPanelState
     final previewAsync = ref.watch(
       spOrganizerCalculationPreviewProvider(widget.purchaseId),
     );
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: SpFinanceUi.cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: context.brandPrimary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                child: Icon(
-                  Icons.calculate_rounded,
-                  color: context.brandPrimary,
-                ),
+    final design = CargoDesign(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: Text(
+                tr(context, ru: 'Параметры расчёта', zh: '结算参数'),
+                style: SpFinanceUi.sectionTitleStyle(context),
               ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr(context, ru: 'Параметры расчёта', zh: '结算参数'),
-                      style: SpFinanceUi.sectionTitleStyle,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      tr(
-                        context,
-                        ru: 'Для себя и для клиента · безопасный preview',
-                        zh: '自用与客户 · 安全预览',
-                      ),
-                      style: SpFinanceUi.labelStyle,
-                    ),
-                  ],
-                ),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SpFinanceHeaderActionButton(
-                    tooltip: tr(context, ru: 'Настроить профиль', zh: '设置结算配置'),
-                    onTap: previewAsync.asData == null
-                        ? null
-                        : () =>
-                              _editProfile(context, previewAsync.requireValue),
-                    child: Icon(
-                      Icons.tune_rounded,
-                      color: context.brandPrimary,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  SpFinanceHeaderActionButton(
-                    tooltip: tr(context, ru: 'Обновить расчёт', zh: '刷新结算'),
-                    onTap: () => ref.invalidate(
-                      spOrganizerCalculationPreviewProvider(widget.purchaseId),
-                    ),
-                    child: Icon(
-                      Icons.refresh_rounded,
-                      color: context.brandPrimary,
-                      size: 20,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          previewAsync.when(
-            loading: () => const SizedBox(
-              height: 104,
-              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
             ),
-            error: (error, _) => _CalculationError(
-              message:
-                  '${tr(context, ru: 'Не удалось получить расчёт', zh: '无法获取结算')}: $error',
-              onRetry: () => ref.invalidate(
+            SpFinanceHeaderActionButton(
+              tooltip: tr(context, ru: 'Настроить профиль', zh: '设置结算配置'),
+              onTap: previewAsync.asData == null
+                  ? null
+                  : () => _editProfile(context, previewAsync.requireValue),
+              child: Icon(Icons.tune_rounded, color: design.ink, size: 20),
+            ),
+            SpFinanceHeaderActionButton(
+              tooltip: tr(context, ru: 'Обновить расчёт', zh: '刷新结算'),
+              onTap: () => ref.invalidate(
                 spOrganizerCalculationPreviewProvider(widget.purchaseId),
               ),
+              child: Icon(Icons.refresh_rounded, color: design.ink, size: 20),
             ),
-            data: (preview) => _CalculationContent(
-              preview: preview,
-              applying: _applying,
-              posting: _posting,
-              actualizing: _actualizing,
-              onApply: preview.canApplyCalculation
-                  ? () => _applyCalculation(preview)
-                  : null,
-              onPost:
-                  preview.canPostAllocation &&
-                      preview.currentAppliedSnapshot != null
-                  ? () => _postCalculationAllocation(preview)
-                  : null,
-              onActualize:
-                  preview.canActualizeCalculation &&
-                      preview.currentAppliedSnapshot != null
-                  ? () => _actualizeCalculation(preview)
-                  : null,
+          ],
+        ),
+        const SizedBox(height: 17),
+        previewAsync.when(
+          loading: () => HelpStateCard(
+            title: tr(context, ru: 'Загружаем расчёт', zh: '正在加载结算'),
+            loading: true,
+          ),
+          error: (error, _) => _CalculationError(
+            message: ErrorUtils.getErrorInfo(error).getMessage(context),
+            onRetry: () => ref.invalidate(
+              spOrganizerCalculationPreviewProvider(widget.purchaseId),
             ),
           ),
-        ],
-      ),
+          data: (preview) => _CalculationContent(
+            preview: preview,
+            applying: _applying,
+            posting: _posting,
+            actualizing: _actualizing,
+            onApply: preview.canApplyCalculation
+                ? () => _applyCalculation(preview)
+                : null,
+            onPost:
+                preview.canPostAllocation &&
+                    preview.currentAppliedSnapshot != null
+                ? () => _postCalculationAllocation(preview)
+                : null,
+            onActualize:
+                preview.canActualizeCalculation &&
+                    preview.currentAppliedSnapshot != null
+                ? () => _actualizeCalculation(preview)
+                : null,
+          ),
+        ),
+      ],
     );
   }
 
@@ -386,44 +345,22 @@ class _CalculationContent extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final tileWidth = constraints.maxWidth >= 700
-                ? (constraints.maxWidth - 24) / 4
-                : (constraints.maxWidth - 8) / 2;
-            return Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _CalculationMetric(
-                  width: tileWidth,
-                  label: tr(context, ru: 'Начислено клиентам', zh: '客户应付'),
-                  amount: summary.totalDueRub,
-                  color: context.brandPrimary,
-                ),
-                _CalculationMetric(
-                  width: tileWidth,
-                  label: tr(context, ru: 'Получено', zh: '已收'),
-                  amount: summary.paidRub,
-                  color: const Color(0xFF239B63),
-                ),
-                _CalculationMetric(
-                  width: tileWidth,
-                  label: tr(context, ru: 'Осталось получить', zh: '待收'),
-                  amount: summary.balanceRub,
-                  color: const Color(0xFFD97706),
-                ),
-                _CalculationMetric(
-                  width: tileWidth,
-                  label: tr(context, ru: 'Ожидаемая прибыль', zh: '预计利润'),
-                  amount: summary.totalProfitRub,
-                  color: const Color(0xFF6D5BD0),
-                ),
-              ],
-            );
-          },
+        ProcurementBalance(
+          title: tr(context, ru: 'Осталось получить', zh: '待收'),
+          amount: _rub(summary.balanceRub),
+          rows: [
+            (
+              tr(context, ru: 'Начислено клиентам', zh: '客户应付'),
+              _rub(summary.totalDueRub),
+            ),
+            (tr(context, ru: 'Получено', zh: '已收'), _rub(summary.paidRub)),
+            (
+              tr(context, ru: 'Ожидаемая прибыль', zh: '预计利润'),
+              _rub(summary.totalProfitRub),
+            ),
+          ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         _ProfileNotice(
           selfProfile: preview.effectiveSelfProfile ?? preview.effectiveProfile,
           clientProfile:
@@ -443,11 +380,11 @@ class _CalculationContent extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             tr(context, ru: 'Legacy-баланс и оплаты', zh: '旧版余额与付款'),
-            style: SpFinanceUi.bodyStyle,
+            style: SpFinanceUi.bodyStyle(context),
           ),
           const SizedBox(height: 8),
           SizedBox(
-            height: 92,
+            height: 88 + MediaQuery.textScalerOf(context).scale(23),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: preview.participants.length,
@@ -511,7 +448,7 @@ class _CalculationContent extends StatelessWidget {
                         ru: 'Preview отличается от текущего СП: начисления ${_signedRub(preview.totalDueDeltaRub)}, оплаты ${_signedRub(preview.paidDeltaRub)}, прибыль ${_signedRub(preview.profitDeltaRub)}.',
                         zh: '预览与当前拼团不同：应收 ${_signedRub(preview.totalDueDeltaRub)}，已收 ${_signedRub(preview.paidDeltaRub)}，利润 ${_signedRub(preview.profitDeltaRub)}。',
                       ),
-                style: SpFinanceUi.labelStyle,
+                style: SpFinanceUi.labelStyle(context),
               ),
             ),
           ],
@@ -535,11 +472,7 @@ class _ReferencePreviewCard extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: context.brandPrimary.withValues(alpha: 0.045),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: context.brandPrimary.withValues(alpha: 0.12)),
-      ),
+      decoration: SpFinanceUi.softDecoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -548,7 +481,7 @@ class _ReferencePreviewCard extends StatelessWidget {
               Icon(
                 Icons.receipt_long_outlined,
                 size: 19,
-                color: context.brandPrimary,
+                color: CargoDesign(context).ink,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -558,7 +491,7 @@ class _ReferencePreviewCard extends StatelessWidget {
                     ru: 'Предварительный расчёт по параметрам',
                     zh: '按参数预估',
                   ),
-                  style: SpFinanceUi.bodyStyle,
+                  style: SpFinanceUi.bodyStyle(context),
                 ),
               ),
               _PreviewStatusChip(complete: preview.complete),
@@ -568,13 +501,13 @@ class _ReferencePreviewCard extends StatelessWidget {
           _ReferenceScopeAmount(
             title: tr(context, ru: 'Для себя · себестоимость', zh: '自用 · 成本'),
             scope: preview.self,
-            color: const Color(0xFF4963D2),
+            color: CargoDesign(context).ink,
           ),
           const SizedBox(height: 8),
           _ReferenceScopeAmount(
             title: tr(context, ru: 'Для клиента · начисление', zh: '客户 · 应付'),
             scope: preview.client,
-            color: context.brandPrimary,
+            color: CargoDesign(context).ink,
           ),
           const SizedBox(height: 8),
           Row(
@@ -582,17 +515,12 @@ class _ReferencePreviewCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   tr(context, ru: 'Ожидаемая прибыль', zh: '预计利润'),
-                  style: SpFinanceUi.labelStyle,
+                  style: SpFinanceUi.labelStyle(context),
                 ),
               ),
               Text(
                 _rub(preview.expectedProfitRub),
-                style: const TextStyle(
-                  color: Color(0xFF6D5BD0),
-                  fontFamily: 'Gilroy',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
-                ),
+                style: CargoDesign(context).text(16, FontWeight.w800),
               ),
             ],
           ),
@@ -607,9 +535,9 @@ class _ReferencePreviewCard extends StatelessWidget {
                       ru: 'Распределение новых параметров',
                       zh: '新参数分摊',
                     ),
-                    style: SpFinanceUi.labelStyle.copyWith(
-                      fontWeight: FontWeight.w900,
-                    ),
+                    style: SpFinanceUi.labelStyle(
+                      context,
+                    ).copyWith(fontWeight: FontWeight.w900),
                   ),
                 ),
                 Text(
@@ -618,7 +546,7 @@ class _ReferencePreviewCard extends StatelessWidget {
                       : preview.allocation!.applied
                       ? tr(context, ru: 'зафиксировано', zh: '已固定')
                       : tr(context, ru: 'не начислено', zh: '未入账'),
-                  style: SpFinanceUi.labelStyle.copyWith(
+                  style: SpFinanceUi.labelStyle(context).copyWith(
                     color:
                         preview.allocation!.applied ||
                             preview.allocation!.ledgerPosted
@@ -630,7 +558,7 @@ class _ReferencePreviewCard extends StatelessWidget {
             ),
             const SizedBox(height: 7),
             SizedBox(
-              height: 126,
+              height: 143 + MediaQuery.textScalerOf(context).scale(24),
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: preview.allocation!.participants.length,
@@ -650,9 +578,9 @@ class _ReferencePreviewCard extends StatelessWidget {
                 ru: 'Для полного preview: ${_missingReferenceLabels(missing, ru: true)}.',
                 zh: '完整预估还需：${_missingReferenceLabels(missing, ru: false)}。',
               ),
-              style: SpFinanceUi.labelStyle.copyWith(
-                color: const Color(0xFFD97706),
-              ),
+              style: SpFinanceUi.labelStyle(
+                context,
+              ).copyWith(color: const Color(0xFFD97706)),
             ),
           ],
           const SizedBox(height: 7),
@@ -674,7 +602,7 @@ class _ReferencePreviewCard extends StatelessWidget {
                     ru: 'Расчёт и распределение выполняются на сервере только для preview и не меняют текущие начисления.',
                     zh: '计算和分摊仅在服务器预览中执行，不会修改当前应收。',
                   ),
-            style: SpFinanceUi.labelStyle,
+            style: SpFinanceUi.labelStyle(context),
           ),
         ],
       ),
@@ -716,15 +644,15 @@ class _PostedAllocationCard extends StatelessWidget {
                     ru: 'Новый ledger начислений · версия ${posting.version}',
                     zh: '新应收账本 · 版本 ${posting.version}',
                   ),
-                  style: SpFinanceUi.bodyStyle,
+                  style: SpFinanceUi.bodyStyle(context),
                 ),
               ),
               if (posting.stale)
                 Text(
                   tr(context, ru: 'устарел', zh: '已过期'),
-                  style: SpFinanceUi.labelStyle.copyWith(
-                    color: const Color(0xFFD97706),
-                  ),
+                  style: SpFinanceUi.labelStyle(
+                    context,
+                  ).copyWith(color: const Color(0xFFD97706)),
                 ),
             ],
           ),
@@ -755,7 +683,7 @@ class _PostedAllocationCard extends StatelessWidget {
               ru: 'Legacy-оплаты не применены к этому ledger. Они продолжают учитываться только в старом балансе.',
               zh: '旧版付款未用于此账本，仍仅计入旧版余额。',
             ),
-            style: SpFinanceUi.labelStyle.copyWith(color: accent),
+            style: SpFinanceUi.labelStyle(context).copyWith(color: accent),
           ),
         ],
       ),
@@ -779,12 +707,12 @@ class _InlineAmount extends StatelessWidget {
     return Text.rich(
       TextSpan(
         children: [
-          TextSpan(text: '$label: ', style: SpFinanceUi.labelStyle),
+          TextSpan(text: '$label: ', style: SpFinanceUi.labelStyle(context)),
           TextSpan(
             text: _rub(value),
-            style: SpFinanceUi.bodyStyle.copyWith(
-              color: valueColor ?? context.brandPrimary,
-            ),
+            style: SpFinanceUi.bodyStyle(
+              context,
+            ).copyWith(color: valueColor ?? context.brandPrimary),
           ),
         ],
       ),
@@ -807,7 +735,7 @@ class _ReferenceParticipantCard extends StatelessWidget {
       width: 214,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.76),
+        color: CargoDesign(context).surface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
       ),
@@ -821,10 +749,13 @@ class _ReferenceParticipantCard extends StatelessWidget {
                   participant.displayName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: SpFinanceUi.bodyStyle,
+                  style: SpFinanceUi.bodyStyle(context),
                 ),
               ),
-              Text('${participant.itemsCount}', style: SpFinanceUi.labelStyle),
+              Text(
+                '${participant.itemsCount}',
+                style: SpFinanceUi.labelStyle(context),
+              ),
             ],
           ),
           const SizedBox(height: 7),
@@ -871,7 +802,7 @@ class _ReferenceParticipantLine extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Expanded(child: Text(label, style: SpFinanceUi.labelStyle)),
+        Expanded(child: Text(label, style: SpFinanceUi.labelStyle(context))),
         Text(
           _rub(amount),
           style: TextStyle(
@@ -947,7 +878,7 @@ class _ReferenceScopeAmount extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.72),
+        color: CargoDesign(context).surface,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -955,7 +886,9 @@ class _ReferenceScopeAmount extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Text(title, style: SpFinanceUi.labelStyle)),
+              Expanded(
+                child: Text(title, style: SpFinanceUi.labelStyle(context)),
+              ),
               Text(
                 _rub(scope.totalRub),
                 style: TextStyle(
@@ -968,57 +901,7 @@ class _ReferenceScopeAmount extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          Text(detail, style: SpFinanceUi.labelStyle),
-        ],
-      ),
-    );
-  }
-}
-
-class _CalculationMetric extends StatelessWidget {
-  final double width;
-  final String label;
-  final double amount;
-  final Color color;
-
-  const _CalculationMetric({
-    required this.width,
-    required this.label,
-    required this.amount,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: width,
-      padding: const EdgeInsets.all(11),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: color.withValues(alpha: 0.10)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: SpFinanceUi.labelStyle,
-          ),
-          const SizedBox(height: 5),
-          Text(
-            _rub(amount),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: color,
-              fontFamily: 'Gilroy',
-              fontSize: 17,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
+          Text(detail, style: SpFinanceUi.labelStyle(context)),
         ],
       ),
     );
@@ -1049,10 +932,7 @@ class _ProfileNotice extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Divider(
-              height: 1,
-              color: Colors.black.withValues(alpha: 0.06),
-            ),
+            child: Divider(height: 1, color: CargoDesign(context).border),
           ),
           _ProfileScopeLine(
             title: tr(context, ru: 'Для клиента', zh: '客户'),
@@ -1118,20 +998,20 @@ class _ProfileScopeLine extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(icon, size: 18, color: context.brandPrimary),
+            Icon(icon, size: 18, color: context.brandInk),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 title,
-                style: SpFinanceUi.bodyStyle.copyWith(
-                  fontWeight: FontWeight.w900,
-                ),
+                style: SpFinanceUi.bodyStyle(
+                  context,
+                ).copyWith(fontWeight: FontWeight.w900),
               ),
             ),
             if (rate != null)
               Text(
-                '1 ¥ = ${rate.toStringAsFixed(2)} ₽',
-                style: SpFinanceUi.bodyStyle,
+                '1 ¥ = ${procurementAmount(context, rate, symbol: '')} ₽',
+                style: SpFinanceUi.bodyStyle(context),
               ),
           ],
         ),
@@ -1144,7 +1024,7 @@ class _ProfileScopeLine extends StatelessWidget {
                   zh: '使用当前采购字段',
                 )
               : tr(context, ru: 'Отдельный профиль сохранён', zh: '已保存独立配置'),
-          style: SpFinanceUi.labelStyle,
+          style: SpFinanceUi.labelStyle(context),
         ),
         if (profileDetails.isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -1159,10 +1039,10 @@ class _ProfileScopeLine extends StatelessWidget {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.8),
+                      color: CargoDesign(context).surface,
                       borderRadius: BorderRadius.circular(999),
                     ),
-                    child: Text(detail, style: SpFinanceUi.labelStyle),
+                    child: Text(detail, style: SpFinanceUi.labelStyle(context)),
                   ),
                 )
                 .toList(growable: false),
@@ -1212,7 +1092,7 @@ class _TwoAObligationCard extends ConsumerWidget {
                         ru: 'Явно связанные обязательства перед $companyName',
                         zh: '明确关联的$companyName应付',
                       ),
-                      style: SpFinanceUi.bodyStyle,
+                      style: SpFinanceUi.bodyStyle(context),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -1223,7 +1103,7 @@ class _TwoAObligationCard extends ConsumerWidget {
                               ru: 'Актуализация ещё не выполнена или нет связей',
                               zh: '尚未更新或没有关联',
                             ),
-                      style: SpFinanceUi.labelStyle,
+                      style: SpFinanceUi.labelStyle(context),
                     ),
                   ],
                 ),
@@ -1240,7 +1120,7 @@ class _TwoAObligationCard extends ConsumerWidget {
                 'Garage: ${_rub(breakdown.garageRub)}',
                 '${tr(context, ru: 'Счета', zh: '账单')}: ${_rub(breakdown.invoicesRub)}',
               ].join(' · '),
-              style: SpFinanceUi.labelStyle,
+              style: SpFinanceUi.labelStyle(context),
             ),
             if (obligation.mayContainOverlaps) ...[
               const SizedBox(height: 6),
@@ -1250,7 +1130,7 @@ class _TwoAObligationCard extends ConsumerWidget {
                   ru: 'Источники показаны раздельно: между ними возможны пересечения. Сумма не меняет долги участников и legacy-прибыль.',
                   zh: '各来源分开显示，可能存在重复。该金额不会改变参与者欠款或旧版利润。',
                 ),
-                style: SpFinanceUi.labelStyle.copyWith(color: accent),
+                style: SpFinanceUi.labelStyle(context).copyWith(color: accent),
               ),
             ],
           ],
@@ -1298,7 +1178,7 @@ class _CalculationSnapshotActions extends ConsumerWidget {
                 applied == null
                     ? Icons.lock_clock_outlined
                     : Icons.verified_user_outlined,
-                color: context.brandPrimary,
+                color: context.brandInk,
                 size: 19,
               ),
               const SizedBox(width: 8),
@@ -1315,7 +1195,7 @@ class _CalculationSnapshotActions extends ConsumerWidget {
                           ru: 'Зафиксирован расчёт · версия ${applied.version}',
                           zh: '结算已固定 · 版本 ${applied.version}',
                         ),
-                  style: SpFinanceUi.bodyStyle,
+                  style: SpFinanceUi.bodyStyle(context),
                 ),
               ),
             ],
@@ -1328,7 +1208,7 @@ class _CalculationSnapshotActions extends ConsumerWidget {
                 ru: 'Связанные суммы $companyName · снимок ${actualized.version}',
                 zh: '$companyName关联金额 · 快照 ${actualized.version}',
               ),
-              style: SpFinanceUi.labelStyle,
+              style: SpFinanceUi.labelStyle(context),
             ),
           ],
           if (posted != null && posted.stale == false) ...[
@@ -1339,9 +1219,9 @@ class _CalculationSnapshotActions extends ConsumerWidget {
                 ru: 'Новый ledger начислений · версия ${posted.version}',
                 zh: '新应收账本 · 版本 ${posted.version}',
               ),
-              style: SpFinanceUi.labelStyle.copyWith(
-                color: const Color(0xFF2F7D5B),
-              ),
+              style: SpFinanceUi.labelStyle(
+                context,
+              ).copyWith(color: const Color(0xFF2F7D5B)),
             ),
           ],
           if (preview.applyBlockingWarnings.isNotEmpty) ...[
@@ -1352,9 +1232,9 @@ class _CalculationSnapshotActions extends ConsumerWidget {
                 ru: 'Фиксация недоступна: сначала устраните предупреждения расчётного движка.',
                 zh: '暂不能固定：请先处理结算引擎警告。',
               ),
-              style: SpFinanceUi.labelStyle.copyWith(
-                color: const Color(0xFFD97706),
-              ),
+              style: SpFinanceUi.labelStyle(
+                context,
+              ).copyWith(color: const Color(0xFFD97706)),
             ),
           ],
           const SizedBox(height: 10),
@@ -1447,7 +1327,7 @@ class _CalculationSnapshotActions extends ConsumerWidget {
               ru: 'Фиксация и актуализация создают audit-снимки. Начисление создаёт отдельный новый ledger; legacy-позиции, оплаты и расходы ни одна команда не переписывает.',
               zh: '固定与更新会创建审计快照。入账会创建独立的新账本；所有操作均不会改写旧明细、付款和费用。',
             ),
-            style: SpFinanceUi.labelStyle,
+            style: SpFinanceUi.labelStyle(context),
           ),
         ],
       ),
@@ -1473,7 +1353,7 @@ class _ParticipantBalanceCard extends StatelessWidget {
             participant.displayName,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: SpFinanceUi.bodyStyle,
+            style: SpFinanceUi.bodyStyle(context),
           ),
           const Spacer(),
           Text(
@@ -1492,7 +1372,7 @@ class _ParticipantBalanceCard extends StatelessWidget {
           const SizedBox(height: 3),
           Text(
             '${participant.itemsCount} · ${_rub(participant.paidRub)}',
-            style: SpFinanceUi.labelStyle,
+            style: SpFinanceUi.labelStyle(context),
           ),
         ],
       ),
@@ -1515,7 +1395,9 @@ class _AllocationNotice extends StatelessWidget {
     ];
     return Text(
       parts.join(' · '),
-      style: SpFinanceUi.labelStyle.copyWith(color: const Color(0xFFD97706)),
+      style: SpFinanceUi.labelStyle(
+        context,
+      ).copyWith(color: const Color(0xFFD97706)),
     );
   }
 }
@@ -1593,7 +1475,10 @@ class _CalculationWarnings extends StatelessWidget {
                 ),
                 const SizedBox(width: 7),
                 Expanded(
-                  child: Text(messages[index], style: SpFinanceUi.labelStyle),
+                  child: Text(
+                    messages[index],
+                    style: SpFinanceUi.labelStyle(context),
+                  ),
                 ),
               ],
             ),
@@ -1620,7 +1505,9 @@ class _CalculationError extends StatelessWidget {
         children: [
           const Icon(Icons.error_outline_rounded, color: Color(0xFFC2413A)),
           const SizedBox(width: 9),
-          Expanded(child: Text(message, style: SpFinanceUi.labelStyle)),
+          Expanded(
+            child: Text(message, style: SpFinanceUi.labelStyle(context)),
+          ),
           TextButton(
             onPressed: onRetry,
             child: Text(tr(context, ru: 'Повторить', zh: '重试')),

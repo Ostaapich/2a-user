@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../helpers/pixso_render.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -139,6 +140,71 @@ class _HarnessState extends State<_Harness> {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets(
+    'Pixso home excursion highlights the track summary and sits below it',
+    (tester) async {
+      await loadPixsoFonts();
+      tester.view.physicalSize = const Size(440, 956);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final controller = TrainingTourController(
+        await SharedPreferences.getInstance(),
+        scopeKey: 'pixso',
+      );
+      addTearDown(controller.dispose);
+      final registry = TrainingTargetRegistry();
+      final boundary = GlobalKey();
+      controller.start(['cabinet:0', 'cabinet:1']);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            trainingTargetRegistryProvider.overrideWithValue(registry),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(fontFamily: 'Gilroy'),
+            builder: (_, child) =>
+                RepaintBoundary(key: boundary, child: child!),
+            home: Builder(
+              builder: (context) => Scaffold(
+                backgroundColor: const Color(0xFFF1EFE9),
+                body: TrainingTourOverlay(
+                  controller: controller,
+                  registry: registry,
+                  step: trainingTourSteps(context).first,
+                  access: TrainingServiceAccess.available,
+                  currentPath: '/',
+                  navigate: (_) {},
+                  onExit: controller.stop,
+                  onPractice: controller.stop,
+                  onRetryAccess: () {},
+                  child: const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 158, 16, 0),
+                    child: TrainingTarget(
+                      id: 'home.tracks',
+                      child: SizedBox(
+                        width: 408,
+                        height: 100,
+                        child: Text('Трек-номера'),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Где смотреть трек-номера'), findsOneWidget);
+      expect(find.byKey(const Key('tour-spotlight')), findsOneWidget);
+      final panel = find.byKey(const Key('training-coach-card'));
+      expect(tester.getTopLeft(panel).dy, greaterThan(258));
+      expect(tester.getTopLeft(panel).dy, lessThan(310));
+      await savePixsoRender(tester, boundary, '10:35167');
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   Future<void> tap(WidgetTester tester, String key) async {
     final finder = find.byKey(Key(key));

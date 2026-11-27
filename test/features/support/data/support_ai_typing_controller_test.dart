@@ -69,6 +69,7 @@ class _Repository extends ChatRepository {
     String content, {
     String contentType = 'text',
     List<int>? attachmentIds,
+    int? replyToMessageId,
   }) async {
     if (rejectSend) throw Exception('rejected');
     return MockData.createMockMessage(

@@ -202,9 +202,7 @@ Finder _button() => find.descendant(
   of: find.byType(ScrollToTopButton),
   matching: find.byType(GestureDetector),
 );
-Finder _nav() => find.byWidgetPredicate(
-  (widget) => widget.runtimeType.toString() == '_BottomNavSurface',
-);
+Finder _nav() => find.byKey(const ValueKey('cargo-bottom-nav-surface'));
 void _clearance(WidgetTester t, String name, double width) {
   final nav = t.getRect(_nav());
   final button = t.getRect(_button());

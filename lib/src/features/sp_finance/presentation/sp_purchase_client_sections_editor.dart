@@ -17,17 +17,17 @@ class SpPurchaseClientSectionsEditor extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       padding: const EdgeInsets.fromLTRB(14, 16, 14, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: 4),
             child: Text(
               'Разделы в карточке клиента',
               style: TextStyle(
-                color: AppColors.textPrimary,
+                color: context.appInk,
                 fontFamily: 'Gilroy',
                 fontSize: 17,
                 fontWeight: FontWeight.w900,
@@ -35,12 +35,12 @@ class SpPurchaseClientSectionsEditor extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: 4),
             child: Text(
               'Выберите, какие рабочие блоки показывать внутри этой СП.',
               style: TextStyle(
-                color: AppColors.textSecondary,
+                color: context.appSecondaryInk,
                 fontFamily: 'Gilroy',
                 fontSize: 12.5,
                 height: 1.25,
@@ -121,12 +121,12 @@ class _SectionSwitch extends StatelessWidget {
             color: context.brandPrimary.withValues(alpha: 0.09),
             borderRadius: BorderRadius.circular(14),
           ),
-          child: Icon(icon, color: context.brandPrimary, size: 20),
+          child: Icon(icon, color: context.brandInk, size: 20),
         ),
         title: Text(
           title,
-          style: const TextStyle(
-            color: AppColors.textPrimary,
+          style: TextStyle(
+            color: context.appInk,
             fontFamily: 'Gilroy',
             fontSize: 14,
             fontWeight: FontWeight.w900,
@@ -134,8 +134,8 @@ class _SectionSwitch extends StatelessWidget {
         ),
         subtitle: Text(
           subtitle,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
+          style: TextStyle(
+            color: context.appSecondaryInk,
             fontFamily: 'Gilroy',
             fontSize: 12,
             height: 1.2,

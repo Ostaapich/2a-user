@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/ui/app_colors.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/ui/cargo_design.dart';
+import '../../help/presentation/help_ui.dart';
+import '../../profile/presentation/cargo_profile_ui.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/training_progress.dart';
@@ -12,6 +16,7 @@ class TrainingScreen extends StatefulWidget {
   final double topPadding;
   final String? initialLessonId;
   final bool initialPractice;
+  final bool hasTourProgress;
   final VoidCallback? onStartTour;
   final VoidCallback? onStartPractice;
   final void Function(String lessonId, int step)? onShowInApp;
@@ -22,6 +27,7 @@ class TrainingScreen extends StatefulWidget {
     this.topPadding = 0,
     this.initialLessonId,
     this.initialPractice = false,
+    this.hasTourProgress = false,
     this.onStartTour,
     this.onStartPractice,
     this.onShowInApp,
@@ -76,37 +82,19 @@ class _TrainingScreenState extends State<TrainingScreen> {
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
-  Future<void> _open(TrainingLesson lesson) async {
+  Future<void> _open(
+    TrainingLesson lesson, {
+    TrainingProgress? progress,
+  }) async {
     final step = (_progress.steps[lesson.id] ?? 0).clamp(
       0,
       lesson.steps.length - 1,
     );
-    await _save(_progress.visit(lesson.id, step));
+    await _save((progress ?? _progress).visit(lesson.id, step));
     if (!mounted) return;
     setState(() {
       _lessonId = lesson.id;
     });
-    _scrollTop();
-  }
-
-  Future<void> _move(TrainingLesson lesson, int step) async {
-    await _save(_progress.visit(lesson.id, step));
-    if (!mounted) return;
-    _scrollTop();
-  }
-
-  Future<void> _finish(
-    TrainingLesson lesson,
-    TrainingLessonStatus status,
-  ) async {
-    await _save(
-      _progress.visit(
-        lesson.id,
-        _progress.steps[lesson.id] ?? 0,
-        status: status,
-      ),
-    );
-    if (!mounted) return;
     _scrollTop();
   }
 
@@ -117,17 +105,10 @@ class _TrainingScreenState extends State<TrainingScreen> {
     _scrollTop();
   }
 
-  String _statusText(TrainingLessonStatus? status) => switch (status) {
-    null => tr(context, ru: 'Не начато', zh: '尚未开始'),
-    TrainingLessonStatus.inProgress => tr(context, ru: 'В процессе', zh: '学习中'),
-    TrainingLessonStatus.read => tr(context, ru: 'Прочитано', zh: '已阅读'),
-    TrainingLessonStatus.skipped => tr(context, ru: 'Пропущено', zh: '已跳过'),
-    TrainingLessonStatus.practiced => tr(
-      context,
-      ru: 'Упражнение выполнено',
-      zh: '练习已完成',
-    ),
-  };
+  bool get _canReturnToSource =>
+      _lessonId != null &&
+      _lessonId == widget.initialLessonId &&
+      GoRouter.maybeOf(context)?.canPop() == true;
 
   @override
   Widget build(BuildContext context) {
@@ -145,7 +126,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
               maxWidth: AppLayout.contentMaxWidth(context),
             ),
             child: PopScope(
-              canPop: lesson == null && !_saving,
+              canPop: !_saving && (lesson == null || _canReturnToSource),
               onPopInvokedWithResult: (didPop, result) {
                 if (!didPop && !_saving) _catalog();
               },
@@ -155,39 +136,48 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   controller: _scroll,
                   padding: EdgeInsets.fromLTRB(
                     16,
-                    widget.topPadding + 16,
+                    widget.topPadding + 6,
                     16,
                     32 + MediaQuery.viewInsetsOf(context).bottom,
                   ),
                   children: [
-                    if (_saving) const LinearProgressIndicator(),
-                    if (_saveFailed)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: Text(
-                          tr(
-                            context,
-                            ru: 'Прогресс пока сохранён только в этом окне. Можно продолжать чтение и повторить сохранение.',
-                            zh: '进度暂时仅保存在当前页面中。您可以继续阅读并重试保存。',
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_saving) const LinearProgressIndicator(),
+                        if (_saveFailed)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              tr(
+                                context,
+                                ru: 'Прогресс пока сохранён только в этом окне. Можно продолжать чтение и повторить сохранение.',
+                                zh: '进度暂时仅保存在当前页面中。您可以继续阅读并重试保存。',
+                              ),
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
                           ),
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
+                        if (_saveFailed)
+                          TextButton.icon(
+                            key: const Key('training-retry-save'),
+                            onPressed: () => _save(_progress),
+                            icon: const Icon(Icons.refresh),
+                            label: Text(
+                              tr(
+                                context,
+                                ru: 'Повторить сохранение',
+                                zh: '重新保存',
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                    if (_saveFailed)
-                      TextButton.icon(
-                        key: const Key('training-retry-save'),
-                        onPressed: () => _save(_progress),
-                        icon: const Icon(Icons.refresh),
-                        label: Text(
-                          tr(context, ru: 'Повторить сохранение', zh: '重新保存'),
-                        ),
-                      ),
-                    if (lesson == null)
-                      ..._buildCatalog(lessons)
-                    else
-                      ..._buildLesson(lesson, index, lessons),
+                        if (lesson == null)
+                          ..._buildCatalog(lessons)
+                        else
+                          ..._buildLesson(lesson, index, lessons),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -199,112 +189,208 @@ class _TrainingScreenState extends State<TrainingScreen> {
   }
 
   List<Widget> _buildCatalog(List<TrainingLesson> lessons) {
-    final completed = lessons.where((lesson) {
+    final design = CargoDesign(context);
+    bool completed(TrainingLesson lesson) {
       final status = _progress.statuses[lesson.id];
       return status == TrainingLessonStatus.read ||
           status == TrainingLessonStatus.practiced;
-    }).length;
-    final resumeIndex = lessons.indexWhere(
+    }
+
+    final count = lessons.where(completed).length;
+    final resume = lessons.firstWhere(
       (lesson) => lesson.id == _progress.lastLessonId,
+      orElse: () => lessons.first,
+    );
+    final groups = [
+      (
+        tr(context, ru: 'Посылки и доставка', zh: '包裹与运输'),
+        [
+          'cabinet',
+          'warehouse',
+          'tracks',
+          'track_actions',
+          'assembly',
+          'delivery',
+        ],
+      ),
+      (
+        tr(context, ru: 'Оплата и покупки', zh: '支付与购物'),
+        ['tariffs', 'payments', 'self_buyout', 'purchases', 'organizer'],
+      ),
+      (tr(context, ru: 'Помощь', zh: '帮助'), ['help']),
+    ];
+    final byId = {for (final lesson in lessons) lesson.id: lesson};
+    final firstRun = _progress.lastLessonId == null && !widget.hasTourProgress;
+    void start() {
+      if (widget.onStartTour case final startTour?) {
+        startTour();
+      } else {
+        _open(resume);
+      }
+    }
+
+    final progressText = tr(
+      context,
+      ru: '$count из ${lessons.length} тем',
+      zh: '$count / ${lessons.length} 个主题',
+    );
+    final studiedText = tr(context, ru: 'Изучено', zh: '已学习');
+    final progressBar = ClipRRect(
+      borderRadius: BorderRadius.circular(3),
+      child: LinearProgressIndicator(
+        value: count / lessons.length,
+        minHeight: firstRun ? 6 : 5,
+        backgroundColor: design.muted,
+        color: design.accent,
+      ),
+    );
+    final action = FilledButton(
+      key: const Key('training-continue'),
+      onPressed: start,
+      style: design
+          .filled(height: 52)
+          .copyWith(
+            textStyle: WidgetStatePropertyAll(
+              design.text(15, FontWeight.w800, lineHeight: 20),
+            ),
+          ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 8,
+        children: [
+          CargoIcon('helpPlay', width: 18, color: design.onAccent),
+          Flexible(
+            child: Text(
+              tr(
+                context,
+                ru: firstRun ? 'Пройти экскурсию' : 'Продолжить экскурсию',
+                zh: firstRun ? '开始导览' : '继续导览',
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ],
+      ),
     );
     return [
-      _panel([
-        Icon(Icons.school_rounded, size: 36, color: context.brandPrimary),
-        const SizedBox(height: 12),
-        Text(
-          tr(context, ru: 'Обучение и возможности', zh: '学习与功能介绍'),
-          style: TrainingUi.title.copyWith(fontSize: 22),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          tr(
-            context,
-            ru:
-                'Познакомьтесь со всем приложением или выберите нужную тему. '
-                'Отправку на сборку можно попробовать на учебных посылках.',
-            zh: '了解整个应用，或选择所需主题。您可以使用示例包裹练习创建集运包裹。',
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          tr(
-            context,
-            ru: 'Изучено $completed из ${lessons.length} тем',
-            zh: '已学习 $completed / ${lessons.length} 个主题',
-          ),
-        ),
-        const SizedBox(height: 8),
-        LinearProgressIndicator(value: completed / lessons.length),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          key: const Key('training-continue'),
-          onPressed:
-              widget.onStartTour ??
-              () => _open(lessons[resumeIndex < 0 ? 0 : resumeIndex]),
-          icon: const Icon(Icons.play_arrow_rounded),
-          label: Text(
-            tr(
-              context,
-              ru: resumeIndex < 0 ? 'Пройти экскурсию' : 'Продолжить экскурсию',
-              zh: resumeIndex < 0 ? '开始导览' : '继续导览',
-            ),
-          ),
-        ),
-        if (widget.onStartTour != null)
-          TextButton(
-            onPressed: () => _open(lessons[resumeIndex < 0 ? 0 : resumeIndex]),
-            child: Text(tr(context, ru: 'Читать инструкции', zh: '阅读操作指南')),
-          ),
-        const SizedBox(height: 8),
-        Text(
-          tr(
-            context,
-            ru: 'Прогресс сохраняется для вашего аккаунта на этом устройстве.',
-            zh: '进度会保存在此设备上，并与您的账户关联。',
-          ),
-          style: TrainingUi.caption,
-        ),
-      ]),
-      const SizedBox(height: 20),
-      Text(
-        tr(context, ru: 'Все темы', zh: '所有主题'),
-        style: TrainingUi.title,
-      ),
-      const SizedBox(height: 12),
-      for (var i = 0; i < lessons.length; i++)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: DecoratedBox(
-            decoration: TrainingUi.cardDecoration,
-            child: Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(24),
-              child: ListTile(
-                titleTextStyle: TrainingUi.body.copyWith(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                ),
-                subtitleTextStyle: TrainingUi.caption,
-                key: ValueKey('training-lesson-${lessons[i].id}'),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                leading: Icon(lessons[i].icon, color: context.brandPrimary),
-                title: Text('${i + 1}. ${lessons[i].title}'),
-                subtitle: Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    '${lessons[i].summary}\n'
-                    '${_statusText(_progress.statuses[lessons[i].id])}',
+      HelpPageHeader(tr(context, ru: 'Обучение', zh: '学习')),
+      const SizedBox(height: 15),
+      if (firstRun)
+        CargoProfileCard(
+          radius: 14,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: [
+                  Text(
+                    tr(context, ru: 'Первый запуск', zh: '首次使用'),
+                    style: design.text(19, FontWeight.w800, lineHeight: 24),
                   ),
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => _open(lessons[i]),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 27),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            studiedText,
+                            style: design.text(
+                              14,
+                              FontWeight.w700,
+                              lineHeight: 19,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          progressText,
+                          style: design.text(
+                            13,
+                            FontWeight.w700,
+                            lineHeight: 18,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  progressBar,
+                  action,
+                ],
               ),
             ),
-          ),
+          ],
+        )
+      else
+        CargoProfileCard(
+          hasEdgeCutouts: true,
+          children: [
+            ColoredBox(
+              color: helpInset(design),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 13,
+                  vertical: 11,
+                ),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 3,
+                        children: [
+                          Text(
+                            studiedText,
+                            style: design.text(
+                              15,
+                              FontWeight.w700,
+                              lineHeight: 20,
+                            ),
+                          ),
+                          progressBar,
+                        ],
+                      ),
+                    ),
+                    Text(
+                      progressText,
+                      style: design.text(17, FontWeight.w800, lineHeight: 22),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            CargoPerforation(
+              background: design.surface,
+              height: 12,
+              lineInset: 16,
+              strokeWidth: 1,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+              child: action,
+            ),
+          ],
         ),
+      for (final (title, ids) in groups) ...[
+        const SizedBox(height: 15),
+        Text(title, style: design.text(20, FontWeight.w800, lineHeight: 25)),
+        const SizedBox(height: 3),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (index, id) in ids.indexed) ...[
+              if (index > 0) const CargoProfileDivider(),
+              _TopicRow(
+                lesson: byId[id]!,
+                completed: completed(byId[id]!),
+                onTap: () => _open(byId[id]!),
+              ),
+            ],
+          ],
+        ),
+      ],
     ];
   }
 
@@ -313,136 +399,224 @@ class _TrainingScreenState extends State<TrainingScreen> {
     int index,
     List<TrainingLesson> lessons,
   ) {
+    final design = CargoDesign(context);
     final stepIndex = (_progress.steps[lesson.id] ?? 0).clamp(
       0,
       lesson.steps.length - 1,
     );
-    final step = lesson.steps[stepIndex];
-    final isLast = stepIndex == lesson.steps.length - 1;
-    final status = _progress.statuses[lesson.id];
-    final finished =
-        status == TrainingLessonStatus.read ||
-        status == TrainingLessonStatus.practiced;
+    final next = index + 1 < lessons.length ? lessons[index + 1] : null;
+    final warehouse = lesson.id == 'warehouse';
+    final instruction = warehouse ? lesson.steps.take(3) : lesson.steps;
+    final canPractice =
+        lesson.id == 'assembly' && widget.onStartPractice != null;
     return [
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          key: const Key('training-catalog'),
-          onPressed: _catalog,
-          icon: const Icon(Icons.arrow_back_rounded),
-          label: Text(tr(context, ru: 'Все темы', zh: '所有主题')),
+      CargoProfileHeader(
+        key: const Key('training-catalog'),
+        title: warehouse
+            ? tr(context, ru: 'Отправка на склад', zh: '发往仓库')
+            : lesson.title,
+        onBack: () {
+          if (_canReturnToSource) {
+            context.pop();
+          } else {
+            _catalog();
+          }
+        },
+      ),
+      const SizedBox(height: 12),
+      Text(
+        tr(
+          context,
+          ru: 'Тема ${index + 1} из ${lessons.length}',
+          zh: '第 ${index + 1} / ${lessons.length} 个主题',
+        ),
+        style: design.text(
+          13,
+          FontWeight.w700,
+          lineHeight: 18,
+          color: design.secondary,
         ),
       ),
-      Text(lesson.title, style: TrainingUi.title.copyWith(fontSize: 22)),
-      const SizedBox(height: 8),
-      Text(_statusText(status), style: TrainingUi.caption),
-      const SizedBox(height: 16),
-      if (lesson.id == 'assembly' && widget.onStartPractice != null) ...[
-        FilledButton.icon(
-          key: const Key('training-practice'),
-          onPressed: widget.onStartPractice,
-          icon: const Icon(Icons.inventory_2_rounded),
-          label: Text(
-            tr(context, ru: 'Попробовать учебную сборку', zh: '练习创建集运包裹'),
-          ),
-        ),
-        const SizedBox(height: 12),
-      ] else if (widget.onShowInApp != null) ...[
-        FilledButton.icon(
-          key: const Key('training-show-in-app'),
-          onPressed: () => widget.onShowInApp!(lesson.id, stepIndex),
-          icon: const Icon(Icons.touch_app_rounded),
-          label: Text(tr(context, ru: 'Показать в приложении', zh: '在应用中演示')),
-        ),
-        const SizedBox(height: 12),
-      ],
-      _panel([
-        Text(
-          tr(
-            context,
-            ru: 'Шаг ${stepIndex + 1} из ${lesson.steps.length}',
-            zh: '第 ${stepIndex + 1} 步，共 ${lesson.steps.length} 步',
-          ),
-          style: TrainingUi.caption.copyWith(fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 12),
-        Text(step.title, style: TrainingUi.title),
-        const SizedBox(height: 12),
-        Text(step.body),
-        const SizedBox(height: 16),
-        Text(
-          tr(context, ru: 'Что сделать', zh: '操作提示'),
-          style: TrainingUi.body.copyWith(fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 6),
-        Text(step.action),
-      ]),
-      const SizedBox(height: 16),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
+      const SizedBox(height: 12),
+      CargoProfileCard(
         children: [
-          if (stepIndex > 0)
-            OutlinedButton(
-              key: const Key('training-previous'),
-              onPressed: () => _move(lesson, stepIndex - 1),
-              child: Text(tr(context, ru: 'Назад', zh: '上一步')),
+          Padding(
+            padding: const EdgeInsets.all(13),
+            child: Column(
+              spacing: 12,
+              children: [
+                for (final (index, step) in instruction.indexed) ...[
+                  if (index > 0) const CargoProfileDivider(),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 10,
+                      children: [
+                        Container(
+                          width: 25,
+                          height: 25,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: index == 0
+                                ? design.accent
+                                : helpInset(design),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Text(
+                            '${index + 1}',
+                            style: design.text(
+                              13,
+                              FontWeight.w800,
+                              color: index == 0 ? design.onAccent : design.ink,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Column(
+                            spacing: 4,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                step.title,
+                                style: design.text(
+                                  15,
+                                  FontWeight.w700,
+                                  lineHeight: 20,
+                                ),
+                              ),
+                              Text(
+                                step.body,
+                                style: design.text(
+                                  14,
+                                  FontWeight.w600,
+                                  lineHeight: 20,
+                                  color: design.secondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
             ),
-          if (!isLast)
-            FilledButton(
-              key: const Key('training-next'),
-              onPressed: () => _move(lesson, stepIndex + 1),
-              child: Text(tr(context, ru: 'Далее', zh: '下一步')),
-            )
-          else if (!finished)
-            FilledButton(
-              key: const Key('training-mark-read'),
-              onPressed: () => _finish(lesson, TrainingLessonStatus.read),
-              child: Text(tr(context, ru: 'Прочитано', zh: '已阅读')),
-            ),
-          TextButton(
-            key: const Key('training-skip'),
-            onPressed: () async {
-              await _finish(lesson, TrainingLessonStatus.skipped);
-              if (!mounted || _saveFailed) return;
-              if (index + 1 < lessons.length) {
-                await _open(lessons[index + 1]);
-              } else {
-                _catalog();
-              }
-            },
-            child: Text(tr(context, ru: 'Пропустить тему', zh: '跳过此主题')),
           ),
         ],
       ),
-      if (finished && isLast) ...[
-        const SizedBox(height: 16),
+      if (canPractice || widget.onShowInApp != null) ...[
+        const SizedBox(height: 12),
         FilledButton.icon(
-          key: const Key('training-next-lesson'),
-          onPressed: index + 1 < lessons.length
-              ? () => _open(lessons[index + 1])
-              : _catalog,
-          icon: const Icon(Icons.arrow_forward_rounded),
+          key: Key(canPractice ? 'training-practice' : 'training-show-in-app'),
+          icon: CargoIcon('helpPlay', width: 18, color: design.onAccent),
+          onPressed: canPractice
+              ? widget.onStartPractice
+              : () => widget.onShowInApp!(lesson.id, stepIndex),
+          style: design.filled(height: 52),
           label: Text(
-            tr(
-              context,
-              ru: index + 1 < lessons.length
-                  ? 'Следующая тема'
-                  : 'К оглавлению',
-              zh: index + 1 < lessons.length ? '下一个主题' : '返回目录',
-            ),
+            canPractice
+                ? tr(context, ru: 'Попробовать учебную сборку', zh: '练习创建集运包裹')
+                : tr(context, ru: 'Показать в приложении', zh: '在应用中演示'),
           ),
         ),
       ],
+      const SizedBox(height: 12),
+      HelpLinkRow(
+        key: const Key('training-next-lesson'),
+        title: next == null
+            ? tr(context, ru: 'К оглавлению', zh: '返回目录')
+            : tr(context, ru: 'Следующая тема', zh: '下一个主题'),
+        subtitle: next?.title,
+        leading: next == null
+            ? null
+            : CargoIcon('helpBox', width: 20, color: design.ink),
+        onTap: () async {
+          final completed =
+              _progress.statuses[lesson.id] == TrainingLessonStatus.practiced
+              ? _progress
+              : _progress.visit(
+                  lesson.id,
+                  stepIndex,
+                  status: TrainingLessonStatus.read,
+                );
+          if (next == null) {
+            await _save(completed);
+            if (mounted) _catalog();
+          } else {
+            await _open(next, progress: completed);
+          }
+        },
+      ),
     ];
   }
+}
 
-  Widget _panel(List<Widget> children) => Container(
-    padding: const EdgeInsets.all(20),
-    decoration: TrainingUi.cardDecoration,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: children,
-    ),
-  );
+class _TopicRow extends StatelessWidget {
+  const _TopicRow({
+    required this.lesson,
+    required this.completed,
+    required this.onTap,
+  });
+  final TrainingLesson lesson;
+  final bool completed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    return InkWell(
+      key: ValueKey('training-lesson-${lesson.id}'),
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 60),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            spacing: 10,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    Text(
+                      lesson.title,
+                      style: design.text(15, FontWeight.w800, lineHeight: 20),
+                    ),
+                    Text(
+                      lesson.summary,
+                      style: design.text(
+                        13,
+                        FontWeight.w600,
+                        lineHeight: 18,
+                        color: design.secondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (completed)
+                Text(
+                  tr(context, ru: 'Изучено', zh: '已学习'),
+                  style: design.text(
+                    12,
+                    FontWeight.w700,
+                    lineHeight: 16,
+                    color: design.statusInk('delivered'),
+                  ),
+                ),
+              CargoIcon(
+                'helpNext',
+                width: 17,
+                height: 17,
+                color: design.secondary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

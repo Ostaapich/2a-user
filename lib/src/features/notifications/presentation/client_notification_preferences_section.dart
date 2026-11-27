@@ -1,12 +1,16 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../../core/ui/app_colors.dart';
 import '../../../core/services/push_notification_service.dart';
+import '../../../core/ui/app_toast.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../auth/data/auth_provider.dart';
+import '../../profile/presentation/cargo_profile_ui.dart';
 import '../application/client_notification_preferences_controller.dart';
 import '../domain/client_notification_preference.dart';
 
@@ -18,238 +22,454 @@ class ClientNotificationPreferencesSection extends ConsumerWidget {
     final preferences = ref.watch(
       clientNotificationPreferencesControllerProvider,
     );
-    return preferences.when(
-      loading: () => const _NotificationPreferencesLoadingCard(),
-      error: (_, _) => _NotificationPreferencesErrorCard(
-        onRetry: () => unawaited(
-          ref
-              .read(clientNotificationPreferencesControllerProvider.notifier)
-              .refresh(),
-        ),
-      ),
-      data: (state) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const _PushPermissionButton(),
-          const SizedBox(height: 8),
-          ClientNotificationPreferencesCard(
-            state: state,
-            onChanged: (key, enabled) async {
-              try {
-                await ref
-                    .read(
-                      clientNotificationPreferencesControllerProvider.notifier,
-                    )
-                    .setEnabled(key, enabled);
-              } catch (_) {
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      tr(
-                        context,
-                        ru: 'Не удалось сохранить настройку',
-                        zh: '无法保存设置',
+    final design = CargoDesign(context);
+    return ListView(
+      padding: cargoProfilePagePadding(context),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 17,
+          children: [
+            CargoProfileHeader(
+              title: tr(context, ru: 'Настройки уведомлений', zh: '通知设置'),
+            ),
+            preferences.when(
+              loading: () => const _NotificationPreferencesSkeleton(),
+              error: (_, _) => CargoProfileRetryCard(
+                title: tr(
+                  context,
+                  ru: 'Не удалось загрузить настройки',
+                  zh: '无法加载设置',
+                ),
+                message: tr(
+                  context,
+                  ru: 'Проверьте подключение и попробуйте ещё раз.',
+                  zh: '请检查网络连接，然后重试。',
+                ),
+                onRetry: () => unawaited(
+                  ref
+                      .read(
+                        clientNotificationPreferencesControllerProvider
+                            .notifier,
+                      )
+                      .refresh(),
+                ),
+              ),
+              data: (state) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 17,
+                children: [
+                  const _PushPermissionCard(),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 3,
+                    children: [
+                      Text(
+                        tr(context, ru: 'События', zh: '事件'),
+                        style: design.text(19, FontWeight.w800, lineHeight: 24),
                       ),
-                    ),
+                      Text(
+                        tr(
+                          context,
+                          ru: 'Выберите, о каких событиях вам сообщать.',
+                          zh: '请选择要接收通知的事件。',
+                        ),
+                        style: design.text(
+                          13,
+                          FontWeight.w600,
+                          color: design.secondary,
+                          lineHeight: 17,
+                        ),
+                      ),
+                    ],
                   ),
-                );
-              }
-            },
-          ),
-        ],
-      ),
+                  ClientNotificationPreferencesCard(
+                    state: state,
+                    onChanged: (key, enabled) async {
+                      try {
+                        await ref
+                            .read(
+                              clientNotificationPreferencesControllerProvider
+                                  .notifier,
+                            )
+                            .setEnabled(key, enabled);
+                      } catch (_) {
+                        if (!context.mounted) return;
+                        AppToast.showCargo(
+                          context,
+                          tr(
+                            context,
+                            ru: 'Не удалось сохранить настройку',
+                            zh: '无法保存设置',
+                          ),
+                          message: tr(
+                            context,
+                            ru: 'Попробуйте переключить её ещё раз.',
+                            zh: '请再次切换。',
+                          ),
+                          isError: true,
+                        );
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
 
-class _PushPermissionButton extends ConsumerStatefulWidget {
-  const _PushPermissionButton();
+enum _PushPermission { allowed, blocked, needsRequest }
 
+class _PushPermissionCard extends ConsumerStatefulWidget {
+  const _PushPermissionCard();
   @override
-  ConsumerState<_PushPermissionButton> createState() =>
-      _PushPermissionButtonState();
+  ConsumerState<_PushPermissionCard> createState() =>
+      _PushPermissionCardState();
 }
 
-class _PushPermissionButtonState extends ConsumerState<_PushPermissionButton> {
-  bool _busy = false;
-  String? _message;
+class _PushPermissionCardState extends ConsumerState<_PushPermissionCard>
+    with WidgetsBindingObserver {
+  static const _askedPermissionKey = 'profile_push_permission_requested';
+  static bool get _usesAndroidPermission =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  Future<void> _enable() async {
-    // Start the browser permission request in the original button gesture.
-    final permission =
-        PushNotificationService.requestPermissionFromUserGesture();
-    setState(() => _busy = true);
-    var allowed = false;
-    try {
-      allowed = await permission;
-      if (!mounted) return;
-      if (allowed) {
-        await ref.read(authProvider.notifier).refreshPushRegistration();
-      }
-    } catch (_) {
-      allowed = false;
-    }
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _message = allowed
-          ? tr(context, ru: 'Разрешение на уведомления включено.', zh: '已允许通知。')
-          : tr(
-              context,
-              ru: 'Проверьте разрешение на уведомления в настройках устройства или браузера. На iPhone веб-приложение нужно добавить на экран «Домой». Если приложение ещё загружается, повторите попытку.',
-              zh: '请在设备或浏览器设置中检查通知权限。在 iPhone 上，请先将网页应用添加到主屏幕。若应用仍在加载，请稍后重试。',
-            );
-    });
+  _PushPermission? _permission;
+  bool _askedPermission = false;
+  bool _busy = false;
+  bool _requestFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_refresh());
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      OutlinedButton.icon(
-        onPressed: _busy ? null : _enable,
-        icon: const Icon(Icons.notifications_outlined),
-        label: Text(
-          tr(
-            context,
-            ru: 'Разрешить уведомления на устройстве',
-            zh: '允许此设备接收通知',
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_busy) unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    Map<String, dynamic>? snapshot;
+    try {
+      snapshot = await PushNotificationService.diagnosticSnapshot();
+      if (_usesAndroidPermission && !_askedPermission) {
+        final preferences = await SharedPreferences.getInstance();
+        _askedPermission = preferences.getBool(_askedPermissionKey) ?? false;
+      }
+    } catch (_) {
+      // Permission requests remain available when diagnostics are unavailable.
+    }
+    if (!mounted) return;
+    final permission = snapshot?['notificationPermissionStatus'];
+    final enabled = snapshot?['systemNotificationsEnabled'];
+    final allowed =
+        enabled ?? (permission == 'authorized' || permission == 'provisional');
+    final denied = enabled == false || permission == 'denied';
+    setState(() {
+      _permission = allowed
+          ? _PushPermission.allowed
+          : denied && (!_usesAndroidPermission || _askedPermission)
+          ? _PushPermission.blocked
+          : _PushPermission.needsRequest;
+    });
+  }
+
+  Future<void> _enable() async {
+    final permission =
+        PushNotificationService.requestPermissionFromUserGesture();
+    setState(() {
+      _busy = true;
+      _requestFailed = false;
+    });
+    try {
+      final allowed = await permission;
+      if (!mounted) return;
+      if (_usesAndroidPermission) {
+        _askedPermission = true;
+        unawaited(_rememberPermissionRequest());
+      }
+      if (allowed) {
+        setState(() => _permission = _PushPermission.allowed);
+        await ref.read(authProvider.notifier).refreshPushRegistration();
+      } else {
+        await _refresh();
+        if (mounted) {
+          setState(
+            () => _requestFailed = _permission == _PushPermission.needsRequest,
+          );
+        }
+      }
+    } catch (_) {
+      if (mounted) setState(() => _requestFailed = true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _rememberPermissionRequest() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setBool(_askedPermissionKey, true);
+    } catch (_) {
+      // The current session still remembers the system prompt.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final permission = _permission;
+    final status = switch (permission) {
+      _PushPermission.allowed => tr(context, ru: 'Разрешены', zh: '已允许'),
+      _PushPermission.blocked => tr(context, ru: 'Заблокированы', zh: '已阻止'),
+      _PushPermission.needsRequest => tr(
+        context,
+        ru: 'Требуется разрешение',
+        zh: '需要授权',
+      ),
+      null => tr(context, ru: 'Проверяем разрешение…', zh: '正在检查权限…'),
+    };
+    final description = switch (permission) {
+      _PushPermission.blocked => tr(
+        context,
+        ru: 'Разрешите уведомления в настройках устройства или браузера.',
+        zh: '请在设备或浏览器设置中允许通知。',
+      ),
+      _PushPermission.needsRequest => tr(
+        context,
+        ru: 'Разрешите уведомления, чтобы получать их, когда приложение закрыто.',
+        zh: '允许通知后，即使应用关闭也可以接收通知。',
+      ),
+      _ => null,
+    };
+    final statusColor = switch (permission) {
+      _PushPermission.allowed => design.statusInk('in_warehouse'),
+      _PushPermission.blocked => cargoProfileDanger(context),
+      _ => design.secondary,
+    };
+    return CargoProfileCard(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(13),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 10,
+            children: [
+              Row(
+                spacing: 9,
+                children: [
+                  CargoProfileIcon('profileBell', color: statusColor),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 2,
+                      children: [
+                        Text(
+                          tr(context, ru: 'Push-уведомления', zh: '推送通知'),
+                          style: design.text(
+                            15,
+                            FontWeight.w800,
+                            lineHeight: 21,
+                          ),
+                        ),
+                        Text(
+                          status,
+                          style: design.text(
+                            13,
+                            FontWeight.w700,
+                            color: statusColor,
+                            lineHeight: 17,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (description != null)
+                Text(
+                  description,
+                  style: design.text(
+                    13,
+                    FontWeight.w600,
+                    color: design.secondary,
+                    lineHeight: 17,
+                  ),
+                ),
+              if (permission == _PushPermission.needsRequest)
+                FilledButton(
+                  style: design.filled(height: 46),
+                  onPressed: _busy ? null : _enable,
+                  child: Text(
+                    tr(context, ru: 'Разрешить уведомления', zh: '允许通知'),
+                  ),
+                ),
+              if (_requestFailed)
+                Text(
+                  tr(
+                    context,
+                    ru: 'Не удалось запросить разрешение. Проверьте настройки устройства или браузера.',
+                    zh: '无法请求权限。请检查设备或浏览器设置。',
+                  ),
+                  style: design.text(
+                    13,
+                    FontWeight.w600,
+                    color: cargoProfileDanger(context),
+                    lineHeight: 17,
+                  ),
+                ),
+            ],
           ),
         ),
-      ),
-      if (_message != null) Text(_message!),
-    ],
-  );
+      ],
+    );
+  }
 }
 
-class ClientNotificationPreferencesCard extends StatelessWidget {
-  final ClientNotificationPreferencesState state;
-  final Future<void> Function(String key, bool enabled) onChanged;
-
+class ClientNotificationPreferencesCard extends StatefulWidget {
   const ClientNotificationPreferencesCard({
     super.key,
     required this.state,
     required this.onChanged,
   });
+  final ClientNotificationPreferencesState state;
+  final Future<void> Function(String key, bool enabled) onChanged;
+
+  @override
+  State<ClientNotificationPreferencesCard> createState() =>
+      _ClientNotificationPreferencesCardState();
+}
+
+class _ClientNotificationPreferencesCardState
+    extends State<ClientNotificationPreferencesCard> {
+  String? _expanded = 'tracks';
+
+  static const _icons = {
+    'tracks': 'profileBox',
+    'assemblies': 'profileDelivery',
+    'photo_questions': 'profilePhoto',
+    'invoices_payments': 'profileFile',
+    'self_buyout': 'profileBox',
+    'chats': 'profileChat',
+  };
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     final grouped = <String, List<ClientNotificationPreferenceItem>>{};
-    for (final item in state.items) {
+    for (final item in widget.state.items) {
       if (item.group == 'garage' || item.key.endsWith(':garage_invoice')) {
         continue;
       }
       grouped.putIfAbsent(item.group, () => []).add(item);
     }
-
-    return Container(
-      decoration: _cardDecoration,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: context.brandPrimary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(
-                  Icons.notifications_active_outlined,
-                  color: context.brandPrimary,
-                  size: 19,
-                ),
+    if (grouped.isEmpty) {
+      return CargoProfileNotice(
+        title: tr(context, ru: 'Нет событий для настройки', zh: '暂无可设置的事件'),
+        icon: 'profileBell',
+        error: false,
+      );
+    }
+    return CargoProfileCard(
+      children: [
+        for (final group in grouped.entries) ...[
+          if (group.key != grouped.keys.first) const CargoProfileDivider(),
+          Semantics(
+            expanded: _expanded == group.key,
+            child: InkWell(
+              onTap: () => setState(
+                () => _expanded = _expanded == group.key ? null : group.key,
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  tr(context, ru: 'Настройки уведомлений', zh: '通知设置'),
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 53),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13,
+                    vertical: 7,
+                  ),
+                  child: Row(
+                    spacing: 9,
+                    children: [
+                      CargoProfileIcon(_icons[group.key] ?? 'profileBell'),
+                      Expanded(
+                        child: Text(
+                          _groupTitle(context, group.key),
+                          style: design.text(
+                            15,
+                            FontWeight.w800,
+                            lineHeight: 19,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        tr(
+                          context,
+                          ru: '${group.value.where((e) => e.enabled || !e.isConfigurable).length} из ${group.value.length}',
+                          zh: '${group.value.where((e) => e.enabled || !e.isConfigurable).length} / ${group.value.length}',
+                        ),
+                        style: design.text(
+                          12,
+                          FontWeight.w600,
+                          color: design.secondary,
+                          lineHeight: 17,
+                        ),
+                      ),
+                      RotatedBox(
+                        quarterTurns: _expanded == group.key ? 2 : 0,
+                        child: CargoIcon(
+                          'profileDown',
+                          width: 17,
+                          height: 17,
+                          color: design.secondary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            tr(
-              context,
-              ru: 'Выберите, какие push-уведомления вы хотите получать.',
-              zh: '请选择您希望接收的推送通知。',
-            ),
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontFamily: 'Gilroy',
-              fontSize: 12.5,
-              height: 1.3,
-              fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 14),
-          for (final group in grouped.entries) ...[
-            _NotificationPreferenceGroup(
-              group: group.key,
-              items: group.value,
-              savingKeys: state.savingKeys,
-              onChanged: onChanged,
-            ),
-            if (group.key != grouped.keys.last) const SizedBox(height: 16),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _NotificationPreferenceGroup extends StatelessWidget {
-  final String group;
-  final List<ClientNotificationPreferenceItem> items;
-  final Set<String> savingKeys;
-  final Future<void> Function(String key, bool enabled) onChanged;
-
-  const _NotificationPreferenceGroup({
-    required this.group,
-    required this.items,
-    required this.savingKeys,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          _groupTitle(context, group),
-          style: TextStyle(
-            color: context.brandPrimary,
-            fontFamily: 'Gilroy',
-            fontSize: 13,
-            fontWeight: FontWeight.w900,
+          AnimatedSize(
+            alignment: Alignment.topCenter,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            child: _expanded != group.key
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 1, 12, 12),
+                    child: DecoratedBox(
+                      decoration: design.box(color: design.inset, radius: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final item in group.value) ...[
+                            if (item != group.value.first)
+                              const CargoProfileDivider(),
+                            _NotificationPreferenceRow(
+                              item: item,
+                              isSaving: widget.state.savingKeys.contains(
+                                item.key,
+                              ),
+                              onChanged: widget.onChanged,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
           ),
-        ),
-        const SizedBox(height: 5),
-        for (var index = 0; index < items.length; index++) ...[
-          _NotificationPreferenceRow(
-            item: items[index],
-            isSaving: savingKeys.contains(items[index].key),
-            onChanged: onChanged,
-          ),
-          if (index != items.length - 1)
-            Divider(
-              height: 1,
-              indent: 2,
-              endIndent: 2,
-              color: Colors.black.withValues(alpha: 0.055),
-            ),
         ],
       ],
     );
@@ -257,111 +477,130 @@ class _NotificationPreferenceGroup extends StatelessWidget {
 }
 
 class _NotificationPreferenceRow extends StatelessWidget {
-  final ClientNotificationPreferenceItem item;
-  final bool isSaving;
-  final Future<void> Function(String key, bool enabled) onChanged;
-
   const _NotificationPreferenceRow({
     required this.item,
     required this.isSaving,
     required this.onChanged,
   });
+  final ClientNotificationPreferenceItem item;
+  final bool isSaving;
+  final Future<void> Function(String key, bool enabled) onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final mandatory = !item.isConfigurable;
+    final design = CargoDesign(context);
+    final enabled = item.enabled || !item.isConfigurable;
+    final label = _eventTitle(context, item.key);
+    final interactive = !isSaving && item.isConfigurable;
     return Semantics(
-      toggled: item.enabled,
-      label: _eventTitle(context, item.key),
-      child: SwitchListTile.adaptive(
-        key: Key('client-push-preference-${item.key}'),
-        contentPadding: EdgeInsets.zero,
-        dense: true,
-        title: Text(
-          _eventTitle(context, item.key),
-          style: const TextStyle(
-            color: AppColors.textPrimary,
-            fontFamily: 'Gilroy',
-            fontSize: 13.5,
-            height: 1.15,
-            fontWeight: FontWeight.w800,
+      key: Key('client-push-preference-${item.key}'),
+      toggled: enabled,
+      enabled: interactive,
+      child: InkWell(
+        onTap: interactive
+            ? () => unawaited(onChanged(item.key, !enabled))
+            : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+          child: Row(
+            spacing: 9,
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: design.text(14, FontWeight.w600, lineHeight: 19),
+                ),
+              ),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                width: 42,
+                height: 25,
+                padding: const EdgeInsets.all(2),
+                alignment: enabled
+                    ? Alignment.centerRight
+                    : Alignment.centerLeft,
+                decoration: BoxDecoration(
+                  color: enabled
+                      ? design.accent.withValues(alpha: interactive ? 1 : .6)
+                      : design.muted,
+                  border: Border.all(
+                    color: enabled ? Colors.transparent : design.border,
+                  ),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: SizedBox.square(
+                  dimension: 19,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: design.surface,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        value: mandatory ? true : item.enabled,
-        activeTrackColor: context.brandPrimary.withValues(alpha: 0.55),
-        activeThumbColor: context.brandPrimary,
-        onChanged: mandatory || isSaving
-            ? null
-            : (enabled) => unawaited(onChanged(item.key, enabled)),
       ),
     );
   }
 }
 
-class _NotificationPreferencesLoadingCard extends StatelessWidget {
-  const _NotificationPreferencesLoadingCard();
-
+class _NotificationPreferencesSkeleton extends StatelessWidget {
+  const _NotificationPreferencesSkeleton();
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 116,
-      decoration: _cardDecoration,
-      alignment: Alignment.center,
-      child: CircularProgressIndicator(color: context.brandPrimary),
+    final design = CargoDesign(context);
+    return CargoProfileCard(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(13),
+          child: Column(
+            spacing: 12,
+            children: [
+              for (final ratio in [.35, .57, .52, .44, .61, .49])
+                SizedBox(
+                  height: 25,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: FractionallySizedBox(
+                          widthFactor: ratio,
+                          alignment: Alignment.centerLeft,
+                          child: Container(
+                            height: 12,
+                            decoration: BoxDecoration(
+                              color: design.muted,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Container(
+                        width: 42,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          color: design.inset,
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
-
-class _NotificationPreferencesErrorCard extends StatelessWidget {
-  final VoidCallback onRetry;
-
-  const _NotificationPreferencesErrorCard({required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: _cardDecoration,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          Text(
-            tr(
-              context,
-              ru: 'Не удалось загрузить настройки уведомлений',
-              zh: '无法加载通知设置',
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: onRetry,
-            child: Text(tr(context, ru: 'Повторить', zh: '重试')),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-BoxDecoration get _cardDecoration => BoxDecoration(
-  color: Colors.white,
-  borderRadius: BorderRadius.circular(24),
-  border: Border.all(color: Colors.black.withValues(alpha: 0.04)),
-  boxShadow: [
-    BoxShadow(
-      color: Colors.black.withValues(alpha: 0.035),
-      blurRadius: 18,
-      offset: const Offset(0, 7),
-    ),
-  ],
-);
 
 String _groupTitle(BuildContext context, String group) {
   return switch (group) {
     'tracks' => tr(context, ru: 'Треки', zh: '运单'),
     'assemblies' => tr(context, ru: 'Сборки', zh: '集运包裹'),
     'photo_questions' => tr(context, ru: 'Фотоотчёты и вопросы', zh: '照片报告和问题'),
-    'invoices_payments' => tr(context, ru: 'Счета и оплаты', zh: '账单与付款'),
+    'invoices_payments' => tr(context, ru: 'Счета и оплата', zh: '账单与付款'),
     'self_buyout' => tr(context, ru: 'Самовыкуп', zh: '代购'),
     'garage' => tr(context, ru: 'Гараж', zh: '汽配车库'),
     'chats' => tr(context, ru: 'Чаты', zh: '聊天'),

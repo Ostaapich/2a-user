@@ -520,6 +520,10 @@ class ApiClient {
       '/password-reset/request',
       '/password-reset/verify',
       '/password-reset/complete',
+      '/password-reset/phone/request',
+      '/password-reset/phone/verify',
+      '/password-reset/phone/accounts',
+      '/password-reset/phone/complete',
       '/client/passkeys/authenticate/options',
       '/client/passkeys/authenticate/verify',
     }.contains(path);

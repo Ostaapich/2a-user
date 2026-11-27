@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.2.53+84
+version: 1.2.55+86
 
 environment:
   sdk: ^3.10.4
@@ -131,7 +131,8 @@ dev_dependencies:
 # Flutter Launcher Icons configuration
 flutter_launcher_icons:
   android: true
-  ios: true
+  # iOS uses the Any and Dark variants in its Xcode asset catalog.
+  ios: false
   macos:
     generate: true
     image_path: "icon.png"
@@ -139,17 +140,11 @@ flutter_launcher_icons:
     generate: true
     image_path: "icon.png"
     icon_size: 256
-  web:
-    generate: true
-    image_path: "icon.png"
-    background_color: "#FFFFFF"
-    theme_color: "#FFFFFF"
   image_path: "icon.png"
-  # iOS specific (no transparency allowed)
-  remove_alpha_ios: true
   # Adaptive icon for Android 8+
-  adaptive_icon_background: "#FFFFFF"
-  adaptive_icon_foreground: "icon.png"
+  adaptive_icon_background: "#FC5929"
+  adaptive_icon_foreground: "icon-dark.png"
+  adaptive_icon_foreground_inset: 22
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -165,6 +160,9 @@ flutter:
   # To add assets to your application, add an assets section, like this:
   assets:
     - assets/images/
+    - assets/images/cargo_home/
+    - assets/images/screen_translation/
+    - assets/images/cargo_photos/
   #   - images/a_dot_burr.jpeg
   #   - images/a_dot_ham.jpeg
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../helpers/pixso_render.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -22,7 +23,7 @@ Future<void> _frames(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 100));
 }
 
-const _content = 'Склад принимает груз.\n\nУсловия склада обновлены.';
+const _content = 'Склад принимает груз. Условия склада обновлены.';
 const _rules = [
   RuleItem(
     slug: 'storage',
@@ -44,8 +45,9 @@ Future<void> _host(
   WidgetTester tester,
   String screen,
   TargetPlatform platform,
-  double width,
-) async {
+  double width, {
+  GlobalKey? boundary,
+}) async {
   tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -78,7 +80,10 @@ Future<void> _host(
       ],
       child: MaterialApp(
         theme: ThemeData(platform: platform, fontFamily: 'Gilroy'),
-        home: Scaffold(body: page),
+        builder: boundary == null
+            ? null
+            : (_, child) => RepaintBoundary(key: boundary, child: child!),
+        home: Scaffold(backgroundColor: const Color(0xFFF1EFE9), body: page),
       ),
     ),
   );
@@ -87,9 +92,42 @@ Future<void> _host(
 
 void main() {
   setUpAll(() async {
-    await loadKeyboardAcceptanceFonts();
+    await loadPixsoFonts();
     await initializeDateFormatting('ru');
   });
+
+  for (final (screen, matchedFrame) in [
+    ('rules', '10:32996'),
+    ('rule', '10:33086'),
+    ('news', '10:33249'),
+  ]) {
+    testWidgets('Pixso $screen query at 440 dp', (tester) async {
+      final boundary = GlobalKey();
+      await _host(tester, screen, TargetPlatform.iOS, 440, boundary: boundary);
+      final field = find.byType(TextField);
+      await tester.enterText(field, 'склад');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await _frames(tester);
+      if (screen == 'rules') {
+        expect(find.text('Найден 1 пункт'), findsOneWidget);
+      } else {
+        final clear = find.byTooltip('Очистить поиск');
+        final next = find.byTooltip('Следующий фрагмент');
+        expect(
+          tester.getCenter(clear).dx,
+          greaterThan(tester.getCenter(next).dx),
+        );
+      }
+      await savePixsoRender(tester, boundary, matchedFrame);
+      if (screen == 'rules') {
+        await tester.enterText(field, 'импорт');
+        FocusManager.instance.primaryFocus?.unfocus();
+        await _frames(tester);
+        expect(find.text('Ничего не найдено'), findsOneWidget);
+        await savePixsoRender(tester, boundary, '10:33287');
+      }
+    });
+  }
   for (final screen in ['rules', 'rule', 'news']) {
     for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
       for (final width in [320.0, 390.0]) {
@@ -109,8 +147,8 @@ void main() {
               closeTo(48 * AppLayout.compactScale(tester.element(frame)), .01),
             );
             final style = tester.widget<AppOutlinedInputFrame>(frame);
-            expect(style.radius, 16);
-            expect(style.fillColor, const Color(0xFFF8FAFC));
+            expect(style.radius, 11);
+            expect(style.fillColor, const Color(0xFFFFFDFA));
             final field = find.descendant(
               of: search,
               matching: find.byType(TextField),
@@ -130,13 +168,16 @@ void main() {
             expectFocusedCaretAboveIme(tester, editable);
             expect(
               tester.widget<TextField>(field).decoration!.prefixIcon,
-              isNull,
+              isNotNull,
             );
             if (screen == 'rules') {
               expect(find.text('Хранение'), findsOneWidget);
               expect(find.text('Доставка'), findsNothing);
             } else {
-              expect(find.text('Фрагмент 1 из 2'), findsOneWidget);
+              expect(find.text('1 из 2'), findsOneWidget);
+              await tester.tap(find.byTooltip('Следующий фрагмент'));
+              await _frames(tester);
+              expect(find.text('2 из 2'), findsOneWidget);
             }
             await tester.tap(find.byTooltip('Очистить поиск'));
             await _frames(tester);
@@ -145,13 +186,16 @@ void main() {
             if (screen == 'rules') {
               expect(find.text('Доставка'), findsOneWidget);
             } else {
-              expect(find.textContaining('Фрагмент '), findsNothing);
+              expect(find.text('1 из 2'), findsNothing);
             }
             await tester.enterText(field, 'несуществующее');
             await _frames(tester);
-            if (screen != 'rules') {
-              expect(find.text('Совпадений нет'), findsOneWidget);
-            }
+            expect(
+              find.text(
+                screen == 'rules' ? 'Ничего не найдено' : 'Совпадений нет',
+              ),
+              findsOneWidget,
+            );
             await tester.testTextInput.receiveAction(
               tester.widget<TextField>(field).textInputAction!,
             );

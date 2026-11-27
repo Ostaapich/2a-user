@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../../core/services/analytics_service.dart';
 import 'package:twoalogisticcabineuser/src/features/training/presentation/training_target.dart';
 import 'package:dio/dio.dart';
@@ -7,10 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/app_toast.dart';
-import '../../../core/ui/blurred_modal_bottom_sheet.dart';
-import '../../../core/ui/sheet_handle.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../clients/application/client_codes_controller.dart';
 import '../data/self_buyout_models.dart';
@@ -37,7 +37,15 @@ String _mimeForExt(String ext) {
   }
 }
 
-double _floorWhole(double x) => x.floorToDouble();
+// Money follows computeSelfBuyoutAmounts on the server.
+double _roundingTolerance(double value) =>
+    2.220446049250313e-16 * math.max(1, value.abs()) * 4;
+
+double _floorWhole(double value) =>
+    (value + _roundingTolerance(value)).floorToDouble();
+
+double _roundRublesUp(double rubles) =>
+    (rubles - _roundingTolerance(rubles)).ceilToDouble();
 
 String _formatAmount(double value) => value
     .toStringAsFixed(2)
@@ -119,8 +127,10 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
     _enteredIn = 'cny';
     final cny = double.tryParse(v.replaceAll(',', '.')) ?? 0;
     _syncing = true;
-    _rubCtrl.text = cny > 0 && _rate > 0
-        ? _floorWhole(_floorWhole(cny) * _rate).toStringAsFixed(0)
+    _rubCtrl.text = cny.isFinite && cny > 0 && _rate > 0
+        ? _roundRublesUp(
+            _floorWhole(cny) * _rate,
+          ).toStringAsFixed(2).replaceFirst('.', isZh(context) ? '.' : ',')
         : '';
     _syncing = false;
     setState(() {});
@@ -131,8 +141,8 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
     _enteredIn = 'rub';
     final rub = double.tryParse(v.replaceAll(',', '.')) ?? 0;
     _syncing = true;
-    _cnyCtrl.text = rub > 0 && _rate > 0
-        ? _floorWhole(_floorWhole(rub) / _rate).toStringAsFixed(0)
+    _cnyCtrl.text = rub.isFinite && rub > 0 && _rate > 0
+        ? _floorWhole(_roundRublesUp(rub) / _rate).toStringAsFixed(0)
         : '';
     _syncing = false;
     setState(() {});
@@ -145,9 +155,9 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
     final ext = fileName.split('.').last.toLowerCase();
     if (!_imgExt.contains(ext)) {
       if (!mounted) return;
-      AppToast.show(
+      AppToast.showCargo(
         context,
-        tr(context, ru: 'Неподдерживаемый формат', zh: '不支持的格式'),
+        tr(context, ru: 'Неподдерживаемый формат изображения', zh: '不支持的格式'),
         isError: true,
       );
       return;
@@ -177,7 +187,7 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
       await _setPickedImage(bytes: bytes, fileName: fileName);
     } catch (_) {
       if (mounted) {
-        AppToast.show(
+        AppToast.showCargo(
           context,
           tr(context, ru: 'Не удалось выбрать файл', zh: '无法选择文件'),
           isError: true,
@@ -196,7 +206,7 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
       await _setPickedImage(bytes: bytes, fileName: picked.name);
     } catch (_) {
       if (mounted) {
-        AppToast.show(
+        AppToast.showCargo(
           context,
           tr(context, ru: 'Не удалось выбрать фото', zh: '无法选择照片'),
           isError: true,
@@ -207,53 +217,43 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
 
   Future<void> _pickImage() async {
     FocusScope.of(context).unfocus();
-    final source = await showBlurredModalBottomSheet<String>(
-      context: context,
-      useSafeArea: false,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) => SafeArea(
-        child: Container(
-          margin: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(24),
-          ),
+    final fromPhotos = await showSelfBuyoutSheet<bool>(
+      context,
+      (sheetContext) => SelfBuyoutSheet(
+        title: tr(
+          sheetContext,
+          ru: 'Приложить QR или реквизиты',
+          zh: '上传二维码或收款信息',
+        ),
+        body: SelfBuyoutPanel(
+          padding: EdgeInsets.zero,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             children: [
-              const SizedBox(height: 8),
-              ListTile(
-                leading: const Icon(
-                  Icons.photo_library_rounded,
-                  color: AppColors.brandOrange,
-                ),
-                title: Text(
-                  tr(context, ru: 'Выбрать из фото', zh: '从相册选择'),
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-                onTap: () => Navigator.of(sheetContext).pop('photos'),
+              SelfBuyoutSourceRow(
+                asset: 'Photo',
+                title: tr(sheetContext, ru: 'Выбрать из фото', zh: '从相册选择'),
+                onTap: () => Navigator.of(sheetContext).pop(true),
               ),
-              ListTile(
-                leading: const Icon(
-                  Icons.folder_rounded,
-                  color: AppColors.brandOrange,
-                ),
-                title: Text(
-                  tr(context, ru: 'Выбрать из файлов', zh: '从文件选择'),
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-                onTap: () => Navigator.of(sheetContext).pop('files'),
+              Divider(
+                height: 1,
+                indent: 12,
+                endIndent: 12,
+                color: CargoDesign(sheetContext).border,
               ),
-              const SizedBox(height: 8),
+              SelfBuyoutSourceRow(
+                asset: 'Folder',
+                title: tr(sheetContext, ru: 'Выбрать из файлов', zh: '从文件选择'),
+                onTap: () => Navigator.of(sheetContext).pop(false),
+              ),
             ],
           ),
         ),
       ),
     );
-    if (!mounted || source == null) return;
-    if (source == 'photos') {
+    if (!mounted || fromPhotos == null) return;
+    if (fromPhotos) {
       await _pickImageFromPhotos();
-    } else if (source == 'files') {
+    } else {
       await _pickImageFromFiles();
     }
   }
@@ -272,7 +272,7 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
 
     final cny = double.tryParse(_cnyCtrl.text.replaceAll(',', '.')) ?? 0;
     final rub = double.tryParse(_rubCtrl.text.replaceAll(',', '.')) ?? 0;
-    if (cny <= 0 || rub <= 0) {
+    if (!cny.isFinite || !rub.isFinite || cny <= 0 || rub <= 0) {
       return tr(context, ru: 'Введите сумму', zh: '请输入金额');
     }
     final availability = widget.availability!;
@@ -313,9 +313,10 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
   }
 
   Future<void> _submit() async {
+    if (_submitting) return;
     final err = _validate();
     if (err != null) {
-      AppToast.show(context, err, isError: true);
+      AppToast.showCargo(context, err, isError: true);
       return;
     }
     setState(() => _submitting = true);
@@ -379,8 +380,8 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
               ru: 'Не удалось подтвердить создание заявки. Повторите с теми же данными — повтор не создаст дубликат.',
               zh: '无法确认申请是否创建成功。请使用相同数据重试，不会重复创建。',
             )
-          : data['error']?.toString();
-      AppToast.show(
+          : null;
+      AppToast.showCargo(
         context,
         reason ??
             (_isCorrection
@@ -395,7 +396,7 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _submitting = false);
-      AppToast.show(
+      AppToast.showCargo(
         context,
         tr(
           context,
@@ -409,298 +410,237 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final bottomPadding = MediaQuery.paddingOf(context).bottom;
-    final activeCode = ref.watch(activeClientCodeProvider);
-    final rateStr = _rate > 0 ? _rate.toStringAsFixed(2) : '—';
-    final correctionRequest = widget.correctionRequest;
-
-    return SafeArea(
-      top: false,
-      bottom: false,
-      child: Container(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.92,
-        ),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: TrainingTarget(
-                id: 'selfbuyout.sheet.dismiss',
-                onActivate: () => Navigator.of(context).pop(),
-                child: const SizedBox(width: 42, child: SheetHandle()),
-              ),
+    final design = CargoDesign(context);
+    final availability = widget.availability;
+    final request = widget.correctionRequest;
+    ref.watch(activeClientCodeIdProvider);
+    return SelfBuyoutSheet(
+      title: _isCorrection
+          ? tr(context, ru: 'Исправить реквизиты', zh: '修改收款信息')
+          : tr(context, ru: 'Новая заявка', zh: '新建申请'),
+      subtitle:
+          request?.requestNumber ?? tr(context, ru: 'Самовыкуп', zh: '自助代购'),
+      keyboardAware: true,
+      trainingDismiss: true,
+      busy: _submitting,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          if (request != null) ...[
+            SelfBuyoutNotice(
+              title: tr(context, ru: 'Оплата уже подтверждена', zh: '付款已确认'),
+              description:
+                  '${formatSelfBuyoutMoney(context, request.requestedCnyAmount)} ¥ · ${formatSelfBuyoutMoney(context, request.paymentRubAmount)} ₽',
+              asset: 'Check',
+              tone: SelfBuyoutTone.success,
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-              child: SelfBuyoutGradientHeader(
-                icon: correctionRequest == null
-                    ? Icons.add_card_rounded
-                    : Icons.edit_rounded,
-                title: correctionRequest == null
-                    ? tr(context, ru: 'Новая заявка', zh: '新申请')
-                    : tr(context, ru: 'Исправить реквизиты', zh: '修改收款信息'),
-                subtitle: tr(
+            Text(
+              tr(
+                context,
+                ru: 'Загрузите корректные реквизиты. Заявка вернётся партнёру на рассмотрение без повторной оплаты.',
+                zh: '上传正确的收款信息。申请将重新提交审核，无需再次付款。',
+              ),
+              style: design.text(13, FontWeight.w600, lineHeight: 18),
+            ),
+          ] else ...[
+            SelfBuyoutNotice(
+              key: const ValueKey('self-buyout-individual-only-notice'),
+              title: tr(context, ru: 'Только для физических лиц', zh: '仅限个人'),
+              description: tr(
+                context,
+                ru: 'Если вы ИП, напишите менеджеру в чат поддержки.',
+                zh: '如果您是个体工商户，请在客服聊天中联系经理。',
+              ),
+              asset: 'User',
+            ),
+            if (_effectiveMaxCny case final max?)
+              SelfBuyoutNotice(
+                title: tr(
                   context,
-                  ru: correctionRequest == null
-                      ? 'Самовыкуп — помощь с юанями'
-                      : correctionRequest.requestNumber,
-                  zh: correctionRequest == null
-                      ? '自助代购 — 人民币支持'
-                      : correctionRequest.requestNumber,
+                  ru: 'Лимит первого пополнения · ${_formatAmount(max)} ¥',
+                  zh: '首次充值限额 · ${_formatAmount(max)} ¥',
                 ),
-              ),
-            ),
-            Flexible(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + bottomInset),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (correctionRequest == null) ...[
-                      _individualOnlyNotice(),
-                      const SizedBox(height: 12),
-                      _rateCard(rateStr),
-                      const SizedBox(height: 12),
-                      _converterCard(),
-                      if (_effectiveMaxCny != null) ...[
-                        const SizedBox(height: 10),
-                        _firstExchangeLimitNotice(_effectiveMaxCny!),
-                      ],
-                      const SizedBox(height: 12),
-                      _activeCodeCard(activeCode),
-                      const SizedBox(height: 12),
-                    ] else ...[
-                      _correctionSummaryCard(correctionRequest),
-                      const SizedBox(height: 12),
-                    ],
-                    _requisitesCard(),
-                    if (correctionRequest == null) ...[
-                      const SizedBox(height: 12),
-                      _warningCard(),
-                    ],
-                  ],
+                description: tr(
+                  context,
+                  ru: 'Для клиентов, которые ещё не пополняли Alipay три раза.',
+                  zh: '适用于支付宝充值未满三次的客户。',
                 ),
+                tone: SelfBuyoutTone.warning,
               ),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(16, 10, 16, 12 + bottomPadding),
-              child: TrainingTarget(
-                id: 'selfbuyout.submit',
-                child: SelfBuyoutPrimaryButton(
-                  label: correctionRequest == null
-                      ? tr(context, ru: 'Создать заявку', zh: '创建申请')
-                      : tr(
-                          context,
-                          ru: 'Отправить на рассмотрение',
-                          zh: '提交审核',
-                        ),
-                  icon: correctionRequest == null
-                      ? Icons.check_rounded
-                      : Icons.send_rounded,
-                  isLoading: _submitting,
-                  onTap: _submitting ? null : _submit,
-                ),
-              ),
-            ),
+            _amountPanel(),
           ],
-        ),
+          _requisitesPanel(),
+          if (availability != null)
+            _termsPanel(availability.deliveryDeadlineDays),
+        ],
+      ),
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          if (!_isCorrection)
+            TrainingTarget(
+              id: 'selfbuyout.terms',
+              child: MergeSemantics(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: _submitting
+                      ? null
+                      : () => setState(
+                          () => _warningAccepted = !_warningAccepted,
+                        ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 38),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        SizedBox(
+                          width: 24,
+                          height: 38,
+                          child: Checkbox(
+                            value: _warningAccepted,
+                            onChanged: _submitting
+                                ? null
+                                : (value) => setState(
+                                    () => _warningAccepted = value ?? false,
+                                  ),
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                            activeColor: design.accent,
+                            checkColor: Colors.white,
+                            side: BorderSide(width: 1, color: design.border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            tr(context, ru: 'Я понимаю условия', zh: '我了解条款'),
+                            style: design.text(
+                              14,
+                              FontWeight.w800,
+                              lineHeight: 19,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          TrainingTarget(
+            id: 'selfbuyout.submit',
+            child: SelfBuyoutPrimaryButton(
+              label: _isCorrection
+                  ? tr(context, ru: 'Отправить на рассмотрение', zh: '提交审核')
+                  : tr(context, ru: 'Создать заявку', zh: '创建申请'),
+              onTap: _validate() == null && !_submitting ? _submit : null,
+              isLoading: _submitting,
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _card({
-    required String title,
-    required IconData icon,
-    required Widget child,
-  }) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-      ),
+  Widget _amountPanel() {
+    final design = CargoDesign(context);
+    final availability = widget.availability!;
+    final cny = double.tryParse(_cnyCtrl.text.replaceAll(',', '.'));
+    final min = availability.minCny;
+    final max = _effectiveMaxCny;
+    final below = cny != null && availability.isBelowMinimum(cny);
+    final above = cny != null && max != null && cny > max;
+    final rateDate = availability.rateDate;
+    return SelfBuyoutPanel(
+      title: tr(context, ru: 'Сумма', zh: '金额'),
+      asset: 'Wallet',
+      spacing: 8,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
         children: [
+          SelfBuyoutRows([
+            (
+              tr(context, ru: 'Курс', zh: '汇率') +
+                  (rateDate == null
+                      ? ''
+                      : ' · ${selfBuyoutDate(context, DateTime.tryParse(rateDate), fallback: rateDate, includeYear: false)}'),
+              '1 ¥ = ${formatSelfBuyoutMoney(context, _rate)} ₽',
+            ),
+          ]),
+          Divider(height: 1, color: design.border),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 10,
             children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: context.brandPrimary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: context.brandPrimary, size: 17),
-              ),
-              const SizedBox(width: 9),
               Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w900,
+                child: TrainingTarget(
+                  id: 'selfbuyout.amount',
+                  child: _amountField(
+                    _cnyCtrl,
+                    tr(context, ru: 'Нужно юаней', zh: '需要人民币'),
+                    '¥',
+                    _onCnyChanged,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: TrainingTarget(
+                  id: 'selfbuyout.rub',
+                  child: _amountField(
+                    _rubCtrl,
+                    tr(context, ru: 'К оплате', zh: '应付金额'),
+                    '₽',
+                    _onRubChanged,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          child,
-        ],
-      ),
-    );
-  }
-
-  Widget _individualOnlyNotice() {
-    return Container(
-      key: const ValueKey('self-buyout-individual-only-notice'),
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFFF97316), Color(0xFFEA580C)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x33EA580C),
-            blurRadius: 18,
-            spreadRadius: -8,
-            offset: Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(15),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
-            ),
-            child: const Icon(
-              Icons.person_rounded,
-              color: Colors.white,
-              size: 25,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tr(context, ru: 'Только для физических лиц', zh: '仅限个人用户'),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontFamily: 'Gilroy',
-                    fontSize: 18,
-                    height: 1.05,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  tr(
-                    context,
-                    ru: 'Услуга предоставляется только физическим лицам. Если вы ИП, напишите менеджеру в чат поддержки.',
-                    zh: '本服务仅向个人提供。如果您是个体经营者，请在客服聊天中联系经理。',
-                  ),
-                  style: const TextStyle(
-                    color: Color(0xF2FFFFFF),
-                    fontFamily: 'Gilroy',
-                    fontSize: 13.5,
-                    height: 1.3,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _firstExchangeLimitNotice(double maxCny) {
-    return Container(
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF7ED),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: const Color(0xFFF59E0B).withValues(alpha: 0.30),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(Icons.shield_outlined, color: Color(0xFFD97706), size: 20),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Text(
-              tr(
-                context,
-                ru: 'Так как вы ранее не пополняли Alipay минимум 3 раза, сумма первого пополнения ограничена ${_formatAmount(maxCny)} ¥.',
-                zh: '由于您此前未完成至少 3 次支付宝充值，首次充值金额上限为 ${_formatAmount(maxCny)} ¥。',
-              ),
-              style: const TextStyle(
-                color: Color(0xFF92400E),
-                fontFamily: 'Gilroy',
-                fontSize: 12.5,
-                height: 1.3,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _rateCard(String rateStr) {
-    return _card(
-      icon: Icons.currency_exchange_rounded,
-      title: tr(context, ru: 'Текущий курс', zh: '当前汇率'),
-      child: Row(
-        children: [
-          Text(
-            '1 RMB = $rateStr ₽',
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontFamily: 'Gilroy',
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const Spacer(),
-          if (widget.availability?.rateDate != null)
+          if (min != null || max != null)
             Text(
-              widget.availability!.rateDate!,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontFamily: 'Gilroy',
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
+              below
+                  ? tr(
+                      context,
+                      ru: 'Введите не менее ${_formatAmount(min!)} ¥.',
+                      zh: '请输入不少于 ${_formatAmount(min)} ¥ 的金额。',
+                    )
+                  : above
+                  ? tr(
+                      context,
+                      ru: 'Введите не более ${_formatAmount(max)} ¥.',
+                      zh: '请输入不超过 ${_formatAmount(max)} ¥ 的金额。',
+                    )
+                  : max != null && min != null
+                  ? tr(
+                      context,
+                      ru: 'От ${_formatAmount(min)} до ${_formatAmount(max)} ¥ для первого пополнения.',
+                      zh: '首次充值金额为 ${_formatAmount(min)}–${_formatAmount(max)} ¥。',
+                    )
+                  : min != null
+                  ? tr(
+                      context,
+                      ru: 'Минимальная сумма · ${_formatAmount(min)} ¥',
+                      zh: '最低金额 · ${_formatAmount(min)} ¥',
+                    )
+                  : tr(
+                      context,
+                      ru: 'Максимальная сумма · ${_formatAmount(max!)} ¥',
+                      zh: '最高金额 · ${_formatAmount(max)} ¥',
+                    ),
+              style: design.text(
+                12,
+                FontWeight.w700,
+                lineHeight: 16,
+                color: below || above
+                    ? SelfBuyoutTone.danger.ink(design)
+                    : design.secondary,
               ),
             ),
         ],
@@ -708,320 +648,179 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
     );
   }
 
-  Widget _converterCard() {
-    return _card(
-      icon: Icons.swap_vert_rounded,
-      title: tr(context, ru: 'Сумма', zh: '金额'),
-      child: Column(
-        children: [
-          if ((widget.availability?.minCny ?? 0) > 0) ...[
-            _minimumAmountNotice(widget.availability!.minCny!),
-            const SizedBox(height: 10),
-          ],
-          TrainingTarget(
-            id: 'selfbuyout.amount',
-            child: _amountField(
-              controller: _cnyCtrl,
-              label: tr(context, ru: 'Нужно юаней (RMB)', zh: '需要人民币 (RMB)'),
-              onChanged: _onCnyChanged,
+  Widget _amountField(
+    TextEditingController controller,
+    String label,
+    String unit,
+    ValueChanged<String> change,
+  ) {
+    final design = CargoDesign(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 5,
+      children: [
+        Text(label, style: design.text(13, FontWeight.w700, lineHeight: 17)),
+        Semantics(
+          label: label,
+          child: TextField(
+            controller: controller,
+            enabled: !_submitting,
+            onChanged: change,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+            ],
+            style: design.text(16, FontWeight.w800),
+            decoration: selfBuyoutInput(
+              context,
+              hint: '0,00 $unit',
+              suffix: controller.text.isEmpty ? null : unit,
             ),
           ),
-          const SizedBox(height: 10),
-          _amountField(
-            controller: _rubCtrl,
-            label: tr(context, ru: 'К оплате рублей (₽)', zh: '应付卢布 (₽)'),
-            onChanged: _onRubChanged,
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _minimumAmountNotice(double minCny) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: context.brandPrimary.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: context.brandPrimary.withValues(alpha: 0.16)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            Icons.info_outline_rounded,
-            color: context.brandPrimary,
-            size: 20,
-          ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tr(
-                    context,
-                    ru: 'Минимум — ${_formatAmount(minCny)} ¥',
-                    zh: '最低金额 — ${_formatAmount(minCny)} ¥',
-                  ),
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  tr(
-                    context,
-                    ru: 'Можно указать любую большую сумму — верхнего лимита нет.',
-                    zh: '可输入任意更高金额，不设上限。',
-                  ),
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 12.5,
-                    height: 1.3,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _amountField({
-    required TextEditingController controller,
-    required String label,
-    required ValueChanged<String> onChanged,
-  }) {
-    return TextField(
-      controller: controller,
-      onChanged: onChanged,
-      keyboardType: const TextInputType.numberWithOptions(decimal: false),
-      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-      style: const TextStyle(
-        color: AppColors.textPrimary,
-        fontFamily: 'Gilroy',
-        fontSize: 16,
-        fontWeight: FontWeight.w800,
-      ),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: const TextStyle(
-          color: AppColors.textSecondary,
-          fontFamily: 'Gilroy',
-          fontWeight: FontWeight.w700,
-        ),
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 14,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Colors.black.withValues(alpha: 0.06)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Colors.black.withValues(alpha: 0.06)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(
-            color: context.brandPrimary.withValues(alpha: 0.5),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _activeCodeCard(String? activeCode) {
-    return _card(
-      icon: Icons.qr_code_rounded,
-      title: tr(context, ru: 'Код клиента', zh: '客户代码'),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.black.withValues(alpha: 0.06)),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                activeCode ?? tr(context, ru: 'Код не выбран', zh: '未选择客户代码'),
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontFamily: 'Gilroy',
-                  fontSize: 15,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
-            Text(
-              tr(context, ru: 'из верхнего меню', zh: '来自顶部菜单'),
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontFamily: 'Gilroy',
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _requisitesCard() {
-    return _card(
-      icon: Icons.account_balance_wallet_rounded,
-      title: tr(context, ru: 'Куда перевести юани', zh: '人民币转入哪里'),
+  Widget _requisitesPanel() {
+    final design = CargoDesign(context);
+    final bytes = _fileBytes;
+    return SelfBuyoutPanel(
+      title: tr(context, ru: 'Куда перевести юани', zh: '人民币收款信息'),
+      asset: 'Qr',
+      spacing: 8,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
         children: [
-          Text(
-            tr(
-              context,
-              ru: 'Загрузите изображение QR-кода или реквизитов получателя.',
-              zh: '请上传收款人的二维码或收款信息图片。',
-            ),
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontFamily: 'Gilroy',
-              fontSize: 13,
-              height: 1.3,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 10),
-          TrainingTarget(
-            id: 'selfbuyout.requisites',
-            child: SelfBuyoutSecondaryButton(
-              label: _fileBytes == null
-                  ? tr(context, ru: 'Приложить QR/изображение', zh: '附上二维码/图片')
-                  : tr(context, ru: 'Заменить изображение', zh: '更换图片'),
-              icon: Icons.qr_code_2_rounded,
-              onTap: _pickImage,
-            ),
-          ),
-          if (_fileBytes != null) ...[
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Image.memory(_fileBytes!, height: 120, fit: BoxFit.cover),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _correctionSummaryCard(SelfBuyoutRequest request) {
-    return _card(
-      icon: Icons.paid_outlined,
-      title: tr(context, ru: 'Оплата уже подтверждена', zh: '付款已确认'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${formatSelfBuyoutMoney(context, request.requestedCnyAmount)} RMB · '
-            '${formatSelfBuyoutMoney(context, request.paymentRubAmount)} ₽',
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontFamily: 'Gilroy',
-              fontSize: 15,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 7),
-          Text(
-            tr(
-              context,
-              ru: 'Повторно платить не нужно. После загрузки правильного изображения заявка вернётся партнёру на рассмотрение.',
-              zh: '无需再次付款。上传正确图片后，申请将重新交由合作伙伴审核。',
-            ),
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontFamily: 'Gilroy',
-              fontSize: 12.5,
-              height: 1.3,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _warningCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF7ED),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFFF59E0B).withValues(alpha: 0.30),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            tr(
-              context,
-              ru: 'Оплата принимается только с карт физических лиц граждан РФ. Если оплата будет произведена не в день создания заявки, расчёт может быть пересчитан по актуальному курсу на день оплаты. После поступления юаней у вас есть 14 дней, чтобы оформить доставку товаров на наш склад в Китае. Иначе мы не сможем впредь оказывать помощь в самовыкупе.',
-              zh: '仅接受俄罗斯公民个人银行卡付款。如果未在创建申请当天付款，金额可能会按付款当天的最新汇率重新计算。人民币到账后，您有 14 天时间安排货物送达我们在中国的仓库，否则我们将无法继续提供自助代购协助。',
-            ),
-            style: const TextStyle(
-              color: Color(0xFF92400E),
-              fontFamily: 'Gilroy',
-              fontSize: 12.5,
-              height: 1.35,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 8),
-          TrainingTarget(
-            id: 'selfbuyout.terms',
-            child: InkWell(
-              onTap: () => setState(() => _warningAccepted = !_warningAccepted),
-              borderRadius: BorderRadius.circular(10),
+          if (bytes == null)
+            Text(
+              tr(
+                context,
+                ru: 'Приложите изображение QR-кода или реквизитов\nполучателя.',
+                zh: '请上传收款二维码或收款信息图片。',
+              ),
+              style: design.text(
+                13,
+                FontWeight.w600,
+                color: design.secondary,
+                lineHeight: 18,
+              ),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: design.box(color: design.inset, radius: 11),
               child: Row(
+                spacing: 10,
                 children: [
-                  Icon(
-                    _warningAccepted
-                        ? Icons.check_box_rounded
-                        : Icons.check_box_outline_blank_rounded,
-                    color: context.brandPrimary,
-                    size: 22,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      tr(context, ru: 'Я понимаю условия', zh: '我已了解条款'),
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontFamily: 'Gilroy',
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.memory(
+                      bytes,
+                      width: 78,
+                      height: 78,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => const SizedBox(
+                        width: 78,
+                        height: 78,
+                        child: Center(child: SelfBuyoutIcon('Photo')),
                       ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: [
+                        Text(
+                          _fileName ?? '',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: design.text(14, FontWeight.w800),
+                        ),
+                        Text(
+                          tr(context, ru: 'Изображение приложено', zh: '已附图片'),
+                          style: design.text(
+                            12,
+                            FontWeight.w600,
+                            color: design.secondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: tr(context, ru: 'Убрать изображение', zh: '移除图片'),
+                    onPressed: _submitting
+                        ? null
+                        : () => setState(() {
+                            _fileBytes = null;
+                            _fileName = null;
+                            _fileMime = null;
+                          }),
+                    icon: Icon(
+                      Icons.close_rounded,
+                      color: design.secondary,
+                      size: 19,
                     ),
                   ),
                 ],
               ),
             ),
+          TrainingTarget(
+            id: 'selfbuyout.requisites',
+            child: SelfBuyoutSecondaryButton(
+              label: bytes == null
+                  ? tr(
+                      context,
+                      ru: 'Приложить QR или реквизиты',
+                      zh: '上传二维码或收款信息',
+                    )
+                  : tr(context, ru: 'Заменить изображение', zh: '替换图片'),
+              asset: 'Upload',
+              onTap: _submitting ? null : _pickImage,
+            ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _termsPanel(int deadlineDays) {
+    final design = CargoDesign(context);
+    return SelfBuyoutPanel(
+      title: tr(context, ru: 'Условия самовыкупа', zh: '自助代购条款'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          for (final text in [
+            tr(
+              context,
+              ru: 'Оплата с карты физлица — гражданина РФ.',
+              zh: '请使用俄罗斯公民的个人银行卡付款。',
+            ),
+            tr(
+              context,
+              ru: 'При оплате в другой день сумма может измениться по актуальному курсу.',
+              zh: '若次日付款，金额可能随汇率变化。',
+            ),
+            tr(
+              context,
+              ru: 'После получения юаней оформите доставку на склад в Китае в течение $deadlineDays дней. Иначе помощь с самовыкупом станет недоступна.',
+              zh: '收到人民币后，请在 $deadlineDays 天内安排发货至中国仓库，否则将无法继续使用自助代购。',
+            ),
+          ])
+            Text(
+              text,
+              style: design.text(
+                13,
+                FontWeight.w600,
+                color: design.secondary,
+                lineHeight: 18,
+              ),
+            ),
         ],
       ),
     );

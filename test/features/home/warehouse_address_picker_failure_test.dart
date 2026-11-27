@@ -10,6 +10,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:twoalogisticcabineuser/src/features/home/presentation/warehouse_address_checker.dart';
 
 class _Recognizer implements WarehouseScreenshotTextRecognizer {
+  _Recognizer([this.text = 'TEST Warehouse 12345678901']);
+
+  final String text;
   int calls = 0;
   bool failOnce = false;
   @override
@@ -19,7 +22,7 @@ class _Recognizer implements WarehouseScreenshotTextRecognizer {
       failOnce = false;
       throw StateError('ocr');
     }
-    return 'TEST Warehouse 12345678901';
+    return text;
   }
 }
 
@@ -38,6 +41,7 @@ Future<void> _launcher(
   await tester.pumpWidget(
     ProviderScope(
       child: MaterialApp(
+        darkTheme: ThemeData.dark(),
         home: Scaffold(
           body: Builder(
             builder: (context) => Center(
@@ -143,7 +147,7 @@ void main() {
         expect(find.byType(WarehouseAddressCheckerSheet), findsOneWidget);
         expect(recognizer.calls, 1);
         expect(calls, 1);
-        expect(find.textContaining('Всё заполнено правильно'), findsOneWidget);
+        expect(find.text('Данные совпали'), findsOneWidget);
         expect(find.text('Проверить другой скриншот'), findsOneWidget);
         expect(tester.takeException(), isNull);
         debugDefaultTargetPlatformOverride = null;
@@ -197,7 +201,7 @@ void main() {
         await _frames(tester);
         expect(calls, 2);
         expect(recognizer.calls, 2);
-        expect(find.textContaining('Всё заполнено правильно'), findsOneWidget);
+        expect(find.text('Данные совпали'), findsOneWidget);
         expect(tester.takeException(), isNull);
         debugDefaultTargetPlatformOverride = null;
       },
@@ -230,14 +234,14 @@ void main() {
       await tester.tap(find.text('Проверить заполнение'));
       await _frames(tester);
       expect(calls, 0);
+      expect(find.text('Сверьте данные вручную'), findsOneWidget);
       expect(
-        find.textContaining('Распознавание скриншота доступно'),
+        find.textContaining('Проверка по скриншоту доступна'),
         findsOneWidget,
       );
-      expect(
-        tester.widget<FilledButton>(find.byType(FilledButton).last).onPressed,
-        isNull,
-      );
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Понятно'));
+      await _frames(tester);
+      expect(find.byType(WarehouseAddressCheckerSheet), findsNothing);
       expect(tester.takeException(), isNull);
       debugDefaultTargetPlatformOverride = null;
     },
@@ -290,7 +294,68 @@ void main() {
       await tester.pumpAndSettle();
       expect(calls, 2);
       expect(tester.takeException(), isNull);
+      AppToast.hide();
+      await tester.pump();
       debugDefaultTargetPlatformOverride = null;
     },
   );
+
+  for (final (text, title) in [
+    ('TEST Warehouse', 'Проверка не завершена'),
+    ('2A-0806 Warehouse 12345678902', 'Есть отличия'),
+    ('   ', 'Не удалось распознать текст'),
+  ]) {
+    testWidgets(
+      'narrow address checker shows $title and opens the screenshot',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        tester.view.padding = const FakeViewPadding(bottom: 34);
+        tester.view.viewPadding = const FakeViewPadding(bottom: 34);
+        addTearDown(tester.view.reset);
+        final dark = title == 'Есть отличия';
+        if (dark) {
+          tester.platformDispatcher.platformBrightnessTestValue =
+              Brightness.dark;
+          addTearDown(
+            tester.platformDispatcher.clearPlatformBrightnessTestValue,
+          );
+        }
+        await _launcher(tester, () async => _screenshot(), _Recognizer(text));
+        await tester.tap(find.text('Проверить заполнение'));
+        await _frames(tester);
+        expect(find.text(title), findsOneWidget);
+        if (dark) {
+          expect(
+            tester.widget<Text>(find.text(title)).style?.color,
+            const Color(0xFFF7F3EC),
+          );
+        }
+
+        if (text.trim().isNotEmpty) {
+          final field = find.text('Адрес склада');
+          final expandedFields = find.text('В кабинете').evaluate().length;
+          await tester.ensureVisible(field);
+          await tester.tap(field);
+          await tester.pump();
+          expect(find.text('В кабинете'), findsNWidgets(expandedFields + 1));
+          await tester.ensureVisible(field);
+          await tester.tap(field);
+          await tester.pump();
+        }
+        final screenshotLink = find.text('Скриншот проверки');
+        await tester.ensureVisible(screenshotLink);
+        await tester.tap(screenshotLink);
+        await tester.pumpAndSettle();
+        expect(find.byType(InteractiveViewer), findsOneWidget);
+        await tester.tap(find.byTooltip('Закрыть просмотр'));
+        await tester.pumpAndSettle();
+
+        final retry = find.text('Проверить другой скриншот');
+        expect(retry.hitTestable(), findsOneWidget);
+        expect(tester.getBottomRight(retry).dy, lessThan(640 - 34));
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }

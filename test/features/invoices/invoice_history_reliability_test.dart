@@ -76,6 +76,7 @@ void main() {
         'clientCode': '2A-01',
         'skip': 150,
         'take': 50,
+        'projection': 'client_list',
         'search': 'old tariff',
         'status': 'unpaid',
       });

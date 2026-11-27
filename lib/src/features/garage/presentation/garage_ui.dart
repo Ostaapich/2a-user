@@ -22,7 +22,7 @@ class GaragePageHeader extends StatelessWidget {
     return Row(
       children: [
         Material(
-          color: Colors.white,
+          color: context.appSurface(Colors.white),
           borderRadius: BorderRadius.circular(16),
           child: InkWell(
             onTap: () {
@@ -51,10 +51,10 @@ class GaragePageHeader extends StatelessWidget {
                   ),
                 ],
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.arrow_back_ios_new_rounded,
                 size: 18,
-                color: AppColors.textPrimary,
+                color: context.appInk,
               ),
             ),
           ),
@@ -65,8 +65,8 @@ class GaragePageHeader extends StatelessWidget {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.appInk,
               fontFamily: 'Gilroy',
               fontSize: 26,
               height: 1.05,
@@ -115,7 +115,7 @@ class GarageHeroHeader extends StatelessWidget {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.14),
+              color: context.appSurface(Colors.white).withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
             ),
@@ -144,8 +144,8 @@ class GarageHeroHeader extends StatelessWidget {
                   subtitle,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xE6FFFFFF),
+                  style: TextStyle(
+                    color: context.appSurface(const Color(0xE6FFFFFF)),
                     fontFamily: 'Gilroy',
                     fontSize: 13,
                     height: 1.2,
@@ -195,7 +195,7 @@ class GarageModalHeader extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.18),
+              color: context.appSurface(Colors.white).withValues(alpha: 0.18),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
             ),
@@ -224,8 +224,8 @@ class GarageModalHeader extends StatelessWidget {
                   subtitle,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xE6FFFFFF),
+                  style: TextStyle(
+                    color: context.appSurface(const Color(0xE6FFFFFF)),
                     fontFamily: 'Gilroy',
                     fontSize: 12.8,
                     height: 1.15,
@@ -259,7 +259,7 @@ class GarageSegmentedControl extends StatelessWidget {
       height: 48,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: context.appInset(const Color(0xFFF8FAFC)),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
       ),
@@ -305,7 +305,7 @@ class GarageSegmentedControl extends StatelessWidget {
                           size: 17,
                           color: index == selectedIndex
                               ? Colors.white
-                              : AppColors.textSecondary,
+                              : context.appSecondaryInk,
                         ),
                         const SizedBox(width: 7),
                         Flexible(
@@ -316,7 +316,7 @@ class GarageSegmentedControl extends StatelessWidget {
                             style: TextStyle(
                               color: index == selectedIndex
                                   ? Colors.white
-                                  : AppColors.textPrimary,
+                                  : context.appInk,
                               fontFamily: 'Gilroy',
                               fontSize: 14,
                               height: 1,
@@ -359,7 +359,7 @@ class GarageSectionCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: context.appInset(const Color(0xFFF8FAFC)),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
       ),
@@ -375,7 +375,7 @@ class GarageSectionCard extends StatelessWidget {
                   color: context.brandPrimary.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(icon, color: context.brandPrimary, size: 17),
+                child: Icon(icon, color: context.brandInk, size: 17),
               ),
               const SizedBox(width: 9),
               Expanded(
@@ -386,8 +386,8 @@ class GarageSectionCard extends StatelessWidget {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: context.appInk,
                         fontFamily: 'Gilroy',
                         fontSize: 14.5,
                         height: 1.05,
@@ -401,8 +401,8 @@ class GarageSectionCard extends StatelessWidget {
                         subtitle!,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
+                        style: TextStyle(
+                          color: context.appSecondaryInk,
                           fontFamily: 'Gilroy',
                           fontSize: 12.2,
                           height: 1.15,
@@ -420,7 +420,7 @@ class GarageSectionCard extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.appSurface(Colors.white),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: Colors.black.withValues(alpha: 0.03)),
             ),
@@ -491,8 +491,8 @@ class GarageVehiclePickerField extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: selected == null
-                    ? AppColors.textSecondary
-                    : AppColors.textPrimary,
+                    ? context.appSecondaryInk
+                    : context.appInk,
                 fontFamily: 'Gilroy',
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
@@ -549,8 +549,8 @@ class GaragePartPreferencePickerField extends StatelessWidget {
               garagePartPreferenceLabel(value),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
+              style: TextStyle(
+                color: context.appInk,
                 fontFamily: 'Gilroy',
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
@@ -614,22 +614,22 @@ class _GarageVehiclePickerSheet extends StatelessWidget {
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.78,
       ),
-      decoration: const BoxDecoration(
-        color: Color(0xFFF8FAFC),
+      decoration: BoxDecoration(
+        color: context.appInset(const Color(0xFFF8FAFC)),
         borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           const SheetHandle(),
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(20, 2, 20, 4),
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
                 'Выберите автомобиль',
                 style: TextStyle(
-                  color: AppColors.textPrimary,
+                  color: context.appInk,
                   fontFamily: 'Gilroy',
                   fontSize: 22,
                   fontWeight: FontWeight.w900,
@@ -637,14 +637,14 @@ class _GarageVehiclePickerSheet extends StatelessWidget {
               ),
             ),
           ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(20, 0, 20, 14),
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
                 'Заявка будет привязана к выбранному автомобилю.',
                 style: TextStyle(
-                  color: AppColors.textSecondary,
+                  color: context.appSecondaryInk,
                   fontFamily: 'Gilroy',
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -683,7 +683,7 @@ class _GarageVehiclePickerSheet extends StatelessWidget {
                         ),
                         child: Icon(
                           Icons.directions_car_filled_rounded,
-                          color: context.brandPrimary,
+                          color: context.brandInk,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -695,8 +695,8 @@ class _GarageVehiclePickerSheet extends StatelessWidget {
                               garageVehicleLabel(vehicle),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: AppColors.textPrimary,
+                              style: TextStyle(
+                                color: context.appInk,
                                 fontFamily: 'Gilroy',
                                 fontSize: 15,
                                 fontWeight: FontWeight.w900,
@@ -707,8 +707,8 @@ class _GarageVehiclePickerSheet extends StatelessWidget {
                               vehicle.vinNormalized,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
+                              style: TextStyle(
+                                color: context.appSecondaryInk,
                                 fontFamily: 'Gilroy',
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
@@ -724,7 +724,7 @@ class _GarageVehiclePickerSheet extends StatelessWidget {
                             : Icons.radio_button_unchecked_rounded,
                         color: selected
                             ? context.brandPrimary
-                            : AppColors.textSecondary,
+                            : context.appSecondaryInk,
                       ),
                     ],
                   ),
@@ -755,22 +755,22 @@ class _GaragePartPreferencePickerSheet extends StatelessWidget {
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.78,
       ),
-      decoration: const BoxDecoration(
-        color: Color(0xFFF8FAFC),
+      decoration: BoxDecoration(
+        color: context.appInset(const Color(0xFFF8FAFC)),
         borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           const SheetHandle(),
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(20, 2, 20, 4),
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
                 'Выберите тип запчасти',
                 style: TextStyle(
-                  color: AppColors.textPrimary,
+                  color: context.appInk,
                   fontFamily: 'Gilroy',
                   fontSize: 22,
                   fontWeight: FontWeight.w900,
@@ -778,14 +778,14 @@ class _GaragePartPreferencePickerSheet extends StatelessWidget {
               ),
             ),
           ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(20, 0, 20, 14),
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
                 'Укажите, какой вариант должен подобрать менеджер.',
                 style: TextStyle(
-                  color: AppColors.textSecondary,
+                  color: context.appSecondaryInk,
                   fontFamily: 'Gilroy',
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -824,7 +824,7 @@ class _GaragePartPreferencePickerSheet extends StatelessWidget {
                         ),
                         child: Icon(
                           _garagePartPreferenceIcon(preference),
-                          color: context.brandPrimary,
+                          color: context.brandInk,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -834,8 +834,8 @@ class _GaragePartPreferencePickerSheet extends StatelessWidget {
                           children: [
                             Text(
                               garagePartPreferenceLabel(preference),
-                              style: const TextStyle(
-                                color: AppColors.textPrimary,
+                              style: TextStyle(
+                                color: context.appInk,
                                 fontFamily: 'Gilroy',
                                 fontSize: 15,
                                 fontWeight: FontWeight.w900,
@@ -844,8 +844,8 @@ class _GaragePartPreferencePickerSheet extends StatelessWidget {
                             const SizedBox(height: 2),
                             Text(
                               garagePartPreferenceDescription(preference),
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
+                              style: TextStyle(
+                                color: context.appSecondaryInk,
                                 fontFamily: 'Gilroy',
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
@@ -861,7 +861,7 @@ class _GaragePartPreferencePickerSheet extends StatelessWidget {
                             : Icons.radio_button_unchecked_rounded,
                         color: selected
                             ? context.brandPrimary
-                            : AppColors.textSecondary,
+                            : context.appSecondaryInk,
                       ),
                     ],
                   ),
@@ -894,7 +894,7 @@ class GarageCard extends StatelessWidget {
       width: double.infinity,
       padding: padding,
       decoration: BoxDecoration(
-        color: modal ? const Color(0xFFF8FAFC) : Colors.white,
+        color: modal ? context.appInset(const Color(0xFFF8FAFC)) : Colors.white,
         borderRadius: BorderRadius.circular(modal ? 18 : 24),
         border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
         boxShadow: modal
@@ -979,7 +979,7 @@ class GaragePrimaryButton extends StatelessWidget {
                 else
                   Icon(
                     icon,
-                    color: enabled ? Colors.white : AppColors.textSecondary,
+                    color: enabled ? Colors.white : context.appSecondaryInk,
                     size: 19,
                   ),
                 const SizedBox(width: 6),
@@ -989,7 +989,7 @@ class GaragePrimaryButton extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: enabled ? Colors.white : AppColors.textSecondary,
+                      color: enabled ? Colors.white : context.appSecondaryInk,
                       fontFamily: 'Gilroy',
                       fontSize: 14,
                       height: 1,
@@ -1010,7 +1010,7 @@ class GaragePrimaryButton extends StatelessWidget {
         style: FilledButton.styleFrom(
           backgroundColor: context.brandPrimary,
           foregroundColor: Colors.white,
-          disabledBackgroundColor: const Color(0xFFE4E7EC),
+          disabledBackgroundColor: context.appBorder(const Color(0xFFE4E7EC)),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
@@ -1064,7 +1064,7 @@ class GarageSecondaryButton extends StatelessWidget {
             height: 48,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.appSurface(Colors.white),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: foreground.withValues(alpha: 0.24)),
             ),
@@ -1169,13 +1169,13 @@ class GarageEmptyState extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 20),
         child: Column(
           children: [
-            Icon(icon, size: 42, color: AppColors.textSecondary),
+            Icon(icon, size: 42, color: context.appSecondaryInk),
             const SizedBox(height: 10),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
+              style: TextStyle(
+                color: context.appInk,
                 fontFamily: 'Gilroy',
                 fontSize: 17,
                 fontWeight: FontWeight.w900,
@@ -1185,8 +1185,8 @@ class GarageEmptyState extends StatelessWidget {
             Text(
               subtitle,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
+              style: TextStyle(
+                color: context.appSecondaryInk,
                 fontFamily: 'Gilroy',
                 fontSize: 13,
                 height: 1.25,
@@ -1223,8 +1223,8 @@ class GarageInfoRow extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
+              style: TextStyle(
+                color: context.appSecondaryInk,
                 fontFamily: 'Gilroy',
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
@@ -1237,9 +1237,7 @@ class GarageInfoRow extends StatelessWidget {
               value,
               textAlign: TextAlign.right,
               style: TextStyle(
-                color: emphasized
-                    ? context.brandPrimary
-                    : AppColors.textPrimary,
+                color: emphasized ? context.brandPrimary : context.appInk,
                 fontFamily: 'Gilroy',
                 fontSize: emphasized ? 15 : 13,
                 fontWeight: FontWeight.w900,
@@ -1276,7 +1274,7 @@ class GaragePartsBadge extends StatelessWidget {
       child: Text(
         label,
         style: TextStyle(
-          color: context.brandPrimary,
+          color: context.brandInk,
           fontFamily: 'Gilroy',
           fontSize: compact ? 11 : 12,
           fontWeight: FontWeight.w800,

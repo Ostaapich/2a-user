@@ -17,6 +17,21 @@ final otcommerceOrdersApiProvider = Provider<OtcommerceOrdersApi>((ref) {
   return OtcommerceOrdersApi(ref.watch(apiClientProvider));
 });
 
+final otcommercePendingOrdersProvider = FutureProvider.autoDispose
+    .family<
+      ({bool pending, Map<String, int> confirmed}),
+      ({String identity, int codeId})
+    >(
+      (ref, scope) => ref
+          .watch(otcommerceOrdersApiProvider)
+          .checkPending(
+            owner: scope.identity,
+            codeId: scope.codeId,
+            isCurrent: () =>
+                ref.mounted && scope == ref.read(otcommerceCartScopeProvider),
+          ),
+    );
+
 Map<String, dynamic> otcommerceMap(dynamic value) =>
     Map<String, dynamic>.from(value as Map);
 
@@ -36,6 +51,62 @@ class OtcommerceOrdersApi {
     (await api.get('/shop/otcommerce/orders/$id')).data['order'],
   );
 
+  static String _fingerprint(Object value) =>
+      sha256.convert(utf8.encode(jsonEncode(value))).toString();
+
+  static String _pendingPrefix(String owner, int codeId) =>
+      'otcommerce.order.pending.v2.${_fingerprint([owner, codeId])}.';
+
+  static String _cartFingerprint(
+    String owner,
+    int codeId,
+    List<Map<String, dynamic>> revision,
+  ) {
+    final ordered = [...revision]
+      ..sort((a, b) => a['id'].toString().compareTo(b['id'].toString()));
+    return _fingerprint([owner, codeId, ordered]);
+  }
+
+  static Map<String, dynamic>? _readIntention(String? saved) {
+    if (saved == null) return null;
+    try {
+      final decoded = jsonDecode(saved);
+      if (decoded is Map &&
+          decoded['idempotencyKey'] is String &&
+          decoded['quoteToken'] is String) {
+        return otcommerceMap(decoded);
+      }
+    } on FormatException {
+      return null;
+    }
+    return null;
+  }
+
+  static const _rejectedIntentionReasons = {
+    'quote_changed',
+    'quote_expired',
+    'quote_required',
+    'cart_revision_conflict',
+    'idempotency_conflict',
+    'order_price_unavailable',
+    'marketplace_unavailable',
+    'client_code_not_found',
+  };
+
+  static bool requiresNewQuote(Object error) {
+    final response = error is DioException ? error.response : null;
+    final data = response?.data;
+    return data is Map &&
+        _rejectedIntentionReasons.contains(data['reason'] ?? data['error']);
+  }
+
+  static bool outcomeUnknown(Object error) {
+    if (error is FormatException) return true;
+    if (error is! DioException) return false;
+    final status = error.response?.statusCode;
+    return status == null || status == 408 || status >= 500;
+  }
+
   /// Persist an intention before sending. A failed transport reuses the UUID.
   Future<Map<String, dynamic>> submit({
     required String owner,
@@ -44,67 +115,96 @@ class OtcommerceOrdersApi {
     required List<Map<String, dynamic>> cartRevision,
     bool Function()? isCurrent,
   }) async {
-    final ordered = [...cartRevision]
-      ..sort((a, b) => a['id'].toString().compareTo(b['id'].toString()));
-    final fingerprint = sha256
-        .convert(utf8.encode(jsonEncode([owner, codeId, ordered])))
-        .toString();
+    final fingerprint = _cartFingerprint(owner, codeId, cartRevision);
     final preferences = await SharedPreferences.getInstance();
-    if (isCurrent != null && !isCurrent()) {
-      throw StateError('order_scope_changed');
+    if (isCurrent?.call() == false) throw StateError('order_scope_changed');
+
+    final key = '${_pendingPrefix(owner, codeId)}$fingerprint';
+    final legacyKey = 'otcommerce.order.pending.v1.$fingerprint';
+    final intention =
+        _readIntention(preferences.getString(key)) ??
+        _readIntention(preferences.getString(legacyKey)) ??
+        {'idempotencyKey': const Uuid().v4(), 'quoteToken': quoteToken};
+    if (!await preferences.setString(key, jsonEncode(intention))) {
+      throw StateError('order_intention_not_persisted');
     }
-    final key = 'otcommerce.order.pending.v1.$fingerprint';
-    Map<String, dynamic>? intention;
-    final saved = preferences.getString(key);
-    if (saved != null) {
-      try {
-        final decoded = jsonDecode(saved);
-        if (decoded is Map) intention = otcommerceMap(decoded);
-      } on FormatException {
-        intention = null;
-      }
-    }
-    if (intention?['idempotencyKey'] is! String ||
-        intention?['quoteToken'] is! String) {
-      intention = {
-        'idempotencyKey': const Uuid().v4(),
-        'quoteToken': quoteToken,
-      };
-    }
-    await preferences.setString(key, jsonEncode(intention));
-    if (isCurrent != null && !isCurrent()) {
-      throw StateError('order_scope_changed');
-    }
+    if (isCurrent?.call() == false) throw StateError('order_scope_changed');
+
     try {
       final response = await api.post(
         '/shop/otcommerce/orders',
         data: {
           'clientCodeId': codeId,
-          'idempotencyKey': intention!['idempotencyKey'],
+          'idempotencyKey': intention['idempotencyKey'],
           'quoteToken': intention['quoteToken'],
         },
       );
-      final order = otcommerceMap(response.data['order']);
+      final data = response.data;
+      final order = data is Map ? data['order'] : null;
+      if (order is! Map || order['id'] is! int || (order['id'] as int) <= 0) {
+        throw const FormatException('Invalid order submission response');
+      }
       await preferences.remove(key);
-      return order;
+      if (preferences.containsKey(legacyKey)) {
+        await preferences.remove(legacyKey);
+      }
+      return otcommerceMap(order);
     } on DioException catch (error) {
-      final data = error.response?.data;
-      final reason = data is Map
-          ? (data['reason'] ?? data['error'])?.toString()
-          : null;
-      if ([
-        'quote_changed',
-        'quote_expired',
-        'quote_required',
-        'cart_revision_conflict',
-        'idempotency_conflict',
-        'order_price_unavailable',
-        'marketplace_unavailable',
-      ].contains(reason)) {
+      if (requiresNewQuote(error)) {
         await preferences.remove(key);
+        if (preferences.containsKey(legacyKey)) {
+          await preferences.remove(legacyKey);
+        }
       }
       rethrow;
     }
+  }
+
+  /// An empty result can mean the original request is still being processed.
+  /// This lookup never submits again or consumes items from the cart.
+  Future<({bool pending, Map<String, int> confirmed})> checkPending({
+    required String owner,
+    required int codeId,
+    required bool Function() isCurrent,
+    List<Map<String, dynamic>>? cartRevision,
+  }) async {
+    final preferences = await SharedPreferences.getInstance();
+    final prefix = _pendingPrefix(owner, codeId);
+    final confirmed = <String, int>{};
+    var pending = false;
+    final keys = cartRevision == null
+        ? preferences.getKeys().where((key) => key.startsWith(prefix))
+        : ['$prefix${_cartFingerprint(owner, codeId, cartRevision)}'];
+    for (final key in keys) {
+      if (!isCurrent()) break;
+      final intention = _readIntention(preferences.getString(key));
+      if (intention == null) continue;
+      try {
+        final response = await api.get(
+          '/shop/otcommerce/orders/submission',
+          queryParameters: {
+            'clientCodeId': codeId,
+            'idempotencyKey': intention['idempotencyKey'],
+          },
+        );
+        final data = response.data;
+        final order = data is Map ? data['order'] : null;
+        final id = order is Map ? order['id'] : null;
+        if (id is int && id > 0) {
+          confirmed[key] = id;
+        } else {
+          pending = true;
+        }
+      } on DioException {
+        pending = true;
+      }
+    }
+    return (pending: pending, confirmed: confirmed);
+  }
+
+  Future<void> acknowledgePending(String key) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.remove(key);
   }
 
   Future<Map<String, dynamic>> payment(int id) async => otcommerceMap(

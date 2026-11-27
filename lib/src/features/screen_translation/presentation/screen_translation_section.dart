@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../auth/data/auth_provider.dart';
 import 'android_screen_translation.dart';
@@ -61,9 +62,12 @@ class ScreenTranslationSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      final sdk = androidEnabled
-          ? ref.watch(screenTranslationAndroidSdkProvider).asData?.value
+      final status = androidEnabled
+          ? ref.watch(screenTranslationAndroidSdkProvider)
           : null;
+      final sdk = status == null || status.isLoading || status.hasError
+          ? null
+          : status.asData?.value;
       if (sdk != null && sdk >= 26) {
         return AndroidScreenTranslationAction(actionBuilder: actionBuilder);
       }
@@ -74,10 +78,10 @@ class ScreenTranslationSection extends ConsumerWidget {
       return actionBuilder?.call(context, null, false) ??
           const SizedBox.shrink();
     }
-    final version = ref
-        .watch(screenTranslationIOSVersionProvider)
-        .asData
-        ?.value;
+    final status = ref.watch(screenTranslationIOSVersionProvider);
+    final version = status.isLoading || status.hasError
+        ? null
+        : status.asData?.value;
     final major = int.tryParse(version?.split('.').first ?? '');
     if (major == null || major < 27) {
       return actionBuilder?.call(context, null, false) ??
@@ -168,12 +172,20 @@ class _ScreenTranslationCardState
     final endpoint = uri.replace(
       path: '${uri.path.replaceFirst(RegExp(r'/+$'), '')}/screen-translate/v1',
     );
-    final colors = Theme.of(context).colorScheme;
+    final design = CargoDesign(context);
     final appearance = {
-      'primary': colors.primary.toARGB32(),
-      'secondary': colors.secondary.toARGB32(),
-      'gradientStart': context.brandGradient.colors.first.toARGB32(),
+      'primary': design.accent.toARGB32(),
+      'dark': design.dark,
       'language': Localizations.localeOf(context).languageCode,
+      'palette': {
+        'background': design.background.toARGB32(),
+        'surface': design.surface.toARGB32(),
+        'inset': design.inset.toARGB32(),
+        'border': design.border.toARGB32(),
+        'ink': design.ink.toARGB32(),
+        'muted': design.secondary.toARGB32(),
+        'onPrimary': design.onAccent.toARGB32(),
+      },
     };
     setState(() => _busy = true);
     try {
@@ -235,7 +247,7 @@ class _ScreenTranslationCardState
     return Padding(
       padding: const EdgeInsets.only(bottom: 15),
       child: Card(
-        color: Colors.white,
+        color: context.appSurface(Colors.white),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -243,10 +255,10 @@ class _ScreenTranslationCardState
             children: [
               Text(
                 tr(context, ru: 'Перевод экрана', zh: '屏幕翻译'),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
+                  color: context.appInk,
                 ),
               ),
               const SizedBox(height: 8),
@@ -256,7 +268,7 @@ class _ScreenTranslationCardState
                   ru: 'Текст распознаётся на iPhone. Для перевода распознанный текст отправляется через 2A в Яндекс. Разрешение на захват экрана вы дадите отдельно перед запуском.',
                   zh: '文字在 iPhone 上识别。识别后的文字通过 2A 发送至 Yandex 翻译。开始前需另行授权屏幕捕获。',
                 ),
-                style: const TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(color: context.appSecondaryInk),
               ),
               const SizedBox(height: 12),
               OutlinedButton.icon(

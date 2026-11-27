@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'otcommerce_cached_image.dart';
 import 'otcommerce_product_gallery.dart';
@@ -51,23 +52,27 @@ class _ProductContentState extends State<OtcommerceProductContent> {
           const SizedBox(height: 24),
           Text(
             tr(context, ru: 'Характеристики', zh: '商品参数'),
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF202024),
+              color: context.appForeground(const Color(0xFF202024)),
             ),
           ),
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.appSurface(Colors.white),
               borderRadius: BorderRadius.circular(14),
             ),
             child: Column(
               children: [
                 for (var i = 0; i < visible.length; i++) ...[
-                  if (i > 0) const Divider(height: 1, color: Color(0xFFEEEEF1)),
+                  if (i > 0)
+                    Divider(
+                      height: 1,
+                      color: context.appMuted(const Color(0xFFEEEEF1)),
+                    ),
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Row(
@@ -88,10 +93,12 @@ class _ProductContentState extends State<OtcommerceProductContent> {
                           flex: 6,
                           child: Text(
                             visible[i].values.join(' · '),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.w500,
                               fontSize: 14,
-                              color: Color(0xFF202024),
+                              color: context.appForeground(
+                                const Color(0xFF202024),
+                              ),
                             ),
                           ),
                         ),
@@ -128,10 +135,10 @@ class _ProductContentState extends State<OtcommerceProductContent> {
               Expanded(
                 child: Text(
                   tr(context, ru: 'Описание', zh: '商品详情'),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF202024),
+                    color: context.appForeground(const Color(0xFF202024)),
                   ),
                 ),
               ),
@@ -165,10 +172,10 @@ class _ProductContentState extends State<OtcommerceProductContent> {
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text(
                   text,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     height: 1.45,
-                    color: Color(0xFF202024),
+                    color: context.appForeground(const Color(0xFF202024)),
                   ),
                 ),
               ),

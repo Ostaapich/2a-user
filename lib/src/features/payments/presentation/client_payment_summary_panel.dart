@@ -121,8 +121,8 @@ class ClientPaymentSummaryPanel extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
+              style: TextStyle(
+                color: context.appSecondaryInk,
                 fontFamily: 'Gilroy',
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
@@ -132,7 +132,7 @@ class ClientPaymentSummaryPanel extends StatelessWidget {
           Text(
             value.display,
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: context.appInk,
               fontFamily: 'Gilroy',
               fontSize: 13.5,
               fontWeight: emphasized ? FontWeight.w900 : FontWeight.w800,

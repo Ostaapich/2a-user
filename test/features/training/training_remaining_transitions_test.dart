@@ -147,6 +147,10 @@ class _Purchases extends SpV2PurchasesController {
   SpV2PurchasesState build() => const SpV2PurchasesState(purchases: [purchase]);
   @override
   Future<void> load({bool silent = false, String? query}) async {}
+  @override
+  Future<void> updateDirectoryQuery(SpV2PurchaseDirectoryQuery query) async {
+    state = state.copyWith(directoryQuery: query);
+  }
 }
 
 class _Notifications extends NotificationsController {
@@ -217,7 +221,9 @@ void main() {
       expect(anchor('calculator.photos'), findsNothing);
       expect(anchor('calculator.missing.photos'), findsNothing);
       expect(anchor('calculator.result'), findsOneWidget);
-      final insurance = find.widgetWithText(SwitchListTile, 'Страховка');
+      final insurance = find.byKey(
+        const ValueKey('calculator.insurance-switch'),
+      );
       await tester.ensureVisible(insurance);
       await tester.pumpAndSettle();
       await tester.ensureVisible(insurance);

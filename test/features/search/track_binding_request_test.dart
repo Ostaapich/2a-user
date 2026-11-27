@@ -205,6 +205,33 @@ void main() {
       expect(repository.calls.last, (query: '', skip: 1, take: 20));
     },
   );
+
+  test(
+    'binding recheck keeps the current filter and applies the matching server state',
+    () async {
+      final repository = _PagedSearchRepository();
+      final container = ProviderContainer(
+        overrides: [searchRepositoryProvider.overrideWithValue(repository)],
+      );
+      addTearDown(container.dispose);
+      await container.read(searchControllerProvider.future);
+      final controller = container.read(searchControllerProvider.notifier);
+      await controller.search('NOCODE');
+
+      expect(await controller.checkBindingAvailability(1, 'NOCODE-1'), false);
+      final catalog = container.read(searchControllerProvider).requireValue;
+      expect(catalog.query, 'NOCODE');
+      expect(catalog.items.single.hasPendingQuestion, isTrue);
+      expect(catalog.items.single.showBindButton, isFalse);
+      expect(repository.calls.last.query, 'NOCODE-1');
+
+      expect(await controller.checkBindingAvailability(3, 'NOCODE-3'), isNull);
+      expect(
+        container.read(searchControllerProvider).requireValue.query,
+        'NOCODE',
+      );
+    },
+  );
 }
 
 class _PagedSearchRepository implements SearchRepository {
@@ -225,6 +252,8 @@ class _PagedSearchRepository implements SearchRepository {
           status: 'На складе',
           updatedAt: DateTime.utc(2026, 9, 2),
           isNocode: true,
+          showBindButton: query != 'NOCODE-1',
+          hasPendingQuestion: query == 'NOCODE-1',
         ),
       ],
       total: 2,

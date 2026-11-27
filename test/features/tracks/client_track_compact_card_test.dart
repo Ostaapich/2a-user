@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/presentation/widgets/client_track_compact_card.dart';
 
 void main() {
@@ -17,6 +18,118 @@ void main() {
         ))
         .load();
   });
+
+  for (final assembly in [false, true]) {
+    testWidgets('Pixso ticket geometry and actions, assembly=$assembly', (
+      tester,
+    ) async {
+      final opened = <int>[];
+      var viewedHistory = false;
+      await tester.pumpWidget(
+        ProviderScope(
+          child: _testApp(
+            child: SizedBox(
+              width: 408,
+              child: ClientTrackCompactCard(
+                cargoStyle: true,
+                cargoAssembly: assembly,
+                trackNumber: 'DEMO8801002',
+                status: 'На складе',
+                statusColor: const Color(0xFF206148),
+                productName: 'Кроссовки Nike Air Max 270',
+                selectable: !assembly,
+                selected: false,
+                onToggleSelection: () {},
+                onCopyTrack: () {},
+                showCopyAction: false,
+                onOpenDetails: opened.add,
+                onOpenStatus: () => viewedHistory = true,
+                indicators: [
+                  ClientTrackIndicator(
+                    icon: Icons.photo_library_outlined,
+                    title: assembly ? 'Треки' : 'Фото',
+                    value: assembly ? '2' : 'Готово',
+                    label: assembly ? 'Два трека' : 'Фотоотчёт готов',
+                    color: const Color(0xFF206148),
+                    tabIndex: assembly ? 4 : 2,
+                  ),
+                  if (assembly) ...[
+                    const ClientTrackIndicator(
+                      icon: Icons.inventory_2_outlined,
+                      title: 'Места',
+                      value: '1',
+                      label: 'Одно место',
+                      color: Color(0xFF206148),
+                      tabIndex: 3,
+                    ),
+                    const ClientTrackIndicator(
+                      icon: Icons.local_shipping_outlined,
+                      title: 'Доставка',
+                      value: 'Самовывоз',
+                      label: 'Самовывоз из терминала',
+                      color: Color(0xFF206148),
+                      tabIndex: 2,
+                    ),
+                  ],
+                ],
+                actions: [
+                  ClientTrackQuickAction(
+                    icon: Icons.edit_note,
+                    label: 'Заметка',
+                    onTap: () => opened.add(0),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      const code = ValueKey('client-track-card-DEMO8801002');
+      expect(tester.getSize(find.byKey(code)), Size(408, assembly ? 118 : 104));
+      if (assembly) {
+        final card = tester.getRect(find.byKey(code));
+        expect(tester.getRect(find.text('На складе')).right, card.right - 12);
+        for (final (index, label, value) in [
+          (4, 'Треки', '2'),
+          (3, 'Места', '1'),
+          (2, 'Доставка', 'Самовывоз'),
+        ]) {
+          final indicator = find.byKey(
+            ValueKey('client-track-indicator-$index'),
+          );
+          expect(
+            tester.getCenter(find.text(label)).dx,
+            closeTo(tester.getCenter(indicator).dx, 0.01),
+          );
+          expect(
+            tester.getCenter(find.text(value)).dx,
+            closeTo(tester.getCenter(indicator).dx, 0.01),
+          );
+        }
+      }
+      final status = find.text('На складе');
+      final statusRect = tester.getRect(status);
+      await tester.tapAt(Offset(statusRect.left - 10, statusRect.center.dy));
+      await tester.tapAt(Offset(statusRect.center.dx, statusRect.bottom + 6));
+      expect(opened, [0, 0]);
+      expect(viewedHistory, isFalse);
+      opened.clear();
+
+      await tester.tap(status);
+      expect(viewedHistory, isTrue);
+      expect(opened, isEmpty);
+      await tester.tap(find.text(assembly ? 'Треки' : 'Фото'));
+      expect(opened, [assembly ? 4 : 2]);
+      if (!assembly) {
+        await tester.tap(find.byTooltip('Действия с треком'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Заметка'));
+        await tester.pumpAndSettle();
+        expect(opened, [2, 0]);
+      }
+    });
+  }
+
   testWidgets('card keeps selection independent from opening details', (
     tester,
   ) async {
@@ -439,7 +552,7 @@ void main() {
       expect(find.text(label), findsOneWidget);
     }
 
-    expect(ClientTrackDetailTabs.labels[1], 'Доставка до склада');
+    expect(ClientTrackDetailTabs.labels[1], 'До склада');
 
     await tester.tap(find.byKey(const ValueKey('client-track-detail-tab-4')));
     await tester.pumpAndSettle();
@@ -471,8 +584,8 @@ void main() {
       ),
     );
 
-    expect(find.text('Доставка до склада'), findsNothing);
-    expect(find.text('Фотоотчёт'), findsOneWidget);
+    expect(find.text('До склада'), findsNothing);
+    expect(find.text('Фото'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('client-track-detail-tab-2')));
     await tester.pumpAndSettle();

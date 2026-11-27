@@ -53,7 +53,7 @@ class TrainingUi {
         foregroundColor:
             ThemeData.estimateBrightnessForColor(context.brandPrimary) ==
                 Brightness.light
-            ? AppColors.textPrimary
+            ? context.appInk
             : Colors.white,
         minimumSize: const Size(0, 48),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -64,10 +64,10 @@ class TrainingUi {
 
   static ButtonStyle secondaryButton(BuildContext context) =>
       OutlinedButton.styleFrom(
-        foregroundColor: AppColors.textPrimary,
+        foregroundColor: context.appInk,
         minimumSize: const Size(0, 48),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        side: const BorderSide(color: Color(0xFFE1E5ED)),
+        side: BorderSide(color: context.appBorder(const Color(0xFFE1E5ED))),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
         textStyle: body.copyWith(fontSize: 14, fontWeight: FontWeight.w800),
       );
@@ -88,8 +88,8 @@ class TrainingUi {
     textButtonTheme: TextButtonThemeData(style: textButton(context)),
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(
-        foregroundColor: AppColors.textSecondary,
-        backgroundColor: const Color(0xFFF8FAFC),
+        foregroundColor: context.appSecondaryInk,
+        backgroundColor: context.appInset(const Color(0xFFF8FAFC)),
         minimumSize: const Size(44, 44),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),

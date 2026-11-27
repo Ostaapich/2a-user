@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/ui/cargo_design.dart';
 import '../../../../core/utils/locale_text.dart';
 import '../../domain/track_item.dart';
+import 'cargo_assembly_sheet.dart';
 import 'track_sheet_surface.dart';
 
 enum AssemblyTrackRestriction {
@@ -121,46 +123,83 @@ class _AssemblySelectionWarningSheetState
       (sections[restriction] ??= []).add(entry.key);
     }
     final cancelling = _cancellingRequest != null;
+    final design = CargoDesign(context);
+    final wait = OutlinedButton(
+      onPressed: cancelling ? null : () => Navigator.of(context).pop(false),
+      style: design.outline(radius: 12, height: 48),
+      child: Text(tr(context, ru: 'Подождать', zh: '等待')),
+    );
     return PopScope(
       canPop: !cancelling,
       child: TrackSheetSurface(
+        cargo: true,
         icon: Icons.info_outline_rounded,
-        title: tr(context, ru: 'Треки недоступны', zh: '部分运单暂不可打包'),
-        subtitle: tr(
-          context,
-          ru: 'Эти треки пока нельзя добавить в сборку.',
-          zh: '以下运单暂时无法加入打包。',
+        title: tr(context, ru: 'Создать сборку', zh: '创建集运单'),
+        subtitle: '',
+        header: CargoAssemblyHeader(
+          step: 1,
+          label: tr(context, ru: 'Проверка треков', zh: '检查运单'),
         ),
-        showHandle: false,
-        footer: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.canContinue)
-              TrackSheetPrimaryButton(
-                label: tr(
-                  context,
-                  ru: 'Продолжить без этих треков',
-                  zh: '跳过这些运单并继续',
+        sectionGap: 12,
+        footerBottom: 22,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+        footer: widget.canContinue
+            ? CargoAssemblyActions(
+                backWidth: 104,
+                back: wait,
+                next: FilledButton(
+                  onPressed: cancelling
+                      ? null
+                      : () => Navigator.of(context).pop(true),
+                  style: cargoAssemblyPrimary(design),
+                  child: Text(
+                    tr(context, ru: 'Продолжить без них', zh: '跳过并继续'),
+                  ),
                 ),
-                icon: Icons.arrow_forward_rounded,
-                onTap: cancelling
-                    ? null
-                    : () => Navigator.of(context).pop(true),
-              ),
-            OutlinedButton(
-              onPressed: cancelling
-                  ? null
-                  : () => Navigator.of(context).pop(false),
-              child: Text(tr(context, ru: 'Подождать', zh: '等待')),
-            ),
-          ],
-        ),
+              )
+            : wait,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
           children: [
-            for (final restriction in AssemblyTrackRestriction.values)
-              if (sections[restriction] case final tracks?)
-                _buildSection(restriction, tracks),
+            CargoModalNotice(
+              icon: Icons.warning_amber_rounded,
+              warning: true,
+              title: widget.canContinue
+                  ? tr(context, ru: 'Часть треков недоступна', zh: '部分运单暂不可打包')
+                  : tr(context, ru: 'Треки недоступны', zh: '运单暂不可打包'),
+              message: widget.canContinue
+                  ? tr(
+                      context,
+                      ru: 'Можно продолжить с остальными треками.',
+                      zh: '可以继续处理其余运单。',
+                    )
+                  : tr(
+                      context,
+                      ru: 'Эти треки пока нельзя добавить в сборку.',
+                      zh: '以下运单暂时无法加入打包。',
+                    ),
+            ),
+            Text(
+              tr(context, ru: 'Пока недоступны', zh: '暂不可选'),
+              style: design.text(15, FontWeight.w800, lineHeight: 20),
+            ),
+            Material(
+              color: design.inset,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: design.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final restriction in AssemblyTrackRestriction.values)
+                    if (sections[restriction] case final tracks?)
+                      _buildSection(restriction, tracks),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -172,46 +211,95 @@ class _AssemblySelectionWarningSheetState
     List<TrackItem> tracks,
   ) {
     final (title, description) = _sectionText(restriction);
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: theme.textTheme.titleSmall),
-          if (description != null) ...[
-            const SizedBox(height: 4),
-            Text(description, style: theme.textTheme.bodySmall),
-          ],
-          for (final track in tracks) ...[
-            const SizedBox(height: 8),
-            Text(track.code, style: theme.textTheme.bodyMedium),
-            if (restriction == AssemblyTrackRestriction.photoPending)
-              for (final request in track.photoRequests)
-                if (request.canChange &&
-                    !_cancelledRequests.contains(request.id)) ...[
-                  TextButton(
-                    onPressed: _cancellingRequest == null
-                        ? () => _cancelPhoto(track, request)
-                        : null,
-                    child: Text(
-                      _cancellingRequest == request.id
-                          ? tr(context, ru: 'Отменяем запрос…', zh: '正在取消…')
-                          : tr(context, ru: 'Отменить фотоотчёт', zh: '取消拍照申请'),
-                    ),
-                  ),
-                  if (_failedRequest == request.id)
-                    Text(
-                      tr(
-                        context,
-                        ru: 'Не удалось отменить фотоотчёт. Возможно, склад уже начал съёмку.',
-                        zh: '无法取消拍照申请，仓库可能已开始拍照。',
+    final design = CargoDesign(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final track in tracks) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 3,
+              children: [
+                Row(
+                  spacing: 8,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        track.code,
+                        style: design.text(14, FontWeight.w800, lineHeight: 18),
                       ),
                     ),
-                ],
-          ],
+                    Flexible(
+                      child: Text(
+                        title,
+                        textAlign: TextAlign.end,
+                        style: design.text(
+                          12,
+                          FontWeight.w800,
+                          color: design.statusInk('return_requested'),
+                          lineHeight: 16,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (description != null)
+                  Text(
+                    description,
+                    style: design.text(
+                      12,
+                      FontWeight.w600,
+                      color: design.secondary,
+                      lineHeight: 16,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (restriction == AssemblyTrackRestriction.photoPending)
+            for (final request in track.photoRequests)
+              if (request.canChange && !_cancelledRequests.contains(request.id))
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 1, 12, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 4,
+                    children: [
+                      OutlinedButton(
+                        style: design.outline(radius: 12, height: 48),
+                        onPressed: _cancellingRequest == null
+                            ? () => _cancelPhoto(track, request)
+                            : null,
+                        child: Text(
+                          _cancellingRequest == request.id
+                              ? tr(context, ru: 'Отменяем запрос…', zh: '正在取消…')
+                              : tr(
+                                  context,
+                                  ru: 'Отменить запрос на фото',
+                                  zh: '取消拍照申请',
+                                ),
+                        ),
+                      ),
+                      if (_failedRequest == request.id)
+                        Text(
+                          tr(
+                            context,
+                            ru: 'Не удалось отменить фотоотчёт. Возможно, склад уже начал съёмку.',
+                            zh: '无法取消拍照申请，仓库可能已开始拍照。',
+                          ),
+                          style: design.text(
+                            13,
+                            FontWeight.w700,
+                            color: design.statusInk('returned'),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
         ],
-      ),
+      ],
     );
   }
 }

@@ -1,0 +1,5 @@
+<svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="20.000000" height="20.000000" fill="none" customFrame="#000000">
+	<rect id="calc" width="20.000000" height="20.000000" x="0.000000" y="0.000000" />
+	<path id="calc" d="M15 2.80005C15.6667 2.80005 16 3.13338 16 3.80005L16 16.2001C16 16.8667 15.6667 17.2001 15 17.2001L5 17.2001C4.33333 17.2001 4 16.8667 4 16.2001L4 3.80005C4 3.13338 4.33333 2.80005 5 2.80005L15 2.80005Z" fill-rule="nonzero" stroke="rgb(41,40,34)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.650000" />
+	<path id="calc" d="M7 6L13 6M7 9.5L7.1 9.5M10 9.5L10.1 9.5M13 9.5L13.1 9.5M7 13L7.1 13M10 13L10.1 13M13 13L13.1 13" stroke="rgb(41,40,34)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.650000" />
+</svg>

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/app_bottom_navigation.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/otcommerce_store_api.dart';
 import '../data/otcommerce_store_navigation.dart';
@@ -13,7 +14,9 @@ import '../domain/otcommerce_store.dart';
 
 /// The store uses the ordinary application's bottom-menu surfaces and buttons.
 class OtcommerceBottomNavigation extends ConsumerWidget {
-  const OtcommerceBottomNavigation({super.key});
+  const OtcommerceBottomNavigation({super.key, this.cargo = false});
+
+  final bool cargo;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -32,6 +35,7 @@ class OtcommerceBottomNavigation extends ConsumerWidget {
       '/shop/support' => 4,
       '/shop/favorites' => 2,
       '/shop/basket' || '/shop/cart' => 3,
+      _ when cargo => 3,
       _ => tab == OtcommerceStoreTab.catalog ? 1 : 0,
     };
     final items = [
@@ -108,6 +112,98 @@ class OtcommerceBottomNavigation extends ConsumerWidget {
       }
     }
 
+    if (cargo) {
+      final design = CargoDesign(context);
+      const assets = [
+        'Home',
+        'Catalog',
+        'Favorites',
+        'Basket',
+        'Support',
+        'Cargo',
+      ];
+      return Material(
+        key: const ValueKey('store-bottom-navigation'),
+        color: design.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: design.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          height: 62,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+            child: Row(
+              children: [
+                for (final (index, item) in items.indexed)
+                  Expanded(
+                    child: Semantics(
+                      label: item.label,
+                      selected: selected == index,
+                      button: true,
+                      child: InkWell(
+                        onTap: () => open(index),
+                        child: ExcludeSemantics(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 2,
+                            children: [
+                              Container(
+                                width: 36,
+                                height: 34,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: selected == index
+                                      ? design.accent
+                                      : null,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: CargoIcon(
+                                  'procurement${assets[index]}',
+                                  width: 20,
+                                  height: 20,
+                                  color: selected == index
+                                      ? design.onAccent
+                                      : design.ink,
+                                ),
+                              ),
+                              SizedBox(
+                                height: 14,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 2,
+                                  ),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      item.visible,
+                                      style: design.text(
+                                        index == 2 ? 9 : 10,
+                                        selected == index
+                                            ? FontWeight.w800
+                                            : FontWeight.w700,
+                                        color: selected == index
+                                            ? design.ink
+                                            : design.secondary,
+                                        lineHeight: 14,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return AppBottomNavSurface(
       key: const ValueKey('store-bottom-navigation'),
       child: Padding(

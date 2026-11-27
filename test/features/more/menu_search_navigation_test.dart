@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
 import '../../helpers/keyboard_acceptance.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_keyboard_dismiss.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_input_decoration.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
@@ -14,13 +16,18 @@ import 'package:twoalogisticcabineuser/src/features/more/presentation/more_sheet
 import 'package:twoalogisticcabineuser/src/features/partner_program/data/client_partner_program_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/profile/data/profile_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/self_buyout/data/self_buyout_service.dart';
+import 'package:twoalogisticcabineuser/src/features/shop/data/shop_availability_provider.dart';
 
 class _MenuAuth extends AuthNotifier {
+  _MenuAuth({required this.signedIn});
+
+  final bool signedIn;
+
   @override
-  AuthState build() => const AuthState(
-    isLoggedIn: true,
+  AuthState build() => AuthState(
+    isLoggedIn: signedIn,
     isLoading: false,
-    clientId: 41,
+    clientId: signedIn ? 41 : null,
     userDomain: 'synthetic.test',
   );
 }
@@ -42,14 +49,14 @@ class _MenuApi implements ApiClient {
 
 const _destinations = <String, List<String>>{
   '/payment-chat': ['Чат по оплатам', 'оплатить', '账单'],
-  '/support': ['Чат поддержки', 'менеджеру', '客服'],
+  '/support': ['Поддержка', 'менеджеру', '客服'],
   '/self-buyout': ['Самовыкуп', 'самостоятельный выкуп', '自助采购'],
   '/purchase-blanks': ['Выкуп по бланку', 'бланки', '采购单'],
   '/shop': ['Магазин', 'заказы магазина', '商城订单'],
   '/sp-finance': ['Совместные покупки', 'закупки совместные', '团购'],
-  '/search-nocode': ['Поиск трека без кода', 'потерянный трек', '未认领'],
+  '/search-nocode': ['Товары без кода', 'потерянный трек', '未认领'],
   '/tariffs': ['Тарифы', 'тарифах', '运费'],
-  '/calculator': ['Калькулятор', 'сборки расчёт', '计算器'],
+  '/calculator': ['Калькулятор доставки', 'сборки расчёт', '计算器'],
   '/training': ['Обучение', 'инструкции', '使用说明'],
   '/profile': ['Профиль', 'личные данные', '个人资料'],
   '/referral': ['Реферальная программа', 'пригласить друга', '邀请好友'],
@@ -62,6 +69,8 @@ Future<GoRouter> _pumpMenu(
   TargetPlatform platform,
   double width, {
   bool services = true,
+  bool signedIn = true,
+  Locale? locale,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, width == 320 ? 640 : 844);
@@ -92,9 +101,21 @@ Future<GoRouter> _pumpMenu(
     ProviderScope(
       overrides: [
         apiClientProvider.overrideWithValue(_MenuApi()),
-        authProvider.overrideWith(_MenuAuth.new),
+        authProvider.overrideWith(() => _MenuAuth(signedIn: signedIn)),
         activeClientCodeProvider.overrideWithValue(null),
         clientProfileProvider.overrideWithValue(const AsyncData(null)),
+        shopAvailabilityProvider.overrideWithValue(
+          services
+              ? const AsyncData(
+                  MarketplaceAvailability(
+                    available: true,
+                    reason: null,
+                    platforms: [],
+                    otcommerceAvailable: true,
+                  ),
+                )
+              : const AsyncLoading(),
+        ),
         selfBuyoutAvailabilityProvider.overrideWithValue(
           AsyncData(
             SelfBuyoutAvailability(
@@ -107,18 +128,19 @@ Future<GoRouter> _pumpMenu(
         ),
         clientPartnerProgramProvider.overrideWithValue(
           AsyncData(
-            services
-                ? ClientPartnerProgramData.fromJson({
-                    'active': true,
-                    'partner': {'code': 'FAKE'},
-                  })
-                : null,
+            ClientPartnerProgramData.fromJson({
+              'active': services,
+              'partner': {'code': 'FAKE'},
+            }),
           ),
         ),
       ],
       child: MaterialApp.router(
         theme: ThemeData(fontFamily: 'Gilroy', platform: platform),
         routerConfig: router,
+        locale: locale,
+        supportedLocales: const [Locale('en'), Locale('ru'), Locale('zh')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         builder: (_, child) => AppKeyboardDismissRegion(child: child!),
       ),
     ),
@@ -138,6 +160,39 @@ Future<void> _finish(WidgetTester tester, GoRouter router) async {
 
 void main() {
   setUpAll(loadKeyboardAcceptanceFonts);
+  testWidgets('unavailable store toast is localized and announced in Chinese', (
+    tester,
+  ) async {
+    final router = await _pumpMenu(
+      tester,
+      TargetPlatform.iOS,
+      320,
+      services: false,
+      locale: const Locale('zh'),
+    );
+    await tester.tap(find.text('Open menu'));
+    await tester.pumpAndSettle();
+    final store = find.text('商城');
+    await tester.ensureVisible(store);
+    await tester.tap(store);
+    await tester.pumpAndSettle();
+    final toast = find.text('商城暂不可用');
+    expect(toast, findsOneWidget);
+    expect(
+      find.ancestor(
+        of: toast,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics && widget.properties.liveRegion == true,
+        ),
+      ),
+      findsWidgets,
+    );
+    expect(find.byType(MoreSheet), findsOneWidget);
+    expect(router.routerDelegate.currentConfiguration.uri.path, '/');
+    AppToast.hide();
+    await _finish(tester, router);
+  });
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     for (final width in [320.0, 390.0]) {
       testWidgets(
@@ -174,22 +229,51 @@ void main() {
       );
     }
     testWidgets(
-      'hidden services never appear through aliases and IME clear/done preserve search ${platform.name}',
+      'unavailable services stay searchable without navigation and IME preserves search ${platform.name}',
       (tester) async {
-        final router = await _pumpMenu(tester, platform, 320, services: false);
+        final router = await _pumpMenu(
+          tester,
+          platform,
+          320,
+          services: false,
+          signedIn: false,
+        );
         await tester.tap(find.text('Open menu'));
         await tester.pumpAndSettle();
         final search = find.descendant(
           of: find.byKey(const ValueKey('more-menu-search')),
           matching: find.byType(TextField),
         );
+        for (final (query, title, toast) in [
+          ('alipay', 'Самовыкуп', 'Самовыкуп временно недоступен'),
+          (
+            'комиссию',
+            'Партнёрская программа',
+            'Партнёрская программа временно недоступна',
+          ),
+          ('屏幕翻译', 'Переводчик', 'Переводчик временно недоступен'),
+          ('商城订单', 'Магазин', 'Магазин временно недоступен'),
+          (
+            '邀请好友',
+            'Реферальная программа',
+            'Реферальная программа временно недоступна',
+          ),
+        ]) {
+          await tester.enterText(search, query);
+          await tester.pumpAndSettle();
+          final item = find.text(title);
+          expect(item, findsOneWidget);
+          await tester.ensureVisible(item);
+          await tester.tap(item);
+          await tester.pumpAndSettle();
+          expect(find.text(toast), findsOneWidget);
+          expect(find.byType(MoreSheet), findsOneWidget);
+          expect(router.routerDelegate.currentConfiguration.uri.path, '/');
+          AppToast.hide();
+          await tester.pump();
+        }
         for (final query in [
-          'alipay',
-          '自助采购',
           '汽配',
-          'комиссию',
-          '合作伙伴',
-          '屏幕翻译',
           'Диагностика сети',
           'Сообщить о проблеме',
           '网络诊断',
@@ -232,7 +316,7 @@ void main() {
         await tester.tap(find.byTooltip('Очистить поиск'));
         await tester.pumpAndSettle();
         expect(tester.widget<TextField>(search).controller!.text, isEmpty);
-        expect(find.text('Калькулятор'), findsOneWidget);
+        expect(find.text('Калькулятор доставки'), findsOneWidget);
         expect(find.text('Профиль'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await _finish(tester, router);

@@ -93,7 +93,7 @@ class _ReviewsState extends ConsumerState<OtcommerceProductReviews> {
                   if (_page?.total != null)
                     Text(
                       '${_page!.total}',
-                      style: const TextStyle(color: AppColors.textSecondary),
+                      style: TextStyle(color: context.appSecondaryInk),
                     ),
                 ],
               ),
@@ -109,7 +109,7 @@ class _ReviewsState extends ConsumerState<OtcommerceProductReviews> {
                     ru: 'Отзывы поставщика пока недоступны.',
                     zh: '商家评价暂不可用。',
                   ),
-                  style: const TextStyle(color: AppColors.textSecondary),
+                  style: TextStyle(color: context.appSecondaryInk),
                 )
               else if (_page!.items.isEmpty)
                 Text(
@@ -118,7 +118,7 @@ class _ReviewsState extends ConsumerState<OtcommerceProductReviews> {
                     ru: 'У этого товара пока нет отзывов.',
                     zh: '此商品暂无评价。',
                   ),
-                  style: const TextStyle(color: AppColors.textSecondary),
+                  style: TextStyle(color: context.appSecondaryInk),
                 )
               else ...[
                 for (final review in _page!.items.take(3))
@@ -132,7 +132,7 @@ class _ReviewsState extends ConsumerState<OtcommerceProductReviews> {
                       context: context,
                       useRootNavigator: true,
                       isScrollControlled: true,
-                      backgroundColor: Colors.white,
+                      backgroundColor: context.appSurface(Colors.white),
                       builder: (_) => _ReviewsSheet(
                         request: widget.request,
                         initial: _page!,
@@ -150,9 +150,9 @@ class _ReviewsState extends ConsumerState<OtcommerceProductReviews> {
                       ru: 'Часть отзывов временно недоступна.',
                       zh: '部分评价暂不可用。',
                     ),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.appSecondaryInk,
                     ),
                   ),
                 ),
@@ -168,7 +168,7 @@ class _ReviewsState extends ConsumerState<OtcommerceProductReviews> {
     return Padding(
       padding: const EdgeInsets.only(top: 14),
       child: Material(
-        color: Colors.white,
+        color: context.appSurface(Colors.white),
         borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -177,7 +177,7 @@ class _ReviewsState extends ConsumerState<OtcommerceProductReviews> {
                   context: context,
                   useRootNavigator: true,
                   isScrollControlled: true,
-                  backgroundColor: Colors.white,
+                  backgroundColor: context.appSurface(Colors.white),
                   builder: (_) =>
                       _ReviewsSheet(request: widget.request, initial: page),
                 )
@@ -188,7 +188,7 @@ class _ReviewsState extends ConsumerState<OtcommerceProductReviews> {
             padding: const EdgeInsets.all(14),
             child: Row(
               children: [
-                Icon(Icons.reviews_outlined, color: context.brandPrimary),
+                Icon(Icons.reviews_outlined, color: context.brandInk),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -196,10 +196,10 @@ class _ReviewsState extends ConsumerState<OtcommerceProductReviews> {
                     children: [
                       Text(
                         tr(context, ru: 'Отзывы покупателей', zh: '买家评价'),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF202024),
+                          color: context.appForeground(const Color(0xFF202024)),
                         ),
                       ),
                       const SizedBox(height: 3),
@@ -220,8 +220,8 @@ class _ReviewsState extends ConsumerState<OtcommerceProductReviews> {
                               : page.total != null
                               ? '${page.total}'
                               : tr(context, ru: 'Смотреть отзывы', zh: '查看评价'),
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
+                          style: TextStyle(
+                            color: context.appSecondaryInk,
                             fontSize: 12,
                           ),
                         ),
@@ -376,7 +376,7 @@ Widget _reviewRetry(BuildContext context, VoidCallback retry) => Column(
   children: [
     Text(
       tr(context, ru: 'Не удалось загрузить отзывы.', zh: '无法加载评价。'),
-      style: const TextStyle(color: AppColors.textSecondary),
+      style: TextStyle(color: context.appSecondaryInk),
     ),
     TextButton.icon(
       onPressed: retry,
@@ -393,7 +393,7 @@ class _ReviewCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: const Color(0xFFF5F5F7),
+      color: context.appBackground(const Color(0xFFF5F5F7)),
       borderRadius: BorderRadius.circular(12),
     ),
     child: Column(
@@ -424,10 +424,7 @@ class _ReviewCard extends StatelessWidget {
             padding: const EdgeInsets.only(top: 4),
             child: Text(
               '${review.createdAt!.day.toString().padLeft(2, '0')}.${review.createdAt!.month.toString().padLeft(2, '0')}.${review.createdAt!.year}',
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.textSecondary,
-              ),
+              style: TextStyle(fontSize: 12, color: context.appSecondaryInk),
             ),
           ),
         if (review.features.isNotEmpty)
@@ -435,10 +432,7 @@ class _ReviewCard extends StatelessWidget {
             padding: const EdgeInsets.only(top: 6),
             child: Text(
               review.features.join(' · '),
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.textSecondary,
-              ),
+              style: TextStyle(fontSize: 12, color: context.appSecondaryInk),
             ),
           ),
         if (review.text.isNotEmpty)
@@ -446,10 +440,10 @@ class _ReviewCard extends StatelessWidget {
             padding: const EdgeInsets.only(top: 10),
             child: Text(
               review.text,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
                 height: 1.4,
-                color: Color(0xFF202024),
+                color: context.appForeground(const Color(0xFF202024)),
               ),
             ),
           ),
@@ -463,7 +457,7 @@ class _ReviewCard extends StatelessWidget {
             margin: const EdgeInsets.only(top: 12),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.appSurface(Colors.white),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Column(

@@ -1,15 +1,18 @@
+import '../../add_tracks/presentation/add_track_error.dart';
 import '../../../core/services/analytics_service.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.dart';
 
 import '../../../core/ui/app_colors.dart';
 import '../../../core/persistence/shared_preferences_provider.dart';
 import '../../auth/data/auth_provider.dart';
 import '../../../core/ui/app_input_decoration.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/sheet_handle.dart';
 import '../../../core/ui/unsaved_changes_guard.dart';
 import '../../../core/utils/locale_text.dart';
@@ -19,19 +22,14 @@ import '../../add_tracks/data/track_tracking_check_repository.dart';
 import '../../add_tracks/domain/add_tracks_result.dart';
 import '../data/tracks_provider.dart';
 import '../../training/presentation/training_target.dart';
+import 'widgets/track_sheet_surface.dart';
 
 /// Модальное окно для добавления треков
 Future<void> showAddTracksDialog(BuildContext context, WidgetRef ref) async {
   AnalyticsService.trackFunnel(WorkflowAction.trackAdd, WorkflowStage.viewed);
-  return showBlurredModalBottomSheet(
+  return showCargoTrackSheet(
     context: context,
-    useRootNavigator: true,
-    useSafeArea: true,
-    isDismissible: false,
-    enableDrag: false,
     isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.22),
     builder: (context) => _AddTracksDialog(),
   );
 }
@@ -338,7 +336,7 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
     debugPrint('Stack trace: $stackTrace');
     if (!mounted) return;
 
-    final errorMessage = error.toString().replaceFirst('Exception: ', '');
+    final errorMessage = trackErrorMessage(context, error);
     setState(() {
       _submitting = false;
       _error = errorMessage;
@@ -387,8 +385,8 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
       debugPrint('Stack trace: $stackTrace');
 
       return Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        decoration: BoxDecoration(
+          color: context.appSurface(Colors.white),
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         padding: const EdgeInsets.all(24),
@@ -427,42 +425,51 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
     final mediaQuery = MediaQuery.of(context);
     final bottomInset = mediaQuery.viewInsets.bottom;
     final bottomPadding = mediaQuery.padding.bottom;
+    final design = CargoDesign(context);
+    final reviewing = _reviewDrafts.isNotEmpty;
+    final result = _result;
 
     return Container(
       constraints: BoxConstraints(maxHeight: mediaQuery.size.height * 0.9),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-      ),
+      color: design.surface,
       padding: EdgeInsets.only(bottom: bottomInset),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox(height: 8),
-          const Center(
+          Center(
             child: TrainingTarget(
               id: 'track.sheet.dismiss-handle',
-              child: SizedBox(width: 42, child: SheetHandle()),
+              child: Tooltip(
+                message: tr(context, ru: 'Закрыть', zh: '关闭'),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _submitting
+                      ? null
+                      : () => Navigator.of(context).maybePop(),
+                  child: SizedBox(
+                    width: 42,
+                    child: SheetHandle(color: design.border, bottom: 13),
+                  ),
+                ),
+              ),
             ),
           ),
           Flexible(
             child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(16, 8, 16, 18 + bottomPadding),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                0,
+                16,
+                bottomPadding > 22 ? bottomPadding : 22,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _AddTracksHeader(
-                    clientCode: clientCode,
-                    onClose: _submitting
-                        ? null
-                        : () => Navigator.of(context).maybePop(),
-                  ),
-                  const SizedBox(height: 14),
+                  _AddTracksHeader(clientCode: clientCode),
+                  const SizedBox(height: 12),
                   if (clientCode != null) ...[
-                    if (_reviewDrafts.isEmpty) const _AddTracksHintCard(),
-                    const SizedBox(height: 12),
-                    if (_reviewDrafts.isEmpty)
+                    if (!reviewing)
                       TrainingTarget(
                         id: 'tracks.add.form',
                         child: _AddTracksInputCard(
@@ -478,16 +485,24 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
                           },
                         ),
                       )
-                    else
+                    else ...[
+                      if (_addedTotal > 0) ...[
+                        _AddTracksReviewSuccess(count: _addedTotal),
+                        const SizedBox(height: 12),
+                      ],
                       _UnconfirmedTracksCard(
                         drafts: _reviewDrafts,
                         enabled: !_submitting,
-                        addedCount: _addedTotal,
                         onRemove: _removeReviewDraft,
                       ),
-                    if (_result != null) ...[
+                    ],
+                    if (result != null &&
+                        (!reviewing || result.skipped.isNotEmpty)) ...[
                       const SizedBox(height: 12),
-                      _AddTracksResultCard(result: _result!),
+                      _AddTracksResultCard(
+                        result: result,
+                        skippedOnly: reviewing,
+                      ),
                     ],
                     if (_error != null) ...[
                       const SizedBox(height: 12),
@@ -498,38 +513,34 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
                         color: Colors.redAccent,
                       ),
                     ],
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     _AddTracksPrimaryButton(
                       loading: _submitting,
-                      onTap: _submitting
+                      onTap:
+                          _submitting ||
+                              (!reviewing && _ctrl.text.trim().isEmpty)
                           ? null
-                          : _reviewDrafts.isEmpty
+                          : !reviewing
                           ? _submit
                           : _recheckReview,
-                      icon: _reviewDrafts.isEmpty
-                          ? Icons.fact_check_rounded
-                          : Icons.refresh_rounded,
-                      label: _reviewDrafts.isEmpty
+                      label: !reviewing
                           ? tr(context, ru: 'Проверить и добавить', zh: '检查并添加')
-                          : tr(
-                              context,
-                              ru: 'Проверить исправления',
-                              zh: '检查修改',
-                            ),
+                          : tr(context, ru: 'Проверить снова', zh: '重新检查'),
+                      showRefresh: reviewing,
                     ),
-                    if (_reviewDrafts.isNotEmpty) ...[
-                      const SizedBox(height: 10),
+                    if (reviewing) ...[
+                      const SizedBox(height: 7),
                       _AddTracksSecondaryButton(
                         enabled: !_submitting,
                         onTap: _confirmReview,
                       ),
                     ],
                   ] else ...[
-                    const _AddTracksFeedbackCard(
+                    _AddTracksFeedbackCard(
                       icon: Icons.badge_outlined,
                       title: 'Код клиента не выбран',
                       message: 'Сначала выберите код клиента в верхнем меню.',
-                      color: AppColors.textSecondary,
+                      color: context.appSecondaryInk,
                     ),
                   ],
                 ],
@@ -543,187 +554,54 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
 }
 
 class _AddTracksHeader extends StatelessWidget {
+  const _AddTracksHeader({required this.clientCode});
   final String? clientCode;
-  final VoidCallback? onClose;
-
-  const _AddTracksHeader({required this.clientCode, this.onClose});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        gradient: context.brandGradient,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: context.brandPrimary.withValues(alpha: 0.18),
-            blurRadius: 22,
-            spreadRadius: -12,
-            offset: const Offset(0, 12),
-          ),
-        ],
-      ),
+    final design = CargoDesign(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 45),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
         children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(17),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
-            ),
-            child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
-          ),
-          const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tr(context, ru: 'Добавить треки', zh: '添加运单号'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontFamily: 'Gilroy',
-                    fontSize: 21,
-                    height: 1.05,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.25,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  tr(
-                    context,
-                    ru: 'Проверим отслеживание перед добавлением',
-                    zh: '添加前先检查物流信息',
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xE6FFFFFF),
-                    fontFamily: 'Gilroy',
-                    fontSize: 12.8,
-                    height: 1.15,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (clientCode != null) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 7,
+            child: Text(
+              tr(context, ru: 'Добавить треки', zh: '添加运单号'),
+              style: design.text(24, FontWeight.w800, lineHeight: 29),
+            ),
+          ),
+          if (clientCode case final code?)
+            Container(
+              constraints: const BoxConstraints(
+                minWidth: 90,
+                maxWidth: 140,
+                minHeight: 43,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: design.box(color: design.inset, radius: 10),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tr(context, ru: 'Код клиента', zh: '客户代码'),
+                    style: design.text(
+                      11,
+                      FontWeight.w600,
+                      lineHeight: 14,
+                      color: design.secondary,
                     ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.22),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.badge_outlined,
-                          color: Colors.white,
-                          size: 15,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Код $clientCode',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontFamily: 'Gilroy',
-                            fontSize: 12.5,
-                            height: 1,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ],
-                    ),
+                  ),
+                  Text(
+                    code,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: design.text(15, FontWeight.w800, lineHeight: 18),
                   ),
                 ],
-              ],
+              ),
             ),
-          ),
-          IconButton(
-            tooltip: tr(context, ru: 'Закрыть', zh: '关闭'),
-            onPressed: onClose,
-            icon: const Icon(Icons.close_rounded, color: Colors.white),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AddTracksHintCard extends StatelessWidget {
-  const _AddTracksHintCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: context.brandPrimary.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              Icons.content_paste_rounded,
-              color: context.brandPrimary,
-              size: 18,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tr(context, ru: 'Как вставлять номера', zh: '如何填写运单号'),
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 14,
-                    height: 1.05,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  tr(
-                    context,
-                    ru: 'До 50 номеров: по одному в строке или через запятую. Перед добавлением проверим историю доставки.',
-                    zh: '最多50个：每行一个或用逗号分隔。添加前会检查物流记录。',
-                  ),
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 12.5,
-                    height: 1.2,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );
@@ -731,65 +609,149 @@ class _AddTracksHintCard extends StatelessWidget {
 }
 
 class _AddTracksInputCard extends StatelessWidget {
-  final TextEditingController controller;
-  final bool enabled;
-  final VoidCallback onChanged;
-
   const _AddTracksInputCard({
     required this.controller,
     required this.enabled,
     required this.onChanged,
   });
+  final TextEditingController controller;
+  final bool enabled;
+  final VoidCallback onChanged;
+
+  Future<void> _paste(BuildContext context) async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!context.mounted || !enabled) return;
+    final value = data?.text?.trim();
+    if (value == null || value.isEmpty) return;
+    final existing = controller.text.trimRight();
+    controller.text = existing.isEmpty ? value : '$existing\n$value';
+    controller.selection = TextSelection.collapsed(
+      offset: controller.text.length,
+    );
+    onChanged();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return AppOutlinedInputFrame(
-      radius: 18,
-      fillColor: const Color(0xFFF8FAFC),
-      borderColor: const Color(0xFFE3E7EE),
-      enabled: enabled,
-      builder: (context, focusNode) => TextField(
-        focusNode: focusNode,
-        controller: controller,
-        maxLines: 8,
-        enabled: enabled,
-        textCapitalization: TextCapitalization.characters,
-        style: const TextStyle(
-          color: AppColors.textPrimary,
-          fontSize: 14,
-          height: 1.35,
-          fontFamily: 'monospace',
-          fontWeight: FontWeight.w700,
-        ),
-        decoration: InputDecoration(
-          hintText: 'ABC123456789\nDEF987654321\n...',
-          hintStyle: const TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: 14,
-            height: 1.35,
-            fontFamily: 'monospace',
-            fontWeight: FontWeight.w600,
-          ),
-          prefixIcon: Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Icon(
-              Icons.local_shipping_rounded,
-              color: context.brandPrimary,
-              size: 22,
+    final design = CargoDesign(context);
+    return Material(
+      color: design.inset,
+      clipBehavior: Clip.antiAlias,
+      borderOnForeground: false,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: design.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr(context, ru: 'Трек-номера', zh: '运单号'),
+                        style: design.text(17, FontWeight.w800, lineHeight: 21),
+                      ),
+                      Text(
+                        tr(context, ru: 'До 50 номеров', zh: '最多 50 个'),
+                        style: design.text(
+                          12,
+                          FontWeight.w600,
+                          lineHeight: 16,
+                          color: design.secondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                OutlinedButton.icon(
+                  style: design.outline(radius: 10),
+                  onPressed: enabled ? () => _paste(context) : null,
+                  icon: CargoIcon(
+                    'copy',
+                    width: 16,
+                    height: 16,
+                    color: design.ink,
+                  ),
+                  label: Text(tr(context, ru: 'Вставить', zh: '粘贴')),
+                ),
+              ],
             ),
           ),
-          prefixIconConstraints: const BoxConstraints(
-            minWidth: 44,
-            minHeight: 44,
+          CargoPerforation(
+            background: design.surface,
+            height: 10,
+            lineInset: 12,
           ),
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          errorBorder: InputBorder.none,
-          disabledBorder: InputBorder.none,
-          contentPadding: const EdgeInsets.fromLTRB(0, 14, 14, 14),
-        ),
-        onChanged: (_) => onChanged(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppOutlinedInputFrame(
+                  radius: 12,
+                  compact: false,
+                  fillColor: design.surface,
+                  borderColor: design.border,
+                  focusedBorderColor: design.accent,
+                  enabled: enabled,
+                  builder: (context, focusNode) => TextField(
+                    focusNode: focusNode,
+                    controller: controller,
+                    minLines: 2,
+                    maxLines: 6,
+                    enabled: enabled,
+                    textCapitalization: TextCapitalization.characters,
+                    style: design.text(15, FontWeight.w600, lineHeight: 20),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      filled: false,
+                      hintText: tr(
+                        context,
+                        ru: 'Например, ABC123456789',
+                        zh: '例如 ABC123456789',
+                      ),
+                      hintStyle: design.text(
+                        15,
+                        FontWeight.w600,
+                        lineHeight: 20,
+                        color: design.secondary,
+                      ),
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 16.5,
+                      ),
+                    ),
+                    onChanged: (_) => onChanged(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  tr(
+                    context,
+                    ru: 'По одному в строке или через запятую',
+                    zh: '每行一个，或用逗号分隔',
+                  ),
+                  style: design.text(
+                    12,
+                    FontWeight.w600,
+                    lineHeight: 16,
+                    color: design.secondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -803,105 +765,126 @@ class _UnconfirmedTrackDraft {
     : controller = TextEditingController(text: code);
 }
 
-class _UnconfirmedTracksCard extends StatelessWidget {
-  final List<_UnconfirmedTrackDraft> drafts;
-  final bool enabled;
-  final int addedCount;
-  final ValueChanged<int> onRemove;
+class _AddTracksReviewSuccess extends StatelessWidget {
+  const _AddTracksReviewSuccess({required this.count});
 
-  const _UnconfirmedTracksCard({
-    required this.drafts,
-    required this.enabled,
-    required this.addedCount,
-    required this.onRemove,
-  });
+  final int count;
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final ink = design.statusInk('delivered');
     return Container(
-      padding: const EdgeInsets.all(14),
+      constraints: const BoxConstraints(minHeight: 43),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF8E8),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFF3C760)),
+        color: design.dark
+            ? ink.withValues(alpha: 0.13)
+            : const Color(0xFFDEF1E5),
+        borderRadius: BorderRadius.circular(12),
       ),
+      child: Row(
+        spacing: 10,
+        children: [
+          CargoIcon('trackReviewCheck', width: 21, height: 21, color: ink),
+          Expanded(
+            child: Text(
+              tr(
+                context,
+                ru: Intl.plural(
+                  count,
+                  one: '$count трек добавлен',
+                  few: '$count трека добавлены',
+                  other: '$count треков добавлено',
+                  locale: 'ru',
+                ),
+                zh: '已添加 $count 个运单',
+              ),
+              style: design.text(
+                15,
+                FontWeight.w800,
+                lineHeight: 20,
+                color: ink,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _UnconfirmedTracksCard extends StatelessWidget {
+  const _UnconfirmedTracksCard({
+    required this.drafts,
+    required this.enabled,
+    required this.onRemove,
+  });
+
+  final List<_UnconfirmedTrackDraft> drafts;
+  final bool enabled;
+  final ValueChanged<int> onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    return Material(
+      color: design.inset,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: design.border),
+      ),
+      borderOnForeground: false,
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(
-                Icons.manage_search_rounded,
-                color: Color(0xFFC98700),
-                size: 24,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr(
-                        context,
-                        ru: 'Проверьте эти трек-номера',
-                        zh: '请检查这些运单号',
-                      ),
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontFamily: 'Gilroy',
-                        fontSize: 15,
-                        height: 1.1,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      tr(
-                        context,
-                        ru: 'Сервис пока не видит историю доставки. Исправьте номер и проверьте снова. Если номер новый и ещё не появился у перевозчика, добавьте его без проверки.',
-                        zh: '服务暂未查到物流记录。请修改后重新检查；如果运单号刚创建、承运商尚未收录，也可以确认后直接添加。',
-                      ),
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontFamily: 'Gilroy',
-                        fontSize: 12.5,
-                        height: 1.25,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    if (addedCount > 0) ...[
-                      const SizedBox(height: 7),
-                      Text(
-                        tr(
-                          context,
-                          ru: 'Уже добавлено автоматически: $addedCount',
-                          zh: '已自动添加：$addedCount',
-                        ),
-                        style: TextStyle(
-                          color: context.brandPrimary,
-                          fontFamily: 'Gilroy',
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ],
-                  ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(13, 10, 13, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Text(
+                  tr(
+                    context,
+                    ru: drafts.length == 1
+                        ? 'Проверьте трек-номер'
+                        : 'Проверьте трек-номера',
+                    zh: '请检查运单号',
+                  ),
+                  style: design.text(17, FontWeight.w800, lineHeight: 22),
                 ),
-              ),
-            ],
+                Text(
+                  tr(
+                    context,
+                    ru: 'Можно исправить номер прямо здесь.',
+                    zh: '可在这里修改运单号。',
+                  ),
+                  style: design.text(
+                    13,
+                    FontWeight.w600,
+                    lineHeight: 17,
+                    color: design.secondary,
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
-          for (var index = 0; index < drafts.length; index++) ...[
+          CargoPerforation(
+            background: design.surface,
+            height: 10,
+            lineInset: 12,
+            strokeWidth: 1,
+          ),
+          for (final (index, draft) in drafts.indexed)
             _UnconfirmedTrackField(
               key: ValueKey('unconfirmed-track-$index'),
-              controller: drafts[index].controller,
-              reason: drafts[index].reason,
+              controller: draft.controller,
+              reason: draft.reason,
               enabled: enabled,
               onRemove: () => onRemove(index),
             ),
-            if (index != drafts.length - 1) const SizedBox(height: 9),
-          ],
         ],
       ),
     );
@@ -947,53 +930,82 @@ class _UnconfirmedTrackField extends StatelessWidget {
       ),
     };
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 6, 7),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: const Color(0xFFE7D39B)),
-      ),
+    final design = CargoDesign(context);
+    final noticeInk = design.statusInk('return_requested');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(11, 8, 11, 11),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: controller,
-                  enabled: enabled,
-                  textCapitalization: TextCapitalization.characters,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontFamily: 'monospace',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
+          DecoratedBox(
+            decoration: design.box(radius: 10),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 6, 0),
+              child: Row(
+                spacing: 6,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: controller,
+                      enabled: enabled,
+                      textCapitalization: TextCapitalization.characters,
+                      style: design.text(15, FontWeight.w700, lineHeight: 20),
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: EdgeInsets.symmetric(vertical: 8),
+                      ),
+                    ),
                   ),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(vertical: 6),
+                  CargoIcon(
+                    'trackReviewEdit',
+                    width: 18,
+                    height: 18,
+                    color: design.secondary,
+                  ),
+                  IconButton(
+                    tooltip: tr(context, ru: 'Убрать номер', zh: '移除运单号'),
+                    onPressed: enabled ? onRemove : null,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 44,
+                      height: 44,
+                    ),
+                    icon: CargoIcon(
+                      'trackDetailTrash',
+                      width: 18,
+                      height: 18,
+                      color: design.secondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(2, 5.5, 2, 5.5),
+            child: Row(
+              spacing: 5,
+              children: [
+                CargoIcon(
+                  'trackReviewInfo',
+                  width: 16,
+                  height: 16,
+                  color: noticeInk,
+                ),
+                Expanded(
+                  child: Text(
+                    reasonText,
+                    style: design.text(
+                      13,
+                      FontWeight.w700,
+                      lineHeight: 17,
+                      color: noticeInk,
+                    ),
                   ),
                 ),
-              ),
-              IconButton(
-                tooltip: tr(context, ru: 'Убрать номер', zh: '移除运单号'),
-                onPressed: enabled ? onRemove : null,
-                icon: const Icon(Icons.close_rounded, size: 20),
-                color: AppColors.textSecondary,
-              ),
-            ],
-          ),
-          Text(
-            reasonText,
-            style: const TextStyle(
-              color: Color(0xFF9C6A00),
-              fontFamily: 'Gilroy',
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
+              ],
             ),
           ),
         ],
@@ -1004,32 +1016,56 @@ class _UnconfirmedTrackField extends StatelessWidget {
 
 class _AddTracksResultCard extends StatelessWidget {
   final AddTracksResult result;
+  final bool skippedOnly;
 
-  const _AddTracksResultCard({required this.result});
+  const _AddTracksResultCard({required this.result, required this.skippedOnly});
 
   @override
   Widget build(BuildContext context) {
-    final success = result.added > 0;
+    final success = !skippedOnly && result.added > 0;
     final color = success ? const Color(0xFF27C47A) : Colors.orangeAccent;
 
     return _AddTracksFeedbackCard(
       icon: success ? Icons.check_circle_rounded : Icons.warning_rounded,
-      title: success ? 'Добавлено: ${result.added}' : 'Ничего не добавлено',
-      message: _message,
+      title: skippedOnly
+          ? tr(context, ru: 'Некоторые номера пропущены', zh: '已跳过部分运单')
+          : success
+          ? tr(
+              context,
+              ru: 'Добавлено: ${result.added}',
+              zh: '已添加：${result.added}',
+            )
+          : tr(context, ru: 'Ничего не добавлено', zh: '未添加运单'),
+      message: _message(context),
       color: color,
     );
   }
 
-  String get _message {
-    if (result.skipped.isEmpty) return 'Список треков обновится автоматически.';
+  String _message(BuildContext context) {
+    if (result.skipped.isEmpty) {
+      return tr(
+        context,
+        ru: 'Список треков обновится автоматически.',
+        zh: '运单列表将自动刷新。',
+      );
+    }
     final skippedPreview = result.skipped
         .take(3)
-        .map((item) => '${item.code}: ${item.reason}')
+        .map((item) => '${item.code}: ${skippedTrackReason(context, item)}')
         .join('\n');
     final tail = result.skipped.length > 3
-        ? '\n... ещё ${result.skipped.length - 3}'
+        ? tr(
+            context,
+            ru: '\n... ещё ${result.skipped.length - 3}',
+            zh: '\n…另有 ${result.skipped.length - 3} 条',
+          )
         : '';
-    return 'Пропущено: ${result.skipped.length}\n$skippedPreview$tail';
+    final heading = tr(
+      context,
+      ru: 'Пропущено: ${result.skipped.length}',
+      zh: '已跳过：${result.skipped.length}',
+    );
+    return '$heading\n$skippedPreview$tail';
   }
 }
 
@@ -1048,9 +1084,7 @@ class _AddTracksFeedbackCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textColor = color.computeLuminance() > 0.58
-        ? AppColors.textPrimary
-        : color;
+    final textColor = color.computeLuminance() > 0.58 ? context.appInk : color;
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -1081,8 +1115,8 @@ class _AddTracksFeedbackCard extends StatelessWidget {
                 const SizedBox(height: 5),
                 Text(
                   message,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: context.appSecondaryInk,
                     fontFamily: 'Gilroy',
                     fontSize: 12.5,
                     height: 1.2,
@@ -1099,73 +1133,62 @@ class _AddTracksFeedbackCard extends StatelessWidget {
 }
 
 class _AddTracksPrimaryButton extends StatelessWidget {
-  final bool loading;
-  final VoidCallback? onTap;
-  final IconData icon;
-  final String label;
-
   const _AddTracksPrimaryButton({
     required this.loading,
     required this.onTap,
-    required this.icon,
     required this.label,
+    this.showRefresh = false,
   });
+  final bool loading;
+  final VoidCallback? onTap;
+  final String label;
+  final bool showRefresh;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Ink(
-          height: 52,
-          decoration: BoxDecoration(
-            gradient: onTap == null ? null : context.brandGradient,
-            color: onTap == null ? const Color(0xFFE5E7EB) : null,
-            borderRadius: BorderRadius.circular(18),
-            boxShadow: onTap == null
-                ? null
-                : [
-                    BoxShadow(
-                      color: context.brandPrimary.withValues(alpha: 0.20),
-                      blurRadius: 16,
-                      spreadRadius: -9,
-                      offset: const Offset(0, 9),
-                    ),
-                  ],
+    final design = CargoDesign(context);
+    return FilledButton(
+      onPressed: onTap,
+      style: design
+          .filled(radius: 13, height: 50)
+          .copyWith(
+            backgroundColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.disabled)
+                  ? design.inset
+                  : design.accent,
+            ),
+            foregroundColor: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.disabled)
+                  ? design.secondary
+                  : design.onAccent,
+            ),
+            textStyle: WidgetStatePropertyAll(
+              design.text(15, FontWeight.w800, lineHeight: 20),
+            ),
           ),
-          child: Center(
-            child: loading
-                ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(
-                      color: Colors.white,
-                      strokeWidth: 2,
-                    ),
-                  )
-                : Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(icon, color: Colors.white, size: 21),
-                      const SizedBox(width: 7),
-                      Text(
-                        label,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontFamily: 'Gilroy',
-                          fontSize: 15,
-                          height: 1,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ],
-                  ),
-          ),
-        ),
-      ),
+      child: loading
+          ? SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(
+                color: design.secondary,
+                strokeWidth: 2,
+              ),
+            )
+          : showRefresh
+          ? Row(
+              spacing: 9,
+              children: [
+                const SizedBox(width: 19),
+                Expanded(child: Text(label, textAlign: TextAlign.center)),
+                CargoIcon(
+                  'trackReviewRefresh',
+                  width: 19,
+                  height: 19,
+                  color: design.onAccent,
+                ),
+              ],
+            )
+          : Text(label),
     );
   }
 }
@@ -1178,27 +1201,17 @@ class _AddTracksSecondaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 50,
-      child: OutlinedButton.icon(
-        onPressed: enabled ? onTap : null,
-        icon: const Icon(Icons.check_circle_outline_rounded, size: 20),
-        label: Text(
-          tr(context, ru: 'Всё указано верно — добавить', zh: '信息无误，直接添加'),
-          style: const TextStyle(
-            fontFamily: 'Gilroy',
-            fontSize: 14,
-            fontWeight: FontWeight.w900,
+    final design = CargoDesign(context);
+    return OutlinedButton(
+      onPressed: enabled ? onTap : null,
+      style: design
+          .outline(radius: 13, height: 50)
+          .copyWith(
+            textStyle: WidgetStatePropertyAll(
+              design.text(15, FontWeight.w800, lineHeight: 20),
+            ),
           ),
-        ),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: context.brandPrimary,
-          side: BorderSide(color: context.brandPrimary.withValues(alpha: 0.42)),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-        ),
-      ),
+      child: Text(tr(context, ru: 'Добавить без проверки', zh: '跳过检查并添加')),
     );
   }
 }

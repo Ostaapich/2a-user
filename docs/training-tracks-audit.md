@@ -27,7 +27,6 @@
 | `delivery:1` | `assembly.tab.places` | UI: переход из состава в места внутри того же root modal; проверено пустое состояние мест. |
 | `delivery:2` | `assembly.tab.delivery` | UI: переход из мест во вкладку доставки без закрытия карточки. |
 | `delivery:3` | `assembly.status.details` | UI: prerequisite открывает «Основное», затем доступен конкретный элемент текущего статуса. |
-| `delivery:4` | `assembly.tab.video` | UI: отдельная вкладка зарегистрирована и доступна в открытой сборке. Загрузка/проигрывание видео не проверялись. |
 
 Основные исходники: [карта шагов](../lib/src/features/training/presentation/training_tour_steps.dart), [TracksScreen](../lib/src/features/tracks/presentation/tracks_screen.dart), [compact card](../lib/src/features/tracks/presentation/widgets/client_track_compact_card.dart), [добавление треков](../lib/src/features/tracks/presentation/add_tracks_dialog.dart).
 

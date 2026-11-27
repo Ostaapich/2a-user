@@ -29,10 +29,10 @@ class OtcommerceProductImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => url == null
-      ? const ColoredBox(
-          color: Color(0xFFF2F2F7),
+      ? ColoredBox(
+          color: context.appInset(const Color(0xFFF2F2F7)),
           child: Center(
-            child: Icon(Icons.image_outlined, color: AppColors.textSecondary),
+            child: Icon(Icons.image_outlined, color: context.appSecondaryInk),
           ),
         )
       : OtcommerceCachedImage(url: url!, fit: fit, cacheWidth: cacheWidth);

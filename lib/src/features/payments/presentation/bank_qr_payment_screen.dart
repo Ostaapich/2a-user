@@ -12,7 +12,9 @@ import '../../../core/media/authenticated_media.dart';
 import '../../../core/network/api_config.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/ui/app_toast.dart';
-import '../../../core/ui/sheet_handle.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../../core/ui/app_refresh_indicator.dart';
+import 'cargo_payment_sheet.dart';
 import '../../../core/utils/gallery_image_save_helper.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/bank_qr_payment.dart';
@@ -296,65 +298,55 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomPadding = MediaQuery.paddingOf(context).bottom;
+    final design = CargoDesign(context);
+    final method = widget.selection?.method ?? 'bank_qr';
     final operatorsSleeping = paymentOperatorStatusOrWorking(
       ref.watch(paymentOperatorStatusProvider),
     ).sleeping;
-
-    return SafeArea(
-      top: false,
-      bottom: false,
-      child: Container(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.92,
-        ),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return CargoPaymentSheet(
+      title: method == 'bank_qr'
+          ? tr(context, ru: 'Оплата в рублях', zh: '卢布支付')
+          : invoicePaymentMethodLabel(context, method),
+      summary: Container(
+        decoration: design.box(color: design.inset, radius: 15),
+        constraints: const BoxConstraints(minHeight: 47),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+        child: Row(
+          spacing: 7,
           children: [
-            const SheetHandle(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-              child: _BankQrHeader(
-                invoiceNumber: widget.invoiceNumber,
-                method: widget.selection?.method ?? 'bank_qr',
+            CargoIcon('invoiceReceipt', width: 17, color: design.secondary),
+            Expanded(
+              child: Text(
+                tr(
+                  context,
+                  ru: 'Счёт ${widget.invoiceNumber}',
+                  zh: '账单 ${widget.invoiceNumber}',
+                ),
+                style: design.text(15, FontWeight.w800, lineHeight: 20),
               ),
-            ),
-            Flexible(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: operatorsSleeping && _result == null
-                    ? const PaymentOperatorSleepingNotice()
-                    : _loading
-                    ? const _BankQrLoadingCard()
-                    : _error != null
-                    ? _buildError()
-                    : _buildContent(),
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(16, 10, 16, 12 + bottomPadding),
-              child: operatorsSleeping && _result == null
-                  ? _BankQrSecondaryButton(
-                      label: tr(context, ru: 'Закрыть', zh: '关闭'),
-                      icon: Icons.close_rounded,
-                      onTap: () => Navigator.of(context).pop(false),
-                    )
-                  : _buildFooter(),
             ),
           ],
         ),
       ),
+      footer: operatorsSleeping && _result == null
+          ? _BankQrSecondaryButton(
+              label: tr(context, ru: 'Закрыть', zh: '关闭'),
+              icon: Icons.close_rounded,
+              onTap: () => Navigator.of(context).pop(false),
+            )
+          : _buildFooter(),
+      child: operatorsSleeping && _result == null
+          ? const PaymentOperatorSleepingNotice()
+          : _loading
+          ? const _BankQrLoadingCard()
+          : _error != null
+          ? _buildError()
+          : _buildContent(),
     );
   }
 
   Widget _buildError() {
+    final design = CargoDesign(context);
     return _BankQrSectionCard(
       icon: Icons.error_outline_rounded,
       title: tr(context, ru: 'Оплата недоступна', zh: '支付不可用'),
@@ -364,8 +356,8 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
           Text(
             _error!,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
+            style: TextStyle(
+              color: design.secondary,
               fontFamily: 'Gilroy',
               fontSize: 14,
               height: 1.25,
@@ -384,6 +376,7 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
   }
 
   Widget _buildContent() {
+    final design = CargoDesign(context);
     final res = _result!;
     final selection = widget.selection;
     final wholeYuan =
@@ -434,8 +427,8 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
                 ? '${selection!.amount.toStringAsFixed(foreignDecimals)} ${selection.currency}'
                 : _formatRubKopecks(res.sumKopecks),
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: design.ink,
               fontFamily: 'Gilroy',
               fontSize: 24,
               fontWeight: FontWeight.w900,
@@ -504,8 +497,8 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
                                               zh: '正在加载二维码…',
                                             ),
                                             textAlign: TextAlign.center,
-                                            style: const TextStyle(
-                                              color: AppColors.textSecondary,
+                                            style: TextStyle(
+                                              color: context.appSecondaryInk,
                                               fontSize: 13,
                                             ),
                                           ),
@@ -561,8 +554,8 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
                         : '在银行应用中扫描二维码',
                   ),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: design.secondary,
                     fontFamily: 'Gilroy',
                     fontSize: 12.5,
                     height: 1.2,
@@ -633,8 +626,8 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
                       ? '请附上先前转账的凭证，发送成功后账单将提交给工作人员审核。'
                       : '付款后附上凭证，发送成功后账单将提交给工作人员审核。',
                 ),
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
+                style: TextStyle(
+                  color: design.secondary,
                   fontFamily: 'Gilroy',
                   fontSize: 13,
                   height: 1.28,
@@ -692,6 +685,7 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
   }
 
   Widget _receiptPreview() {
+    final design = CargoDesign(context);
     final bytes = _fileBytes!;
     final isPdf = _fileMime == 'application/pdf';
     return Container(
@@ -727,8 +721,8 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
               _fileName ?? '',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
+              style: TextStyle(
+                color: design.ink,
                 fontFamily: 'Gilroy',
                 fontSize: 13,
                 height: 1.15,
@@ -745,92 +739,7 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
                     _fileMime = null;
                   }),
             icon: const Icon(Icons.close_rounded),
-            color: AppColors.textSecondary,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BankQrHeader extends StatelessWidget {
-  final String invoiceNumber;
-  final String method;
-
-  const _BankQrHeader({required this.invoiceNumber, required this.method});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        gradient: context.brandGradient,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: context.brandPrimary.withValues(alpha: 0.18),
-            blurRadius: 22,
-            spreadRadius: -12,
-            offset: const Offset(0, 12),
-          ),
-        ],
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(17),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
-            ),
-            child: const Icon(
-              Icons.qr_code_2_rounded,
-              color: Colors.white,
-              size: 25,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  method == 'bank_qr'
-                      ? tr(context, ru: 'Оплата в рублях', zh: '卢布支付')
-                      : invoicePaymentMethodLabel(context, method),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontFamily: 'Gilroy',
-                    fontSize: 21,
-                    height: 1.05,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.25,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  tr(
-                    context,
-                    ru: 'Счёт $invoiceNumber',
-                    zh: '账单 $invoiceNumber',
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xE6FFFFFF),
-                    fontFamily: 'Gilroy',
-                    fontSize: 12.8,
-                    height: 1.15,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
+            color: design.secondary,
           ),
         ],
       ),
@@ -848,66 +757,43 @@ class _BankQrLoadingCard extends StatelessWidget {
       title: tr(context, ru: 'Готовим QR', zh: '正在生成二维码'),
       child: const Padding(
         padding: EdgeInsets.symmetric(vertical: 22),
-        child: Center(child: CircularProgressIndicator()),
+        child: Center(child: AppParcelLoadingIndicator()),
       ),
     );
   }
 }
 
 class _BankQrSectionCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final Widget child;
-
   const _BankQrSectionCard({
     required this.icon,
     required this.title,
     required this.child,
   });
 
+  final IconData icon;
+  final String title;
+  final Widget child;
+
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-      ),
+      decoration: design.box(color: design.inset, radius: 13),
+      padding: const EdgeInsets.all(11),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
         children: [
           Row(
+            spacing: 8,
             children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: context.brandPrimary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: context.brandPrimary, size: 17),
-              ),
-              const SizedBox(width: 9),
+              Icon(icon, color: design.secondary, size: 19),
               Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 14.5,
-                    height: 1.05,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.05,
-                  ),
-                ),
+                child: Text(title, style: design.text(16, FontWeight.w800)),
               ),
             ],
           ),
-          const SizedBox(height: 10),
           child,
         ],
       ),
@@ -916,11 +802,6 @@ class _BankQrSectionCard extends StatelessWidget {
 }
 
 class _BankQrPrimaryButton extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final VoidCallback? onTap;
-  final bool isLoading;
-
   const _BankQrPrimaryButton({
     required this.label,
     required this.icon,
@@ -928,125 +809,79 @@ class _BankQrPrimaryButton extends StatelessWidget {
     this.isLoading = false,
   });
 
+  final String label;
+  final IconData icon;
+  final VoidCallback? onTap;
+  final bool isLoading;
+
   @override
   Widget build(BuildContext context) {
-    final enabled = onTap != null && !isLoading;
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: enabled ? onTap : null,
-        borderRadius: BorderRadius.circular(18),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          height: 50,
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            gradient: enabled ? context.brandGradient : null,
-            color: enabled ? null : const Color(0xFFE9ECEF),
-            borderRadius: BorderRadius.circular(18),
-            boxShadow: enabled
-                ? [
-                    BoxShadow(
-                      color: context.brandPrimary.withValues(alpha: 0.18),
-                      blurRadius: 18,
-                      spreadRadius: -10,
-                      offset: const Offset(0, 10),
-                    ),
-                  ]
-                : null,
+    final design = CargoDesign(context);
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton(
+        style: design.filled().copyWith(
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled)
+                ? design.inset
+                : design.accent,
           ),
-          child: isLoading
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation(Colors.white),
-                  ),
-                )
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, color: Colors.white, size: 18),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontFamily: 'Gilroy',
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled)
+                ? design.secondary
+                : design.onAccent,
+          ),
+          textStyle: WidgetStatePropertyAll(
+            design.text(14, FontWeight.w800, lineHeight: 18),
+          ),
         ),
+        onPressed: isLoading ? null : onTap,
+        child: isLoading
+            ? SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: design.secondary,
+                ),
+              )
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 7,
+                children: [
+                  Icon(icon, size: 18),
+                  Flexible(child: Text(label, textAlign: TextAlign.center)),
+                ],
+              ),
       ),
     );
   }
 }
 
 class _BankQrSecondaryButton extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final VoidCallback? onTap;
-
   const _BankQrSecondaryButton({
     required this.label,
     required this.icon,
     required this.onTap,
   });
+  final String label;
+  final IconData icon;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final enabled = onTap != null;
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 140),
-          opacity: enabled ? 1 : 0.52,
-          child: Container(
-            height: 50,
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: context.brandPrimary.withValues(alpha: 0.34),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, color: context.brandPrimary, size: 18),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: context.brandPrimary,
-                      fontFamily: 'Gilroy',
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+    final design = CargoDesign(context);
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton(
+        onPressed: onTap,
+        style: design.outline(radius: 12, height: 48),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 7,
+          children: [
+            Icon(icon, size: 18),
+            Flexible(child: Text(label, textAlign: TextAlign.center)),
+          ],
         ),
       ),
     );

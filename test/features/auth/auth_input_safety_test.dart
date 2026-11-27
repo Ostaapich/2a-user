@@ -50,8 +50,12 @@ void main() {
       pending.remember(Uri.parse('/invoices?invoiceId=2792&clientCode=2A-01'));
       pending.remember(Uri.parse('/splash'));
       pending.remember(Uri.parse('/login'));
-      expect(pending.take(), '/invoices?invoiceId=2792&clientCode=2A-01');
-      expect(pending.take(), isNull);
+      const location = '/invoices?invoiceId=2792&clientCode=2A-01';
+      expect(pending.location, location);
+      pending.didNavigate(Uri.parse('/splash'));
+      expect(pending.location, location);
+      pending.didNavigate(Uri.parse(location));
+      expect(pending.location, isNull);
       for (final value in [
         'https://evil.test/invoices',
         '//evil.test/invoices',
@@ -61,7 +65,7 @@ void main() {
         '/unknown',
       ]) {
         pending.remember(Uri.parse(value));
-        expect(pending.take(), isNull, reason: value);
+        expect(pending.location, isNull, reason: value);
       }
     },
   );

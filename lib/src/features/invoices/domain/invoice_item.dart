@@ -5,6 +5,7 @@ import 'early_payment_benefit.dart';
 
 class InvoiceItem {
   final String id;
+  final bool detailRequired;
   final String invoiceNumber;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -23,6 +24,7 @@ class InvoiceItem {
   final String? calculationMethod;
   final List<PackagingItem> packagings;
   final List<InvoicePackagingUsage> packagingUsage;
+  final List<InvoicePackagingUsage> boxPackagingUsage;
   final List<InvoiceTariffPackagingSurcharge> tariffPackagingSurcharges;
   final double? packagingCostTotal;
   final double? transshipmentCost;
@@ -37,9 +39,11 @@ class InvoiceItem {
   final double? clientCnyRubRate; // курс RMB/₽ для новых счетов
   final double? clientYuanRate; // курс $/¥
   final double? photoReportCoefficient;
+  final int? photoReportPricingVersion;
   final double photoReportCostUsd;
   final List<InvoicePhotoReportCharge> photoReportCharges;
   final int totalTracks;
+  final Set<int> assemblyIds;
   final int tracksWithPhoto;
   final List<String> scalePhotoUrls;
   final List<Box> boxes;
@@ -49,6 +53,8 @@ class InvoiceItem {
   final String? clientCode;
   final double bonusKgApplied;
   final double? clientPricePerKg;
+  final String? clientPriceUnit;
+  final bool clientPriceManualOverride;
   final double? clientPricePerKgWithPhoto;
   final double? insurancePercentClient;
   final double? insuranceCostClient;
@@ -66,6 +72,7 @@ class InvoiceItem {
 
   const InvoiceItem({
     required this.id,
+    this.detailRequired = false,
     required this.invoiceNumber,
     this.createdAt,
     this.updatedAt,
@@ -92,6 +99,7 @@ class InvoiceItem {
     this.shippingCost,
     this.packagings = const [],
     this.packagingUsage = const [],
+    this.boxPackagingUsage = const [],
     this.tariffPackagingSurcharges = const [],
     this.packagingCostTotal,
     this.totalCostUsd = 0,
@@ -101,15 +109,19 @@ class InvoiceItem {
     this.clientCnyRubRate,
     this.clientYuanRate,
     this.photoReportCoefficient,
+    this.photoReportPricingVersion,
     this.photoReportCostUsd = 0,
     this.photoReportCharges = const [],
     this.totalTracks = 0,
+    this.assemblyIds = const {},
     this.tracksWithPhoto = 0,
     this.scalePhotoUrls = const [],
     this.boxes = const [],
     this.clientCode,
     this.bonusKgApplied = 0,
     this.clientPricePerKg,
+    this.clientPriceUnit,
+    this.clientPriceManualOverride = false,
     this.clientPricePerKgWithPhoto,
     this.insurancePercentClient,
     this.insuranceCostClient,
@@ -124,6 +136,23 @@ class InvoiceItem {
     this.earlyPaymentBenefit,
     this.statusHistory = const [],
   });
+
+  double get bonusPricePerKg {
+    final shipping = shippingCost ?? 0;
+    if (weight > 0 && shipping > 0) {
+      final coefficient = photoReportCoefficient ?? 1;
+      final divisor = photoReportPricingVersion == 1 || coefficient <= 0
+          ? 1
+          : coefficient;
+      return shipping / divisor / weight;
+    }
+
+    final price = clientPricePerKg ?? 0;
+    if (clientPriceManualOverride && clientPriceUnit == 'm3') {
+      return weight > 0 ? volume * price / weight : 0;
+    }
+    return price;
+  }
 
   int get billablePlacesCount => placesCount > 0 ? placesCount : 1;
 
@@ -148,6 +177,51 @@ class InvoiceItem {
       packagingUsage.fold(0, (sum, row) => sum + row.effectiveClientTotalCost);
 
   bool get hasDetailedPackagingUsage => packagingUsage.isNotEmpty;
+
+  // Some invoices only store a total per material. Use the per-box prices
+  // when they reconcile with that invoice snapshot.
+  List<InvoicePackagingUsage> get packagingBreakdown {
+    if (boxPackagingUsage.isEmpty || packagingUsage.isEmpty) {
+      return packagingUsage;
+    }
+    (int, String) key(InvoicePackagingUsage row) =>
+        (row.packagingTypeId, row.unitLabel);
+    final assignedKeys = {
+      for (final row in packagingUsage)
+        if (row.boxId != null) key(row),
+    };
+    final totals = <(int, String), List<InvoicePackagingUsage>>{};
+    final byBox = <(int, String), List<InvoicePackagingUsage>>{};
+    for (final row in packagingUsage) {
+      if (row.boxId == null && !assignedKeys.contains(key(row))) {
+        (totals[key(row)] ??= []).add(row);
+      }
+    }
+    for (final row in boxPackagingUsage) {
+      (byBox[key(row)] ??= []).add(row);
+    }
+    (int, int) sums(List<InvoicePackagingUsage> rows) {
+      final quantity = rows.fold(0.0, (sum, row) => sum + row.quantity);
+      final cost = rows.fold(
+        0.0,
+        (sum, row) => sum + row.effectiveClientTotalCost,
+      );
+      return ((quantity * 1000000).round(), (cost * 100).round());
+    }
+
+    final reconciled = {
+      for (final entry in totals.entries)
+        if (byBox[entry.key] case final rows?
+            when sums(rows) == sums(entry.value))
+          entry.key,
+    };
+    return [
+      for (final row in packagingUsage)
+        if (!reconciled.contains(key(row))) row,
+      for (final row in boxPackagingUsage)
+        if (reconciled.contains(key(row))) row,
+    ];
+  }
 
   String get packagingNames => packagings
       .map((packaging) => packaging.name.trim())
@@ -297,6 +371,13 @@ class InvoiceItem {
         : <InvoiceTariffPackagingSurcharge>[];
 
     int totalTracks = 0;
+    final assemblyIds = <int>{};
+    void addAssemblyId(Object? value) {
+      final id = int.tryParse(value?.toString() ?? '');
+      if (id != null && id > 0) assemblyIds.add(id);
+    }
+
+    addAssemblyId(json['assemblyId']);
     int tracksWithPhoto = 0;
     final invoiceBoxIds = <int>{};
     final fallbackBoxNumber = int.tryParse(invoiceNumber.split('-').last);
@@ -315,6 +396,7 @@ class InvoiceItem {
 
     final List<String> scalePhotoUrls = [];
     final List<Box> invoiceBoxes = [];
+    final boxPackagingUsage = <InvoicePackagingUsage>[];
     final seenScalePhotoUrls = <String>{};
 
     void addScalePhoto(dynamic rawPhoto) {
@@ -333,11 +415,41 @@ class InvoiceItem {
 
     addScalePhotos(json['scalePhotos']);
 
+    void addBox(Map rawBox) {
+      final box = Box.fromJson(Map<String, dynamic>.from(rawBox));
+      invoiceBoxes.add(box);
+      addScalePhotos(rawBox['scalePhotos']);
+      if (rawBox['packagingUsages'] case final List rows) {
+        for (final rawRow in rows.whereType<Map>()) {
+          if (rawRow['clientUnitCost'] == null) continue;
+          final row = InvoicePackagingUsage.fromJson({
+            ...Map<String, dynamic>.from(rawRow),
+            'boxId': box.id,
+          });
+          if (row.packagingTypeId > 0 && row.quantity > 0) {
+            boxPackagingUsage.add(row);
+          }
+        }
+      }
+    }
+
+    final linkedBoxes = json['linkedBoxes'];
+    if (linkedBoxes is List) {
+      for (final rawBox in linkedBoxes.whereType<Map>()) {
+        if (int.tryParse(rawBox['id']?.toString() ?? '') == null) continue;
+        addBox(rawBox);
+        addAssemblyId(rawBox['assemblyId']);
+      }
+    }
+
     final assembly = json['assembly'] as Map<String, dynamic>?;
     if (assembly != null) {
+      addAssemblyId(assembly['id']);
       addScalePhotos(assembly['scalePhotos']);
 
-      final boxes = assembly['boxes'] as List? ?? [];
+      final boxes = invoiceBoxes.isEmpty
+          ? assembly['boxes'] as List? ?? []
+          : const [];
       for (final rawBox in boxes) {
         if (rawBox is! Map) continue;
         final boxId = int.tryParse(rawBox['id']?.toString() ?? '');
@@ -348,8 +460,7 @@ class InvoiceItem {
         if (!belongsToInvoice) {
           continue;
         }
-        invoiceBoxes.add(Box.fromJson(Map<String, dynamic>.from(rawBox)));
-        addScalePhotos(rawBox['scalePhotos']);
+        addBox(rawBox);
       }
 
       final tracks = assembly['tracks'] as List? ?? [];
@@ -370,6 +481,7 @@ class InvoiceItem {
 
     return InvoiceItem(
       id: json['id'].toString(),
+      detailRequired: json['projection'] == 'client_list',
       invoiceNumber: invoiceNumber,
       createdAt: createdAt,
       updatedAt: updatedAt,
@@ -406,6 +518,7 @@ class InvoiceItem {
           : null,
       packagings: packagings,
       packagingUsage: packagingUsage,
+      boxPackagingUsage: boxPackagingUsage,
       tariffPackagingSurcharges: tariffPackagingSurcharges,
       packagingCostTotal: _parseDouble(
         json['packagingCost'],
@@ -431,15 +544,21 @@ class InvoiceItem {
             ),
           )
           .toList(),
+      photoReportPricingVersion: int.tryParse(
+        '${json['photoReportPricingVersion']}',
+      ),
       photoReportCoefficient: _parseDouble(
         json['photoReportCoefficient'],
       ).let((v) => v > 0 ? v : null),
       totalTracks: totalTracks,
+      assemblyIds: Set.unmodifiable(assemblyIds),
       tracksWithPhoto: tracksWithPhoto,
       scalePhotoUrls: scalePhotoUrls,
       boxes: invoiceBoxes,
       clientCode: clientCode,
       bonusKgApplied: _parseDouble(json['bonusKgApplied']),
+      clientPriceUnit: json['clientPriceUnit'] as String?,
+      clientPriceManualOverride: json['clientPriceManualOverride'] == true,
       clientPricePerKg: json['clientPricePerKg'] != null
           ? _parseDouble(json['clientPricePerKg']).let((v) => v > 0 ? v : null)
           : null,
@@ -555,7 +674,9 @@ class PackagingItem {
 class InvoicePackagingUsage {
   final String id;
   final int packagingTypeId;
+  final int? boxId;
   final String name;
+  final String? nameZh;
   final String kind;
   final String? source;
   final double quantity;
@@ -566,7 +687,9 @@ class InvoicePackagingUsage {
   const InvoicePackagingUsage({
     required this.id,
     required this.packagingTypeId,
+    this.boxId,
     required this.name,
+    this.nameZh,
     this.kind = 'primary',
     this.source,
     this.quantity = 0,
@@ -579,10 +702,12 @@ class InvoicePackagingUsage {
     return InvoicePackagingUsage(
       id: json['id']?.toString() ?? '',
       packagingTypeId: _parseInt(json['packagingTypeId']),
+      boxId: int.tryParse(json['boxId']?.toString() ?? ''),
       name:
           json['packagingNameRu'] as String? ??
           json['packagingName'] as String? ??
           'Упаковка',
+      nameZh: json['packagingNameZh'] as String?,
       kind: json['kind']?.toString() ?? 'primary',
       source: json['source']?.toString(),
       quantity: _parseDouble(json['quantity']),
@@ -599,11 +724,19 @@ class InvoicePackagingUsage {
     return clientUnitCost * quantity;
   }
 
-  String quantityDisplay() {
+  String displayName({required bool chinese}) =>
+      chinese && nameZh?.trim().isNotEmpty == true ? nameZh! : name;
+
+  String quantityDisplay({bool chinese = false}) {
     final value = quantity == quantity.roundToDouble()
         ? quantity.toInt().toString()
         : quantity.toStringAsFixed(2);
-    return '$value $unitLabel';
+    final unit = switch ((chinese, unitLabel)) {
+      (true, 'шт.') => '件',
+      (true, 'м') => '米',
+      _ => unitLabel,
+    };
+    return '$value $unit';
   }
 
   static double _parseDouble(dynamic value) {

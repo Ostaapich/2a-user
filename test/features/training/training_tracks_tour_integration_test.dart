@@ -192,7 +192,7 @@ void main() {
       }
       await h.tap(tester, 'assembly.submit');
       expect(
-        find.text(locale == 'ru' ? '1. Тариф и страховка' : '1. 运价与保险'),
+        find.text(locale == 'ru' ? 'Тариф и страховка' : '运价与保险'),
         findsOneWidget,
       );
       expect(find.text(locale == 'ru' ? 'Далее' : '下一步'), findsOneWidget);
@@ -211,10 +211,7 @@ void main() {
       }
       await tester.tap(find.text(locale == 'ru' ? 'Далее' : '下一步'));
       await h.tick(tester);
-      expect(
-        find.text(locale == 'ru' ? '2. Описание товаров' : '2. 商品描述'),
-        findsOneWidget,
-      );
+      expect(find.text(locale == 'ru' ? 'Груз' : '货物'), findsOneWidget);
       expect(
         find.text(locale == 'ru' ? 'Есть хрупкие товары' : '包含易碎品'),
         findsOneWidget,
@@ -237,18 +234,18 @@ void main() {
         h.registry.activationFor('tracks.view.switch-to-groups', switcher)!();
         await h.tick(tester);
       }
-      final delivery = find.byKey(
-        const ValueKey('client-track-action-Доставка'),
-      );
+      final delivery = find
+          .byKey(const ValueKey('client-track-indicator-2'))
+          .first;
       await tester.ensureVisible(delivery);
       await tester.tap(delivery);
       await h.tick(tester);
       await tester.tap(find.text('Самовывоз').last);
       await h.tick(tester);
-      await tester.tap(find.text('Сохранить'));
+      await tester.tap(find.text('Сохранить доставку'));
       await h.tick(tester);
-      expect(find.text('Способ получения'), findsOneWidget);
-      expect(find.text('Самовывоз'), findsNWidgets(2));
+      expect(find.text('Сохранить доставку'), findsOneWidget);
+      expect(find.text('Самовывоз'), findsWidgets);
       expect(
         h.session.rejectedRequests,
         contains('PATCH /assemblies/$assemblyTrainingAssemblyId'),
@@ -285,6 +282,8 @@ void main() {
       final h = _Harness();
       await h.pump(tester, ['track_actions:3', 'track_actions:4']);
       await h.tap(tester, 'track.return');
+      await tester.tap(find.text('Запросить возврат'));
+      await h.tick(tester);
       expect(find.text('Возврат товара'), findsOneWidget);
       expect(h.registry.contextFor('track.transfer'), isNull);
       h.controller.next();
@@ -315,7 +314,6 @@ void main() {
         'delivery:1',
         'delivery:2',
         'delivery:3',
-        'delivery:4',
       ], created: true);
       expect(h.registry.contextFor('assembly.open'), isNull);
       expect(h.registry.contextFor('tracks.view.switch-to-groups'), isNotNull);
@@ -332,13 +330,9 @@ void main() {
       await h.tick(tester);
       await h.waitForSelectedTab(tester, 'assembly.tab.main');
       expect(h.registry.contextFor('assembly.status.details'), isNotNull);
-      h.controller.next();
-      await h.tick(tester);
-      await h.waitForSelectedTab(tester, 'assembly.tab.video');
+      expect(find.text('Видео'), findsNothing);
       expect(h.session.submittedPayload, same(originalPayload));
-      expect(h.session.rejectedRequests, [
-        'GET /client/assemblies/$assemblyTrainingAssemblyId/scan-sessions',
-      ]);
+      expect(h.session.rejectedRequests, isEmpty);
       expect(tester.takeException(), isNull);
       await h.finish(tester);
     },

@@ -60,7 +60,7 @@ class PixsoTopMenuSurface extends StatelessWidget {
           filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.86),
+              color: context.appSurface(Colors.white).withValues(alpha: 0.86),
               borderRadius: BorderRadius.circular(effectiveRadius),
               border: Border.all(color: Colors.white.withValues(alpha: 0.72)),
               gradient: LinearGradient(

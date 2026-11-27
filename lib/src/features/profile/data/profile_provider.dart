@@ -4,10 +4,12 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/ui/agent_palette.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/logging/client_log_service.dart';
 import '../../../core/network/api_client.dart';
+import '../../auth/data/auth_provider.dart';
 
 const _kClientProfileCacheKey = 'client_profile_cache_v1';
 
@@ -130,6 +132,8 @@ class AgentInfo {
   final String? phone;
   final String? colorPrimary;
   final String? colorSecondary;
+  final int? clientThemePreset;
+  final bool hasClientThemePreset;
   final String? logoUrl;
   final String? homeBannerImageUrl;
   final String? homeBannerEyebrow;
@@ -152,6 +156,8 @@ class AgentInfo {
     this.phone,
     this.colorPrimary,
     this.colorSecondary,
+    this.clientThemePreset,
+    this.hasClientThemePreset = false,
     this.logoUrl,
     this.homeBannerImageUrl,
     this.homeBannerEyebrow,
@@ -176,6 +182,8 @@ class AgentInfo {
       phone: json['phone'] as String?,
       colorPrimary: json['colorPrimary'] as String?,
       colorSecondary: json['colorSecondary'] as String?,
+      clientThemePreset: AgentPalette.parsePreset(json['clientThemePreset']),
+      hasClientThemePreset: json.containsKey('clientThemePreset'),
       logoUrl: json['logoUrl'] as String?,
       homeBannerImageUrl: json['homeBannerImageUrl'] as String?,
       homeBannerEyebrow: json['homeBannerEyebrow'] as String?,
@@ -273,25 +281,53 @@ class ClientStats {
 
 /// Провайдер для получения профиля клиента
 final clientProfileProvider = FutureProvider<ClientProfile?>((ref) async {
+  final clientId = ref.watch(
+    authProvider.select((state) => state.isLoggedIn ? state.clientId : null),
+  );
+  if (clientId == null) return null;
+  final auth = ref.read(authProvider.notifier);
+  final generation = auth.clientSessionGeneration;
+  bool isCurrent() =>
+      ref.mounted && auth.isCurrentClientSession(clientId, generation);
   final apiClient = ref.read(apiClientProvider);
 
   // Проверяем, есть ли токен перед запросом (используем async версию для корректной работы после hot restart)
   final hasToken = await apiClient.hasTokenAsync();
-  if (!hasToken) {
+  if (!isCurrent() || !hasToken) {
     debugPrint('🔐 No auth token, skipping profile request');
     return null;
   }
 
-  final cachedProfile = await _readCachedClientProfile();
-  if (cachedProfile != null) {
-    unawaited(_refreshCachedClientProfile(apiClient));
+  final cachedProfile = await _readCachedClientProfile(clientId);
+  if (!isCurrent()) return null;
+  if (cachedProfile != null && !ref.isRefresh) {
+    unawaited(
+      _refreshCachedClientProfile(
+        apiClient,
+        clientId: clientId,
+        isCurrent: isCurrent,
+        onChanged: (profile) {
+          final cachedAgent = cachedProfile.agent;
+          final agent = profile.agent;
+          if (isCurrent() &&
+              (agent?.id != cachedAgent?.id ||
+                  agent?.clientThemePreset != cachedAgent?.clientThemePreset ||
+                  agent?.hasClientThemePreset !=
+                      cachedAgent?.hasClientThemePreset)) {
+            ref.invalidateSelf();
+          }
+        },
+      ),
+    );
     return cachedProfile;
   }
 
   try {
-    final freshProfile = await _fetchAndCacheClientProfile(apiClient);
-    if (freshProfile != null) return freshProfile;
-    return null;
+    return await _fetchAndCacheClientProfile(
+      apiClient,
+      clientId: clientId,
+      isCurrent: isCurrent,
+    );
   } on DioException catch (e) {
     debugPrint('Error loading client profile: $e');
     ClientLogService.instance.add(
@@ -300,13 +336,24 @@ final clientProfileProvider = FutureProvider<ClientProfile?>((ref) async {
       message: 'Не удалось загрузить профиль клиента',
       data: {'dioType': e.type.name, 'error': e.toString()},
     );
-    return _readCachedClientProfile();
+    final fallback = await _readCachedClientProfile(clientId);
+    return isCurrent() ? fallback : null;
   }
 });
 
-Future<void> _refreshCachedClientProfile(ApiClient apiClient) async {
+Future<void> _refreshCachedClientProfile(
+  ApiClient apiClient, {
+  required int clientId,
+  required bool Function() isCurrent,
+  required void Function(ClientProfile) onChanged,
+}) async {
   try {
-    await _fetchAndCacheClientProfile(apiClient);
+    final profile = await _fetchAndCacheClientProfile(
+      apiClient,
+      clientId: clientId,
+      isCurrent: isCurrent,
+    );
+    if (profile != null) onChanged(profile);
   } on DioException catch (e) {
     debugPrint('Background client profile refresh failed: $e');
   } catch (e, stackTrace) {
@@ -338,21 +385,32 @@ Future<void> clearCachedClientProfile() async {
   }
 }
 
-Future<ClientProfile?> _fetchAndCacheClientProfile(ApiClient apiClient) async {
+Future<ClientProfile?> _fetchAndCacheClientProfile(
+  ApiClient apiClient, {
+  required int clientId,
+  required bool Function() isCurrent,
+}) async {
   final response = await apiClient.get('/client/profile');
-  if (response.statusCode != 200 || response.data == null) return null;
+  if (!isCurrent() || response.statusCode != 200 || response.data == null) {
+    return null;
+  }
 
   final data = response.data as Map<String, dynamic>;
   final profileData = data['data'] as Map<String, dynamic>?;
-  if (profileData == null) return null;
+  if (profileData == null || profileData['id'] != clientId) return null;
 
-  unawaited(_cacheClientProfile(profileData));
-  return ClientProfile.fromJson(profileData);
+  final profile = ClientProfile.fromJson(profileData);
+  await _cacheClientProfile(profileData, isCurrent: isCurrent);
+  return isCurrent() ? profile : null;
 }
 
-Future<void> _cacheClientProfile(Map<String, dynamic> profileData) async {
+Future<void> _cacheClientProfile(
+  Map<String, dynamic> profileData, {
+  bool Function()? isCurrent,
+}) async {
   try {
     final prefs = await SharedPreferences.getInstance();
+    if (isCurrent != null && !isCurrent()) return;
     await prefs.setString(_kClientProfileCacheKey, jsonEncode(profileData));
   } catch (error, stackTrace) {
     ClientLogService.instance.error(
@@ -363,13 +421,13 @@ Future<void> _cacheClientProfile(Map<String, dynamic> profileData) async {
   }
 }
 
-Future<ClientProfile?> _readCachedClientProfile() async {
+Future<ClientProfile?> _readCachedClientProfile(int clientId) async {
   try {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_kClientProfileCacheKey);
     if (raw == null || raw.isEmpty) return null;
     final json = jsonDecode(raw);
-    if (json is! Map<String, dynamic>) return null;
+    if (json is! Map<String, dynamic> || json['id'] != clientId) return null;
     ClientLogService.instance.add(
       type: 'client_profile_cache_hit',
       level: 'info',

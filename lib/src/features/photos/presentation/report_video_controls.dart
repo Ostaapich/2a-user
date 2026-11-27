@@ -3,17 +3,25 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
+import 'photo_design.dart';
 
 class ReportVideoControls extends StatefulWidget {
   const ReportVideoControls({
     super.key,
     required this.controller,
     this.active = true,
+    this.compact = false,
+    this.expanded = false,
+    this.onToggleFullscreen,
   });
 
   final VideoPlayerController controller;
   final bool active;
+  final bool compact;
+  final bool expanded;
+  final VoidCallback? onToggleFullscreen;
 
   @override
   State<ReportVideoControls> createState() => _ReportVideoControlsState();
@@ -24,6 +32,7 @@ class _ReportVideoControlsState extends State<ReportVideoControls> {
   bool _resumeAfterSeek = false;
   bool _seeking = false;
   bool _failed = false;
+  double _unmutedVolume = 1;
 
   @override
   void didUpdateWidget(covariant ReportVideoControls oldWidget) {
@@ -46,8 +55,24 @@ class _ReportVideoControlsState extends State<ReportVideoControls> {
 
   String _time(Duration duration) {
     final seconds = duration.inSeconds.clamp(0, 999999);
-    final minutes = (seconds ~/ 60).toString().padLeft(2, '0');
+    final minutes = (seconds ~/ 60).toString().padLeft(
+      widget.compact ? 1 : 2,
+      '0',
+    );
     return '$minutes:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _toggleMute() async {
+    final controller = widget.controller;
+    final volume = controller.value.volume;
+    if (volume > 0) _unmutedVolume = volume;
+    try {
+      await controller.setVolume(volume > 0 ? 0 : _unmutedVolume);
+    } catch (_) {
+      if (mounted && controller == widget.controller) {
+        setState(() => _failed = true);
+      }
+    }
   }
 
   Future<void> _seek(Duration target, {bool resume = false}) async {
@@ -116,6 +141,33 @@ class _ReportVideoControlsState extends State<ReportVideoControls> {
                 : end,
           )
           .clamp(0.0, total);
+      final slider = Slider(
+        value: position,
+        secondaryTrackValue: bufferedEnd,
+        secondaryActiveColor: Colors.white54,
+        max: total > 0 ? total : 1,
+        activeColor: Colors.white,
+        inactiveColor: Colors.white.withValues(alpha: .4),
+        semanticFormatterCallback: (ms) =>
+            _time(Duration(milliseconds: ms.round())),
+        onChangeStart: enabled
+            ? (ms) {
+                _resumeAfterSeek = value.isPlaying;
+                unawaited(_pauseForSeek());
+                setState(() => _dragPosition = ms);
+              }
+            : null,
+        onChanged: enabled ? (ms) => setState(() => _dragPosition = ms) : null,
+        onChangeEnd: enabled
+            ? (ms) => unawaited(
+                _seek(
+                  Duration(milliseconds: ms.round()),
+                  resume: _resumeAfterSeek,
+                ),
+              )
+            : null,
+      );
+      if (widget.compact) return _compact(context, value, position, slider);
       return DecoratedBox(
         decoration: BoxDecoration(
           color: Colors.black.withValues(alpha: 0.65),
@@ -178,35 +230,7 @@ class _ReportVideoControlsState extends State<ReportVideoControls> {
                   const SizedBox(width: 8),
                 ],
               ),
-              Slider(
-                value: position,
-                secondaryTrackValue: bufferedEnd,
-                secondaryActiveColor: Colors.white54,
-                max: total > 0 ? total : 1,
-                activeColor: Colors.white,
-                inactiveColor: Colors.white30,
-                semanticFormatterCallback: (ms) =>
-                    _time(Duration(milliseconds: ms.round())),
-                onChangeStart: enabled
-                    ? (ms) {
-                        _resumeAfterSeek = value.isPlaying;
-                        // Stop position ticks from moving the thumb under the finger.
-                        unawaited(_pauseForSeek());
-                        setState(() => _dragPosition = ms);
-                      }
-                    : null,
-                onChanged: enabled
-                    ? (ms) => setState(() => _dragPosition = ms)
-                    : null,
-                onChangeEnd: enabled
-                    ? (ms) => unawaited(
-                        _seek(
-                          Duration(milliseconds: ms.round()),
-                          resume: _resumeAfterSeek,
-                        ),
-                      )
-                    : null,
-              ),
+              slider,
               if (_failed || value.hasError)
                 Text(
                   tr(
@@ -222,4 +246,107 @@ class _ReportVideoControlsState extends State<ReportVideoControls> {
       );
     },
   );
+
+  Widget _compact(
+    BuildContext context,
+    VideoPlayerValue value,
+    double position,
+    Slider slider,
+  ) {
+    final design = CargoDesign(context);
+    final muted = value.volume == 0;
+    final timeStyle = design.text(
+      12,
+      FontWeight.w700,
+      color: Colors.white,
+      lineHeight: 16,
+    );
+    final iconStyle = IconButton.styleFrom(
+      fixedSize: const Size(27, 44),
+      minimumSize: const Size(27, 44),
+      padding: EdgeInsets.zero,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      foregroundColor: Colors.white,
+    );
+    return Material(
+      color: photoOverlayInk.withValues(alpha: .88),
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(9, 0, 5, 0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 48,
+              child: Row(
+                children: [
+                  Text(
+                    _time(Duration(milliseconds: position.round())),
+                    style: timeStyle,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: 4,
+                        trackShape: const RoundedRectSliderTrackShape(),
+                        thumbShape: RoundSliderThumbShape(
+                          enabledThumbRadius: position == 0 ? 0 : 3,
+                        ),
+                        overlayShape: SliderComponentShape.noOverlay,
+                        padding: EdgeInsets.zero,
+                      ),
+                      child: slider,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(_time(value.duration), style: timeStyle),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: muted
+                        ? tr(context, ru: 'Включить звук', zh: '开启声音')
+                        : tr(context, ru: 'Выключить звук', zh: '静音'),
+                    style: iconStyle,
+                    onPressed: widget.active ? _toggleMute : null,
+                    icon: muted
+                        ? const Icon(Icons.volume_off_outlined, size: 19)
+                        : const PhotoDesignIcon('volume', color: Colors.white),
+                  ),
+                  IconButton(
+                    tooltip: widget.expanded
+                        ? tr(
+                            context,
+                            ru: 'Выйти из полноэкранного режима',
+                            zh: '退出全屏',
+                          )
+                        : tr(context, ru: 'На весь экран', zh: '全屏'),
+                    style: iconStyle,
+                    onPressed: widget.active ? widget.onToggleFullscreen : null,
+                    icon: widget.expanded
+                        ? const Icon(Icons.fullscreen_exit, size: 19)
+                        : const PhotoDesignIcon(
+                            'fullscreen',
+                            color: Colors.white,
+                          ),
+                  ),
+                ],
+              ),
+            ),
+            if (_failed || value.hasError)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  tr(
+                    context,
+                    ru: 'Не удалось воспроизвести видео',
+                    zh: '无法播放视频',
+                  ),
+                  style: timeStyle,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }

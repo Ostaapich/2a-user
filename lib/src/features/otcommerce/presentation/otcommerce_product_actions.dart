@@ -36,7 +36,7 @@ class OtcommerceGalleryActions extends StatelessWidget {
         alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.appSurface(Colors.white),
           borderRadius: BorderRadius.circular(16),
         ),
         child: Text(
@@ -51,7 +51,7 @@ class OtcommerceGalleryActions extends StatelessWidget {
           onPressed: onFavorite,
           icon: Icon(
             favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-            color: context.brandPrimary,
+            color: context.brandInk,
           ),
         ),
       ),
@@ -123,7 +123,7 @@ class OtcommerceProductPurchaseBar extends StatelessWidget {
           style: TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.w800,
-            color: context.brandPrimary,
+            color: context.brandInk,
           ),
         ),
         if (details.isNotEmpty) ...[
@@ -133,10 +133,7 @@ class OtcommerceProductPurchaseBar extends StatelessWidget {
             key: const ValueKey('purchase-stock-minimum'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 12,
-              color: AppColors.textSecondary,
-            ),
+            style: TextStyle(fontSize: 12, color: context.appSecondaryInk),
           ),
         ],
       ],
@@ -215,7 +212,7 @@ class OtcommerceProductSales extends StatelessWidget {
                 ? '近30天销量：${product.salesCount}'
                 : '销量：${product.salesCount}',
           ),
-          style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+          style: TextStyle(color: context.appSecondaryInk, fontSize: 12),
         );
 }
 
@@ -259,8 +256,8 @@ class OtcommerceProductPriceBlock extends StatelessWidget {
                 product.listPriceCny! > product.priceCny!)
               Text(
                 otcommercePrice(context, product.listPriceCny),
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
+                style: TextStyle(
+                  color: context.appSecondaryInk,
                   fontSize: 15,
                   decoration: TextDecoration.lineThrough,
                 ),
@@ -282,10 +279,7 @@ class OtcommerceProductPriceBlock extends StatelessWidget {
                         ru: 'Комиссия $percent% · ${otcommerceRubles(quote.commissionRub)}${quantity > 1 ? ' за $quantity шт.' : ''}',
                         zh: '服务费 $percent% · ${otcommerceRubles(quote.commissionRub)}${quantity > 1 ? '（$quantity 件）' : ''}',
                       ),
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                ),
+                style: TextStyle(fontSize: 12, color: context.appSecondaryInk),
               )
             else
               OtcommerceCommissionBreakdown(
@@ -302,10 +296,7 @@ class OtcommerceProductPriceBlock extends StatelessWidget {
                   ru: 'Заказ от ${product.minOrderQuantity} шт.',
                   zh: '${product.minOrderQuantity} 件起订',
                 ),
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                ),
+                style: TextStyle(fontSize: 12, color: context.appSecondaryInk),
               ),
           ],
         ),

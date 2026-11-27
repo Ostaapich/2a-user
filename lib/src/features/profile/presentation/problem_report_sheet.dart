@@ -49,7 +49,7 @@ void _showProblemReportSnackBar(
             Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.2),
+                color: context.appSurface(Colors.white).withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Icon(
@@ -190,7 +190,7 @@ class _ProblemReportSheetState extends State<_ProblemReportSheet> {
         child: Container(
           constraints: BoxConstraints(maxHeight: mediaQuery.size.height * 0.86),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.appSurface(Colors.white),
             borderRadius: BorderRadius.circular(24),
             boxShadow: const [
               BoxShadow(
@@ -213,10 +213,10 @@ class _ProblemReportSheetState extends State<_ProblemReportSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text(
+                      Text(
                         'Сообщить о проблеме',
                         style: TextStyle(
-                          color: AppColors.textPrimary,
+                          color: context.appInk,
                           fontFamily: 'Gilroy',
                           fontSize: 22,
                           height: 1.05,

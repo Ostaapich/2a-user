@@ -198,7 +198,7 @@ void main() {
   );
 
   testWidgets(
-    'localized tour covers 54 unique steps and 18 registered routes',
+    'localized tour covers 53 unique steps and 18 registered routes',
     (tester) async {
       const routes = {
         '/',
@@ -244,9 +244,9 @@ void main() {
         final context = tester.element(find.byType(Scaffold));
         final tour = trainingTourSteps(context);
         final lessons = trainingLessons(context);
-        expect(tour, hasLength(54));
+        expect(tour, hasLength(53));
         expect(tour.any((step) => step.targetId == 'menu.report'), isFalse);
-        expect(tour.map((step) => step.id).toSet(), hasLength(54));
+        expect(tour.map((step) => step.id).toSet(), hasLength(53));
         expect(tour.map((step) => step.route).toSet(), routes);
         expect(tour.map((step) => step.lessonId).toSet(), hasLength(12));
         for (final step in tour) {

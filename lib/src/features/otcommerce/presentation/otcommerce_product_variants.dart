@@ -134,7 +134,7 @@ class OtcommerceProductModels extends StatelessWidget {
                         border: Border.all(
                           color: selected
                               ? context.brandPrimary
-                              : const Color(0xFFE3E7EE),
+                              : context.appBorder(const Color(0xFFE3E7EE)),
                         ),
                       ),
                       child: Column(
@@ -174,7 +174,7 @@ class OtcommerceProductModels extends StatelessWidget {
                             ),
                             maxLines: 1,
                             style: TextStyle(
-                              color: context.brandPrimary,
+                              color: context.brandInk,
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                             ),
@@ -359,7 +359,7 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                 width: 36,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE3E7EE),
+                  color: context.appBorder(const Color(0xFFE3E7EE)),
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),
@@ -417,7 +417,7 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
-                          color: context.brandPrimary,
+                          color: context.brandInk,
                         ),
                       ),
                     ],
@@ -440,9 +440,9 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                             ru: 'Для нового варианта выберите остальные характеристики',
                             zh: '请为新款式重新选择其他规格',
                           ),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: AppColors.textSecondary,
+                            color: context.appSecondaryInk,
                           ),
                         ),
                       ),
@@ -484,7 +484,9 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                                         ? context.brandPrimary.withValues(
                                             alpha: .08,
                                           )
-                                        : const Color(0xFFF8FAFC),
+                                        : context.appInset(
+                                            const Color(0xFFF8FAFC),
+                                          ),
                                     borderRadius: BorderRadius.circular(12),
                                     clipBehavior: Clip.antiAlias,
                                     child: Semantics(
@@ -514,7 +516,9 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                                                           .propertyId] ==
                                                       values[index].valueId
                                                   ? context.brandPrimary
-                                                  : const Color(0xFFE3E7EE),
+                                                  : context.appBorder(
+                                                      const Color(0xFFE3E7EE),
+                                                    ),
                                             ),
                                           ),
                                           child: Column(
@@ -542,7 +546,10 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                                                           top: 0,
                                                           left: 0,
                                                           child: Material(
-                                                            color: Colors.white
+                                                            color: context
+                                                                .appSurface(
+                                                                  Colors.white,
+                                                                )
                                                                 .withValues(
                                                                   alpha: .94,
                                                                 ),
@@ -709,7 +716,7 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                           ru: 'Доступно: $stock шт.',
                           zh: '库存：$stock 件',
                         ),
-                        style: const TextStyle(color: AppColors.textSecondary),
+                        style: TextStyle(color: context.appSecondaryInk),
                       ),
                     const SizedBox(height: 16),
                   ],
@@ -732,9 +739,9 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                           ru: 'Цена или наличие пока недоступны',
                           zh: '价格或库存暂不可用',
                         ),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: AppColors.textSecondary,
+                    color: context.appSecondaryInk,
                   ),
                 ),
               ),

@@ -102,6 +102,22 @@ class SpV2Repository {
     return SpV2Purchase.fromJson(response.data as Map<String, dynamic>);
   }
 
+  Future<void> updatePurchaseDates(
+    int id, {
+    required DateTime startedAt,
+    required DateTime? plannedCompletionAt,
+  }) async {
+    await _apiClient.patch(
+      '/client/sp-v2/purchases/$id',
+      data: {
+        'startedAt': spDateOnly(startedAt),
+        'plannedCompletionAt': plannedCompletionAt == null
+            ? null
+            : spDateOnly(plannedCompletionAt),
+      },
+    );
+  }
+
   Future<SpV2Purchase> updatePurchaseLifecycle(
     int id, {
     required String title,

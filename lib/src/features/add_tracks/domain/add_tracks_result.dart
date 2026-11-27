@@ -8,6 +8,11 @@ class AddTracksResult {
 class SkippedTrack {
   final String code;
   final String reason;
+  final String? reasonCode;
 
-  const SkippedTrack({required this.code, required this.reason});
+  const SkippedTrack({
+    required this.code,
+    required this.reason,
+    this.reasonCode,
+  });
 }

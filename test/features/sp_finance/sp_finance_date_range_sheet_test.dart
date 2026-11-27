@@ -43,6 +43,9 @@ void main() {
     expect(find.text('Дата окончания'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
+    await tester.ensureVisible(find.text('10'));
+    await tester.pumpAndSettle();
+    expect(find.text('10').hitTestable(), findsOneWidget);
     await tester.tap(find.text('10'));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.ensureVisible(find.text('15'));

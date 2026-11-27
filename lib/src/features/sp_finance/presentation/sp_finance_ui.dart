@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -5,7 +7,9 @@ import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_input_decoration.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
-import '../../../core/ui/sheet_handle.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../../core/utils/locale_text.dart';
+import '../../purchase_blanks/presentation/procurement_ui.dart';
 
 class SpFinanceHeaderActionButton extends StatelessWidget {
   final VoidCallback? onTap;
@@ -23,31 +27,18 @@ class SpFinanceHeaderActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     final button = Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
+      color: design.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: design.border),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: buttonKey,
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          width: 46,
-          height: 44,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 18,
-                spreadRadius: -12,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          alignment: Alignment.center,
-          child: child,
-        ),
+        child: SizedBox.square(dimension: 44, child: Center(child: child)),
       ),
     );
 
@@ -61,18 +52,27 @@ Future<T?> showSpFinanceModalSheet<T>({
   required WidgetBuilder builder,
   bool isDismissible = true,
   bool enableDrag = true,
-}) {
-  return showBlurredModalBottomSheet<T>(
+  bool waitForExit = false,
+}) async {
+  Future<T?>? transition;
+  final result = await showBlurredModalBottomSheet<T>(
     context: context,
     useRootNavigator: true,
     useSafeArea: true,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.22),
+    barrierColor: const Color(0x54171611),
+    backdropBlurSigma: 4,
+    mobileBorderRadius: const BorderRadius.vertical(top: Radius.circular(29)),
     isDismissible: isDismissible,
     enableDrag: enableDrag,
-    builder: builder,
+    builder: (sheet) {
+      if (waitForExit) transition ??= ModalRoute.of<T>(sheet)?.completed;
+      return builder(sheet);
+    },
   );
+  if (transition != null) await transition;
+  return result;
 }
 
 Future<bool?> showSpFinanceConfirmationSheet({
@@ -84,64 +84,14 @@ Future<bool?> showSpFinanceConfirmationSheet({
   IconData icon = Icons.help_outline_rounded,
   bool destructive = false,
 }) {
-  return showSpFinanceModalSheet<bool>(
-    context: context,
-    builder: (sheetContext) {
-      final confirmColor = destructive
-          ? const Color(0xFFE5484D)
-          : sheetContext.brandPrimary;
-
-      return SpFinanceModalSurface(
-        key: const ValueKey('sp-finance-modal-surface'),
-        icon: icon,
-        title: title,
-        subtitle: message,
-        body: const SizedBox.shrink(),
-        footer: Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => Navigator.of(sheetContext).pop(false),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  foregroundColor: AppColors.textPrimary,
-                  side: const BorderSide(color: Color(0xFFE1E5ED)),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  textStyle: const TextStyle(
-                    fontFamily: 'Gilroy',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                child: Text(cancelLabel),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FilledButton(
-                onPressed: () => Navigator.of(sheetContext).pop(true),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  backgroundColor: confirmColor,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  textStyle: const TextStyle(
-                    fontFamily: 'Gilroy',
-                    fontSize: 14,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                child: Text(confirmLabel),
-              ),
-            ),
-          ],
-        ),
-      );
-    },
+  return confirmProcurementAction(
+    context,
+    title: title,
+    message: message,
+    confirmLabel: confirmLabel,
+    cancelLabel: cancelLabel,
+    danger: destructive,
+    dialogKey: const ValueKey('sp-finance-modal-surface'),
   );
 }
 
@@ -171,6 +121,7 @@ class SpFinanceModalSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     final useSideSheet = AppLayout.useSideNavigation(context);
     final mediaSize = MediaQuery.sizeOf(context);
     final safeBottom = MediaQuery.paddingOf(context).bottom;
@@ -190,108 +141,77 @@ class SpFinanceModalSurface extends StatelessWidget {
               : mediaSize.height * maxHeightFactor,
         ),
         decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
+          color: design.surface,
           borderRadius: useSideSheet
               ? BorderRadius.zero
-              : const BorderRadius.vertical(top: Radius.circular(30)),
+              : const BorderRadius.vertical(top: Radius.circular(29)),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
           mainAxisSize: useSideSheet ? MainAxisSize.max : MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ColoredBox(
-              color: Colors.white,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+            if (!useSideSheet)
+              const CargoSheetHandle(bottom: 14)
+            else
+              const SizedBox(height: 20),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                spacing: 8,
                 children: [
-                  if (!useSideSheet) const SheetHandle(),
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      18,
-                      useSideSheet ? 20 : 0,
-                      12,
-                      16,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: context.brandPrimary.withValues(alpha: 0.09),
-                            borderRadius: BorderRadius.circular(15),
-                          ),
-                          child: Icon(
-                            icon,
-                            color: context.brandPrimary,
-                            size: 22,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  title,
-                                  style: const TextStyle(
-                                    color: AppColors.textPrimary,
-                                    fontFamily: 'Gilroy',
-                                    fontSize: 20,
-                                    height: 1.1,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: -0.2,
-                                  ),
-                                ),
-                                if (subtitle != null &&
-                                    subtitle!.trim().isNotEmpty) ...[
-                                  const SizedBox(height: 5),
-                                  Text(
-                                    subtitle!,
-                                    style: const TextStyle(
-                                      color: AppColors.textSecondary,
-                                      fontFamily: 'Gilroy',
-                                      fontSize: 12.5,
-                                      height: 1.25,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (showCloseButton)
-                          IconButton(
-                            tooltip: 'Закрыть',
-                            onPressed: () => Navigator.of(context).maybePop(),
-                            icon: const Icon(Icons.close_rounded),
-                            color: AppColors.textSecondary,
-                          ),
-                      ],
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: design.text(24, FontWeight.w800, lineHeight: 29),
                     ),
                   ),
+                  if (showCloseButton)
+                    IconButton(
+                      tooltip: tr(context, ru: 'Закрыть', zh: '关闭'),
+                      constraints: const BoxConstraints.tightFor(
+                        width: 36,
+                        height: 36,
+                      ),
+                      padding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                      color: design.secondary,
+                    ),
                 ],
               ),
             ),
-            const Divider(height: 1, color: Color(0xFFE9ECF2)),
+            if (subtitle case final description?
+                when description.trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 5, 16, 0),
+                child: Text(
+                  description,
+                  style: design.text(
+                    13,
+                    FontWeight.w600,
+                    color: design.secondary,
+                    lineHeight: 18,
+                  ),
+                ),
+              ),
+            const SizedBox(height: 13),
             Flexible(
               child: Padding(padding: contentPadding, child: body),
             ),
-            if (footer != null) ...[
-              const Divider(height: 1, color: Color(0xFFE9ECF2)),
-              ColoredBox(
-                color: Colors.white,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + safeBottom),
-                  child: footer,
+            if (footer != null)
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  13,
+                  16,
+                  math.max(22, safeBottom),
                 ),
-              ),
-            ],
+                child: footer!,
+              )
+            else
+              SizedBox(height: math.max(12, safeBottom)),
           ],
         ),
       ),
@@ -302,61 +222,30 @@ class SpFinanceModalSurface extends StatelessWidget {
 class SpFinanceUi {
   const SpFinanceUi._();
 
-  static const textColor = Color(0xFF2F2F2F);
-  static const mutedTextColor = Color(0x992F2F2F);
+  static const textColor = Color(0xFF292822);
+  static const mutedTextColor = Color(0xFF555348);
 
-  static BoxDecoration cardDecoration({Color color = Colors.white}) {
-    return BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(24),
-      border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: 0.05),
-          blurRadius: 24,
-          spreadRadius: -14,
-          offset: const Offset(0, 14),
-        ),
-      ],
-    );
-  }
+  static BoxDecoration cardDecoration(BuildContext context, {Color? color}) =>
+      CargoDesign(context).box(color: color, radius: 15);
 
   static BoxDecoration softDecoration(BuildContext context) {
-    return BoxDecoration(
-      color: const Color(0xFFF8FAFC),
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: Colors.black.withValues(alpha: 0.025)),
-    );
+    final design = CargoDesign(context);
+    return design.box(color: design.inset, radius: 11);
   }
 
-  static TextStyle get sectionTitleStyle {
-    return const TextStyle(
-      color: AppColors.textPrimary,
-      fontFamily: 'Gilroy',
-      fontSize: 18,
-      height: 22 / 18,
-      fontWeight: FontWeight.w900,
-      letterSpacing: -0.15,
-    );
-  }
+  static TextStyle sectionTitleStyle(BuildContext context) =>
+      CargoDesign(context).text(19, FontWeight.w800, lineHeight: 24);
 
-  static TextStyle get bodyStyle {
-    return const TextStyle(
-      color: AppColors.textPrimary,
-      fontFamily: 'Gilroy',
-      fontSize: 14,
-      height: 18 / 14,
-      fontWeight: FontWeight.w600,
-    );
-  }
+  static TextStyle bodyStyle(BuildContext context) =>
+      CargoDesign(context).text(14, FontWeight.w600, lineHeight: 19);
 
-  static TextStyle get labelStyle {
-    return const TextStyle(
-      color: AppColors.textSecondary,
-      fontFamily: 'Gilroy',
-      fontSize: 12,
-      height: 14 / 12,
-      fontWeight: FontWeight.w700,
+  static TextStyle labelStyle(BuildContext context) {
+    final design = CargoDesign(context);
+    return design.text(
+      13,
+      FontWeight.w700,
+      color: design.secondary,
+      lineHeight: 17,
     );
   }
 
@@ -367,25 +256,28 @@ class SpFinanceUi {
     String? suffixText,
     IconData? prefixIcon,
   }) {
+    final design = CargoDesign(context);
     return appInputDecoration(
       context,
       labelText: labelText,
       hintText: hintText,
       suffixText: suffixText,
-      prefixIcon: prefixIcon == null ? null : Icon(prefixIcon),
-      labelStyle: labelStyle,
-      hintStyle: const TextStyle(
-        color: Color(0xFFB0B4BE),
-        fontFamily: 'Gilroy',
-        fontSize: 14,
-        height: 16 / 14,
-        fontWeight: FontWeight.w600,
+      prefixIcon: prefixIcon == null
+          ? null
+          : Icon(prefixIcon, color: design.ink),
+      labelStyle: labelStyle(context),
+      hintStyle: design.text(
+        14,
+        FontWeight.w600,
+        color: design.secondary,
+        lineHeight: 19,
       ),
-      fillColor: const Color(0xFFF8FAFC),
-      borderColor: const Color(0xFFE1E5ED),
-      focusedBorderColor: context.brandPrimary,
-      radius: 18,
-      focusedWidth: 1.6,
+      fillColor: design.surface,
+      borderColor: design.border,
+      focusedBorderColor: design.accent,
+      radius: 11,
+      focusedWidth: 1.2,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 13),
     );
   }
 
@@ -413,63 +305,40 @@ class SpPageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          child: InkWell(
+    final design = CargoDesign(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: Row(
+        spacing: 8,
+        children: [
+          SpFinanceHeaderActionButton(
+            tooltip: tr(context, ru: 'Назад', zh: '返回'),
             onTap: () {
-              if (context.canPop()) {
-                context.pop();
+              final router = GoRouter.maybeOf(context);
+              if (router == null) {
+                Navigator.of(context).maybePop();
+              } else if (router.canPop()) {
+                router.pop();
               } else {
-                context.go(fallbackRoute);
+                router.go(fallbackRoute);
               }
             },
-            borderRadius: BorderRadius.circular(16),
-            child: Container(
-              width: 46,
-              height: 44,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: Colors.black.withValues(alpha: 0.035),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 18,
-                    spreadRadius: -12,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.arrow_back_ios_new_rounded,
-                size: 18,
-                color: AppColors.textPrimary,
-              ),
+            child: CargoIcon(
+              'sp22Back',
+              width: 18,
+              height: 18,
+              color: design.ink,
             ),
           ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontFamily: 'Gilroy',
-              fontSize: 26,
-              height: 1.05,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.35,
+          Expanded(
+            child: Text(
+              title,
+              style: design.text(22, FontWeight.w800, lineHeight: 27),
             ),
           ),
-        ),
-        if (trailing != null) ...[const SizedBox(width: 10), trailing!],
-      ],
+          if (trailing != null) trailing!,
+        ],
+      ),
     );
   }
 }
@@ -485,7 +354,7 @@ class SpHeroChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.16),
+        color: context.appSurface(Colors.white).withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: Colors.white.withValues(alpha: 0.20)),
       ),
@@ -528,57 +397,46 @@ class SpInfoNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = context.brandPrimary;
+    final design = CargoDesign(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: accent.withValues(alpha: 0.12)),
-      ),
+      decoration: design.box(color: design.inset, radius: 13),
       child: Row(
+        spacing: 10,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.82),
-              borderRadius: BorderRadius.circular(13),
+              color: design.muted,
+              borderRadius: BorderRadius.circular(9),
             ),
-            child: Icon(icon, color: accent, size: 18),
+            child: Icon(icon, color: design.ink, size: 20),
           ),
-          const SizedBox(width: 10),
           Expanded(
             child: Column(
+              spacing: 3,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 13.5,
-                    height: 1.1,
-                    fontWeight: FontWeight.w900,
-                  ),
+                  style: design.text(16, FontWeight.w700, lineHeight: 21),
                 ),
-                const SizedBox(height: 4),
                 Text(
                   message,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 12,
-                    height: 1.25,
-                    fontWeight: FontWeight.w600,
+                  style: design.text(
+                    13,
+                    FontWeight.w600,
+                    color: design.secondary,
+                    lineHeight: 18,
                   ),
                 ),
               ],
             ),
           ),
-          if (trailing != null) ...[const SizedBox(width: 10), trailing!],
+          if (trailing != null) trailing!,
         ],
       ),
     );
@@ -597,66 +455,46 @@ class SpCurrencySelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(5),
+    final design = CargoDesign(context);
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
+        color: design.inset,
+        borderRadius: BorderRadius.circular(11),
       ),
-      child: Row(
-        children: [
-          _CurrencyButton(
-            label: 'Юани ¥',
-            selected: value == 'CNY',
-            onTap: () => onChanged('CNY'),
-          ),
-          const SizedBox(width: 6),
-          _CurrencyButton(
-            label: 'Рубли ₽',
-            selected: value == 'RUB',
-            onTap: () => onChanged('RUB'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CurrencyButton extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _CurrencyButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Material(
-        color: selected ? context.brandPrimary : Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: SizedBox(
-            height: 42,
-            child: Center(
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: selected ? Colors.white : AppColors.textSecondary,
-                  fontFamily: 'Gilroy',
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Row(
+          spacing: 4,
+          children: [
+            for (final (currency, label) in [
+              ('CNY', tr(context, ru: 'Юани ¥', zh: '人民币 ¥')),
+              ('RUB', tr(context, ru: 'Рубли ₽', zh: '卢布 ₽')),
+            ])
+              Expanded(
+                child: Semantics(
+                  selected: value == currency,
+                  button: true,
+                  child: OutlinedButton(
+                    style: design
+                        .outline(height: 35, radius: 8)
+                        .copyWith(
+                          side: WidgetStatePropertyAll(
+                            value == currency
+                                ? BorderSide(color: design.border)
+                                : BorderSide.none,
+                          ),
+                          backgroundColor: WidgetStatePropertyAll(
+                            value == currency
+                                ? design.surface
+                                : Colors.transparent,
+                          ),
+                        ),
+                    onPressed: () => onChanged(currency),
+                    child: Text(label),
+                  ),
                 ),
               ),
-            ),
-          ),
+          ],
         ),
       ),
     );

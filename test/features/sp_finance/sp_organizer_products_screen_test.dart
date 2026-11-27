@@ -62,6 +62,7 @@ class _ProductsController extends SpOrganizerProductsController {
     bool? includeArchived,
     String? sortBy,
     String? sortDirection,
+    Object? category,
   }) async {}
 }
 
@@ -123,6 +124,11 @@ void main() {
         await tester.ensureVisible(find.byTooltip('Добавить товар'));
         await tester.tap(find.byTooltip('Добавить товар'));
         await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        final additional = find.text('Описание и QR-код');
+        await tester.ensureVisible(additional);
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(additional);
         await tester.pump(const Duration(milliseconds: 400));
         expect(await probeCurrentFormEditors(tester, minimumFields: 5), 5);
       },
@@ -207,15 +213,26 @@ void main() {
 
     expect(find.text('Новый товар'), findsOneWidget);
     expect(find.byKey(const Key('sp-product-main-photo')), findsOneWidget);
+    await tester.ensureVisible(find.text('Описание и QR-код'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Описание и QR-код'));
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.byKey(const Key('sp-product-qr-photo')), findsOneWidget);
     expect(
       find.byKey(const Key('sp-product-barcode-scan-button')),
       findsOneWidget,
     );
     expect(find.byTooltip('Сканировать штрихкод'), findsOneWidget);
-    expect(find.text('Фото товара'), findsOneWidget);
+    expect(find.text('Добавить фото'), findsOneWidget);
     expect(find.text('QR-код'), findsOneWidget);
-    expect(find.textContaining('до 20 МБ'), findsNWidgets(2));
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.hint?.contains('до 20 МБ') == true,
+      ),
+      findsNWidgets(2),
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -261,6 +278,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 450));
 
+    await tester.ensureVisible(find.text('描述与二维码'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('描述与二维码'));
+    await tester.pump(const Duration(milliseconds: 400));
     final qrCard = find.byKey(const Key('sp-product-qr-photo'));
     expect(qrCard, findsOneWidget);
     expect(

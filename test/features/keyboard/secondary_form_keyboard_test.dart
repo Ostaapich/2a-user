@@ -1,6 +1,7 @@
 import 'package:twoalogisticcabineuser/src/features/garage/presentation/garage_conversation_card.dart';
 import '../../helpers/keyboard_acceptance.dart';
 import 'package:twoalogisticcabineuser/src/features/profile/presentation/profile_screen.dart';
+import 'package:twoalogisticcabineuser/src/features/profile/presentation/cargo_profile_ui.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.dart';
 import 'package:twoalogisticcabineuser/src/features/profile/presentation/verified_phone_change_sheet.dart';
 import 'package:twoalogisticcabineuser/src/features/profile/presentation/problem_report_sheet.dart';
@@ -19,6 +20,8 @@ import 'package:twoalogisticcabineuser/src/features/referral/presentation/referr
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:twoalogisticcabineuser/src/core/persistence/shared_preferences_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_keyboard_dismiss.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
@@ -111,7 +114,11 @@ class _Api implements ApiClient {
   }) async {
     if (path.contains('quote')) {
       return Response<T>(
-        data: <String, dynamic>{'available': false} as T,
+        data:
+            <String, dynamic>{
+                  'data': {'clientCostUsd': 0},
+                }
+                as T,
         statusCode: 200,
         requestOptions: RequestOptions(path: path),
       );
@@ -131,9 +138,12 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 Future<void> _pump(WidgetTester tester, Widget child, _Api api) async {
+  SharedPreferences.setMockInitialValues({});
+  final preferences = await SharedPreferences.getInstance();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        sharedPreferencesProvider.overrideWithValue(preferences),
         apiClientProvider.overrideWithValue(api),
         authProvider.overrideWith(_Auth.new),
         clientProfileProvider.overrideWith((ref) async => _profile),
@@ -245,33 +255,45 @@ void main() {
         await _settle(tester);
         for (final label in [
           'ФИО',
-          'Email',
+          'Почта',
           'Текущий пароль',
           'Новый пароль',
           'Подтвердите новый пароль',
         ]) {
           if (label == 'Текущий пароль') {
-            final change = find.text('Сменить пароль');
-            await tester.scrollUntilVisible(
-              change,
-              180,
-              scrollable: find.byType(Scrollable).first,
-            );
-            await tester.tap(change);
+            await tester.tap(find.text('Отмена'));
+            await _settle(tester);
+            expect(find.text('Отменить изменения?'), findsOneWidget);
+            await tester.tap(find.text('Остаться'));
+            await _settle(tester);
+            expect(find.text('draft@example.test'), findsOneWidget);
+            await tester.tap(find.text('Отмена'));
+            await _settle(tester);
+            await tester.tap(find.text('Отменить изменения'));
+            await _settle(tester);
+            final security = find.text('Безопасность');
+            await tester.ensureVisible(security);
+            await tester.tap(security);
+            await _settle(tester);
+            await tester.tap(find.text('Сменить пароль'));
             await _settle(tester);
           }
-          final field = find.widgetWithText(TextField, label);
-          await tester.scrollUntilVisible(
-            field,
-            180,
-            scrollable: find.byType(Scrollable).first,
-            maxScrolls: 30,
+          final sheetLabel = find.descendant(
+            of: find.byType(CargoProfileSheet).last,
+            matching: find.text(label),
+          );
+          final fieldGroup = find
+              .ancestor(of: sheetLabel, matching: find.byType(Column))
+              .first;
+          final field = find.descendant(
+            of: fieldGroup,
+            matching: find.byType(TextField),
           );
           await tester.ensureVisible(field);
           await _settle(tester);
           await tester.enterText(
             field,
-            label == 'Email' ? 'draft@example.test' : 'draft-value',
+            label == 'Почта' ? 'draft@example.test' : 'draft-value',
           );
           await _settle(tester);
           tester.view.viewInsets = const FakeViewPadding(bottom: 280);
@@ -451,16 +473,19 @@ void main() {
             'Комментарий',
           ]);
         } else {
-          final field = find.byType(TextField);
+          final entry = find.text('Вас пригласили?');
           await tester.scrollUntilVisible(
-            field,
+            entry,
             180,
             scrollable: find.byType(Scrollable).first,
-            maxScrolls: 30,
           );
-          await tester.ensureVisible(field);
+          await tester.tap(entry);
           await _settle(tester);
+          final field = find.byType(TextField);
           await tester.enterText(field, 'REF123');
+          tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+          await _settle(tester);
+          expectFocusedCaretAboveIme(tester, find.byType(EditableText));
           await tester.testTextInput.receiveAction(TextInputAction.done);
           await _settle(tester);
           expect(tester.widget<TextField>(field).controller!.text, 'REF123');
@@ -588,20 +613,23 @@ void main() {
       await _settle(tester);
       for (final label in [
         'Вес, кг',
-        'Мест',
+        'Мест для расчёта',
         'Объём, м³',
-        'Треков всего',
+        'Треков',
         'Стоимость товаров, CNY',
       ]) {
         if (label == 'Стоимость товаров, CNY') {
-          final insurance = find.text('Страховка');
+          final insurance = find.byKey(
+            const ValueKey('calculator.insurance-switch'),
+          );
           await tester.scrollUntilVisible(
             insurance,
             180,
             scrollable: find.byType(Scrollable).first,
             maxScrolls: 30,
           );
-          await tester.tap(insurance);
+          await _settle(tester);
+          await tester.tap(insurance.hitTestable());
           await _settle(tester);
         }
         final caption = find.text(label);

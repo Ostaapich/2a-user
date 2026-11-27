@@ -369,6 +369,7 @@ class TrackAssembly {
   final String? recipientPhone;
   final String? recipientCity;
   final String? transportCompanyName; // Название транспортной компании
+  final int? deliveryDeclaredValueKopeks;
 
   // Коробки (новое)
   final List<Box> boxes;
@@ -404,6 +405,7 @@ class TrackAssembly {
     this.recipientPhone,
     this.recipientCity,
     this.transportCompanyName,
+    this.deliveryDeclaredValueKopeks,
     this.boxes = const [],
     this.scalePhotos = const [],
     this.statusHistory = const [],
@@ -490,6 +492,9 @@ class TrackAssembly {
       recipientPhone: json['recipientPhone']?.toString(),
       recipientCity: json['recipientCity']?.toString(),
       transportCompanyName: json['transportCompanyName']?.toString(),
+      deliveryDeclaredValueKopeks: int.tryParse(
+        json['deliveryDeclaredValueKopeks']?.toString() ?? '',
+      ),
       boxes: boxesList,
       scalePhotos: scalePhotosList,
       statusHistory: statusHistory,

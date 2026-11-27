@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../utils/locale_text.dart';
 import 'app_input_decoration.dart';
 import 'app_colors.dart';
+import 'cargo_design.dart';
 import 'app_keyboard_dismiss.dart';
 
 /// Shared appearance only: callers keep query, filtering and request ownership.
@@ -19,6 +20,13 @@ class AppSearchField extends StatelessWidget {
     this.focusNode,
     this.hasError = false,
     this.trailingAction,
+    this.cargo = false,
+    this.height = 48,
+    this.radius,
+    this.cargoIcon = 'cargoSearch',
+    this.trailingBeforeClear = false,
+    this.prefixWidth = 44,
+    this.cargoClearIcon,
   });
 
   final TextEditingController controller;
@@ -35,6 +43,13 @@ class AppSearchField extends StatelessWidget {
 
   /// Optional feature action inside the field, after the ordinary clear action.
   final Widget? trailingAction;
+  final bool cargo;
+  final double height;
+  final double? radius;
+  final String cargoIcon;
+  final bool trailingBeforeClear;
+  final double prefixWidth;
+  final String? cargoClearIcon;
 
   @override
   Widget build(
@@ -42,12 +57,21 @@ class AppSearchField extends StatelessWidget {
   ) => ValueListenableBuilder<TextEditingValue>(
     valueListenable: controller,
     builder: (context, value, _) => AppOutlinedInputFrame(
-      height: 48,
-      radius: 16,
-      fillColor: const Color(0xFFF8FAFC),
-      borderColor: hasError ? const Color(0xFFE53935) : const Color(0xFFE3E7EE),
-      focusedBorderColor: hasError ? const Color(0xFFE53935) : null,
+      height: height,
+      radius: radius ?? (cargo ? 12 : 16),
+      fillColor: cargo
+          ? CargoDesign(context).surface
+          : context.appInset(const Color(0xFFF8FAFC)),
+      borderColor: hasError
+          ? const Color(0xFFE53935)
+          : (cargo ? CargoDesign(context).border : const Color(0xFFE3E7EE)),
+      focusedBorderColor: hasError
+          ? const Color(0xFFE53935)
+          : cargo
+          ? CargoDesign(context).accent
+          : null,
       builder: (context, frameFocusNode) {
+        final design = CargoDesign(context);
         final inputFocusNode = focusNode ?? frameFocusNode;
         final clearAction = value.text.isEmpty
             ? null
@@ -61,11 +85,17 @@ class AppSearchField extends StatelessWidget {
                     onChanged('');
                   }
                 },
-                icon: const Icon(
-                  Icons.close_rounded,
-                  size: 20,
-                  color: AppColors.textSecondary,
-                ),
+                icon: cargo
+                    ? CargoIcon(
+                        cargoClearIcon ?? 'catalogClose',
+                        width: cargoClearIcon == null ? 20 : 17,
+                        color: design.secondary,
+                      )
+                    : Icon(
+                        Icons.close_rounded,
+                        size: 20,
+                        color: context.appSecondaryInk,
+                      ),
               );
         final field = TextField(
           controller: controller,
@@ -79,34 +109,39 @@ class AppSearchField extends StatelessWidget {
           },
           onTapOutside: (_) =>
               AppKeyboardDismissRegion.dismiss(scope: FocusScope.of(context)),
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'Gilroy',
             fontSize: 14.5,
             fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
+            color: cargo ? design.ink : context.appInk,
           ),
           decoration: InputDecoration(
             hintText: hintText,
-            hintStyle: const TextStyle(
+            hintStyle: TextStyle(
               fontFamily: 'Gilroy',
               fontSize: 14.5,
               fontWeight: FontWeight.w600,
-              color: AppColors.textSecondary,
+              color: cargo ? design.secondary : context.appSecondaryInk,
             ),
-            prefixIcon: inputFocusNode.hasFocus
+            prefixIcon: cargo
+                ? Center(
+                    widthFactor: 1,
+                    child: CargoIcon(cargoIcon, width: 19, color: design.ink),
+                  )
+                : inputFocusNode.hasFocus
                 ? null
-                : Icon(
-                    Icons.search_rounded,
-                    color: context.brandPrimary,
-                    size: 22,
-                  ),
+                : Icon(Icons.search_rounded, color: context.brandInk, size: 22),
+            prefixIconConstraints: cargo
+                ? BoxConstraints(minWidth: prefixWidth)
+                : null,
             suffixIcon: trailingAction == null
                 ? clearAction
                 : Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (trailingBeforeClear) trailingAction!,
                       if (clearAction != null) clearAction,
-                      trailingAction!,
+                      if (!trailingBeforeClear) trailingAction!,
                     ],
                   ),
             border: InputBorder.none,

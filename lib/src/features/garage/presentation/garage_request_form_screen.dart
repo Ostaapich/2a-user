@@ -26,8 +26,6 @@ Future<int?> showGarageRequestFormModal(
 }) {
   return showGarageModalSheet<int>(
     context: context,
-    isDismissible: false,
-    enableDrag: false,
     child: GarageRequestFormScreen(
       initialVehicleId: initialVehicleId,
       requestId: requestId,
@@ -572,8 +570,8 @@ class _PartCardState extends State<_PartCard> {
                     ru: 'Позиция ${widget.index + 1}',
                     zh: '配件 ${widget.index + 1}',
                   ),
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.appInk,
                     fontFamily: 'Gilroy',
                     fontSize: 16,
                     fontWeight: FontWeight.w900,
@@ -842,7 +840,7 @@ class _PartImageField extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xFFF7F8FA),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE4E7EC)),
+        border: Border.all(color: context.appBorder(const Color(0xFFE4E7EC))),
       ),
       child: Row(
         children: [
@@ -852,24 +850,24 @@ class _PartImageField extends StatelessWidget {
               width: 72,
               height: 72,
               child: uploading
-                  ? const ColoredBox(
-                      color: Colors.white,
+                  ? ColoredBox(
+                      color: context.appSurface(Colors.white),
                       child: Center(child: CircularProgressIndicator()),
                     )
                   : hasImage
                   ? AuthenticatedImage.network(
                       ApiConfig.getMediaThumbnailUrl(imageUrl!, size: 360),
                       fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const ColoredBox(
-                        color: Colors.white,
+                      errorBuilder: (_, _, _) => ColoredBox(
+                        color: context.appSurface(Colors.white),
                         child: Icon(Icons.broken_image_outlined),
                       ),
                     )
-                  : const ColoredBox(
-                      color: Colors.white,
+                  : ColoredBox(
+                      color: context.appSurface(Colors.white),
                       child: Icon(
                         Icons.add_photo_alternate_outlined,
-                        color: AppColors.textSecondary,
+                        color: context.appSecondaryInk,
                       ),
                     ),
             ),
@@ -894,7 +892,7 @@ class _PartImageField extends StatelessWidget {
                     zh: '帮助经理准确匹配配件',
                   ),
                   style: TextStyle(
-                    color: AppColors.textSecondary,
+                    color: context.appSecondaryInk,
                     fontSize: 12,
                   ),
                 ),

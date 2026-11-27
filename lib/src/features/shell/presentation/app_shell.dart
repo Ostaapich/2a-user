@@ -2,7 +2,6 @@ import '../../../core/ui/scroll_to_top_button.dart';
 import 'package:twoalogisticcabineuser/src/features/training/presentation/training_target.dart';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,8 +10,9 @@ import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.da
 import '../../../app/widgets/app_scaffold.dart';
 import '../../../core/logging/client_log_service.dart';
 import '../../../core/ui/app_background.dart';
-import '../../../core/ui/app_bottom_navigation.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/app_layout.dart';
+import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/utils/locale_text.dart';
 import '../application/shell_branch_provider.dart';
 import '../../more/presentation/more_sheet.dart';
@@ -32,11 +32,7 @@ final bottomNavVisibleProvider =
       BottomNavVisibleNotifier.new,
     );
 
-const _bottomNavigationHeight = 68.0;
-
-double _compactShellScale(BuildContext context) {
-  return AppLayout.compactScale(context);
-}
+const _bottomNavigationHeight = 62.0;
 
 class AppShell extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
@@ -55,25 +51,44 @@ class AppShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final currentIndex = navigationShell.currentIndex;
+    final isHome = currentIndex == ShellBranchIndex.home;
+    final isPhotos = currentIndex == ShellBranchIndex.photos;
+    final isTracks = currentIndex == ShellBranchIndex.tracks;
+    final isInvoices = currentIndex == ShellBranchIndex.invoices;
+    final isSupport = currentIndex == ShellBranchIndex.support;
+    final cargo = isHome || isPhotos || isTracks || isInvoices || isSupport;
     _syncActiveShellBranch(context, ref, currentIndex);
     final title = _titles[currentIndex.clamp(0, _titles.length - 1)];
     final statusTop = MediaQuery.paddingOf(context).top;
     final theme = Theme.of(context);
-    final overlayStyle = theme.brightness == Brightness.dark
+    final overlayStyle =
+        (cargo && CargoDesign(context).dark) ||
+            theme.brightness == Brightness.dark
         ? SystemUiOverlayStyle.light
         : SystemUiOverlayStyle.dark;
     final bottomNavVisible = ref.watch(bottomNavVisibleProvider);
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     final useSideNavigation = AppLayout.useSideNavigation(context);
-    final sideNavExpanded = ref.watch(desktopSideNavExpandedProvider);
-    final sideNavWidth = AppLayout.sideNavWidthFor(sideNavExpanded);
-    final compactScale = AppLayout.compactScale(context);
+    final sideNavWidth = AppLayout.sideNavWidth(
+      context,
+      expanded: ref.watch(sideNavigationExpandedProvider),
+    );
+    final wideTitle = switch (currentIndex) {
+      ShellBranchIndex.home => tr(context, ru: 'Главная', zh: '首页'),
+      ShellBranchIndex.photos => tr(context, ru: 'Фотоотчёты', zh: '照片报告'),
+      ShellBranchIndex.tracks => tr(context, ru: 'Треки и сборки', zh: '运单与集运'),
+      ShellBranchIndex.invoices => tr(context, ru: 'Счета', zh: '账单'),
+      _ => tr(context, ru: 'Поддержка', zh: '客服'),
+    };
     final safeBottom = MediaQuery.paddingOf(context).bottom;
     final navigationBottomMargin = AppLayout.bottomBarBottomMarginFor(context);
     final scrollButtonObstruction =
         safeBottom +
-        (!useSideNavigation && !keyboardVisible && bottomNavVisible
-            ? _bottomNavigationHeight * compactScale + navigationBottomMargin
+        (!useSideNavigation &&
+                !isSupport &&
+                !keyboardVisible &&
+                bottomNavVisible
+            ? _bottomNavigationHeight + navigationBottomMargin
             : 0);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -138,13 +153,17 @@ class AppShell extends ConsumerWidget {
           },
           child: Stack(
             children: [
-              const Positioned.fill(child: AppBackground()),
-              AnimatedPadding(
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeOutCubic,
+              Positioned.fill(
+                child: cargo
+                    ? ColoredBox(color: CargoDesign(context).background)
+                    : const AppBackground(),
+              ),
+              Padding(
                 padding: EdgeInsets.only(
                   left: useSideNavigation ? sideNavWidth : 0,
-                  top: statusTop,
+                  top:
+                      statusTop +
+                      (useSideNavigation ? AppLayout.wideTopBarHeight : 0),
                 ),
                 // Keep raw safe-area data for the floating bar siblings,
                 // but remove the status inset already consumed by the body.
@@ -156,18 +175,27 @@ class AppShell extends ConsumerWidget {
                     child: ScrollToTopViewport(
                       bottomObstruction: scrollButtonObstruction,
                       safeAreaBottom: safeBottom,
-                      child: AppLayout.constrainNavigationContent(
-                        bodyContext,
-                        navigationShell,
+                      child: AppRefreshViewport(
+                        top: useSideNavigation
+                            ? 6
+                            : AppLayout.topBarTotalHeight(bodyContext) -
+                                  statusTop +
+                                  (isPhotos ? 2 : 1),
+                        contentGap: isHome ? 61 : 57,
+                        child: AppLayout.constrainNavigationContent(
+                          bodyContext,
+                          WidePageHeaderScope(
+                            visible: useSideNavigation,
+                            child: navigationShell,
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
               if (useSideNavigation)
-                AnimatedPositioned(
-                  duration: const Duration(milliseconds: 260),
-                  curve: Curves.easeOutCubic,
+                Positioned(
                   top: 0,
                   left: 0,
                   bottom: 0,
@@ -182,14 +210,26 @@ class AppShell extends ConsumerWidget {
                     },
                   ),
                 ),
+              if (useSideNavigation)
+                Positioned(
+                  top: statusTop,
+                  left: sideNavWidth,
+                  right: 0,
+                  height: AppLayout.wideTopBarHeight,
+                  child: WideNavigationHeader(title: wideTitle),
+                ),
               if (!useSideNavigation)
                 Positioned(
-                  top: 0,
+                  top: isPhotos || isTracks || isInvoices ? 1 : 0,
                   left: 0,
                   right: 0,
-                  child: AppFloatingTopBar(title: title, showBack: false),
+                  child: AppFloatingTopBar(
+                    title: title,
+                    showBack: false,
+                    cargo: cargo,
+                  ),
                 ),
-              if (!useSideNavigation && !keyboardVisible)
+              if (!useSideNavigation && !isSupport && !keyboardVisible)
                 Positioned(
                   left: 0,
                   right: 0,
@@ -204,9 +244,9 @@ class AppShell extends ConsumerWidget {
                       top: false,
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(
-                          14 * compactScale,
+                          16,
                           0,
-                          14 * compactScale,
+                          16,
                           navigationBottomMargin,
                         ),
                         child: Center(
@@ -263,36 +303,12 @@ class _PixsoBottomNavState extends State<_PixsoBottomNav> {
   double _dragStart = 0;
 
   static const _items = [
-    (
-      icon: CupertinoIcons.house,
-      selectedIcon: CupertinoIcons.house_fill,
-      label: 'Главная',
-    ),
-    (
-      icon: CupertinoIcons.photo_on_rectangle,
-      selectedIcon: CupertinoIcons.photo_fill_on_rectangle_fill,
-      label: 'Фото',
-    ),
-    (
-      icon: CupertinoIcons.cube,
-      selectedIcon: CupertinoIcons.cube_fill,
-      label: 'Треки',
-    ),
-    (
-      icon: CupertinoIcons.creditcard,
-      selectedIcon: CupertinoIcons.creditcard_fill,
-      label: 'Счета',
-    ),
-    (
-      icon: CupertinoIcons.chat_bubble_text,
-      selectedIcon: CupertinoIcons.chat_bubble_text_fill,
-      label: 'Чат',
-    ),
-    (
-      icon: CupertinoIcons.ellipsis,
-      selectedIcon: CupertinoIcons.ellipsis,
-      label: 'Ещё',
-    ),
+    (label: 'Главная'),
+    (label: 'Фото'),
+    (label: 'Треки'),
+    (label: 'Счета'),
+    (label: 'Чат'),
+    (label: 'Ещё'),
   ];
 
   void _handleSwipe(double delta) {
@@ -347,121 +363,103 @@ class _PixsoBottomNavState extends State<_PixsoBottomNav> {
       onHorizontalDragEnd: _onHorizontalDragEnd,
       child: Align(
         alignment: Alignment.bottomCenter,
-        child: _BottomNavSurface(
+        child: Container(
+          key: const ValueKey('cargo-bottom-nav-surface'),
+          constraints: const BoxConstraints(minHeight: _bottomNavigationHeight),
+          decoration: CargoDesign(context).box(radius: 17),
+          padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 4),
           child: LayoutBuilder(
-            builder: (context, _) {
-              final scale = _compactShellScale(context);
-              return Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: 8 * scale,
-                  vertical: 9 * scale,
-                ),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final contentWidth = constraints.maxWidth;
-                    final selectedIndex = widget.currentIndex.clamp(
-                      0,
-                      _items.length - 1,
-                    );
-                    final gap = 6.0 * scale;
-                    final buttonSize =
-                        ((contentWidth - gap * (_items.length - 1)) /
-                                _items.length)
-                            .clamp(42.0 * scale, 50.0 * scale);
+            builder: (context, constraints) {
+              final buttonSize =
+                  ((constraints.maxWidth - (_items.length - 1) * 4) /
+                          _items.length)
+                      .clamp(0.0, 64.0);
+              final selectedIndex = widget.currentIndex;
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (var index = 0; index < _items.length; index++)
+                    Builder(
+                      builder: (context) {
+                        final item = _items[index];
+                        final isSelected = index == selectedIndex;
 
-                    return Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        for (var index = 0; index < _items.length; index++)
-                          Builder(
-                            builder: (context) {
-                              final item = _items[index];
-                              final isSelected = index == selectedIndex;
-
-                              final button = _BottomNavButton(
-                                icon: isSelected
-                                    ? item.selectedIcon
-                                    : item.icon,
-                                label: tr(
-                                  context,
-                                  ru: item.label == 'Чат'
-                                      ? 'Чат поддержки'
-                                      : item.label,
-                                  zh: [
-                                    '首页',
-                                    '照片',
-                                    '包裹',
-                                    '账单',
-                                    '客服聊天',
-                                    '更多',
-                                  ][index],
-                                ),
-                                visibleLabel: tr(
-                                  context,
-                                  ru: item.label == 'Чат'
-                                      ? 'Помощь'
-                                      : item.label,
-                                  zh: [
-                                    '首页',
-                                    '照片',
-                                    '包裹',
-                                    '账单',
-                                    '客服',
-                                    '更多',
-                                  ][index],
-                                ),
-                                isSelected: isSelected,
-                                size: buttonSize,
-                                onTap: () {
-                                  HapticFeedback.lightImpact();
-                                  ClientLogService.instance.action(
-                                    'Нажата нижняя навигация',
-                                    data: {
-                                      'tab': item.label,
-                                      'index': index,
-                                      'selected': isSelected,
-                                    },
-                                  );
-                                  if (index == _items.length - 1) {
-                                    ClientLogService.instance.action(
-                                      'Открыто меню Ещё',
-                                      data: {'source': 'bottom_navigation'},
-                                    );
-                                    showBlurredModalBottomSheet<void>(
-                                      context: context,
-                                      backgroundColor: Colors.transparent,
-                                      barrierColor: Colors.black.withValues(
-                                        alpha: 0.22,
-                                      ),
-                                      useSafeArea: true,
-                                      isScrollControlled: true,
-                                      builder: (_) => const MoreSheet(),
-                                    );
-                                  } else {
-                                    widget.onTap(index);
-                                  }
-                                },
-                              );
-                              final targetId = index == 0
-                                  ? 'nav.home'
-                                  : index == _items.length - 1
-                                  ? 'nav.more'
-                                  : null;
-                              return targetId == null
-                                  ? button
-                                  : TrainingTarget(
-                                      id: targetId,
-                                      onActivate: targetId == 'nav.more'
-                                          ? button.onTap
-                                          : null,
-                                      child: button,
-                                    );
-                            },
+                        final button = _BottomNavButton(
+                          label: tr(
+                            context,
+                            ru: item.label == 'Чат'
+                                ? 'Чат поддержки'
+                                : item.label,
+                            zh: ['首页', '照片', '包裹', '账单', '客服聊天', '更多'][index],
                           ),
-                      ],
-                    );
-                  },
-                ),
+                          visibleLabel: tr(
+                            context,
+                            ru: item.label == 'Чат' ? 'Помощь' : item.label,
+                            zh: ['首页', '照片', '包裹', '账单', '客服', '更多'][index],
+                          ),
+                          isSelected: isSelected,
+                          asset: const [
+                            'home',
+                            'photo',
+                            'tracks',
+                            'invoice',
+                            'help',
+                            'more',
+                          ][index],
+                          size: buttonSize,
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            ClientLogService.instance.action(
+                              'Нажата нижняя навигация',
+                              data: {
+                                'tab': item.label,
+                                'index': index,
+                                'selected': isSelected,
+                              },
+                            );
+                            if (index == _items.length - 1) {
+                              ClientLogService.instance.action(
+                                'Открыто меню Ещё',
+                                data: {'source': 'bottom_navigation'},
+                              );
+                              showBlurredModalBottomSheet<void>(
+                                context: context,
+                                backgroundColor: CargoDesign(
+                                  context,
+                                ).background,
+                                barrierColor: Colors.black.withValues(
+                                  alpha: 0.22,
+                                ),
+                                backdropBlurSigma: 8,
+                                mobileBorderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(24),
+                                ),
+                                useSafeArea: true,
+                                isScrollControlled: true,
+                                builder: (_) => const MoreSheet(),
+                              );
+                            } else {
+                              widget.onTap(index);
+                            }
+                          },
+                        );
+                        final targetId = index == 0
+                            ? 'nav.home'
+                            : index == _items.length - 1
+                            ? 'nav.more'
+                            : null;
+                        return targetId == null
+                            ? button
+                            : TrainingTarget(
+                                id: targetId,
+                                onActivate: targetId == 'nav.more'
+                                    ? button.onTap
+                                    : null,
+                                child: button,
+                              );
+                      },
+                    ),
+                ],
               );
             },
           ),
@@ -471,22 +469,15 @@ class _PixsoBottomNavState extends State<_PixsoBottomNav> {
   }
 }
 
-class _BottomNavSurface extends StatelessWidget {
-  final Widget child;
-  const _BottomNavSurface({required this.child});
-  @override
-  Widget build(BuildContext context) => AppBottomNavSurface(child: child);
-}
-
 class _BottomNavButton extends StatelessWidget {
-  final IconData icon;
+  final String asset;
   final String label;
   final String visibleLabel;
   final bool isSelected;
   final double size;
   final VoidCallback onTap;
   const _BottomNavButton({
-    required this.icon,
+    required this.asset,
     required this.label,
     required this.visibleLabel,
     required this.isSelected,
@@ -494,12 +485,65 @@ class _BottomNavButton extends StatelessWidget {
     required this.onTap,
   });
   @override
-  Widget build(BuildContext context) => AppBottomNavButton(
-    icon: icon,
-    label: label,
-    visibleLabel: visibleLabel,
-    isSelected: isSelected,
-    size: size,
-    onTap: onTap,
-  );
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    return SizedBox(
+      width: size,
+      height: 52,
+      child: Semantics(
+        label: label,
+        selected: isSelected,
+        button: true,
+        child: Tooltip(
+          message: label,
+          excludeFromSemantics: true,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(9),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    height: 28,
+                    width: 38,
+                    decoration: BoxDecoration(
+                      color: isSelected ? design.accent : Colors.transparent,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Center(
+                      child: CargoIcon(
+                        asset,
+                        width: asset == 'more' ? 17 : 19,
+                        color: isSelected ? design.onAccent : design.secondary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Flexible(
+                    child: ExcludeSemantics(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          visibleLabel,
+                          maxLines: 1,
+                          style: design.text(
+                            10.5,
+                            isSelected ? FontWeight.w800 : FontWeight.w700,
+                            color: isSelected ? design.ink : design.secondary,
+                            lineHeight: 13,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -40,6 +40,7 @@ class BlurredMediaBackdrop extends StatelessWidget {
                   fit: BoxFit.cover,
                   fadeInDuration: Duration.zero,
                   fadeOutDuration: Duration.zero,
+                  placeholder: (_, _) => const SizedBox.shrink(),
                   errorWidget: (_, _, _) => const SizedBox.shrink(),
                 ),
               ),

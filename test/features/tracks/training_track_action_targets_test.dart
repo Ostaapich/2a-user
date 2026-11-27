@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/features/tracks/presentation/widgets/track_sheet_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,19 +53,25 @@ void main() {
           find.byKey(const ValueKey('client-track-card-TRAINING-DISMISS')),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Карточка трек-номера'), findsOneWidget);
+        expect(
+          find.byWidgetPredicate((widget) => widget is TrackSheetSurface),
+          findsOneWidget,
+        );
         final box =
             registry
                     .contextFor('track.sheet.dismiss-handle')!
                     .findRenderObject()!
                 as RenderBox;
-        expect(box.size, const Size(42, 25));
+        expect(box.size, const Size(42, 27));
         await tester.dragFrom(
           box.localToGlobal(box.size.center(Offset.zero)),
           width < 1000 ? const Offset(0, 160) : const Offset(160, 0),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Карточка трек-номера'), findsNothing);
+        expect(
+          find.byWidgetPredicate((widget) => widget is TrackSheetSurface),
+          findsNothing,
+        );
         expect(registry.contextFor('track.sheet.dismiss-handle'), isNull);
         await tester.pump(const Duration(milliseconds: 600));
         expect(tester.takeException(), isNull);

@@ -55,13 +55,17 @@ void main() {
     expect(fixture.container.read(partnerLinkProvider).token, token);
     expect(fixture.container.read(partnerLinkProvider).hasPendingToken, isTrue);
 
-    final passwordLoginButton = find.text('Войти с помощью пароля');
-    await tester.ensureVisible(passwordLoginButton);
-    await tester.pump();
-    await tester.tap(passwordLoginButton);
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Вход в аккаунт партнёра'), findsOneWidget);
-    expect(find.text('Домен партнёра'), findsNothing);
+    final invitation = find.text('Вход по приглашению партнёра');
+    await tester.ensureVisible(invitation);
+    expect(invitation, findsOneWidget);
+    final scopeField = tester.widget<TextField>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.controller?.text == partnerLinkAgentDomain,
+      ),
+    );
+    expect(scopeField.readOnly, isTrue);
 
     fixture.authNotifier.authenticate();
     await _pumpUntil(
@@ -148,6 +152,35 @@ void main() {
       await _finishWidgetTest(tester);
     },
   );
+  testWidgets('invalid partner link shows both recovery actions', (
+    tester,
+  ) async {
+    final fixture = await _pumpRouter(
+      tester,
+      initialAuthState: const AuthState(
+        isLoggedIn: true,
+        isLoading: false,
+        clientId: 101,
+      ),
+      initialLocation: '/partner-connect/$token',
+      invalidLink: true,
+    );
+    await _pumpUntil(
+      tester,
+      () => find.text('Ссылка партнёра недействительна.').evaluate().isNotEmpty,
+    );
+    expect(find.text('Не удалось подключить партнёра'), findsOneWidget);
+    expect(find.text('Повторить'), findsOneWidget);
+    final skip = find.text('Продолжить без привязки');
+    await tester.tap(skip);
+    await _pumpUntil(
+      tester,
+      () => !fixture.container.read(partnerLinkProvider).hasPendingToken,
+    );
+    await _pumpUntil(tester, () => skip.evaluate().isEmpty);
+    expect(fixture.api.requestedPaths, ['/partner-link/sessions/$token']);
+    await _finishWidgetTest(tester);
+  });
 }
 
 Future<_RouterFixture> _pumpRouter(
@@ -155,8 +188,12 @@ Future<_RouterFixture> _pumpRouter(
   required AuthState initialAuthState,
   String? initialLocation,
   String sessionStatus = 'pending',
+  bool invalidLink = false,
 }) async {
-  final api = _PartnerLinkApiClient(sessionStatus: sessionStatus);
+  final api = _PartnerLinkApiClient(
+    sessionStatus: sessionStatus,
+    invalidLink: invalidLink,
+  );
   late _TestAuthNotifier authNotifier;
   final container = ProviderContainer(
     overrides: [
@@ -253,9 +290,13 @@ class _TestAuthNotifier extends AuthNotifier {
 }
 
 class _PartnerLinkApiClient extends ApiClient {
-  _PartnerLinkApiClient({required this.sessionStatus});
+  _PartnerLinkApiClient({
+    required this.sessionStatus,
+    required this.invalidLink,
+  });
 
   final String sessionStatus;
+  final bool invalidLink;
   final requestedPaths = <String>[];
 
   @override
@@ -264,7 +305,21 @@ class _PartnerLinkApiClient extends ApiClient {
     Map<String, dynamic>? queryParameters,
     Options? options,
   }) async {
-    if (path.startsWith('/partner-link/')) requestedPaths.add(path);
+    if (path.startsWith('/partner-link/')) {
+      requestedPaths.add(path);
+      if (invalidLink) {
+        final request = RequestOptions(path: path);
+        throw DioException.badResponse(
+          statusCode: 404,
+          requestOptions: request,
+          response: Response(
+            statusCode: 404,
+            requestOptions: request,
+            data: {'error': 'Ссылка партнёра недействительна'},
+          ),
+        );
+      }
+    }
     if (path == '/public/tariffs') {
       return Response<T>(
         requestOptions: RequestOptions(path: path),

@@ -113,6 +113,10 @@ void main() {
 
     expect(find.text('Повторить запрос'), findsOneWidget);
     expect(find.text('Получить информацию'), findsNothing);
+    expect(find.text('История доставки'), findsNothing);
+    await tester.tap(find.text('Повторить запрос'));
+    await tester.pumpAndSettle();
+    expect(repository.requestCalls, [false]);
   });
 }
 

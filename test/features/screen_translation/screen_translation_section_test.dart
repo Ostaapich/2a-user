@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:twoalogisticcabineuser/src/app/theme/app_theme.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/cargo_design.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/screen_translation/presentation/screen_translation_section.dart';
 
@@ -201,23 +202,25 @@ void main() {
       await start(tester);
       expect(api.tokenReads, 1);
       expect(calls.single.method, 'present');
+      final design = CargoDesign(
+        tester.element(find.byType(ScreenTranslationSection)),
+      );
       expect(calls.single.arguments, {
         'endpoint': 'https://synthetic-api.test/api/screen-translate/v1',
         'accessToken': 'synthetic-access-token',
         'appearance': {
-          'primary': Theme.of(
-            tester.element(find.byType(ScreenTranslationSection)),
-          ).colorScheme.primary.toARGB32(),
-          'secondary': Theme.of(
-            tester.element(find.byType(ScreenTranslationSection)),
-          ).colorScheme.secondary.toARGB32(),
-          'gradientStart': tester
-              .element(find.byType(ScreenTranslationSection))
-              .brandGradient
-              .colors
-              .first
-              .toARGB32(),
+          'primary': design.accent.toARGB32(),
+          'dark': false,
           'language': 'ru',
+          'palette': {
+            'background': design.background.toARGB32(),
+            'surface': design.surface.toARGB32(),
+            'inset': design.inset.toARGB32(),
+            'border': design.border.toARGB32(),
+            'ink': design.ink.toARGB32(),
+            'muted': design.secondary.toARGB32(),
+            'onPrimary': design.onAccent.toARGB32(),
+          },
         },
       });
       await tester.pumpWidget(const SizedBox.shrink());
@@ -344,31 +347,35 @@ void main() {
   });
 
   iosTest(
-    'presentation forwards actual brand theme colors and Chinese language',
+    'presentation forwards the Pixso preset, dark theme and Chinese language',
     (tester) async {
       const brand = BrandColors(
         primary: Color(0xFF123456),
         primaryDark: Color(0xFF102030),
         primaryLight: Color(0xFFABCDEF),
+        themePreset: 3,
       );
       await pump(
         tester,
         _Api(),
         locale: const Locale('zh'),
-        theme: AppTheme.lightWithColors(brand),
+        theme: AppTheme.darkWithColors(brand),
       );
       await start(tester);
       final arguments = calls.single.arguments as Map;
       expect(arguments['appearance'], {
-        'primary': 0xFF123456,
-        'secondary': 0xFFABCDEF,
-        'gradientStart': tester
-            .element(find.byType(ScreenTranslationSection))
-            .brandGradient
-            .colors
-            .first
-            .toARGB32(),
+        'primary': 0xFF152F5F,
+        'dark': true,
         'language': 'zh',
+        'palette': {
+          'background': 0xFF111D2D,
+          'surface': 0xFF192A3F,
+          'inset': 0xFF203249,
+          'border': 0xFF44617D,
+          'ink': 0xFFECF4FB,
+          'muted': 0xFFB9CEE0,
+          'onPrimary': 0xFFFFFFFF,
+        },
       });
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

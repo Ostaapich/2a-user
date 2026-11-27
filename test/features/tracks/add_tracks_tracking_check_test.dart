@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import '../../helpers/keyboard_draft_acceptance.dart';
 import '../../helpers/keyboard_acceptance.dart';
 import 'package:flutter/material.dart';
@@ -23,6 +24,51 @@ void main() {
           ..addFont(rootBundle.load('assets/fonts/gilroy/Gilroy-Black.ttf')))
         .load();
   });
+  for (final locale in const [Locale('ru'), Locale('zh')]) {
+    testWidgets(
+      'tracking outage preserves the draft in ${locale.languageCode}',
+      (tester) async {
+        final add = _FakeAddRepository();
+        await _pumpLauncher(
+          tester,
+          checkRepository: _UnavailableTracking(),
+          addRepository: add,
+          locale: locale,
+        );
+        await tester.tap(find.text('Добавить треки'));
+        await tester.pumpAndSettle();
+        const draft = 'QA-TRACK-00042';
+        await tester.enterText(find.byType(TextField).first, draft);
+        await tester.pump();
+        await tester.tap(
+          find.text(
+            locale.languageCode == 'zh' ? '检查并添加' : 'Проверить и добавить',
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('QA temporary outage'), findsNothing);
+        expect(
+          find.textContaining(
+            locale.languageCode == 'zh'
+                ? '服务器出现错误'
+                : 'На сервере произошла ошибка',
+          ),
+          findsWidgets,
+        );
+        expect(
+          tester
+              .widget<TextField>(find.byType(TextField).first)
+              .controller!
+              .text,
+          draft,
+        );
+        expect(add.calls, isEmpty);
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+      },
+    );
+  }
+
   testWidgets(
     'отслеживаемые треки добавляются сразу, остальные можно исправить',
     (tester) async {
@@ -63,22 +109,23 @@ void main() {
       await tester.tap(find.text('Добавить треки'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'TRACKABLE\nNOTYET');
+      await tester.pump();
       await tester.tap(find.text('Проверить и добавить'));
       await tester.pumpAndSettle();
 
       expect(addRepository.calls, [
         ['TRACKABLE'],
       ]);
-      expect(find.text('Проверьте эти трек-номера'), findsOneWidget);
+      expect(find.text('Проверьте трек-номер'), findsOneWidget);
       expect(find.text('История доставки пока не найдена'), findsOneWidget);
-      expect(find.text('Уже добавлено автоматически: 1'), findsOneWidget);
+      expect(find.text('1 трек добавлен'), findsOneWidget);
 
       final reviewField = find.descendant(
         of: find.byKey(const ValueKey('unconfirmed-track-0')),
         matching: find.byType(TextField),
       );
       await tester.enterText(reviewField, 'FIXED');
-      await tester.tap(find.text('Проверить исправления'));
+      await tester.tap(find.text('Проверить снова'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
@@ -120,11 +167,13 @@ void main() {
     await tester.tap(find.text('Добавить треки'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'NEWTRACK');
+    await tester.pump();
     await tester.tap(find.text('Проверить и добавить'));
     await tester.pumpAndSettle();
 
     expect(find.text('Служба доставки не определена'), findsOneWidget);
-    final confirmButton = find.text('Всё указано верно — добавить');
+    expect(find.text('Ничего не добавлено'), findsNothing);
+    final confirmButton = find.text('Добавить без проверки');
     await tester.ensureVisible(confirmButton);
     await tester.pumpAndSettle();
     await tester.tap(confirmButton);
@@ -255,6 +304,7 @@ void main() {
         await tester.tap(find.text('Добавить треки'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField).first, 'NOTYET');
+        await tester.pump();
         await tester.tap(find.text('Проверить и добавить'));
         await tester.pumpAndSettle();
         final correction = find.descendant(
@@ -302,6 +352,7 @@ Future<void> _pumpLauncher(
   SharedPreferences? preferences,
   int clientId = 7,
   TargetPlatform platform = TargetPlatform.android,
+  Locale locale = const Locale('ru'),
 }) async {
   if (preferences == null) SharedPreferences.setMockInitialValues({});
   final prefs = preferences ?? await SharedPreferences.getInstance();
@@ -317,7 +368,7 @@ Future<void> _pumpLauncher(
       child: MaterialApp(
         theme: ThemeData(fontFamily: 'Gilroy', platform: platform),
         builder: (context, child) => AppKeyboardDismissRegion(child: child!),
-        locale: const Locale('ru'),
+        locale: locale,
         supportedLocales: const [Locale('ru'), Locale('zh')],
         localizationsDelegates: const [
           GlobalMaterialLocalizations.delegate,
@@ -350,6 +401,25 @@ class _FakeCheckRepository implements TrackTrackingCheckRepository {
   }) async {
     calls.add(List.of(trackCodes));
     return responses.removeAt(0);
+  }
+}
+
+class _UnavailableTracking implements TrackTrackingCheckRepository {
+  @override
+  Future<TrackTrackingCheckResult> check({
+    required String clientCode,
+    required List<String> trackCodes,
+  }) async {
+    final request = RequestOptions(path: '/client/tracks/tracking-check');
+    throw DioException(
+      requestOptions: request,
+      type: DioExceptionType.badResponse,
+      response: Response(
+        requestOptions: request,
+        statusCode: 503,
+        data: {'error': 'QA temporary outage'},
+      ),
+    );
   }
 }
 

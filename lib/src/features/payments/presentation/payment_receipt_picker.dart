@@ -29,7 +29,7 @@ void validatePaymentReceiptSize(int bytes) {
   if (bytes > paymentReceiptMaxBytes) throw const PaymentReceiptTooLarge();
 }
 
-enum _PaymentReceiptSource { gallery, files }
+enum PaymentReceiptSource { gallery, files }
 
 class PaymentReceiptSelection {
   final Uint8List bytes;
@@ -68,82 +68,16 @@ String paymentReceiptMimeType(String extension) {
 /// Ошибки выбора отображаются здесь, чтобы оба платёжных сценария вели себя
 /// одинаково.
 Future<PaymentReceiptSelection?> pickPaymentReceipt(
-  BuildContext context,
-) async {
-  final source = await showBlurredModalBottomSheet<_PaymentReceiptSource>(
-    context: context,
-    useRootNavigator: true,
-    useSafeArea: false,
-    backgroundColor: Colors.transparent,
-    builder: (sheetContext) => SafeArea(
-      top: false,
-      child: Container(
-        margin: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 42,
-              height: 5,
-              margin: const EdgeInsets.only(top: 10, bottom: 8),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  tr(sheetContext, ru: 'Приложить чек', zh: '附加付款凭证'),
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ),
-            _ReceiptSourceTile(
-              icon: Icons.photo_library_rounded,
-              title: tr(sheetContext, ru: 'Галерея', zh: '相册'),
-              subtitle: tr(
-                sheetContext,
-                ru: 'Фото или скриншот оплаты',
-                zh: '付款照片或截图',
-              ),
-              onTap: () =>
-                  Navigator.of(sheetContext).pop(_PaymentReceiptSource.gallery),
-            ),
-            _ReceiptSourceTile(
-              icon: Icons.folder_rounded,
-              title: tr(sheetContext, ru: 'Файлы', zh: '文件'),
-              subtitle: tr(
-                sheetContext,
-                ru: 'Изображение или PDF · до 15 МБ',
-                zh: '图片或 PDF · 最大 15 MB',
-              ),
-              onTap: () =>
-                  Navigator.of(sheetContext).pop(_PaymentReceiptSource.files),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    ),
-  );
+  BuildContext context, {
+  Future<PaymentReceiptSource?> Function(BuildContext)? chooseSource,
+}) async {
+  final source = await (chooseSource ?? _showPaymentReceiptSource)(context);
   if (!context.mounted || source == null) return null;
 
   try {
     final selection = switch (source) {
-      _PaymentReceiptSource.gallery => await _pickReceiptFromGallery(),
-      _PaymentReceiptSource.files => await _pickReceiptFromFiles(),
+      PaymentReceiptSource.gallery => await _pickReceiptFromGallery(),
+      PaymentReceiptSource.files => await _pickReceiptFromFiles(),
     };
     if (!context.mounted || selection == null) return null;
     validatePaymentReceiptSize(selection.bytes.length);
@@ -189,6 +123,77 @@ Future<PaymentReceiptSelection?> pickPaymentReceipt(
     return null;
   }
 }
+
+Future<PaymentReceiptSource?> _showPaymentReceiptSource(BuildContext context) =>
+    showBlurredModalBottomSheet<PaymentReceiptSource>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: false,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: Container(
+          margin: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: context.appSurface(Colors.white),
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 42,
+                height: 5,
+                margin: const EdgeInsets.only(top: 10, bottom: 8),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    tr(sheetContext, ru: 'Приложить чек', zh: '附加付款凭证'),
+                    style: TextStyle(
+                      color: context.appInk,
+                      fontFamily: 'Gilroy',
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+              _ReceiptSourceTile(
+                icon: Icons.photo_library_rounded,
+                title: tr(sheetContext, ru: 'Галерея', zh: '相册'),
+                subtitle: tr(
+                  sheetContext,
+                  ru: 'Фото или скриншот оплаты',
+                  zh: '付款照片或截图',
+                ),
+                onTap: () => Navigator.of(
+                  sheetContext,
+                ).pop(PaymentReceiptSource.gallery),
+              ),
+              _ReceiptSourceTile(
+                icon: Icons.folder_rounded,
+                title: tr(sheetContext, ru: 'Файлы', zh: '文件'),
+                subtitle: tr(
+                  sheetContext,
+                  ru: 'Изображение или PDF · до 15 МБ',
+                  zh: '图片或 PDF · 最大 15 MB',
+                ),
+                onTap: () =>
+                    Navigator.of(sheetContext).pop(PaymentReceiptSource.files),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
 
 Future<PaymentReceiptSelection?> _pickReceiptFromGallery() async {
   final picked = await ImagePicker().pickImage(
@@ -275,12 +280,12 @@ class _ReceiptSourceTile extends StatelessWidget {
           color: context.brandPrimary.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(14),
         ),
-        child: Icon(icon, color: context.brandPrimary),
+        child: Icon(icon, color: context.brandInk),
       ),
       title: Text(
         title,
-        style: const TextStyle(
-          color: AppColors.textPrimary,
+        style: TextStyle(
+          color: context.appInk,
           fontFamily: 'Gilroy',
           fontSize: 15,
           fontWeight: FontWeight.w800,
@@ -288,16 +293,16 @@ class _ReceiptSourceTile extends StatelessWidget {
       ),
       subtitle: Text(
         subtitle,
-        style: const TextStyle(
-          color: AppColors.textSecondary,
+        style: TextStyle(
+          color: context.appSecondaryInk,
           fontFamily: 'Gilroy',
           fontSize: 13,
           fontWeight: FontWeight.w600,
         ),
       ),
-      trailing: const Icon(
+      trailing: Icon(
         Icons.chevron_right_rounded,
-        color: AppColors.textSecondary,
+        color: context.appSecondaryInk,
       ),
       onTap: onTap,
     );

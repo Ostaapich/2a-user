@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/ui/app_layout.dart';
@@ -25,7 +26,7 @@ Future<T?> showGarageModalSheet<T>({
       maxHeight: useSideSheet ? media.height : media.height * 0.9,
     ),
     builder: (sheetContext) => ColoredBox(
-      color: Colors.white,
+      color: context.appSurface(Colors.white),
       child: Column(
         children: [
           if (!useSideSheet) const SheetHandle(),

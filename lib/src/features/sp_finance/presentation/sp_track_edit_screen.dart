@@ -1,11 +1,9 @@
-import 'package:twoalogisticcabineuser/src/core/media/authenticated_media.dart';
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/network/api_config.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../../core/ui/app_layout.dart';
@@ -14,7 +12,13 @@ import '../../photos/domain/photo_item.dart';
 import '../../photos/presentation/photo_viewer_screen.dart';
 import '../data/sp_models.dart';
 import '../data/sp_provider.dart';
+import '../../profile/presentation/cargo_profile_ui.dart';
 import 'sp_finance_ui.dart';
+import 'sp_procurement_widgets.dart';
+import 'sp_status_text.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../help/presentation/help_ui.dart';
+import '../../purchase_blanks/presentation/procurement_ui.dart';
 
 /// Показывает стилизованный SnackBar в едином дизайне приложения
 void _showStyledSnackBar(
@@ -33,7 +37,7 @@ void _showStyledSnackBar(
             Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.2),
+                color: context.appSurface(Colors.white).withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Icon(
@@ -75,7 +79,7 @@ void _showStyledSnackBar(
 
 class SpTrackEditScreen extends ConsumerStatefulWidget {
   final int trackId;
-  final int assemblyId;
+  final int? assemblyId;
 
   const SpTrackEditScreen({
     super.key,
@@ -85,107 +89,6 @@ class SpTrackEditScreen extends ConsumerStatefulWidget {
 
   @override
   ConsumerState<SpTrackEditScreen> createState() => _SpTrackEditScreenState();
-}
-
-class _TrackEditHero extends StatelessWidget {
-  final SpTrack track;
-  final double? totalRub;
-  final double? profit;
-
-  const _TrackEditHero({
-    required this.track,
-    required this.totalRub,
-    required this.profit,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final participant = track.spParticipantName?.trim();
-    return SpAnimatedHeroSurface(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.22),
-                  ),
-                ),
-                child: const Icon(
-                  Icons.edit_note_rounded,
-                  color: Colors.white,
-                  size: 31,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      track.trackNumber,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontFamily: 'Gilroy',
-                        fontSize: 22,
-                        height: 1.04,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.25,
-                      ),
-                    ),
-                    const SizedBox(height: 7),
-                    const Text(
-                      'Заполните участника, цену, курс и чистый вес — расчёты обновятся автоматически.',
-                      style: TextStyle(
-                        color: Color(0xE6FFFFFF),
-                        fontFamily: 'Gilroy',
-                        fontSize: 13,
-                        height: 1.2,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              SpHeroChip(
-                icon: Icons.person_rounded,
-                label: participant != null && participant.isNotEmpty
-                    ? participant
-                    : 'Участник не задан',
-              ),
-              SpHeroChip(
-                icon: Icons.receipt_long_rounded,
-                label: totalRub != null
-                    ? '${totalRub!.toStringAsFixed(0)} ₽ к оплате'
-                    : 'Итог не рассчитан',
-              ),
-              SpHeroChip(
-                icon: Icons.trending_up_rounded,
-                label: profit != null
-                    ? '${profit!.toStringAsFixed(0)} ₽ прибыль'
-                    : 'Прибыль не рассчитана',
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
@@ -201,7 +104,7 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
   SpTrack? _track;
   SpAssembly? _assembly;
   bool _isLoading = false;
-  String? _missingTrackMessage;
+  final _unlinkedScroll = ScrollController();
 
   @override
   void initState() {
@@ -215,7 +118,7 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
     _additionalExpensesController = TextEditingController();
     _noteController = TextEditingController();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
+      if (mounted && widget.assemblyId != null) {
         ref.read(spAssembliesControllerProvider.notifier).loadAssemblies();
       }
     });
@@ -223,6 +126,7 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
 
   @override
   void dispose() {
+    _unlinkedScroll.dispose();
     _participantController.dispose();
     _supplierPriceController.dispose();
     _purchasePriceController.dispose();
@@ -241,7 +145,6 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
       (a) => a.id == widget.assemblyId,
     );
     if (assembly == null) {
-      _missingTrackMessage = 'Сборка больше не найдена. Обновите список СП.';
       return;
     }
 
@@ -250,11 +153,9 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
       (t) => t.id == widget.trackId,
     );
     if (track == null) {
-      _missingTrackMessage = 'Трек больше не найден. Обновите сборку.';
       return;
     }
 
-    _missingTrackMessage = null;
     _track = track;
     _assembly = assembly;
     _participantController.text = track.spParticipantName ?? '';
@@ -485,23 +386,53 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.assemblyId == null) {
+      final router = GoRouter.maybeOf(context);
+      return HelpPageList(
+        controller: _unlinkedScroll,
+        children: [
+          SpPageHeader(
+            title: tr(context, ru: 'Трек закупки', zh: '采购运单'),
+            fallbackRoute: '/sp-finance',
+          ),
+          const SizedBox(height: 17),
+          HelpStateCard(
+            icon: 'procurementDelivery',
+            title: tr(context, ru: 'Не удалось открыть трек', zh: '无法打开运单'),
+            message: tr(
+              context,
+              ru: 'Откройте его из карточки сборки.',
+              zh: '请从集运详情打开运单。',
+            ),
+          ),
+          const SizedBox(height: 17),
+          OutlinedButton(
+            style: procurementOutline(context),
+            onPressed: router == null
+                ? () => Navigator.of(context).maybePop()
+                : () => router.go('/sp-finance'),
+            child: Text(tr(context, ru: 'К закупкам', zh: '返回采购')),
+          ),
+        ],
+      );
+    }
     final assembliesState = ref.watch(spAssembliesControllerProvider);
     if (_track == null && assembliesState.isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
-    final topPad = AppLayout.topBarTotalHeight(context);
-    final bottomPad = AppLayout.bottomScrollPadding(context);
+    final bottomPad = cargoProfilePagePadding(context).bottom;
 
     if (_track == null) {
       _loadTrack();
     }
 
-    final supplierPriceRub = _calculateSupplierPriceRub();
     final costPrice = _calculateCostPrice();
     final clientPriceRub = _calculateClientPriceRub();
     final totalRub = _calculateTotalRub();
     final profit = _calculateProfit();
 
+    final design = CargoDesign(context);
+    String label(String ru, String zh) => tr(context, ru: ru, zh: zh);
     return TutorialScreenWrapper(
       screenKey: 'sp_track_edit',
       steps: const [
@@ -525,77 +456,128 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
         ),
       ],
       child: _track == null
-          ? _buildMissingTrackState(context, topPad, bottomPad)
+          ? _buildMissingTrackState(context, bottomPad)
           : ListView(
               padding: EdgeInsets.fromLTRB(
                 16,
-                topPad * 0.7 + 16,
+                cargoProfilePagePadding(context).top,
                 16,
-                bottomPad + 16,
+                bottomPad,
               ),
               children: [
-                SpPageHeader(title: _track!.trackNumber),
-                const SizedBox(height: 12),
-                _TrackEditHero(
-                  track: _track!,
-                  totalRub: totalRub,
-                  profit: profit,
-                ),
-                const SizedBox(height: 14),
-
-                // 1. Имя участника
-                Builder(
-                  builder: (_) {
-                    final w = _buildCard(
-                      title: 'Участник СП',
-                      child: TextField(
-                        controller: _participantController,
-                        style: SpFinanceUi.bodyStyle,
-                        decoration: SpFinanceUi.inputDecoration(
-                          context,
-                          labelText: 'Имя участника',
-                          hintText: 'Введите имя участника',
-                          prefixIcon: Icons.person_rounded,
+                SpPageHeader(title: label('Трек закупки', '采购运单')),
+                const SizedBox(height: 17),
+                ProcurementTicket(
+                  title: _track!.trackNumber,
+                  subtitle: _assembly?.displayName,
+                  status: _track!.status == null
+                      ? null
+                      : Text(
+                          spStatusText(context, _track!.status!),
+                          style: design.text(
+                            13,
+                            FontWeight.w700,
+                            color: design.statusInk(_track!.status!),
+                            lineHeight: 17,
+                          ),
                         ),
-                      ),
-                    );
-                    return w;
-                  },
                 ),
-                const SizedBox(height: 15),
-
-                // 2. Комментарий (всегда показываем, редактируемый)
+                const SizedBox(height: 17),
                 _buildCard(
-                  title: 'Комментарий',
+                  title: label('О товаре', '商品信息'),
+                  child: Column(
+                    spacing: 10,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ProcurementField(
+                        label: label('Название', '名称'),
+                        initialValue:
+                            _track!.productInfo?.title ??
+                            _track!.productTitle ??
+                            '—',
+                        readOnly: true,
+                      ),
+                      ProcurementField(
+                        label: label('Количество', '数量'),
+                        initialValue:
+                            _track!.productInfo?.quantity.toString() ?? '—',
+                        readOnly: true,
+                      ),
+                      ProcurementField(
+                        label: label('Участник', '参与者'),
+                        hint: label('Имя участника', '参与者姓名'),
+                        controller: _participantController,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 17),
+                _buildWeightSection(),
+                const SizedBox(height: 17),
+                CargoProfileCard(
+                  children: [
+                    for (final (index, (title, value)) in [
+                      (label('Себестоимость', '成本'), costPrice),
+                      (label('Цена участнику', '参与者价格'), clientPriceRub),
+                      (label('Доставка', '运费'), _getShippingCost()),
+                      (label('Итого к оплате', '应付总额'), totalRub),
+                      (label('Прибыль', '利润'), profit),
+                    ].indexed) ...[
+                      if (index > 0) const CargoProfileDivider(),
+                      CargoProfileDatum(
+                        title,
+                        value == null ? '—' : procurementRubles(context, value),
+                      ),
+                    ],
+                  ],
+                ),
+                if (_track!.photos?.isNotEmpty == true ||
+                    _track!.productInfo?.imageUrl?.isNotEmpty == true) ...[
+                  const SizedBox(height: 17),
+                  Text(
+                    label('Фотоотчёт', '照片报告'),
+                    style: design.text(19, FontWeight.w800, lineHeight: 24),
+                  ),
+                  const SizedBox(height: 17),
+                  CargoProfileCard(
+                    children: [
+                      if (_track!.photos?.isNotEmpty == true)
+                        SpSettingRow(
+                          title: label('Фотографии товара', '商品照片'),
+                          value: label(
+                            '${_track!.photos!.length} фото',
+                            '${_track!.photos!.length} 张照片',
+                          ),
+                          icon: 'procurementPhoto',
+                          onTap: () => _openPhotoViewer(0),
+                        ),
+                      if (_track!.productInfo?.imageUrl?.isNotEmpty ==
+                          true) ...[
+                        if (_track!.photos?.isNotEmpty == true)
+                          const CargoProfileDivider(),
+                        SpSettingRow(
+                          title: label('Фото из карточки товара', '商品详情图片'),
+                          icon: 'procurementPhoto',
+                          onTap: _openProductPhotoViewer,
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 17),
+                _buildCard(
+                  title: label('Комментарий', '备注'),
                   child: TextField(
                     controller: _noteController,
                     maxLines: 3,
-                    style: SpFinanceUi.bodyStyle,
+                    style: SpFinanceUi.bodyStyle(context),
                     decoration: SpFinanceUi.inputDecoration(
                       context,
-                      hintText: 'Введите комментарий к треку...',
-                      prefixIcon: Icons.comment_rounded,
+                      hintText: label('Введите комментарий к треку', '输入运单备注'),
                     ),
                   ),
                 ),
-                const SizedBox(height: 15),
-
-                // 3. О товаре
-                if (_track!.productInfo != null) ...[
-                  _buildProductInfoSection(),
-                  const SizedBox(height: 15),
-                ],
-
-                // 4. Фото отчёт
-                if (_track!.photos != null && _track!.photos!.isNotEmpty) ...[
-                  _buildPhotoSection(),
-                  const SizedBox(height: 15),
-                ],
-
-                // 4. Вес и доставка
-                _buildWeightSection(),
-                const SizedBox(height: 15),
-
+                const SizedBox(height: 17),
                 // 5-8. Цены в юанях и курс
                 Builder(
                   builder: (_) {
@@ -609,7 +591,7 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
-                            style: SpFinanceUi.bodyStyle,
+                            style: SpFinanceUi.bodyStyle(context),
                             decoration: SpFinanceUi.inputDecoration(
                               context,
                               labelText: 'Цена поставщика',
@@ -632,7 +614,7 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
-                            style: SpFinanceUi.bodyStyle,
+                            style: SpFinanceUi.bodyStyle(context),
                             decoration: SpFinanceUi.inputDecoration(
                               context,
                               labelText: 'Цена выкупа (со скидкой)',
@@ -655,7 +637,7 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
-                            style: SpFinanceUi.bodyStyle,
+                            style: SpFinanceUi.bodyStyle(context),
                             decoration: SpFinanceUi.inputDecoration(
                               context,
                               labelText: 'Цена для участника',
@@ -678,7 +660,7 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
-                            style: SpFinanceUi.bodyStyle,
+                            style: SpFinanceUi.bodyStyle(context),
                             decoration: SpFinanceUi.inputDecoration(
                               context,
                               labelText: 'Курс юаня (¥→₽)',
@@ -700,149 +682,36 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
                 ),
                 const SizedBox(height: 15),
 
-                // 9-14. Расчётные цены в рублях
-                Builder(
-                  builder: (_) {
-                    final w = _buildCard(
-                      title: 'Расчёт в рублях',
-                      child: Column(
-                        children: [
-                          // 9. Цена поставщика (руб)
-                          _buildCalculatedRow(
-                            icon: Icons.store_rounded,
-                            label: 'Цена поставщика',
-                            value: supplierPriceRub,
-                            color: Colors.grey,
-                          ),
-
-                          // 10. Цена выкупа / Себестоимость (руб)
-                          _buildCalculatedRow(
-                            icon: Icons.shopping_cart_rounded,
-                            label: 'Себестоимость (цена выкупа)',
-                            value: costPrice,
-                            color: Colors.orange,
-                          ),
-
-                          // 11. Цена для участника (руб)
-                          _buildCalculatedRow(
-                            icon: Icons.account_balance_wallet_rounded,
-                            label: 'Цена для участника',
-                            value: clientPriceRub,
-                            color: Colors.blue,
-                          ),
-
-                          // 12. Стоимость доставки (руб)
-                          _buildCalculatedRow(
-                            icon: Icons.local_shipping_rounded,
-                            label: 'Стоимость доставки',
-                            value: _getShippingCost(),
-                            color: Colors.purple,
-                          ),
-
-                          // 12a. Дополнительные расходы (руб)
-                          _buildCalculatedRow(
-                            icon: Icons.add_shopping_cart_rounded,
-                            label: 'Дополнительные расходы',
-                            value: double.tryParse(
-                              _additionalExpensesController.text.replaceAll(
-                                ',',
-                                '.',
-                              ),
-                            ),
-                            color: Colors.deepOrange,
-                          ),
-
-                          // 13. Итого к оплате (руб)
-                          _buildCalculatedRow(
-                            icon: Icons.receipt_long_rounded,
-                            label: 'Итого к оплате',
-                            value: totalRub,
-                            color: Colors.teal,
-                            isHighlighted: true,
-                          ),
-
-                          // 14. Прибыль (руб)
-                          _buildCalculatedRow(
-                            icon: profit != null && profit > 0
-                                ? Icons.trending_up_rounded
-                                : Icons.trending_down_rounded,
-                            label: 'Прибыль',
-                            value: profit,
-                            color: profit != null && profit > 0
-                                ? Colors.green
-                                : Colors.red,
-                            isHighlighted: true,
-                            isLast: true,
-                          ),
-                        ],
+                if (_calculateSupplierPriceRub() case final supplierPrice?) ...[
+                  CargoProfileCard(
+                    children: [
+                      CargoProfileDatum(
+                        label('Цена поставщика в рублях', '供应商价格（卢布）'),
+                        procurementRubles(context, supplierPrice),
                       ),
-                    );
-                    return w;
-                  },
-                ),
-                const SizedBox(height: 15),
-
-                // Кнопка сохранения
-                Builder(
-                  builder: (_) {
-                    final w = SizedBox(
-                      height: 54,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: _isLoading ? null : context.brandGradient,
-                          color: _isLoading
-                              ? context.brandPrimary.withValues(alpha: 0.55)
-                              : null,
-                          borderRadius: BorderRadius.circular(18),
-                          boxShadow: _isLoading
-                              ? null
-                              : [
-                                  BoxShadow(
-                                    color: context.brandPrimary.withValues(
-                                      alpha: 0.18,
-                                    ),
-                                    blurRadius: 18,
-                                    spreadRadius: -10,
-                                    offset: const Offset(0, 10),
-                                  ),
-                                ],
+                    ],
+                  ),
+                  const SizedBox(height: 17),
+                ],
+                FilledButton.icon(
+                  style: procurementFilled(context),
+                  onPressed: _isLoading ? null : _saveTrack,
+                  icon: _isLoading
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : CargoIcon(
+                          'procurementCheck',
+                          color: design.onAccent,
+                          width: 18,
+                          height: 18,
                         ),
-                        child: FilledButton.icon(
-                          onPressed: _isLoading ? null : _saveTrack,
-                          icon: _isLoading
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Icon(Icons.save_rounded),
-                          label: Text(
-                            _isLoading ? 'Сохранение...' : 'Сохранить',
-                            style: const TextStyle(
-                              fontFamily: 'Gilroy',
-                              fontSize: 16,
-                              height: 18 / 16,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: Colors.transparent,
-                            disabledBackgroundColor: Colors.transparent,
-                            foregroundColor: Colors.white,
-                            disabledForegroundColor: Colors.white,
-                            shadowColor: Colors.transparent,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                    return w;
-                  },
+                  label: Text(
+                    _isLoading
+                        ? label('Сохраняем…', '正在保存…')
+                        : label('Сохранить изменения', '保存修改'),
+                  ),
                 ),
                 const SizedBox(height: 16),
               ],
@@ -857,490 +726,98 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
     return null;
   }
 
-  Widget _buildMissingTrackState(
-    BuildContext context,
-    double topPad,
-    double bottomPad,
-  ) {
-    final message =
-        _missingTrackMessage ??
-        'Данные трека загружаются. Если экран не обновится, вернитесь назад и откройте сборку снова.';
+  Widget _buildMissingTrackState(BuildContext context, double bottomPad) {
+    final failed = ref.watch(spAssembliesControllerProvider).error != null;
     return ListView(
-      padding: EdgeInsets.fromLTRB(16, topPad * 0.7 + 16, 16, bottomPad + 16),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        cargoProfilePagePadding(context).top,
+        16,
+        bottomPad,
+      ),
       children: [
-        const SpPageHeader(title: 'Трек не найден'),
-        const SizedBox(height: 24),
-        _buildCard(
-          title: 'Нет актуальных данных',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(message, style: SpFinanceUi.bodyStyle),
-              OutlinedButton.icon(
-                onPressed: () => ref
-                    .read(spAssembliesControllerProvider.notifier)
-                    .loadAssemblies(),
-                icon: const Icon(Icons.refresh_rounded),
-                label: Text(tr(context, ru: 'Повторить загрузку', zh: '重新加载')),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () => context.pop(),
-                  child: const Text('Вернуться к сборке'),
-                ),
-              ),
-            ],
+        SpPageHeader(
+          title: tr(context, ru: 'Трек закупки', zh: '采购运单'),
+        ),
+        const SizedBox(height: 17),
+        HelpStateCard(
+          icon: 'procurementBlank',
+          title: failed
+              ? tr(context, ru: 'Не удалось загрузить трек', zh: '无法加载运单')
+              : tr(context, ru: 'Трек закупки не найден', zh: '未找到采购运单'),
+          message: tr(
+            context,
+            ru: 'Обновите сборку или вернитесь к закупкам.',
+            zh: '刷新集运或返回采购。',
           ),
+          onRetry: () => ref
+              .read(spAssembliesControllerProvider.notifier)
+              .loadAssemblies(),
         ),
       ],
     );
   }
 
   Widget _buildCard({required String title, required Widget child}) {
-    return Container(
-      decoration: SpFinanceUi.cardDecoration(),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: SpFinanceUi.sectionTitleStyle),
-            const SizedBox(height: 12),
-            child,
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 17,
+      children: [
+        Text(
+          title,
+          style: CargoDesign(context).text(19, FontWeight.w800, lineHeight: 24),
         ),
-      ),
+        CargoProfileCard(
+          children: [Padding(padding: const EdgeInsets.all(12), child: child)],
+        ),
+      ],
     );
   }
 
   Widget _buildWeightSection() {
+    String label(String ru, String zh) => tr(context, ru: ru, zh: zh);
     final netWeight = double.tryParse(
       _netWeightController.text.replaceAll(',', '.'),
     );
-
-    // Сначала пробуем рассчитать автоматически, если не получается - берём сохранённое значение
-    final calculatedShipping = _calculateShippingCost();
-    final shippingCost = calculatedShipping ?? _track?.shippingCostRub;
-    final isAutoCalculated = calculatedShipping != null;
-
-    // Расчёт стоимости за кг (если есть доставка и вес)
-    double? costPerKg;
-    if (shippingCost != null &&
-        shippingCost > 0 &&
-        netWeight != null &&
-        netWeight > 0) {
-      costPerKg = shippingCost / netWeight;
-    }
-
-    // Проверяем, у скольких треков не заполнен вес
-    int tracksWithoutWeight = 0;
-    if (_assembly != null && calculatedShipping == null) {
-      for (final track in _assembly!.tracks) {
-        final trackWeight = track.id == widget.trackId
-            ? netWeight
-            : track.netWeightKg;
-        if (trackWeight == null || trackWeight <= 0) {
-          tracksWithoutWeight++;
-        }
-      }
-    }
-
-    return Container(
-      decoration: SpFinanceUi.cardDecoration(),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Вес и доставка', style: SpFinanceUi.sectionTitleStyle),
-            const SizedBox(height: 12),
-
-            // Чистый вес (редактируемое поле)
-            TextField(
-              controller: _netWeightController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              style: SpFinanceUi.bodyStyle,
-              decoration: SpFinanceUi.inputDecoration(
-                context,
-                labelText: 'Чистый вес (кг)',
-                hintText: '0.000',
-                suffixText: 'кг',
-                prefixIcon: Icons.scale_rounded,
-              ),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'^\d+[.,]?\d{0,3}')),
-              ],
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 16),
-
-            // Дополнительные расходы (редактируемое поле)
-            TextField(
-              controller: _additionalExpensesController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              style: SpFinanceUi.bodyStyle,
-              decoration: SpFinanceUi.inputDecoration(
-                context,
-                labelText: 'Дополнительные расходы',
-                hintText: '0.00',
-                suffixText: '₽',
-                prefixIcon: Icons.add_shopping_cart_rounded,
-              ),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'^\d+[.,]?\d{0,2}')),
-              ],
-              onChanged: (_) => setState(() {}),
-            ),
-
-            // Стоимость доставки (если рассчитана)
-            if (shippingCost != null && shippingCost > 0) ...[
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.purple.shade50,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.purple.shade200),
-                ),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.local_shipping_rounded,
-                          color: Colors.purple.shade700,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Стоимость доставки',
-                                style: SpFinanceUi.bodyStyle.copyWith(
-                                  color: Colors.purple.shade700,
-                                ),
-                              ),
-                              if (isAutoCalculated)
-                                Text(
-                                  'рассчитано автоматически',
-                                  style: SpFinanceUi.labelStyle.copyWith(
-                                    color: Colors.purple.shade400,
-                                    fontSize: 10,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          '${shippingCost.toStringAsFixed(2)} ₽',
-                          style: TextStyle(
-                            fontFamily: 'Gilroy',
-                            fontSize: 16,
-                            height: 19 / 16,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.purple.shade700,
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (costPerKg != null) ...[
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.price_change_rounded,
-                            color: Colors.purple.shade400,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              'Цена за кг',
-                              style: SpFinanceUi.labelStyle.copyWith(
-                                color: Colors.purple.shade600,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '${costPerKg.toStringAsFixed(2)} ₽/кг',
-                            style: SpFinanceUi.bodyStyle.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: Colors.purple.shade600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-
-            // Подсказка если доставка не рассчитана
-            if (shippingCost == null || shippingCost == 0) ...[
-              const SizedBox(height: 12),
-              if (tracksWithoutWeight > 0)
-                Text(
-                  'Для расчёта доставки заполните вес у всех треков (осталось: $tracksWithoutWeight)',
-                  style: SpFinanceUi.labelStyle.copyWith(
-                    color: Colors.orange.shade700,
-                    fontStyle: FontStyle.italic,
-                  ),
-                )
-              else
-                Text(
-                  'Укажите чистый вес для расчёта стоимости доставки',
-                  style: SpFinanceUi.labelStyle.copyWith(
-                    color: SpFinanceUi.mutedTextColor,
-                    fontStyle: FontStyle.italic,
-                  ),
-                ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPhotoSection() {
-    return Container(
-      decoration: SpFinanceUi.cardDecoration(),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Фото отчёт', style: SpFinanceUi.sectionTitleStyle),
-                Text(
-                  '${_track!.photos!.length} фото',
-                  style: SpFinanceUi.labelStyle,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 120,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: _track!.photos!.length,
-                separatorBuilder: (context, index) => const SizedBox(width: 12),
-                itemBuilder: (context, index) {
-                  final photo = _track!.photos![index];
-                  final fullUrl = ApiConfig.getMediaUrl(
-                    photo.thumbnailUrl ?? photo.url,
-                  );
-                  return GestureDetector(
-                    onTap: () => _openPhotoViewer(index),
-                    child: Stack(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: AuthenticatedCachedImage(
-                            imageUrl: fullUrl,
-                            width: 120,
-                            height: 120,
-                            fit: BoxFit.cover,
-                            placeholder: (context, url) => Container(
-                              width: 120,
-                              height: 120,
-                              color: Colors.grey.shade200,
-                              child: const Center(
-                                child: SizedBox(
-                                  width: 24,
-                                  height: 24,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            errorWidget: (context, url, error) => Container(
-                              width: 120,
-                              height: 120,
-                              color: Colors.grey.shade200,
-                              child: const Icon(Icons.image_not_supported),
-                            ),
-                          ),
-                        ),
-                        // Иконка для открытия просмотра
-                        Positioned(
-                          bottom: 4,
-                          right: 4,
-                          child: Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.5),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: const Icon(
-                              Icons.open_in_full_rounded,
-                              color: Colors.white,
-                              size: 16,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Нажмите на фото для просмотра, скачивания или отправки',
-              style: SpFinanceUi.labelStyle.copyWith(
-                color: SpFinanceUi.mutedTextColor,
-                fontStyle: FontStyle.italic,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildProductInfoSection() {
-    final productInfo = _track!.productInfo!;
-    final hasImage =
-        productInfo.imageUrl != null && productInfo.imageUrl!.isNotEmpty;
-
-    return Container(
-      decoration: SpFinanceUi.cardDecoration(),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('О товаре', style: SpFinanceUi.sectionTitleStyle),
-            const SizedBox(height: 12),
-
-            // Название товара
-            if (productInfo.title != null && productInfo.title!.isNotEmpty)
-              _buildInfoRow(
-                icon: Icons.label_rounded,
-                label: 'Название',
-                value: productInfo.title!,
-              ),
-
-            // Количество
-            _buildInfoRow(
-              icon: Icons.numbers_rounded,
-              label: 'Количество',
-              value: '${productInfo.quantity} шт.',
-            ),
-
-            // Фото товара
-            if (hasImage) ...[
-              const SizedBox(height: 12),
-              Text(
-                'Фото товара',
-                style: SpFinanceUi.labelStyle.copyWith(
-                  color: SpFinanceUi.mutedTextColor,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              GestureDetector(
-                onTap: () => _openProductPhotoViewer(),
-                child: Stack(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: AuthenticatedCachedImage(
-                        imageUrl: ApiConfig.getMediaUrl(productInfo.imageUrl!),
-                        width: 120,
-                        height: 120,
-                        fit: BoxFit.cover,
-                        placeholder: (context, url) => Container(
-                          width: 120,
-                          height: 120,
-                          color: Colors.grey.shade200,
-                          child: const Center(
-                            child: SizedBox(
-                              width: 24,
-                              height: 24,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          ),
-                        ),
-                        errorWidget: (context, url, error) => Container(
-                          width: 120,
-                          height: 120,
-                          color: Colors.grey.shade200,
-                          child: const Icon(Icons.image_not_supported),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      bottom: 4,
-                      right: 4,
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.5),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: const Icon(
-                          Icons.open_in_full_rounded,
-                          color: Colors.white,
-                          size: 16,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Нажмите на фото для просмотра, скачивания или отправки',
-                style: SpFinanceUi.labelStyle.copyWith(
-                  color: SpFinanceUi.mutedTextColor,
-                  fontStyle: FontStyle.italic,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildInfoRow({
-    required IconData icon,
-    required String label,
-    required String value,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
+    final canCalculateShipping = _getShippingCost() != null;
+    final missingWeights = _assembly!.tracks.where((track) {
+      final weight = track.id == widget.trackId ? netWeight : track.netWeightKg;
+      return weight == null || weight <= 0;
+    }).length;
+    return _buildCard(
+      title: label('Вес и доставка', '重量与运费'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
         children: [
-          Icon(icon, size: 18, color: Colors.grey.shade600),
-          const SizedBox(width: 8),
-          Text(
-            '$label: ',
-            style: SpFinanceUi.bodyStyle.copyWith(
-              color: SpFinanceUi.mutedTextColor,
-            ),
+          ProcurementField(
+            controller: _netWeightController,
+            label: label('Чистый вес, кг', '净重（千克）'),
+            hint: '0,000',
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'^\d+[.,]?\d{0,3}')),
+            ],
+            onChanged: (_) => setState(() {}),
           ),
-          Expanded(
-            child: Text(
-              value,
-              style: SpFinanceUi.bodyStyle.copyWith(
-                fontWeight: FontWeight.w600,
+          ProcurementField(
+            controller: _additionalExpensesController,
+            label: label('Дополнительные расходы, ₽', '额外费用（₽）'),
+            hint: '0',
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'^\d+[.,]?\d{0,2}')),
+            ],
+            onChanged: (_) => setState(() {}),
+          ),
+          if (!canCalculateShipping && missingWeights > 0)
+            Text(
+              label(
+                'Для расчёта доставки укажите вес всех треков. Осталось $missingWeights.',
+                '计算运费需要填写所有运单的重量。还有 $missingWeights 个未填写。',
               ),
+              style: SpFinanceUi.labelStyle(context),
             ),
-          ),
         ],
       ),
     );
@@ -1359,61 +836,6 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
       MaterialPageRoute(
         builder: (context) => PhotoViewerScreen(item: photoItem),
       ),
-    );
-  }
-
-  Widget _buildCalculatedRow({
-    required IconData icon,
-    required String label,
-    required double? value,
-    required Color color,
-    bool isHighlighted = false,
-    bool isLast = false,
-  }) {
-    if (value == null) {
-      return const SizedBox.shrink();
-    }
-
-    return Column(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: isHighlighted
-                ? color.withValues(alpha: 0.1)
-                : Colors.grey.shade50,
-            borderRadius: BorderRadius.circular(10),
-            border: isHighlighted
-                ? Border.all(color: color.withValues(alpha: 0.3))
-                : null,
-          ),
-          child: Row(
-            children: [
-              Icon(icon, color: color.withValues(alpha: 0.8), size: 20),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  label,
-                  style: SpFinanceUi.bodyStyle.copyWith(
-                    color: SpFinanceUi.textColor,
-                  ),
-                ),
-              ),
-              Text(
-                '${value.toStringAsFixed(2)} ₽',
-                style: TextStyle(
-                  fontFamily: 'Gilroy',
-                  fontSize: 16,
-                  height: 19 / 16,
-                  fontWeight: isHighlighted ? FontWeight.w700 : FontWeight.w600,
-                  color: isHighlighted ? color : SpFinanceUi.textColor,
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (!isLast) const SizedBox(height: 8),
-      ],
     );
   }
 }

@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
+import '../../../../core/ui/cargo_design.dart';
 import '../../../../core/utils/locale_text.dart';
 import '../../domain/track_item.dart';
 
 class PhotoReportSummary extends StatelessWidget {
   final PhotoRequest request;
-  const PhotoReportSummary({super.key, required this.request});
+  final bool cargo;
+  const PhotoReportSummary({
+    super.key,
+    required this.request,
+    this.cargo = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -18,15 +24,34 @@ class PhotoReportSummary extends StatelessWidget {
     final amount = price == 0
         ? tr(context, ru: 'Бесплатно', zh: '免费')
         : '\$${price.toStringAsFixed(2)}';
+    final design = CargoDesign(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: EdgeInsets.only(bottom: cargo ? 0 : 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: cargo ? 3 : 0,
         children: [
-          Text(
-            '$type · $amount',
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
+          if (cargo)
+            Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Text(
+                    type,
+                    style: design.text(16, FontWeight.w800, lineHeight: 21),
+                  ),
+                ),
+                Text(
+                  amount,
+                  style: design.text(15, FontWeight.w800, lineHeight: 20),
+                ),
+              ],
+            )
+          else
+            Text(
+              '$type · $amount',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
           if (charge != null)
             Text(
               status == 'paid'
@@ -46,6 +71,9 @@ class PhotoReportSummary extends StatelessWidget {
                       ru: 'Будет включено в ближайший счёт на доставку',
                       zh: '将计入下一张运输账单',
                     ),
+              style: cargo
+                  ? design.text(13, FontWeight.w600, color: design.secondary)
+                  : null,
             ),
         ],
       ),

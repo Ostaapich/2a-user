@@ -1,44 +1,23 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../training/presentation/training_target.dart';
-import '../../../core/branding/company_branding_provider.dart';
-import '../../../core/ui/animated_hero_glow_backdrop.dart';
-import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_layout.dart';
+import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_toast.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/scroll_to_top_button.dart';
 import '../../../core/ui/tutorial_card.dart';
 import '../../../core/utils/clipboard_helper.dart';
+import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/client_partner_program_provider.dart';
-
-BoxDecoration _programCardDecoration({Color color = Colors.white}) {
-  return BoxDecoration(
-    color: color,
-    borderRadius: BorderRadius.circular(24),
-    border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-    boxShadow: [
-      BoxShadow(
-        color: Colors.black.withValues(alpha: 0.05),
-        blurRadius: 24,
-        spreadRadius: -14,
-        offset: const Offset(0, 14),
-      ),
-    ],
-  );
-}
-
-String _usd(double value) {
-  return NumberFormat.currency(
-    locale: 'en_US',
-    symbol: r'$',
-    decimalDigits: 2,
-  ).format(value);
-}
+import 'partner_program_sections.dart';
+import 'partner_program_ui.dart';
 
 class PartnerProgramScreen extends ConsumerStatefulWidget {
   const PartnerProgramScreen({super.key});
@@ -62,134 +41,174 @@ class _PartnerProgramScreenState extends ConsumerState<PartnerProgramScreen> {
 
   Future<void> _refresh() async {
     ref.invalidate(clientPartnerProgramProvider);
-    await ref.read(clientPartnerProgramProvider.future);
+    try {
+      await ref.read(clientPartnerProgramProvider.future);
+    } catch (_) {
+      // The provider renders the error and retains the retry action.
+    }
   }
 
   Future<void> _copyInvite(String inviteUrl) async {
     final copied = await AppClipboard.copyText(inviteUrl);
     if (!mounted) return;
-    AppToast.show(
+    AppToast.showCargo(
       context,
       copied
           ? tr(context, ru: 'Ссылка скопирована', zh: '邀请链接已复制')
           : tr(context, ru: 'Не удалось скопировать ссылку', zh: '无法复制邀请链接'),
+      message: copied
+          ? null
+          : tr(context, ru: 'Попробуйте ещё раз.', zh: '请重试。'),
       isError: !copied,
+      bottomInset: 22,
     );
   }
 
-  Future<void> _shareInvite(String inviteUrl) async {
-    final companyName = ref.read(companyNameProvider);
+  Future<void> _shareInvite(String inviteUrl, Rect? origin) async {
     try {
       final result = await Share.share(
         tr(
           context,
-          ru: 'Зарегистрируйтесь в $companyName по моей ссылке: $inviteUrl',
-          zh: '通过我的邀请链接注册 $companyName：$inviteUrl',
+          ru: 'Зарегистрируйтесь по моей партнёрской ссылке.\n$inviteUrl',
+          zh: '请通过我的合作伙伴邀请链接注册。\n$inviteUrl',
         ),
+        subject: tr(context, ru: 'Приглашение в приложение', zh: '应用邀请'),
+        sharePositionOrigin: origin,
       );
-      if (!mounted) return;
-      if (result.status == ShareResultStatus.unavailable) {
-        await _copyInvite(inviteUrl);
-      }
+      if (!mounted || result.status != ShareResultStatus.unavailable) return;
     } catch (_) {
       if (!mounted) return;
-      await _copyInvite(inviteUrl);
     }
+    await _copyInvite(inviteUrl);
   }
 
   @override
   Widget build(BuildContext context) {
-    final programAsync = ref.watch(clientPartnerProgramProvider);
-    final topPad = AppLayout.topBarTotalHeight(context);
-    final bottomPad = AppLayout.bottomScrollPadding(context);
+    final program = ref.watch(clientPartnerProgramProvider);
+    final inviteUrl = program.value?.inviteUrl?.trim();
+    final hasInvite = inviteUrl != null && inviteUrl.isNotEmpty;
+    final top = AppLayout.useSideNavigation(context)
+        ? 16.0
+        : AppLayout.topBarTotalHeight(context) - 3;
+    final bottom = MediaQuery.viewPaddingOf(context).bottom + 19;
+    final horizontal = AppLayout.horizontalMargin(context);
+    final design = CargoDesign(context);
 
     return TutorialScreenWrapper(
       screenKey: 'partner_program',
-      steps: [
-        TutorialStep(
-          icon: Icons.handshake_rounded,
-          title: tr(context, ru: 'Партнёрская программа', zh: '合作伙伴计划'),
-          description: tr(
-            context,
-            ru: 'Здесь собраны ваш статус, заработок и результаты приглашений.',
-            zh: '这里汇总您的合作状态、收益和邀请结果。',
-          ),
-          targetKey: _summaryKey,
-        ),
-        TutorialStep(
-          icon: Icons.link_rounded,
-          title: tr(context, ru: 'Ссылка приглашения', zh: '邀请链接'),
-          description: tr(
-            context,
-            ru: 'Скопируйте ссылку или отправьте её будущему клиенту.',
-            zh: '复制链接或将其发送给新客户。',
-          ),
-          targetKey: _inviteKey,
-        ),
-        TutorialStep(
-          icon: Icons.payments_rounded,
-          title: tr(context, ru: 'Начисления и выплаты', zh: '佣金与付款'),
-          description: tr(
-            context,
-            ru: 'Следите за периодами, суммами и статусами выплат.',
-            zh: '查看结算周期、金额和付款状态。',
-          ),
-          targetKey: _payoutsKey,
-        ),
-      ],
-      child: programAsync.when(
-        loading: () => Center(
-          child: CircularProgressIndicator(color: context.brandPrimary),
-        ),
-        error: (_, _) => _PartnerProgramErrorState(
-          onRetry: () => ref.invalidate(clientPartnerProgramProvider),
-        ),
-        data: (data) => Stack(
-          children: [
-            RefreshIndicator(
-              onRefresh: _refresh,
-              color: context.brandPrimary,
-              child: ListView(
-                controller: _scrollController,
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  topPad * 0.7 + 16,
-                  16,
-                  bottomPad + 16,
+      cardBuilder: (context, step, index, total, next) => _PartnerTutorialCard(
+        step: step,
+        index: index,
+        total: total,
+        onNext: next,
+      ),
+      steps: program.hasValue
+          ? [
+              TutorialStep(
+                icon: Icons.handshake_rounded,
+                title: tr(context, ru: 'Партнёрская программа', zh: '合作伙伴计划'),
+                description: tr(
+                  context,
+                  ru: 'Здесь видна сумма, доступная к выплате.',
+                  zh: '这里显示可提现金额。',
                 ),
+                targetKey: _summaryKey,
+              ),
+              TutorialStep(
+                icon: Icons.link_rounded,
+                title: tr(context, ru: 'Ссылка приглашения', zh: '邀请链接'),
+                description: hasInvite
+                    ? tr(
+                        context,
+                        ru: 'Скопируйте ссылку или отправьте её будущему клиенту.',
+                        zh: '复制链接或将其发送给新客户。',
+                      )
+                    : tr(
+                        context,
+                        ru: 'Если ссылки ещё нет, напишите менеджеру.',
+                        zh: '如果尚无邀请链接，请联系经理。',
+                      ),
+                targetKey: _inviteKey,
+              ),
+              TutorialStep(
+                icon: Icons.payments_rounded,
+                title: tr(context, ru: 'Начисления и выплаты', zh: '佣金与付款'),
+                description: tr(
+                  context,
+                  ru: 'В истории указаны расчётные периоды, суммы и статус каждой выплаты.',
+                  zh: '查看结算周期、金额和付款状态。',
+                ),
+                targetKey: _payoutsKey,
+              ),
+            ]
+          : const [],
+      child: ColoredBox(
+        color: design.partnerBackground,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Padding(
+              padding: EdgeInsets.only(top: top),
+              child: Stack(
                 children: [
-                  const _PartnerProgramPageHeader(),
-                  const SizedBox(height: 12),
-                  if (data == null)
-                    const _PartnerProgramUnavailableState()
-                  else ...[
-                    KeyedSubtree(
-                      key: _summaryKey,
-                      child: _PartnerProgramHero(data: data),
-                    ),
-                    const SizedBox(height: 14),
-                    KeyedSubtree(
-                      key: _inviteKey,
-                      child: _PartnerInviteCard(
-                        data: data,
-                        onCopy: _copyInvite,
-                        onShare: _shareInvite,
+                  AppRefreshIndicator(
+                    top: 0,
+                    onRefresh: _refresh,
+                    child: DefaultTextStyle.merge(
+                      style: const TextStyle(letterSpacing: 0),
+                      child: ListView(
+                        controller: _scrollController,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(
+                          horizontal,
+                          0,
+                          horizontal,
+                          bottom,
+                        ),
+                        children: [
+                          const _PartnerProgramPageHeader(),
+                          const SizedBox(height: 13),
+                          program.when(
+                            loading: () => const _PartnerProgramLoading(),
+                            error: (error, _) => _PartnerProgramError(
+                              error: error,
+                              onRetry: () =>
+                                  ref.invalidate(clientPartnerProgramProvider),
+                            ),
+                            data: (data) => Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: 13,
+                              children: [
+                                PartnerProgramSummary(
+                                  balanceKey: _summaryKey,
+                                  payableUsd: data?.payableUsd ?? 0,
+                                  inviteUrl: hasInvite ? inviteUrl : null,
+                                  inviteKey: _inviteKey,
+                                  showUnavailableInvite:
+                                      data?.payouts.isNotEmpty ?? false,
+                                  onCopy: _copyInvite,
+                                  onShare: _shareInvite,
+                                  onContact: () =>
+                                      GoRouter.maybeOf(context)?.go('/support'),
+                                ),
+                                PartnerProgramResults(data: data),
+                                PartnerProgramHistory(
+                                  key: _payoutsKey,
+                                  payouts: data?.payouts ?? const [],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    _PartnerMetricsCard(data: data),
-                    const SizedBox(height: 14),
-                    KeyedSubtree(
-                      key: _payoutsKey,
-                      child: _PartnerPayoutsCard(payouts: data.payouts),
-                    ),
-                  ],
+                  ),
+                  ScrollToTopButton(controller: _scrollController),
                 ],
               ),
             ),
-            ScrollToTopButton(controller: _scrollController),
-          ],
+          ),
         ),
       ),
     );
@@ -201,51 +220,44 @@ class _PartnerProgramPageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final backLabel = tr(context, ru: 'Назад', zh: '返回');
     return Row(
+      spacing: 8,
       children: [
-        Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          child: InkWell(
-            onTap: () {
-              if (context.canPop()) {
-                context.pop();
+        SizedBox.square(
+          dimension: 44,
+          child: OutlinedButton(
+            style: design
+                .outline(radius: 12)
+                .copyWith(
+                  padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+                ),
+            onPressed: () {
+              final router = GoRouter.maybeOf(context);
+              if (router == null) {
+                Navigator.maybePop(context);
+              } else if (router.canPop()) {
+                router.pop();
               } else {
-                context.go('/');
+                router.go('/');
               }
             },
-            borderRadius: BorderRadius.circular(16),
-            child: Container(
-              width: 46,
-              height: 44,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: Colors.black.withValues(alpha: 0.035),
-                ),
-              ),
-              child: const Icon(
-                Icons.arrow_back_ios_new_rounded,
-                size: 18,
-                color: AppColors.textPrimary,
+            child: Tooltip(
+              message: backLabel,
+              child: CargoIcon(
+                'partnerProgramBack',
+                width: 21,
+                height: 21,
+                color: design.ink,
               ),
             ),
           ),
         ),
-        const SizedBox(width: 12),
         Expanded(
           child: Text(
             tr(context, ru: 'Партнёрская программа', zh: '合作伙伴计划'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontFamily: 'Gilroy',
-              fontSize: 26,
-              height: 1.05,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.35,
-            ),
+            style: design.partnerText(22, FontWeight.w800, lineHeight: 27),
           ),
         ),
       ],
@@ -253,654 +265,221 @@ class _PartnerProgramPageHeader extends StatelessWidget {
   }
 }
 
-class _PartnerProgramHero extends StatelessWidget {
-  const _PartnerProgramHero({required this.data});
-
-  final ClientPartnerProgramData data;
+class _PartnerProgramLoading extends StatelessWidget {
+  const _PartnerProgramLoading();
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: context.brandGradient,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: context.brandPrimary.withValues(alpha: 0.22),
-            blurRadius: 28,
-            spreadRadius: -12,
-            offset: const Offset(0, 16),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Stack(
-          children: [
-            const Positioned.fill(child: AnimatedHeroGlowBackdrop()),
-            Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _PartnerHeroValue(
-                          label: tr(
-                            context,
-                            ru: 'Партнёрский префикс',
-                            zh: '合作伙伴前缀',
-                          ),
-                          value:
-                              data.prefix ??
-                              tr(context, ru: 'Ещё не назначен', zh: '尚未分配'),
-                          icon: Icons.badge_rounded,
+    final design = CargoDesign(context);
+    return DecoratedBox(
+      decoration: design.box(radius: 15),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: LayoutBuilder(
+          builder: (context, constraints) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 12,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 38),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    PartnerGlyphBox(
+                      icon: 'partnerProgramSpin',
+                      color: design.ink,
+                      fill: design.partnerInset,
+                      dimension: 34,
+                    ),
+                    Expanded(
+                      child: Text(
+                        tr(context, ru: 'Загружаем данные…', zh: '正在加载数据…'),
+                        style: design.partnerText(
+                          15,
+                          FontWeight.w800,
+                          lineHeight: 19,
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _PartnerHeroValue(
-                          label: tr(
-                            context,
-                            ru: 'Доступно к выплате',
-                            zh: '可提现金额',
-                          ),
-                          value: _usd(data.payableUsd),
-                          icon: Icons.payments_rounded,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PartnerHeroValue extends StatelessWidget {
-  const _PartnerHeroValue({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: Colors.white, size: 15),
-          const SizedBox(height: 10),
-          Text(
-            label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.74),
-              fontSize: 10.5,
-              height: 1.1,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
-              fontFamily: 'Gilroy',
-              fontSize: 21,
-              height: 1,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PartnerInviteCard extends StatelessWidget {
-  const _PartnerInviteCard({
-    required this.data,
-    required this.onCopy,
-    required this.onShare,
-  });
-
-  final ClientPartnerProgramData data;
-  final ValueChanged<String> onCopy;
-  final ValueChanged<String> onShare;
-
-  @override
-  Widget build(BuildContext context) {
-    final inviteUrl = data.inviteUrl;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: _programCardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _SectionHeading(
-            icon: Icons.link_rounded,
-            title: tr(context, ru: 'Ссылка приглашения', zh: '邀请链接'),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            inviteUrl == null
-                ? tr(
-                    context,
-                    ru: data.active
-                        ? 'Ссылка пока не сформирована. Обратитесь к менеджеру.'
-                        : 'Приглашения станут доступны после активации программы.',
-                    zh: data.active ? '邀请链接尚未生成，请联系经理。' : '计划启用后即可使用邀请功能。',
-                  )
-                : tr(
-                    context,
-                    ru: 'Скопируйте приглашение или сразу поделитесь им. Регистрация нового клиента автоматически будет закреплена за вами.',
-                    zh: '复制邀请或直接分享，新客户注册后将自动关联到您。',
-                  ),
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 12.5,
-              height: 1.35,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          if (inviteUrl != null) ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TrainingTarget(
-                    id: 'partner.invite',
-                    child: FilledButton.icon(
-                      onPressed: () => onCopy(inviteUrl),
-                      icon: const Icon(Icons.copy_rounded, size: 18),
-                      label: Text(
-                        tr(context, ru: 'Копировать ссылку', zh: '复制链接'),
-                      ),
-                    ),
+              for (final width in [210.0, 285.0])
+                Container(
+                  height: 10,
+                  width: width.clamp(0, constraints.maxWidth).toDouble(),
+                  decoration: BoxDecoration(
+                    color: design.partnerInset,
+                    borderRadius: BorderRadius.circular(4),
                   ),
                 ),
-                const SizedBox(width: 9),
-                IconButton.outlined(
-                  onPressed: () => onShare(inviteUrl),
-                  tooltip: tr(context, ru: 'Поделиться', zh: '分享'),
-                  icon: const Icon(Icons.ios_share_rounded, size: 20),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _PartnerMetricsCard extends StatelessWidget {
-  const _PartnerMetricsCard({required this.data});
-
-  final ClientPartnerProgramData data;
-
-  @override
-  Widget build(BuildContext context) {
-    final metrics = [
-      _MetricData(
-        tr(context, ru: 'Зарегистрировано', zh: '已注册'),
-        data.registeredCount.toString(),
-        Icons.person_add_alt_1_rounded,
-      ),
-      _MetricData(
-        tr(context, ru: 'Ожидают отправки', zh: '待发货重量'),
-        '${data.awaitingWeightKg.toStringAsFixed(3)} ${tr(context, ru: 'кг', zh: '公斤')}',
-        Icons.hourglass_top_rounded,
-      ),
-      _MetricData(
-        tr(context, ru: 'Оплачено', zh: '已付款重量'),
-        '${data.paidWeightKg.toStringAsFixed(3)} ${tr(context, ru: 'кг', zh: '公斤')}',
-        Icons.scale_rounded,
-      ),
-      _MetricData(
-        tr(context, ru: 'Выплачено', zh: '已支付'),
-        _usd(data.paidUsd),
-        Icons.check_circle_rounded,
-      ),
-      _MetricData(
-        tr(context, ru: 'Ставка', zh: '费率'),
-        data.rateUsdPerKg == null
-            ? tr(context, ru: 'Уточните у менеджера', zh: '请向经理确认')
-            : '${data.rateUsdPerKg!.toStringAsFixed(4)} USD/кг',
-        Icons.percent_rounded,
-      ),
-    ];
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: _programCardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _SectionHeading(
-            icon: Icons.analytics_rounded,
-            title: tr(context, ru: 'Результаты программы', zh: '计划数据'),
-          ),
-          const SizedBox(height: 12),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final columns = constraints.maxWidth >= 680 ? 3 : 2;
-              const spacing = 9.0;
-              final width =
-                  (constraints.maxWidth - spacing * (columns - 1)) / columns;
-              return Wrap(
-                spacing: spacing,
-                runSpacing: spacing,
-                children: [
-                  for (final metric in metrics)
-                    SizedBox(
-                      width: width,
-                      child: _PartnerMetric(data: metric),
-                    ),
-                ],
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MetricData {
-  const _MetricData(this.label, this.value, this.icon);
-
-  final String label;
-  final String value;
-  final IconData icon;
-}
-
-class _PartnerMetric extends StatelessWidget {
-  const _PartnerMetric({required this.data});
-
-  final _MetricData data;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: 92),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.025)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(data.icon, color: context.brandPrimary, size: 19),
-          const SizedBox(height: 10),
-          Text(
-            data.value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontFamily: 'Gilroy',
-              fontSize: 17,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            data.label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 10.5,
-              height: 1.15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PartnerPayoutsCard extends StatelessWidget {
-  const _PartnerPayoutsCard({required this.payouts});
-
-  final List<ClientPartnerPayout> payouts;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: _programCardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _SectionHeading(
-            icon: Icons.payments_rounded,
-            title: tr(context, ru: 'Начисления и выплаты', zh: '佣金与付款'),
-            trailing: payouts.length.toString(),
-          ),
-          const SizedBox(height: 12),
-          if (payouts.isEmpty)
-            _EmptyPayouts()
-          else
-            for (var index = 0; index < payouts.length; index++) ...[
-              if (index > 0) const SizedBox(height: 9),
-              _PartnerPayoutTile(payout: payouts[index]),
             ],
-        ],
-      ),
-    );
-  }
-}
-
-class _PartnerPayoutTile extends StatelessWidget {
-  const _PartnerPayoutTile({required this.payout});
-
-  final ClientPartnerPayout payout;
-
-  @override
-  Widget build(BuildContext context) {
-    final paid = payout.status == 'paid';
-    final amount = payout.paidAmountUsd ?? payout.payableAmountUsd;
-    final date = DateFormat('dd.MM.yyyy');
-    return Container(
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.025)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: (paid ? const Color(0xFF2E9D68) : AppColors.brandOrange)
-                  .withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Icon(
-              paid ? Icons.check_rounded : Icons.schedule_rounded,
-              color: paid ? const Color(0xFF2E9D68) : AppColors.brandOrange,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${date.format(payout.periodFrom.toLocal())} — ${date.format(payout.periodTo.toLocal())}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  paid
-                      ? tr(context, ru: 'Выплачено', zh: '已支付')
-                      : tr(context, ru: 'Ожидает выплаты', zh: '待支付'),
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Text(
-            _usd(amount),
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontFamily: 'Gilroy',
-              fontSize: 15,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EmptyPayouts extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        children: [
-          Icon(
-            Icons.payments_outlined,
-            color: context.brandPrimary.withValues(alpha: 0.72),
-            size: 30,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            tr(context, ru: 'Выплат пока нет', zh: '暂无付款记录'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 14,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            tr(
-              context,
-              ru: 'История появится после первого расчётного периода.',
-              zh: '首个结算周期结束后，此处将显示记录。',
-            ),
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 11.5,
-              height: 1.3,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SectionHeading extends StatelessWidget {
-  const _SectionHeading({
-    required this.icon,
-    required this.title,
-    this.trailing,
-  });
-
-  final IconData icon;
-  final String title;
-  final String? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: context.brandPrimary.withValues(alpha: 0.10),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Icon(icon, color: context.brandPrimary, size: 20),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            title,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontFamily: 'Gilroy',
-              fontSize: 17,
-              fontWeight: FontWeight.w900,
-            ),
           ),
         ),
-        if (trailing != null)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-            decoration: BoxDecoration(
-              color: context.brandPrimary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              trailing!,
-              style: TextStyle(
-                color: context.brandPrimary,
-                fontSize: 11,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _PartnerProgramUnavailableState extends StatelessWidget {
-  const _PartnerProgramUnavailableState();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: _programCardDecoration(),
-      child: Column(
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: context.brandPrimary.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(22),
-            ),
-            child: Icon(
-              Icons.handshake_outlined,
-              color: context.brandPrimary,
-              size: 31,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            tr(
-              context,
-              ru: 'Партнёрская программа не подключена',
-              zh: '尚未加入合作伙伴计划',
-            ),
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontFamily: 'Gilroy',
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 7),
-          Text(
-            tr(
-              context,
-              ru: 'Если вы хотите приглашать клиентов и получать комиссию, обратитесь к своему менеджеру.',
-              zh: '如需邀请客户并获得佣金，请联系您的经理。',
-            ),
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 12.5,
-              height: 1.4,
-            ),
-          ),
-        ],
       ),
     );
   }
 }
 
-class _PartnerProgramErrorState extends StatelessWidget {
-  const _PartnerProgramErrorState({required this.onRetry});
-
+class _PartnerProgramError extends StatelessWidget {
+  const _PartnerProgramError({required this.error, required this.onRetry});
+  final Object error;
   final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
+    final design = CargoDesign(context);
+    final dio = error is DioException ? error as DioException : null;
+    final description = switch (dio?.type) {
+      DioExceptionType.connectionError => tr(
+        context,
+        ru: 'Проверьте подключение к интернету и попробуйте снова.',
+        zh: '请检查网络连接后重试。',
+      ),
+      DioExceptionType.connectionTimeout ||
+      DioExceptionType.sendTimeout ||
+      DioExceptionType.receiveTimeout => tr(
+        context,
+        ru: 'Сервер не ответил вовремя. Попробуйте ещё раз.',
+        zh: '服务器响应超时，请重试。',
+      ),
+      _ when error is TimeoutException => tr(
+        context,
+        ru: 'Сервер не ответил вовремя. Попробуйте ещё раз.',
+        zh: '服务器响应超时，请重试。',
+      ),
+      _ when (dio?.response?.statusCode ?? 0) >= 500 => tr(
+        context,
+        ru: 'Попробуйте ещё раз чуть позже.',
+        zh: '请稍后重试。',
+      ),
+      _ => ErrorUtils.getErrorInfo(error).getMessage(context),
+    };
+    return DecoratedBox(
+      decoration: design.box(radius: 15),
       child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 420),
-          padding: const EdgeInsets.all(22),
-          decoration: _programCardDecoration(),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.cloud_off_rounded,
-                color: AppColors.brandOrange,
-                size: 38,
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 10,
+          children: [
+            PartnerNotice(
+              icon: 'partnerProgramWarn',
+              title: tr(
+                context,
+                ru: 'Не удалось загрузить программу',
+                zh: '无法加载合作伙伴计划',
               ),
-              const SizedBox(height: 12),
-              Text(
-                tr(
-                  context,
-                  ru: 'Не удалось загрузить партнёрскую программу',
-                  zh: '无法加载合作伙伴计划',
+              description: description,
+              tone: PartnerTone.danger,
+            ),
+            OutlinedButton.icon(
+              style: design
+                  .outline(height: 42, radius: 10)
+                  .copyWith(
+                    minimumSize: const WidgetStatePropertyAll(Size(110, 42)),
+                  ),
+              onPressed: onRetry,
+              icon: CargoIcon(
+                'partnerProgramRetry',
+                width: 17,
+                color: design.ink,
+              ),
+              label: Text(tr(context, ru: 'Повторить', zh: '重试')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PartnerTutorialCard extends StatelessWidget {
+  const _PartnerTutorialCard({
+    required this.step,
+    required this.index,
+    required this.total,
+    required this.onNext,
+  });
+
+  final TutorialStep step;
+  final int index;
+  final int total;
+  final VoidCallback onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final last = index + 1 == total;
+    return Material(
+      color: design.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(17),
+        side: BorderSide(color: design.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 11,
+          children: [
+            Row(
+              spacing: 8,
+              children: [
+                PartnerGlyphBox(
+                  icon: switch (index) {
+                    1 => 'partnerProgramLink',
+                    2 => 'partnerProgramTimer',
+                    _ => 'partnerProgramWallet',
+                  },
+                  color: design.ink,
+                  fill: design.partnerInset,
+                  dimension: 34,
                 ),
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontFamily: 'Gilroy',
-                  fontSize: 17,
-                  fontWeight: FontWeight.w900,
+                Expanded(
+                  child: Text(
+                    step.title,
+                    style: design.partnerText(
+                      17,
+                      FontWeight.w800,
+                      lineHeight: 21,
+                    ),
+                  ),
                 ),
+                Text(
+                  tr(
+                    context,
+                    ru: '${index + 1} из $total',
+                    zh: '${index + 1}/$total',
+                  ),
+                  style: design.partnerText(
+                    12,
+                    FontWeight.w700,
+                    color: design.partnerSecondary,
+                    lineHeight: 16,
+                  ),
+                ),
+              ],
+            ),
+            Text(
+              step.description,
+              style: design.partnerText(
+                14,
+                FontWeight.w600,
+                color: design.partnerSecondary,
+                lineHeight: 19,
               ),
-              const SizedBox(height: 14),
-              FilledButton.icon(
-                onPressed: onRetry,
-                icon: const Icon(Icons.refresh_rounded),
-                label: Text(tr(context, ru: 'Повторить', zh: '重试')),
-              ),
-            ],
-          ),
+            ),
+            PartnerAction(
+              primary: true,
+              icon: last ? 'partnerProgramConfirm' : 'partnerProgramNext',
+              label: last
+                  ? tr(context, ru: 'Понятно', zh: '我明白了')
+                  : tr(context, ru: 'Далее', zh: '下一步'),
+              onPressed: onNext,
+            ),
+          ],
         ),
       ),
     );

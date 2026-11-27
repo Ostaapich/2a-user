@@ -2,8 +2,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:twoalogisticcabineuser/src/features/payments/presentation/payment_qr_timing_warning.dart';
-import 'package:twoalogisticcabineuser/src/features/tracks/presentation/widgets/track_sheet_surface.dart';
-import 'package:twoalogisticcabineuser/src/core/ui/sheet_handle.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/cargo_design.dart';
+import 'package:twoalogisticcabineuser/src/features/payments/presentation/cargo_payment_sheet.dart';
 
 void main() {
   testWidgets(
@@ -33,7 +33,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
-      expect(find.byType(TrackSheetSurface), findsNothing);
+      expect(find.byType(CargoPaymentSheet), findsNothing);
       payment = 'invoice:1:11';
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
@@ -71,13 +71,13 @@ void main() {
         );
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
-        final surface = tester.widget<TrackSheetSurface>(
-          find.byType(TrackSheetSurface),
+        final surface = tester.widget<CargoPaymentSheet>(
+          find.byType(CargoPaymentSheet),
         );
         expect(surface.title, 'Условия оплаты');
-        expect(surface.icon, Icons.receipt_long_rounded);
-        expect(surface.showHandle, false);
-        expect(find.byType(SheetHandle), findsNothing);
+        expect(find.byType(CargoSheetHandle), findsOneWidget);
+        final action = tester.widget<FilledButton>(find.byType(FilledButton));
+        expect(action.style?.backgroundColor?.resolve({}), brand);
         expect(
           tester
               .element(find.text('Условия оплаты'))

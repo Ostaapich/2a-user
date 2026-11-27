@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -105,8 +106,8 @@ class _QuantityEditorState extends State<_QuantityEditor> {
             decoration: appInputDecoration(
               context,
               labelText: tr(context, ru: 'Количество, шт.', zh: '数量，件'),
-              fillColor: const Color(0xFFF8FAFC),
-              borderColor: const Color(0xFFE3E7EE),
+              fillColor: context.appInset(const Color(0xFFF8FAFC)),
+              borderColor: context.appBorder(const Color(0xFFE3E7EE)),
               radius: 14,
             ).copyWith(errorText: error, errorMaxLines: 3),
           ),

@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/training_tour_controller.dart';
 import 'training_target.dart';
 import 'training_modal_ownership.dart';
 import 'training_tour_steps.dart';
-import 'training_ui.dart';
+import 'training_lessons.dart';
 
 enum TrainingServiceAccess { available, checking, unavailable, failed }
 
@@ -392,6 +392,7 @@ class _TrainingTourOverlayState extends State<TrainingTourOverlay> {
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     final media = MediaQuery.of(context);
     final height =
         media.size.height - media.padding.vertical - media.viewInsets.bottom;
@@ -409,6 +410,12 @@ class _TrainingTourOverlayState extends State<TrainingTourOverlay> {
         ? height * 0.48
         : (atTop ? above : below);
     final coachHeight = available.clamp(96.0, 440.0);
+    final belowTrackSummary =
+        widget.step.targetId == 'home.tracks' &&
+        _target != null &&
+        !atTop &&
+        !_collapsed &&
+        below >= 242;
     final completed = widget.controller.complete;
     final notice = completed ? null : _notice();
     final preparing = _preparation != null;
@@ -427,18 +434,19 @@ class _TrainingTourOverlayState extends State<TrainingTourOverlay> {
             child: IgnorePointer(
               child: CustomPaint(
                 key: const Key('tour-spotlight'),
-                painter: _TrainingSpotlightPainter(
-                  _target!,
-                  context.brandPrimary,
-                ),
+                painter: _TrainingSpotlightPainter(_target!, design.accent),
               ),
             ),
           ),
         Positioned(
-          left: 12,
-          right: 12,
-          top: atTop && !_collapsed ? media.padding.top + 12 : null,
-          bottom: atTop && !_collapsed
+          left: 16,
+          right: 16,
+          top: belowTrackSummary
+              ? _target!.bottom + 13
+              : atTop && !_collapsed
+              ? media.padding.top + 12
+              : null,
+          bottom: belowTrackSummary || (atTop && !_collapsed)
               ? null
               : media.padding.bottom + media.viewInsets.bottom + 12,
           child: Align(
@@ -449,43 +457,37 @@ class _TrainingTourOverlayState extends State<TrainingTourOverlay> {
                 maxHeight: coachHeight,
               ),
               child: DecoratedBox(
-                decoration: TrainingUi.cardDecoration,
+                decoration: design.box(radius: 15),
                 child: Theme(
-                  data: TrainingUi.theme(context),
+                  data: Theme.of(context).copyWith(
+                    filledButtonTheme: FilledButtonThemeData(
+                      style: design.filled(height: 52),
+                    ),
+                    outlinedButtonTheme: OutlinedButtonThemeData(
+                      style: design.outline(radius: 12, height: 52),
+                    ),
+                  ),
                   child: Material(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(24),
+                    color: design.surface,
+                    borderRadius: BorderRadius.circular(15),
                     clipBehavior: Clip.antiAlias,
                     child: DefaultTextStyle(
-                      style: TrainingUi.body,
+                      style: design.text(
+                        14,
+                        FontWeight.w600,
+                        color: design.secondary,
+                        lineHeight: 19,
+                      ),
                       child: SingleChildScrollView(
                         key: const Key('training-coach-card'),
                         controller: _coachScroll,
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.all(14),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Row(
                               children: [
-                                Container(
-                                  width: 38,
-                                  height: 38,
-                                  decoration: BoxDecoration(
-                                    color: context.brandPrimary.withValues(
-                                      alpha: 0.09,
-                                    ),
-                                    borderRadius: BorderRadius.circular(13),
-                                  ),
-                                  child: Icon(
-                                    completed
-                                        ? Icons.check_rounded
-                                        : Icons.school_rounded,
-                                    color: context.brandPrimary,
-                                    size: 22,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
                                     completed
@@ -496,13 +498,24 @@ class _TrainingTourOverlayState extends State<TrainingTourOverlay> {
                                                 : 'Экскурсия завершена',
                                             zh: '导览已完成',
                                           )
-                                        : tr(
-                                            context,
-                                            ru: '${widget.guidedPractice ? 'Учебный пример' : 'Экскурсия'} · ${widget.controller.index + 1}/${widget.controller.length}',
-                                            zh: '导览 · ${widget.controller.index + 1}/${widget.controller.length}',
-                                          ),
-                                    style: TrainingUi.caption.copyWith(
-                                      fontWeight: FontWeight.w800,
+                                        : trainingLessons(context)
+                                                  .where(
+                                                    (lesson) =>
+                                                        lesson.id ==
+                                                        widget.step.lessonId,
+                                                  )
+                                                  .firstOrNull
+                                                  ?.title ??
+                                              tr(
+                                                context,
+                                                ru: 'Экскурсия',
+                                                zh: '导览',
+                                              ),
+                                    style: design.text(
+                                      12,
+                                      FontWeight.w700,
+                                      color: design.secondary,
+                                      lineHeight: 16,
                                     ),
                                   ),
                                 ),
@@ -537,7 +550,7 @@ class _TrainingTourOverlayState extends State<TrainingTourOverlay> {
                               ],
                             ),
                             if (!_collapsed) ...[
-                              const SizedBox(height: 14),
+                              const SizedBox(height: 10),
                               Semantics(
                                 header: true,
                                 liveRegion: true,
@@ -571,7 +584,11 @@ class _TrainingTourOverlayState extends State<TrainingTourOverlay> {
                                         )
                                       : widget.step.title,
                                   key: const Key('tour-title'),
-                                  style: TrainingUi.title,
+                                  style: design.text(
+                                    20,
+                                    FontWeight.w800,
+                                    lineHeight: 25,
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: 8),
@@ -611,19 +628,19 @@ class _TrainingTourOverlayState extends State<TrainingTourOverlay> {
                                           )
                                     : widget.step.body,
                               ),
-                              if (!completed) ...[
+                              if (!completed &&
+                                  (waiting ||
+                                      preparing ||
+                                      widget.step.waitForAction ||
+                                      widget.step.preparations.isNotEmpty)) ...[
                                 const SizedBox(height: 12),
                                 Container(
                                   width: double.infinity,
                                   padding: const EdgeInsets.all(12),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFF8FAFC),
-                                    borderRadius: BorderRadius.circular(18),
-                                    border: Border.all(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.035,
-                                      ),
-                                    ),
+                                    color: design.inset,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: design.border),
                                   ),
                                   child: Text(
                                     _preparation?.instruction ??
@@ -635,8 +652,10 @@ class _TrainingTourOverlayState extends State<TrainingTourOverlay> {
                                               )
                                             : widget.step.action),
                                     key: const Key('tour-action'),
-                                    style: TrainingUi.body.copyWith(
-                                      fontWeight: FontWeight.w800,
+                                    style: design.text(
+                                      14,
+                                      FontWeight.w800,
+                                      lineHeight: 19,
                                     ),
                                   ),
                                 ),
@@ -646,7 +665,11 @@ class _TrainingTourOverlayState extends State<TrainingTourOverlay> {
                                 Text(
                                   notice,
                                   key: const Key('tour-notice'),
-                                  style: TrainingUi.caption,
+                                  style: design.text(
+                                    12,
+                                    FontWeight.w600,
+                                    color: design.secondary,
+                                  ),
                                 ),
                               ],
                               if (widget.controller.saveFailed)
@@ -677,28 +700,60 @@ class _TrainingTourOverlayState extends State<TrainingTourOverlay> {
                                       ),
                                     )
                                   else ...[
-                                    if (widget.controller.index > 0 &&
-                                        !widget.guidedPractice)
-                                      OutlinedButton(
-                                        key: const Key('tour-previous'),
-                                        onPressed: widget.controller.previous,
-                                        child: Text(
-                                          tr(context, ru: 'Назад', zh: '上一步'),
-                                        ),
-                                      ),
                                     if (!widget.step.waitForAction)
-                                      FilledButton(
-                                        key: const Key('tour-next'),
-                                        onPressed: canContinue
-                                            ? widget.controller.next
-                                            : null,
-                                        child: Text(
-                                          tr(context, ru: 'Далее', zh: '下一步'),
-                                        ),
+                                      Row(
+                                        spacing: 8,
+                                        children: [
+                                          if (!widget.guidedPractice)
+                                            Flexible(
+                                              child: SizedBox(
+                                                width: 124,
+                                                child: OutlinedButton(
+                                                  key: const Key(
+                                                    'tour-previous',
+                                                  ),
+                                                  onPressed:
+                                                      widget.controller.index >
+                                                          0
+                                                      ? widget
+                                                            .controller
+                                                            .previous
+                                                      : null,
+                                                  child: Text(
+                                                    tr(
+                                                      context,
+                                                      ru: 'Назад',
+                                                      zh: '上一步',
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          Expanded(
+                                            flex: 2,
+                                            child: FilledButton(
+                                              key: const Key('tour-next'),
+                                              onPressed: canContinue
+                                                  ? widget.controller.next
+                                                  : null,
+                                              child: Text(
+                                                tr(
+                                                  context,
+                                                  ru: 'Далее',
+                                                  zh: '下一步',
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     if (!widget.guidedPractice)
-                                      TextButton(
+                                      OutlinedButton(
                                         key: const Key('tour-skip'),
+                                        style: design.outline(
+                                          radius: 10,
+                                          height: 42,
+                                        ),
                                         onPressed: () =>
                                             widget.controller.next(skip: true),
                                         child: Text(
@@ -794,12 +849,10 @@ class _TrainingSpotlightPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Keep both strokes outside the control, including small status labels.
-    // The measured target is inset by 2px; +8px leaves a 2px clear gap
-    // between the real content and the inner edge of the 8px outer stroke.
+    // Keep the outline outside small text and icons in the target.
     final cutout = RRect.fromRectAndRadius(
-      target.inflate(8),
-      const Radius.circular(12),
+      target.inflate(5),
+      const Radius.circular(15),
     );
     final path = Path()
       ..fillType = PathFillType.evenOdd
@@ -809,22 +862,12 @@ class _TrainingSpotlightPainter extends CustomPainter {
       path,
       Paint()..color = Colors.black.withValues(alpha: 0.46),
     );
-    // The white outer edge separates the focus ring from any page background.
     canvas.drawRRect(
       cutout,
       Paint()
-        ..color = Colors.white
+        ..color = color
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 8,
-    );
-    // Light agent colors still need a clearly visible edge against white cards.
-    final outline = TrainingUi.contrastingAccent(color);
-    canvas.drawRRect(
-      cutout,
-      Paint()
-        ..color = outline
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4,
+        ..strokeWidth = 2,
     );
   }
 

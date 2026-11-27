@@ -33,16 +33,18 @@ class MarketplaceSelector extends StatelessWidget {
             selected: isSelected,
             onSelected: (_) => onChanged(mp),
             selectedColor: context.brandPrimary,
-            backgroundColor: Colors.white,
+            backgroundColor: context.appSurface(Colors.white),
             labelStyle: TextStyle(
-              color: isSelected ? Colors.white : AppColors.textPrimary,
+              color: isSelected ? context.onBrandPrimary : context.appInk,
               fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
               fontSize: 14,
             ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
               side: BorderSide(
-                color: isSelected ? Colors.transparent : Colors.grey.shade300,
+                color: isSelected
+                    ? Colors.transparent
+                    : context.appBorder(Colors.grey.shade300),
               ),
             ),
             showCheckmark: false,

@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/ui/app_colors.dart';
+import 'sp_procurement_widgets.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../purchase_blanks/presentation/procurement_ui.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/sp_organizer_calculation_models.dart';
 import '../data/sp_organizer_provider.dart';
@@ -124,7 +127,6 @@ class _SpOrganizerCalculationProfileSheetState
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final currentInput = _readInput();
     final canSave =
         !_previewing &&
@@ -133,626 +135,468 @@ class _SpOrganizerCalculationProfileSheetState
         _preview != null &&
         _previewedSignature == currentInput.signature;
 
-    return Container(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.92,
-      ),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 10, 10),
-            child: Column(
-              children: [
-                Container(
-                  width: 42,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE1E5ED),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
+    return PopScope(
+      canPop: !_saving,
+      child: SpFinanceModalSurface(
+        icon: Icons.tune_rounded,
+        title: tr(context, ru: 'Профиль расчёта', zh: '结算配置'),
+        keyboardAware: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+        body: Form(
+          key: _formKey,
+          child: ListView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: EdgeInsets.zero,
+            children: [
+              SpInfoNotice(
+                title: tr(context, ru: 'Безопасный черновик', zh: '安全草稿'),
+                message: tr(
+                  context,
+                  ru: 'Сохраняется только новый профиль. Текущие начисления, оплаты, курс закупки и снимки расчёта не изменяются.',
+                  zh: '只保存新配置。当前应收、付款、采购汇率和结算快照不会改变。',
                 ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: context.brandPrimary.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Icon(
-                        Icons.tune_rounded,
-                        color: context.brandPrimary,
-                      ),
+                icon: Icons.shield_outlined,
+              ),
+              const SizedBox(height: 14),
+              _CalculationScopeSelector(
+                scope: _scope,
+                enabled: !_saving && !_previewing,
+                onChanged: _switchScope,
+              ),
+              if (_scope == 'client') ...[
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: _saving ? null : _copyFromSelf,
+                    icon: const Icon(Icons.content_copy_rounded, size: 18),
+                    label: Text(
+                      tr(context, ru: 'Заполнить из «Для себя»', zh: '从“自用”复制'),
                     ),
-                    const SizedBox(width: 11),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            tr(context, ru: 'Профиль расчёта', zh: '结算配置'),
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
-                              fontFamily: 'Gilroy',
-                              fontSize: 22,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            tr(
-                              context,
-                              ru: 'Сначала проверьте влияние новых параметров',
-                              zh: '请先检查新参数的影响',
-                            ),
-                            style: SpFinanceUi.labelStyle,
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: tr(context, ru: 'Закрыть', zh: '关闭'),
-                      onPressed: _saving
-                          ? null
-                          : () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ],
+                  ),
                 ),
               ],
-            ),
-          ),
-          Expanded(
-            child: Form(
-              key: _formKey,
-              child: ListView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: EdgeInsets.fromLTRB(18, 4, 18, 18 + bottomInset),
-                children: [
-                  SpInfoNotice(
-                    title: tr(context, ru: 'Безопасный черновик', zh: '安全草稿'),
-                    message: tr(
-                      context,
-                      ru: 'Сохраняется только новый профиль. Текущие начисления, оплаты, курс закупки и снимки расчёта не изменяются.',
-                      zh: '只保存新配置。当前应收、付款、采购汇率和结算快照不会改变。',
-                    ),
-                    icon: Icons.shield_outlined,
-                  ),
-                  const SizedBox(height: 14),
-                  _CalculationScopeSelector(
-                    scope: _scope,
-                    enabled: !_saving && !_previewing,
-                    onChanged: _switchScope,
-                  ),
-                  if (_scope == 'client') ...[
-                    const SizedBox(height: 10),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton.icon(
-                        onPressed: _saving ? null : _copyFromSelf,
-                        icon: const Icon(Icons.content_copy_rounded, size: 18),
-                        label: Text(
-                          tr(
-                            context,
-                            ru: 'Заполнить из «Для себя»',
-                            zh: '从“自用”复制',
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    key: ValueKey('profile-currency-$_scope-$_currency'),
-                    initialValue: _currency,
-                    isExpanded: true,
-                    decoration: SpFinanceUi.inputDecoration(
-                      context,
-                      labelText: tr(context, ru: 'Валюта профиля', zh: '配置币种'),
-                      prefixIcon: Icons.currency_exchange_rounded,
-                    ),
-                    items: const [
-                      DropdownMenuItem(value: 'CNY', child: Text('CNY · ¥')),
-                      DropdownMenuItem(value: 'RUB', child: Text('RUB · ₽')),
-                    ],
-                    onChanged: _saving
-                        ? null
-                        : (value) {
-                            if (value == null || value == _currency) return;
-                            setState(() {
-                              _currency = value;
-                              _resetPreview();
-                            });
-                          },
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _rateController,
-                    enabled: !_saving,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: SpFinanceUi.inputDecoration(
-                      context,
-                      labelText: tr(
-                        context,
-                        ru: 'Курс CNY → RUB',
-                        zh: 'CNY → RUB 汇率',
-                      ),
-                      hintText: '12,50',
-                      suffixText: '₽',
-                      prefixIcon: Icons.swap_horiz_rounded,
-                    ),
-                    validator: (value) {
-                      final rate = _parseRate(value);
-                      if (rate == null || rate <= 0 || rate > 1000000) {
-                        return tr(
-                          context,
-                          ru: 'Введите курс больше 0',
-                          zh: '请输入大于0的汇率',
-                        );
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    tr(
-                      context,
-                      ru: 'Индивидуальный курс позиции остаётся приоритетным. Профиль применяется в preview только к позициям без своего курса.',
-                      zh: '明细自己的汇率仍优先。配置仅在预览中用于没有独立汇率的明细。',
-                    ),
-                    style: SpFinanceUi.labelStyle,
-                  ),
-                  const SizedBox(height: 16),
-                  _ProfileSectionTitle(
-                    icon: Icons.local_shipping_outlined,
-                    title: tr(context, ru: 'Логистика и тарифы', zh: '物流与费率'),
-                  ),
-                  const SizedBox(height: 10),
-                  _numberField(
-                    controller: _deliveryRateController,
-                    label: tr(
-                      context,
-                      ru: 'Курс доставки CNY → RUB',
-                      zh: '运费 CNY → RUB 汇率',
-                    ),
-                    suffix: '₽',
-                    maximum: 1000000,
-                  ),
-                  const SizedBox(height: 10),
-                  _numberField(
-                    controller: _usdRateController,
-                    label: tr(
-                      context,
-                      ru: 'Курс USD → RUB',
-                      zh: 'USD → RUB 汇率',
-                    ),
-                    suffix: '₽',
-                    maximum: 1000000,
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    key: ValueKey(
-                      'price-per-kg-currency-$_scope-$_pricePerKgCurrency',
-                    ),
-                    initialValue: _pricePerKgCurrency,
-                    isExpanded: true,
-                    decoration: SpFinanceUi.inputDecoration(
-                      context,
-                      labelText: tr(
-                        context,
-                        ru: 'Валюта тарифа за кг',
-                        zh: '每公斤费率币种',
-                      ),
-                      prefixIcon: Icons.scale_outlined,
-                    ),
-                    items: const [
-                      DropdownMenuItem(value: 'CNY', child: Text('CNY · ¥')),
-                      DropdownMenuItem(value: 'RUB', child: Text('RUB · ₽')),
-                      DropdownMenuItem(value: 'USD', child: Text('USD · \$')),
-                    ],
-                    onChanged: _saving
-                        ? null
-                        : (value) {
-                            if (value == null || value == _pricePerKgCurrency) {
-                              return;
-                            }
-                            setState(() {
-                              _pricePerKgCurrency = value;
-                              _resetPreview();
-                            });
-                          },
-                  ),
-                  const SizedBox(height: 10),
-                  _numberField(
-                    controller: _pricePerKgController,
-                    label: tr(context, ru: 'Тариф за 1 кг', zh: '每公斤费率'),
-                    suffix: _pricePerKgCurrency,
-                    maximum: 1000000,
-                    allowZero: true,
-                  ),
-                  const SizedBox(height: 10),
-                  _amountCurrencyField(
-                    controller: _packingController,
-                    label: tr(context, ru: 'Упаковка', zh: '包装费'),
-                    currency: _packingCurrency,
-                    fieldKey: 'packing',
-                    onCurrencyChanged: (value) {
-                      setState(() {
-                        _packingCurrency = value;
-                        _resetPreview();
-                      });
-                    },
-                    maximum: 100000000,
-                    allowZero: true,
-                  ),
-                  if (_scope == 'self') ...[
-                    const SizedBox(height: 10),
-                    _numberField(
-                      controller: _parcelWeightController,
-                      label: tr(
-                        context,
-                        ru: 'Вес посылки для расчёта упаковки',
-                        zh: '用于计算包装费的包裹重量',
-                      ),
-                      suffix: 'кг',
-                      maximum: 1000000,
-                      allowZero: true,
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  _amountCurrencyField(
-                    controller: _domesticDeliveryController,
-                    label: tr(
-                      context,
-                      ru: 'Доставка по стране или городу',
-                      zh: '国内或城市配送',
-                    ),
-                    currency: _domesticDeliveryCurrency,
-                    fieldKey: 'domestic-delivery',
-                    onCurrencyChanged: (value) {
-                      setState(() {
-                        _domesticDeliveryCurrency = value;
-                        _resetPreview();
-                      });
-                    },
-                    maximum: 100000000,
-                    allowZero: true,
-                  ),
-                  const SizedBox(height: 10),
-                  _amountCurrencyField(
-                    controller: _additionalExpensesController,
-                    label: tr(
-                      context,
-                      ru: 'Дополнительные расходы',
-                      zh: '其他费用',
-                    ),
-                    currency: _additionalExpensesCurrency,
-                    fieldKey: 'additional-expenses',
-                    onCurrencyChanged: (value) {
-                      setState(() {
-                        _additionalExpensesCurrency = value;
-                        _resetPreview();
-                      });
-                    },
-                    maximum: 100000000,
-                    allowZero: true,
-                  ),
-                  const SizedBox(height: 16),
-                  _ProfileSectionTitle(
-                    icon: Icons.verified_user_outlined,
-                    title: tr(
-                      context,
-                      ru: _scope == 'client'
-                          ? 'Страховка и комиссия'
-                          : 'Страховка',
-                      zh: _scope == 'client' ? '保险与佣金' : '保险',
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    key: ValueKey('insurance-mode-$_scope-$_insuranceMode'),
-                    initialValue: _insuranceMode,
-                    isExpanded: true,
-                    decoration: SpFinanceUi.inputDecoration(
-                      context,
-                      labelText: tr(context, ru: 'Страховка', zh: '保险'),
-                      prefixIcon: Icons.shield_outlined,
-                    ),
-                    items: [
-                      DropdownMenuItem(
-                        value: 'none',
-                        child: Text(
-                          tr(context, ru: 'Без страховки', zh: '无保险'),
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: 'percent',
-                        child: Text(tr(context, ru: 'Процент', zh: '百分比')),
-                      ),
-                      DropdownMenuItem(
-                        value: 'fixed',
-                        child: Text(
-                          tr(context, ru: 'Фиксированная', zh: '固定金额'),
-                        ),
-                      ),
-                    ],
-                    onChanged: _saving
-                        ? null
-                        : (value) {
-                            if (value == null || value == _insuranceMode) {
-                              return;
-                            }
-                            setState(() {
-                              _insuranceMode = value;
-                              _resetPreview();
-                            });
-                          },
-                  ),
-                  if (_insuranceMode == 'percent') ...[
-                    const SizedBox(height: 10),
-                    _numberField(
-                      controller: _insurancePercentController,
-                      label: tr(context, ru: 'Страховка, %', zh: '保险比例'),
-                      suffix: '%',
-                      maximum: 100,
-                      requiredPositive: true,
-                    ),
-                  ],
-                  if (_insuranceMode == 'fixed') ...[
-                    const SizedBox(height: 10),
-                    _amountCurrencyField(
-                      controller: _insuranceFixedController,
-                      label: tr(context, ru: 'Страховка, сумма', zh: '保险金额'),
-                      currency: _insuranceFixedCurrency,
-                      fieldKey: 'insurance-fixed',
-                      onCurrencyChanged: (value) {
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                key: ValueKey('profile-currency-$_scope-$_currency'),
+                initialValue: _currency,
+                isExpanded: true,
+                decoration: SpFinanceUi.inputDecoration(
+                  context,
+                  labelText: tr(context, ru: 'Валюта профиля', zh: '配置币种'),
+                  prefixIcon: Icons.currency_exchange_rounded,
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'CNY', child: Text('CNY · ¥')),
+                  DropdownMenuItem(value: 'RUB', child: Text('RUB · ₽')),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) {
+                        if (value == null || value == _currency) return;
                         setState(() {
-                          _insuranceFixedCurrency = value;
+                          _currency = value;
                           _resetPreview();
                         });
                       },
-                      maximum: 100000000,
-                      requiredPositive: true,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _rateController,
+                enabled: !_saving,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: SpFinanceUi.inputDecoration(
+                  context,
+                  labelText: tr(
+                    context,
+                    ru: 'Курс CNY → RUB',
+                    zh: 'CNY → RUB 汇率',
+                  ),
+                  hintText: '12,50',
+                  suffixText: '₽',
+                  prefixIcon: Icons.swap_horiz_rounded,
+                ),
+                validator: (value) {
+                  final rate = _parseRate(value);
+                  if (rate == null || rate <= 0 || rate > 1000000) {
+                    return tr(
+                      context,
+                      ru: 'Введите курс больше 0',
+                      zh: '请输入大于0的汇率',
+                    );
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              Text(
+                tr(
+                  context,
+                  ru: 'Индивидуальный курс позиции остаётся приоритетным. Профиль применяется в preview только к позициям без своего курса.',
+                  zh: '明细自己的汇率仍优先。配置仅在预览中用于没有独立汇率的明细。',
+                ),
+                style: SpFinanceUi.labelStyle(context),
+              ),
+              const SizedBox(height: 16),
+              _ProfileSectionTitle(
+                icon: Icons.local_shipping_outlined,
+                title: tr(context, ru: 'Логистика и тарифы', zh: '物流与费率'),
+              ),
+              const SizedBox(height: 10),
+              _numberField(
+                controller: _deliveryRateController,
+                label: tr(
+                  context,
+                  ru: 'Курс доставки CNY → RUB',
+                  zh: '运费 CNY → RUB 汇率',
+                ),
+                suffix: '₽',
+                maximum: 1000000,
+              ),
+              const SizedBox(height: 10),
+              _numberField(
+                controller: _usdRateController,
+                label: tr(context, ru: 'Курс USD → RUB', zh: 'USD → RUB 汇率'),
+                suffix: '₽',
+                maximum: 1000000,
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                key: ValueKey(
+                  'price-per-kg-currency-$_scope-$_pricePerKgCurrency',
+                ),
+                initialValue: _pricePerKgCurrency,
+                isExpanded: true,
+                decoration: SpFinanceUi.inputDecoration(
+                  context,
+                  labelText: tr(
+                    context,
+                    ru: 'Валюта тарифа за кг',
+                    zh: '每公斤费率币种',
+                  ),
+                  prefixIcon: Icons.scale_outlined,
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'CNY', child: Text('CNY · ¥')),
+                  DropdownMenuItem(value: 'RUB', child: Text('RUB · ₽')),
+                  DropdownMenuItem(value: 'USD', child: Text('USD · \$')),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) {
+                        if (value == null || value == _pricePerKgCurrency) {
+                          return;
+                        }
+                        setState(() {
+                          _pricePerKgCurrency = value;
+                          _resetPreview();
+                        });
+                      },
+              ),
+              const SizedBox(height: 10),
+              _numberField(
+                controller: _pricePerKgController,
+                label: tr(context, ru: 'Тариф за 1 кг', zh: '每公斤费率'),
+                suffix: _pricePerKgCurrency,
+                maximum: 1000000,
+                allowZero: true,
+              ),
+              const SizedBox(height: 10),
+              _amountCurrencyField(
+                controller: _packingController,
+                label: tr(context, ru: 'Упаковка', zh: '包装费'),
+                currency: _packingCurrency,
+                fieldKey: 'packing',
+                onCurrencyChanged: (value) {
+                  setState(() {
+                    _packingCurrency = value;
+                    _resetPreview();
+                  });
+                },
+                maximum: 100000000,
+                allowZero: true,
+              ),
+              if (_scope == 'self') ...[
+                const SizedBox(height: 10),
+                _numberField(
+                  controller: _parcelWeightController,
+                  label: tr(
+                    context,
+                    ru: 'Вес посылки для расчёта упаковки',
+                    zh: '用于计算包装费的包裹重量',
+                  ),
+                  suffix: 'кг',
+                  maximum: 1000000,
+                  allowZero: true,
+                ),
+              ],
+              const SizedBox(height: 10),
+              _amountCurrencyField(
+                controller: _domesticDeliveryController,
+                label: tr(
+                  context,
+                  ru: 'Доставка по стране или городу',
+                  zh: '国内或城市配送',
+                ),
+                currency: _domesticDeliveryCurrency,
+                fieldKey: 'domestic-delivery',
+                onCurrencyChanged: (value) {
+                  setState(() {
+                    _domesticDeliveryCurrency = value;
+                    _resetPreview();
+                  });
+                },
+                maximum: 100000000,
+                allowZero: true,
+              ),
+              const SizedBox(height: 10),
+              _amountCurrencyField(
+                controller: _additionalExpensesController,
+                label: tr(context, ru: 'Дополнительные расходы', zh: '其他费用'),
+                currency: _additionalExpensesCurrency,
+                fieldKey: 'additional-expenses',
+                onCurrencyChanged: (value) {
+                  setState(() {
+                    _additionalExpensesCurrency = value;
+                    _resetPreview();
+                  });
+                },
+                maximum: 100000000,
+                allowZero: true,
+              ),
+              const SizedBox(height: 16),
+              _ProfileSectionTitle(
+                icon: Icons.verified_user_outlined,
+                title: tr(
+                  context,
+                  ru: _scope == 'client' ? 'Страховка и комиссия' : 'Страховка',
+                  zh: _scope == 'client' ? '保险与佣金' : '保险',
+                ),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                key: ValueKey('insurance-mode-$_scope-$_insuranceMode'),
+                initialValue: _insuranceMode,
+                isExpanded: true,
+                decoration: SpFinanceUi.inputDecoration(
+                  context,
+                  labelText: tr(context, ru: 'Страховка', zh: '保险'),
+                  prefixIcon: Icons.shield_outlined,
+                ),
+                items: [
+                  DropdownMenuItem(
+                    value: 'none',
+                    child: Text(tr(context, ru: 'Без страховки', zh: '无保险')),
+                  ),
+                  DropdownMenuItem(
+                    value: 'percent',
+                    child: Text(tr(context, ru: 'Процент', zh: '百分比')),
+                  ),
+                  DropdownMenuItem(
+                    value: 'fixed',
+                    child: Text(tr(context, ru: 'Фиксированная', zh: '固定金额')),
+                  ),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) {
+                        if (value == null || value == _insuranceMode) {
+                          return;
+                        }
+                        setState(() {
+                          _insuranceMode = value;
+                          _resetPreview();
+                        });
+                      },
+              ),
+              if (_insuranceMode == 'percent') ...[
+                const SizedBox(height: 10),
+                _numberField(
+                  controller: _insurancePercentController,
+                  label: tr(context, ru: 'Страховка, %', zh: '保险比例'),
+                  suffix: '%',
+                  maximum: 100,
+                  requiredPositive: true,
+                ),
+              ],
+              if (_insuranceMode == 'fixed') ...[
+                const SizedBox(height: 10),
+                _amountCurrencyField(
+                  controller: _insuranceFixedController,
+                  label: tr(context, ru: 'Страховка, сумма', zh: '保险金额'),
+                  currency: _insuranceFixedCurrency,
+                  fieldKey: 'insurance-fixed',
+                  onCurrencyChanged: (value) {
+                    setState(() {
+                      _insuranceFixedCurrency = value;
+                      _resetPreview();
+                    });
+                  },
+                  maximum: 100000000,
+                  requiredPositive: true,
+                ),
+              ],
+              if (_scope == 'client') ...[
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  key: ValueKey('commission-mode-$_scope-$_commissionMode'),
+                  initialValue: _commissionMode,
+                  isExpanded: true,
+                  decoration: SpFinanceUi.inputDecoration(
+                    context,
+                    labelText: tr(
+                      context,
+                      ru: 'Комиссия организатора',
+                      zh: '团长佣金',
+                    ),
+                    prefixIcon: Icons.percent_rounded,
+                  ),
+                  items: [
+                    DropdownMenuItem(
+                      value: 'none',
+                      child: Text(tr(context, ru: 'Без комиссии', zh: '无佣金')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'hidden_margin',
+                      child: Text(
+                        tr(context, ru: 'Скрытая маржа в цене', zh: '价格内含利润'),
+                      ),
+                    ),
+                    DropdownMenuItem(
+                      value: 'percent',
+                      child: Text(tr(context, ru: 'Процент', zh: '百分比')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'fixed',
+                      child: Text(tr(context, ru: 'Фиксированная', zh: '固定金额')),
                     ),
                   ],
-                  if (_scope == 'client') ...[
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<String>(
-                      key: ValueKey('commission-mode-$_scope-$_commissionMode'),
-                      initialValue: _commissionMode,
-                      isExpanded: true,
-                      decoration: SpFinanceUi.inputDecoration(
-                        context,
-                        labelText: tr(
-                          context,
-                          ru: 'Комиссия организатора',
-                          zh: '团长佣金',
-                        ),
-                        prefixIcon: Icons.percent_rounded,
-                      ),
-                      items: [
-                        DropdownMenuItem(
-                          value: 'none',
-                          child: Text(
-                            tr(context, ru: 'Без комиссии', zh: '无佣金'),
-                          ),
-                        ),
-                        DropdownMenuItem(
-                          value: 'hidden_margin',
-                          child: Text(
-                            tr(
-                              context,
-                              ru: 'Скрытая маржа в цене',
-                              zh: '价格内含利润',
-                            ),
-                          ),
-                        ),
-                        DropdownMenuItem(
-                          value: 'percent',
-                          child: Text(tr(context, ru: 'Процент', zh: '百分比')),
-                        ),
-                        DropdownMenuItem(
-                          value: 'fixed',
-                          child: Text(
-                            tr(context, ru: 'Фиксированная', zh: '固定金额'),
-                          ),
-                        ),
-                      ],
-                      onChanged: _saving
-                          ? null
-                          : (value) {
-                              if (value == null || value == _commissionMode) {
-                                return;
-                              }
-                              setState(() {
-                                _commissionMode = value;
-                                _resetPreview();
-                              });
-                            },
+                  onChanged: _saving
+                      ? null
+                      : (value) {
+                          if (value == null || value == _commissionMode) {
+                            return;
+                          }
+                          setState(() {
+                            _commissionMode = value;
+                            _resetPreview();
+                          });
+                        },
+                ),
+                if (_commissionMode == 'percent') ...[
+                  const SizedBox(height: 10),
+                  _numberField(
+                    controller: _commissionPercentController,
+                    label: tr(context, ru: 'Комиссия, %', zh: '佣金比例'),
+                    suffix: '%',
+                    maximum: 100,
+                    requiredPositive: true,
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('commission-base-$_scope-$_commissionBase'),
+                    initialValue: _commissionBase,
+                    isExpanded: true,
+                    decoration: SpFinanceUi.inputDecoration(
+                      context,
+                      labelText: tr(context, ru: 'База комиссии', zh: '佣金计算基础'),
+                      prefixIcon: Icons.account_tree_outlined,
                     ),
-                    if (_commissionMode == 'percent') ...[
-                      const SizedBox(height: 10),
-                      _numberField(
-                        controller: _commissionPercentController,
-                        label: tr(context, ru: 'Комиссия, %', zh: '佣金比例'),
-                        suffix: '%',
-                        maximum: 100,
-                        requiredPositive: true,
+                    items: [
+                      DropdownMenuItem(
+                        value: 'goods',
+                        child: Text(
+                          tr(context, ru: 'Стоимость товаров', zh: '商品金额'),
+                        ),
                       ),
-                      const SizedBox(height: 10),
-                      DropdownButtonFormField<String>(
-                        key: ValueKey(
-                          'commission-base-$_scope-$_commissionBase',
+                      DropdownMenuItem(
+                        value: 'total',
+                        child: Text(
+                          tr(context, ru: 'Итоговая сумма', zh: '总金额'),
                         ),
-                        initialValue: _commissionBase,
-                        isExpanded: true,
-                        decoration: SpFinanceUi.inputDecoration(
-                          context,
-                          labelText: tr(
-                            context,
-                            ru: 'База комиссии',
-                            zh: '佣金计算基础',
-                          ),
-                          prefixIcon: Icons.account_tree_outlined,
-                        ),
-                        items: [
-                          DropdownMenuItem(
-                            value: 'goods',
-                            child: Text(
-                              tr(context, ru: 'Стоимость товаров', zh: '商品金额'),
-                            ),
-                          ),
-                          DropdownMenuItem(
-                            value: 'total',
-                            child: Text(
-                              tr(context, ru: 'Итоговая сумма', zh: '总金额'),
-                            ),
-                          ),
-                        ],
-                        onChanged: _saving
-                            ? null
-                            : (value) {
-                                if (value == null || value == _commissionBase) {
-                                  return;
-                                }
-                                setState(() {
-                                  _commissionBase = value;
-                                  _resetPreview();
-                                });
-                              },
                       ),
                     ],
-                    if (_commissionMode == 'fixed') ...[
-                      const SizedBox(height: 10),
-                      _numberField(
-                        controller: _commissionFixedController,
-                        label: tr(context, ru: 'Комиссия, сумма', zh: '佣金金额'),
-                        suffix: _currency,
-                        maximum: 100000000,
-                        requiredPositive: true,
-                      ),
-                    ],
-                  ],
-                  const SizedBox(height: 12),
+                    onChanged: _saving
+                        ? null
+                        : (value) {
+                            if (value == null || value == _commissionBase) {
+                              return;
+                            }
+                            setState(() {
+                              _commissionBase = value;
+                              _resetPreview();
+                            });
+                          },
+                  ),
+                ],
+                if (_commissionMode == 'fixed') ...[
+                  const SizedBox(height: 10),
+                  _numberField(
+                    controller: _commissionFixedController,
+                    label: tr(context, ru: 'Комиссия, сумма', zh: '佣金金额'),
+                    suffix: _currency,
+                    maximum: 100000000,
+                    requiredPositive: true,
+                  ),
+                ],
+              ],
+              const SizedBox(height: 12),
+              SpInfoNotice(
+                title: tr(
+                  context,
+                  ru: 'Поля сохраняются отдельно',
+                  zh: '字段单独保存',
+                ),
+                message: tr(
+                  context,
+                  ru: 'Тарифы, валюты расходов, упаковка, страховка, допрасходы и комиссия сохраняются отдельно для каждой вкладки. Пока движок не распределяет их, текущие суммы остаются неизменными.',
+                  zh: '费率、费用币种、包装、保险、其他费用和佣金按标签分别保存。在分摊引擎启用前，现有金额保持不变。',
+                ),
+                icon: Icons.lock_clock_outlined,
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                _ProfileError(message: _error!),
+              ],
+              if (_preview != null) ...[
+                const SizedBox(height: 14),
+                _DraftPreviewCard(preview: _preview!),
+                if (_preview!.warnings.contains(
+                  'profile_fields_pending_engine',
+                )) ...[
+                  const SizedBox(height: 10),
                   SpInfoNotice(
                     title: tr(
                       context,
-                      ru: 'Поля сохраняются отдельно',
-                      zh: '字段单独保存',
+                      ru: 'Применение пока заблокировано',
+                      zh: '暂时无法应用',
                     ),
                     message: tr(
                       context,
-                      ru: 'Тарифы, валюты расходов, упаковка, страховка, допрасходы и комиссия сохраняются отдельно для каждой вкладки. Пока движок не распределяет их, текущие суммы остаются неизменными.',
-                      zh: '费率、费用币种、包装、保险、其他费用和佣金按标签分别保存。在分摊引擎启用前，现有金额保持不变。',
+                      ru: 'Черновик можно сохранить, но новые расходы пока не меняют начисления клиентов. Это защищает действующую финансовую логику.',
+                      zh: '可以保存草稿，但新费用暂不会改变客户应付，以保护现有财务逻辑。',
                     ),
-                    icon: Icons.lock_clock_outlined,
+                    icon: Icons.warning_amber_rounded,
                   ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    _ProfileError(message: _error!),
-                  ],
-                  if (_preview != null) ...[
-                    const SizedBox(height: 14),
-                    _DraftPreviewCard(preview: _preview!),
-                    if (_preview!.warnings.contains(
-                      'profile_fields_pending_engine',
-                    )) ...[
-                      const SizedBox(height: 10),
-                      SpInfoNotice(
-                        title: tr(
-                          context,
-                          ru: 'Применение пока заблокировано',
-                          zh: '暂时无法应用',
-                        ),
-                        message: tr(
-                          context,
-                          ru: 'Черновик можно сохранить, но новые расходы пока не меняют начисления клиентов. Это защищает действующую финансовую логику.',
-                          zh: '可以保存草稿，但新费用暂不会改变客户应付，以保护现有财务逻辑。',
-                        ),
-                        icon: Icons.warning_amber_rounded,
-                      ),
-                    ],
-                  ],
                 ],
-              ),
-            ),
-          ),
-          Container(
-            padding: EdgeInsets.fromLTRB(
-              18,
-              10,
-              18,
-              18 + MediaQuery.paddingOf(context).bottom,
-            ),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              border: Border(
-                top: BorderSide(color: Colors.black.withValues(alpha: 0.05)),
-              ),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 52,
-                    child: OutlinedButton.icon(
-                      onPressed: _previewing || _saving ? null : _previewDraft,
-                      icon: _previewing
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.visibility_outlined),
-                      label: Text(tr(context, ru: 'Проверить', zh: '检查')),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: SizedBox(
-                    height: 52,
-                    child: FilledButton.icon(
-                      onPressed: canSave ? _save : null,
-                      icon: _saving
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Icon(Icons.check_rounded),
-                      label: Text(
-                        _scope == 'self'
-                            ? tr(
-                                context,
-                                ru: 'Сохранить для себя',
-                                zh: '保存自用配置',
-                              )
-                            : tr(
-                                context,
-                                ru: 'Сохранить для клиента',
-                                zh: '保存客户配置',
-                              ),
-                      ),
-                    ),
-                  ),
-                ),
               ],
-            ),
+            ],
           ),
-        ],
+        ),
+        footer: ProcurementActions(
+          cancelLabel: _previewing
+              ? tr(context, ru: 'Проверяем…', zh: '正在检查…')
+              : tr(context, ru: 'Проверить', zh: '检查'),
+          confirmLabel: _saving
+              ? tr(context, ru: 'Сохраняем…', zh: '正在保存…')
+              : _scope == 'self'
+              ? tr(context, ru: 'Сохранить для себя', zh: '保存自用配置')
+              : tr(context, ru: 'Сохранить для клиента', zh: '保存客户配置'),
+          onCancel: _saving || _previewing ? null : _previewDraft,
+          onConfirm: canSave ? _save : null,
+        ),
       ),
     );
   }
@@ -1181,81 +1025,30 @@ class _CalculationScopeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF2F4F8),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          _item(
-            context,
-            value: 'self',
-            label: tr(context, ru: 'Для себя', zh: '自用'),
-            icon: Icons.person_outline_rounded,
-          ),
-          _item(
-            context,
-            value: 'client',
-            label: tr(context, ru: 'Для клиента', zh: '客户'),
-            icon: Icons.groups_outlined,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _item(
-    BuildContext context, {
-    required String value,
-    required String label,
-    required IconData icon,
-  }) {
-    final selected = scope == value;
-    return Expanded(
-      child: InkWell(
-        onTap: enabled && !selected ? () => onChanged(value) : null,
-        borderRadius: BorderRadius.circular(13),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-          decoration: BoxDecoration(
-            color: selected ? Colors.white : Colors.transparent,
-            borderRadius: BorderRadius.circular(13),
-            boxShadow: selected
-                ? [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.06),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                : null,
-          ),
+    final design = CargoDesign(context);
+    return IgnorePointer(
+      ignoring: !enabled,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: design.inset,
+          borderRadius: BorderRadius.circular(11),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(4),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: 4,
             children: [
-              Icon(
-                icon,
-                size: 18,
-                color: selected
-                    ? context.brandPrimary
-                    : AppColors.textSecondary,
-              ),
-              const SizedBox(width: 7),
-              Flexible(
-                child: Text(
-                  label,
-                  overflow: TextOverflow.ellipsis,
-                  style: SpFinanceUi.bodyStyle.copyWith(
-                    color: selected
-                        ? context.brandPrimary
-                        : AppColors.textSecondary,
-                    fontWeight: FontWeight.w800,
+              for (final (id, label) in [
+                ('self', tr(context, ru: 'Для себя', zh: '自用')),
+                ('client', tr(context, ru: 'Для клиента', zh: '客户')),
+              ])
+                Expanded(
+                  child: SpSegmentButton(
+                    label: label,
+                    selected: scope == id,
+                    onTap: () => onChanged(id),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -1285,16 +1078,16 @@ class _DraftPreviewCard extends StatelessWidget {
             children: [
               Icon(
                 Icons.fact_check_outlined,
-                color: context.brandPrimary,
+                color: context.brandInk,
                 size: 20,
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   tr(context, ru: 'Результат проверки', zh: '检查结果'),
-                  style: SpFinanceUi.bodyStyle.copyWith(
-                    fontWeight: FontWeight.w900,
-                  ),
+                  style: SpFinanceUi.bodyStyle(
+                    context,
+                  ).copyWith(fontWeight: FontWeight.w900),
                 ),
               ),
             ],
@@ -1318,7 +1111,9 @@ class _DraftPreviewCard extends StatelessWidget {
               ru: 'Preview не сохранён и не применён.',
               zh: '预览尚未保存或应用。',
             ),
-            style: SpFinanceUi.labelStyle.copyWith(color: context.brandPrimary),
+            style: SpFinanceUi.labelStyle(
+              context,
+            ).copyWith(color: context.brandPrimary),
           ),
         ],
       ),
@@ -1343,10 +1138,12 @@ class _ProfileSectionTitle extends StatelessWidget {
             color: context.brandPrimary.withValues(alpha: 0.09),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Icon(icon, color: context.brandPrimary, size: 18),
+          child: Icon(icon, color: context.brandInk, size: 18),
         ),
         const SizedBox(width: 9),
-        Expanded(child: Text(title, style: SpFinanceUi.sectionTitleStyle)),
+        Expanded(
+          child: Text(title, style: SpFinanceUi.sectionTitleStyle(context)),
+        ),
       ],
     );
   }
@@ -1367,17 +1164,19 @@ class _PreviewLine extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Expanded(child: Text(label, style: SpFinanceUi.labelStyle)),
+        Expanded(child: Text(label, style: SpFinanceUi.labelStyle(context))),
         Text(
           value,
-          style: SpFinanceUi.bodyStyle.copyWith(fontWeight: FontWeight.w900),
+          style: SpFinanceUi.bodyStyle(
+            context,
+          ).copyWith(fontWeight: FontWeight.w900),
         ),
         const SizedBox(width: 8),
         Text(
           delta,
-          style: SpFinanceUi.labelStyle.copyWith(
-            color: const Color(0xFFD97706),
-          ),
+          style: SpFinanceUi.labelStyle(
+            context,
+          ).copyWith(color: const Color(0xFFD97706)),
         ),
       ],
     );
@@ -1406,7 +1205,9 @@ class _ProfileError extends StatelessWidget {
             size: 19,
           ),
           const SizedBox(width: 8),
-          Expanded(child: Text(message, style: SpFinanceUi.labelStyle)),
+          Expanded(
+            child: Text(message, style: SpFinanceUi.labelStyle(context)),
+          ),
         ],
       ),
     );

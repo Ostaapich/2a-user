@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/ui/app_colors.dart';
+import '../../purchase_blanks/presentation/procurement_ui.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../../core/utils/locale_text.dart';
 import '../data/sp_v2_models.dart';
 import 'sp_finance_ui.dart';
 
@@ -20,10 +23,12 @@ class SpV2HelpButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return SpFinanceHeaderActionButton(
       onTap: onTap,
-      child: Icon(
-        Icons.question_mark_rounded,
-        size: 19,
-        color: context.brandPrimary,
+      tooltip: tr(context, ru: 'Справка', zh: '帮助'),
+      child: CargoIcon(
+        'procurementHelp',
+        width: 20,
+        height: 20,
+        color: CargoDesign(context).ink,
       ),
     );
   }
@@ -33,130 +38,44 @@ class SpV2HelpSheet extends StatelessWidget {
   const SpV2HelpSheet({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.92;
-    final bottomPadding = MediaQuery.paddingOf(context).bottom;
-
-    return SafeArea(
-      bottom: false,
-      child: Container(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-        ),
-        child: Column(
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 58,
-              height: 6,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE1E5ED),
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              child: SpAnimatedHeroSurface(
-                padding: const EdgeInsets.all(16),
-                child: const Row(
-                  children: [
-                    Icon(Icons.school_rounded, color: Colors.white, size: 36),
-                    SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Как вести совместную покупку',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontFamily: 'Gilroy',
-                              fontSize: 22,
-                              height: 1.05,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                          SizedBox(height: 5),
-                          Text(
-                            'Пошаговая инструкция для организатора СП',
-                            style: TextStyle(
-                              color: Color(0xE6FFFFFF),
-                              fontFamily: 'Gilroy',
-                              fontSize: 13,
-                              height: 1.22,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: ListView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-                children: const [
-                  _HelpPrincipleCard(),
-                  SizedBox(height: 12),
-                  _QuickFlowCard(),
-                  SizedBox(height: 12),
-                  _PurchaseFieldsCard(),
-                  SizedBox(height: 12),
-                  _ItemsAndCustomersCard(),
-                  SizedBox(height: 12),
-                  _PricesAndProfitCard(),
-                  SizedBox(height: 12),
-                  _DeliveryAndExpensesCard(),
-                  SizedBox(height: 12),
-                  _PaymentsCard(),
-                  SizedBox(height: 12),
-                  _TracksPhotosShippingCard(),
-                  SizedBox(height: 12),
-                  _StatusesCard(),
-                  SizedBox(height: 12),
-                  _ScenariosCard(),
-                  SizedBox(height: 12),
-                  _FinalChecklistCard(),
-                ],
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(18, 10, 18, 18 + bottomPadding),
-              child: SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: ElevatedButton.icon(
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.check_rounded),
-                  label: const Text('Понятно'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: context.brandPrimary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    textStyle: const TextStyle(
-                      fontFamily: 'Gilroy',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SpFinanceModalSurface(
+    icon: Icons.school_outlined,
+    title: tr(context, ru: 'Как вести совместную покупку', zh: '如何组织团购'),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+    showCloseButton: false,
+    body: ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: EdgeInsets.zero,
+      children: const [
+        _HelpPrincipleCard(),
+        SizedBox(height: 12),
+        _QuickFlowCard(),
+        SizedBox(height: 12),
+        _PurchaseFieldsCard(),
+        SizedBox(height: 12),
+        _ItemsAndCustomersCard(),
+        SizedBox(height: 12),
+        _PricesAndProfitCard(),
+        SizedBox(height: 12),
+        _DeliveryAndExpensesCard(),
+        SizedBox(height: 12),
+        _PaymentsCard(),
+        SizedBox(height: 12),
+        _TracksPhotosShippingCard(),
+        SizedBox(height: 12),
+        _StatusesCard(),
+        SizedBox(height: 12),
+        _ScenariosCard(),
+        SizedBox(height: 12),
+        _FinalChecklistCard(),
+      ],
+    ),
+    footer: FilledButton(
+      style: procurementFilled(context),
+      onPressed: () => Navigator.of(context).maybePop(),
+      child: Text(tr(context, ru: 'Понятно', zh: '知道了')),
+    ),
+  );
 }
 
 class _HelpPrincipleCard extends StatelessWidget {
@@ -659,7 +578,7 @@ class _HelpSectionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -673,7 +592,7 @@ class _HelpSectionCard extends StatelessWidget {
                   color: context.brandPrimary.withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(15),
                 ),
-                child: Icon(icon, color: context.brandPrimary, size: 21),
+                child: Icon(icon, color: context.brandInk, size: 21),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -682,12 +601,12 @@ class _HelpSectionCard extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: SpFinanceUi.sectionTitleStyle.copyWith(
-                        fontSize: 17,
-                      ),
+                      style: SpFinanceUi.sectionTitleStyle(
+                        context,
+                      ).copyWith(fontSize: 17),
                     ),
                     const SizedBox(height: 4),
-                    Text(subtitle, style: SpFinanceUi.labelStyle),
+                    Text(subtitle, style: SpFinanceUi.labelStyle(context)),
                   ],
                 ),
               ),
@@ -751,10 +670,12 @@ class _HelpStep extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: SpFinanceUi.sectionTitleStyle.copyWith(fontSize: 15),
+                  style: SpFinanceUi.sectionTitleStyle(
+                    context,
+                  ).copyWith(fontSize: 15),
                 ),
                 const SizedBox(height: 3),
-                Text(text, style: SpFinanceUi.labelStyle),
+                Text(text, style: SpFinanceUi.labelStyle(context)),
               ],
             ),
           ),
@@ -792,10 +713,10 @@ class _HelpBullet extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 6),
-          child: Icon(Icons.circle, size: 7, color: context.brandPrimary),
+          child: Icon(Icons.circle, size: 7, color: context.brandInk),
         ),
         const SizedBox(width: 9),
-        Expanded(child: Text(text, style: SpFinanceUi.labelStyle)),
+        Expanded(child: Text(text, style: SpFinanceUi.labelStyle(context))),
       ],
     );
   }
@@ -883,7 +804,7 @@ class _HelpInlineCard extends StatelessWidget {
             width: 30,
             height: 30,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.86),
+              color: context.appSurface(Colors.white).withValues(alpha: 0.86),
               borderRadius: BorderRadius.circular(11),
             ),
             child: Icon(icon, color: color, size: 17),
@@ -895,15 +816,15 @@ class _HelpInlineCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.appInk,
                     fontFamily: 'Gilroy',
                     fontSize: 13.5,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
                 const SizedBox(height: 3),
-                Text(text, style: SpFinanceUi.labelStyle),
+                Text(text, style: SpFinanceUi.labelStyle(context)),
               ],
             ),
           ),
@@ -922,7 +843,7 @@ class _HelpSmallTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: SpFinanceUi.sectionTitleStyle.copyWith(fontSize: 15),
+      style: SpFinanceUi.sectionTitleStyle(context).copyWith(fontSize: 15),
     );
   }
 }
@@ -951,7 +872,7 @@ class _HelpStatusWrap extends StatelessWidget {
               child: Text(
                 status,
                 style: TextStyle(
-                  color: context.brandPrimary,
+                  color: context.brandInk,
                   fontFamily: 'Gilroy',
                   fontSize: 12,
                   fontWeight: FontWeight.w900,

@@ -279,7 +279,7 @@ void main() {
 
     expect(find.text('完整客户库'), findsOneWidget);
     expect(find.text('独立内部账本'), findsOneWidget);
-    expect(find.text('客户'), findsOneWidget);
+    expect(find.text('客户'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 

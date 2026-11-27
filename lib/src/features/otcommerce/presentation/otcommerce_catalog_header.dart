@@ -82,7 +82,7 @@ class OtcommerceCatalogHeader extends StatelessWidget {
                           : Icons.camera_alt_outlined,
                       color: imageSearch
                           ? context.brandPrimary
-                          : AppColors.textSecondary,
+                          : context.appSecondaryInk,
                       size: 22,
                     ),
                   ),
@@ -117,7 +117,7 @@ class OtcommerceCatalogHeader extends StatelessWidget {
                                 trailing: value == sort
                                     ? Icon(
                                         Icons.check_rounded,
-                                        color: context.brandPrimary,
+                                        color: context.brandInk,
                                       )
                                     : null,
                                 onTap: () => Navigator.pop(sheetContext, value),
@@ -145,7 +145,7 @@ class OtcommerceCatalogHeader extends StatelessWidget {
               height: 44,
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: const Color(0xFFF0F0F3),
+                color: context.appInset(const Color(0xFFF0F0F3)),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
@@ -183,7 +183,7 @@ class OtcommerceCatalogHeader extends StatelessWidget {
                                       fontSize: 13,
                                       color: entry == provider
                                           ? context.brandPrimary
-                                          : AppColors.textSecondary,
+                                          : context.appSecondaryInk,
                                     ),
                                   ),
                                 ),
@@ -202,10 +202,7 @@ class OtcommerceCatalogHeader extends StatelessWidget {
                   if (sort != 'default') _sortLabel(context, sort),
                   if (filterSummary != null) filterSummary!,
                 ].join(' · '),
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                ),
+                style: TextStyle(fontSize: 12, color: context.appSecondaryInk),
               ),
             ),
           if (partial)
@@ -217,10 +214,7 @@ class OtcommerceCatalogHeader extends StatelessWidget {
                   ru: 'Часть данных временно недоступна. Повторите поиск.',
                   zh: '部分数据暂时不可用，请重试。',
                 ),
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                ),
+                style: TextStyle(fontSize: 12, color: context.appSecondaryInk),
               ),
             ),
         ],
@@ -248,14 +242,16 @@ class _ControlButton extends StatelessWidget {
       decoration: BoxDecoration(
         color: active ? context.brandPrimary : Colors.white,
         border: Border.all(
-          color: active ? context.brandPrimary : const Color(0xFFE3E7EE),
+          color: active
+              ? context.brandPrimary
+              : context.appBorder(const Color(0xFFE3E7EE)),
         ),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Icon(
         icon,
         size: 22,
-        color: active ? Colors.white : AppColors.textPrimary,
+        color: active ? Colors.white : context.appInk,
       ),
     );
     return onTap == null

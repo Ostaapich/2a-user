@@ -53,13 +53,13 @@ class SpOrganizerPurchaseKindSelector extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             tr(context, ru: 'Тип закупки', zh: '采购类型'),
-            style: SpFinanceUi.sectionTitleStyle,
+            style: SpFinanceUi.sectionTitleStyle(context),
           ),
           const SizedBox(height: 9),
           Wrap(
@@ -78,7 +78,7 @@ class SpOrganizerPurchaseKindSelector extends StatelessWidget {
                 .toList(growable: false),
           ),
           const SizedBox(height: 9),
-          Text(description, style: SpFinanceUi.labelStyle),
+          Text(description, style: SpFinanceUi.labelStyle(context)),
         ],
       ),
     );
@@ -102,10 +102,12 @@ class _PurchaseKindButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = selected ? Colors.white : AppColors.textSecondary;
+    final foreground = selected ? Colors.white : context.appSecondaryInk;
     return Material(
       key: buttonKey,
-      color: selected ? context.brandPrimary : const Color(0xFFF8FAFC),
+      color: selected
+          ? context.brandPrimary
+          : context.appInset(const Color(0xFFF8FAFC)),
       borderRadius: BorderRadius.circular(15),
       child: InkWell(
         onTap: onTap,
@@ -116,7 +118,9 @@ class _PurchaseKindButton extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(15),
             border: Border.all(
-              color: selected ? context.brandPrimary : const Color(0xFFE1E5ED),
+              color: selected
+                  ? context.brandPrimary
+                  : context.appBorder(const Color(0xFFE1E5ED)),
             ),
           ),
           child: Row(

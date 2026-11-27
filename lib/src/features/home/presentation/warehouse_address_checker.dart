@@ -1,14 +1,20 @@
-import '../../training/presentation/training_target.dart';
 import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../../core/ui/app_colors.dart';
-import '../../../core/ui/app_toast.dart';
-import '../../../core/utils/locale_text.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
+import '../../../core/ui/app_toast.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../../core/utils/locale_text.dart';
+import '../../photos/presentation/photo_viewer_screen.dart';
+import '../../training/presentation/training_target.dart';
+import 'warehouse_address_feedback.dart';
+
+part 'warehouse_address_check_content.dart';
 
 class WarehouseAddressCheckData {
   final String clientCode;
@@ -502,22 +508,7 @@ Future<void> showWarehouseAddressChecker(
         image = await (screenshotPicker?.call() ?? _pickWarehouseScreenshot());
       } catch (error) {
         if (!context.mounted || !navigator.mounted) return;
-        AppToast.show(
-          context,
-          error is PlatformException &&
-                  error.code.toLowerCase().contains('denied')
-              ? tr(
-                  context,
-                  ru: 'Нет доступа к фото. Разрешите доступ в настройках устройства и повторите.',
-                  zh: '无法访问照片，请在设备设置中授权后重试。',
-                )
-              : tr(
-                  context,
-                  ru: 'Не удалось открыть выбор скриншота. Попробуйте ещё раз.',
-                  zh: '无法打开截图选择器，请重试。',
-                ),
-          isError: true,
-        );
+        _showScreenshotPickerFailure(context, error);
         return;
       }
       if (!context.mounted || !navigator.mounted || image == null) return;
@@ -528,7 +519,10 @@ Future<void> showWarehouseAddressChecker(
       useRootNavigator: true,
       useSafeArea: true,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: CargoDesign(context).surface,
+      barrierColor: const Color(0x54171611),
+      backdropBlurSigma: 6,
+      mobileBorderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       builder: (_) => WarehouseAddressCheckerSheet(
         expected: expected,
         recognizer: recognizer,
@@ -539,6 +533,29 @@ Future<void> showWarehouseAddressChecker(
   } finally {
     _warehouseScreenshotPickers[navigator] = false;
   }
+}
+
+void _showScreenshotPickerFailure(BuildContext context, Object error) {
+  final denied =
+      error is PlatformException && error.code.toLowerCase().contains('denied');
+  AppToast.showCargo(
+    context,
+    denied
+        ? tr(context, ru: 'Нет доступа к фото', zh: '无法访问照片')
+        : tr(
+            context,
+            ru: 'Не удалось открыть выбор скриншота',
+            zh: '无法打开截图选择器',
+          ),
+    message: denied
+        ? tr(
+            context,
+            ru: 'Разрешите доступ к фото в настройках устройства.',
+            zh: '请在设备设置中允许访问照片。',
+          )
+        : tr(context, ru: 'Попробуйте ещё раз.', zh: '请重试。'),
+    isError: true,
+  );
 }
 
 class WarehouseAddressCheckerSheet extends StatefulWidget {
@@ -568,15 +585,17 @@ class _WarehouseAddressCheckerSheetState
           (defaultTargetPlatform == TargetPlatform.iOS ||
               defaultTargetPlatform == TargetPlatform.android));
   bool _checking = false;
+  bool _recognizing = false;
   Uint8List? _previewBytes;
   WarehouseAddressCheckResult? _result;
-  String? _error;
+  _WarehouseCheckFailure? _failure;
 
   @override
   void initState() {
     super.initState();
     final image = widget.initialImage;
     if (image != null) {
+      _recognizing = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_pickAndCheck(selectedImage: image));
       });
@@ -592,407 +611,227 @@ class _WarehouseAddressCheckerSheetState
           await (widget.screenshotPicker?.call() ?? _pickWarehouseScreenshot());
       if (!mounted || image == null) return;
       setState(() {
+        _recognizing = true;
         _result = null;
-        _error = null;
+        _previewBytes = null;
+        _failure = null;
       });
       final bytes = await image.readAsBytes();
       if (!mounted) return;
       final text = await widget.recognizer.recognize(image.path);
       if (!mounted) return;
-      if (text.isEmpty) {
-        setState(() {
-          _previewBytes = bytes;
-          _error =
-              'Не удалось распознать текст. Выберите более чёткий скриншот.';
-        });
-        return;
-      }
       setState(() {
         _previewBytes = bytes;
-        _result = WarehouseAddressVerifier.verify(
-          expected: widget.expected,
-          recognizedText: text,
-        );
+        if (text.trim().isEmpty) {
+          _failure = _WarehouseCheckFailure.noText;
+        } else {
+          _result = WarehouseAddressVerifier.verify(
+            expected: widget.expected,
+            recognizedText: text,
+          );
+        }
       });
-    } on PlatformException catch (error) {
+    } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _error = error.code.toLowerCase().contains('denied')
-            ? tr(
-                context,
-                ru: 'Нет доступа к фото. Разрешите доступ в настройках устройства и повторите.',
-                zh: '无法访问照片，请在设备设置中授权后重试。',
-              )
-            : error.message ??
-                  tr(
-                    context,
-                    ru: 'Не удалось проверить скриншот.',
-                    zh: '无法检查截图。',
-                  );
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _error = 'Не удалось проверить скриншот. Попробуйте ещё раз.';
-      });
+      if (_recognizing) {
+        setState(() => _failure = _WarehouseCheckFailure.processing);
+      } else {
+        _showScreenshotPickerFailure(context, error);
+      }
     } finally {
-      if (mounted) setState(() => _checking = false);
+      if (mounted) {
+        setState(() {
+          _checking = false;
+          _recognizing = false;
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final preview = _previewBytes;
     final result = _result;
+    final body = [
+      if (_recognizing)
+        _WarehouseStatusCard(
+          tone: WarehouseAddressTone.neutral,
+          title: tr(context, ru: 'Распознаём текст', zh: '正在识别文字'),
+          message: tr(
+            context,
+            ru: 'Проверяем адрес склада, код клиента и телефон. Скриншот остаётся на устройстве.',
+            zh: '正在核对仓库地址、客户代码和电话。截图保留在设备上。',
+          ),
+        )
+      else if (!_recognitionAvailable) ...[
+        _WarehouseStatusCard(
+          tone: WarehouseAddressTone.info,
+          title: tr(context, ru: 'Сверьте данные вручную', zh: '请手动核对信息'),
+          message: tr(
+            context,
+            ru: 'Проверка по скриншоту доступна в приложении на iPhone и Android.',
+            zh: 'iPhone 和 Android 应用支持截图核对。',
+          ),
+        ),
+        _WarehouseManualData(expected: widget.expected),
+      ] else if (_failure == _WarehouseCheckFailure.noText)
+        _WarehouseStatusCard(
+          tone: WarehouseAddressTone.warning,
+          title: tr(context, ru: 'Не удалось распознать текст', zh: '无法识别文字'),
+          message: tr(
+            context,
+            ru: 'Выберите чёткий скриншот, на котором видны адрес, код клиента и телефон склада.',
+            zh: '请选择清晰显示地址、客户代码和仓库电话的截图。',
+          ),
+        )
+      else if (_failure == _WarehouseCheckFailure.processing)
+        _WarehouseStatusCard(
+          tone: WarehouseAddressTone.error,
+          title: tr(context, ru: 'Не удалось проверить скриншот', zh: '无法核对截图'),
+          message: tr(
+            context,
+            ru: 'Выберите скриншот ещё раз.',
+            zh: '请重新选择截图。',
+          ),
+        )
+      else if (result != null) ...[
+        _WarehouseResultStatus(result: result),
+        _WarehouseComparedData(result: result),
+      ],
+      if (preview != null && !_recognizing)
+        _WarehouseScreenshotLink(bytes: preview),
+    ];
+
     return SafeArea(
       top: false,
       bottom: false,
       child: Container(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+          maxHeight: math.min(800, MediaQuery.sizeOf(context).height * .9),
         ),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        color: design.surface,
+        padding: EdgeInsets.fromLTRB(
+          16,
+          10,
+          16,
+          math.max(22, MediaQuery.paddingOf(context).bottom),
         ),
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            12,
-            20,
-            12 + MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Align(
-                child: Container(
-                  width: 44,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFD8DCE3),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              const Text(
-                'Проверка адреса',
-                style: TextStyle(
-                  color: AppColors.textPrimary,
-                  fontFamily: 'Gilroy',
-                  fontSize: 24,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Загрузите скриншот из китайского маркетплейса. Текст распознаётся прямо на телефоне — изображение не отправляется на сервер.',
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontFamily: 'Gilroy',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  height: 1.4,
-                ),
-              ),
-              if (!_recognitionAvailable) ...[
-                const SizedBox(height: 16),
-                _MessageCard(
-                  color: context.brandPrimary,
-                  icon: Icons.info_outline,
-                  text: tr(
-                    context,
-                    ru: 'Распознавание скриншота доступно в приложении на iPhone и Android. В браузере сравните адрес и код клиента вручную.',
-                    zh: '截图识别可在 iPhone 和 Android 应用中使用。在浏览器中请手动核对地址和客户代码。',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SelectableText(
-                  '${widget.expected.clientCode}\n${widget.expected.address}\n${widget.expected.phone}',
-                ),
-              ],
-              if (_previewBytes != null) ...[
-                const SizedBox(height: 16),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: Image.memory(
-                    _previewBytes!,
-                    height: 180,
-                    fit: BoxFit.cover,
-                  ),
-                ),
-              ],
-              if (_error != null) ...[
-                const SizedBox(height: 16),
-                _MessageCard(
-                  color: const Color(0xFFC43C3C),
-                  icon: Icons.error_outline_rounded,
-                  text: _error!,
-                ),
-              ],
-              if (result != null) ...[
-                const SizedBox(height: 16),
-                _MessageCard(
-                  color: result.isValid
-                      ? const Color(0xFF27966A)
-                      : const Color(0xFFC47A24),
-                  icon: result.isValid
-                      ? Icons.verified_rounded
-                      : Icons.warning_amber_rounded,
-                  text: result.isValid
-                      ? 'Всё заполнено правильно. Адрес, телефон и код клиента совпадают.'
-                      : 'Обнаружены несовпадения. Проверьте отмеченные поля перед оформлением заказа.',
-                ),
-                const SizedBox(height: 12),
-                for (final field in result.fields) ...[
-                  _CheckFieldCard(field: field),
-                  const SizedBox(height: 8),
-                ],
-              ],
-              const SizedBox(height: 18),
-              TrainingTarget(
-                id: 'warehouse.screenshot',
-                child: FilledButton.icon(
-                  onPressed: _checking || !_recognitionAvailable
-                      ? null
-                      : _pickAndCheck,
-                  icon: _checking
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.add_photo_alternate_outlined),
-                  label: Text(
-                    _checking
-                        ? 'Проверяем…'
-                        : _previewBytes == null
-                        ? 'Выбрать скриншот'
-                        : 'Проверить другой скриншот',
-                  ),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: context.brandPrimary,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 17),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: 9,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: design.border,
+                      borderRadius: BorderRadius.circular(2.5),
                     ),
-                    textStyle: const TextStyle(
-                      fontFamily: 'Gilroy',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                    ),
+                    child: const SizedBox(width: 42, height: 5),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MessageCard extends StatelessWidget {
-  final Color color;
-  final IconData icon;
-  final String text;
-
-  const _MessageCard({
-    required this.color,
-    required this.icon,
-    required this.text,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withValues(alpha: 0.2)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: color, size: 22),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontFamily: 'Gilroy',
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                height: 1.35,
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CheckFieldCard extends StatelessWidget {
-  final WarehouseAddressCheckField field;
-
-  const _CheckFieldCard({required this.field});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = field.matched
-        ? const Color(0xFF27966A)
-        : const Color(0xFFC43C3C);
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF7F8FA),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withValues(alpha: 0.18)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(
-                field.matched
-                    ? Icons.check_circle_rounded
-                    : Icons.cancel_rounded,
-                color: color,
-                size: 22,
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  field.label,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: Text(
-                  field.matched
-                      ? 'Совпадает'
-                      : field.label == 'Адрес склада'
-                      ? '${field.matchPercent}%'
-                      : 'Есть отличие',
-                  style: TextStyle(
-                    color: color,
-                    fontFamily: 'Gilroy',
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _ComparisonValue(
-            label: 'Выдано системой',
-            value: field.expectedValue,
-            color: context.brandPrimary,
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 7),
-            child: Icon(
-              Icons.keyboard_arrow_down_rounded,
-              color: AppColors.textSecondary,
-              size: 22,
-            ),
-          ),
-          _ComparisonValue(
-            label: 'Найдено на скриншоте',
-            value: field.recognizedValue ?? 'Значение не найдено',
-            color: color,
-          ),
-          if (!field.matched && field.missingFragment != null) ...[
             const SizedBox(height: 10),
-            Text.rich(
-              TextSpan(
-                children: [
-                  const TextSpan(text: 'Проверьте фрагмент: '),
-                  TextSpan(
-                    text: field.missingFragment,
-                    style: TextStyle(color: color, fontWeight: FontWeight.w900),
+            Semantics(
+              header: true,
+              child: Text(
+                tr(context, ru: 'Проверка адреса', zh: '核对仓库地址'),
+                style: design
+                    .text(25, FontWeight.w800)
+                    .copyWith(height: 31 / 25),
+              ),
+            ),
+            if (body.isNotEmpty) ...[
+              const SizedBox(height: 13),
+              Flexible(
+                child: SingleChildScrollView(
+                  key: ValueKey((result, _failure, _recognizing)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 12,
+                    children: body,
                   ),
-                ],
+                ),
               ),
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontFamily: 'Gilroy',
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                height: 1.3,
-              ),
-            ),
+            ],
+            const SizedBox(height: 13),
+            _buildAction(context, design),
           ],
-        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAction(BuildContext context, CargoDesign design) {
+    final labelStyle = design
+        .text(15, FontWeight.w800)
+        .copyWith(height: 20 / 15);
+    const padding = EdgeInsets.symmetric(horizontal: 14, vertical: 8);
+    if (!_recognitionAvailable) {
+      return OutlinedButton(
+        onPressed: () => Navigator.of(context).maybePop(),
+        style: design
+            .outline(radius: 12, height: 52)
+            .copyWith(
+              padding: const WidgetStatePropertyAll(padding),
+              textStyle: WidgetStatePropertyAll(labelStyle),
+            ),
+        child: Text(tr(context, ru: 'Понятно', zh: '明白了')),
+      );
+    }
+
+    final disabledText = warehouseAddressSecondary(design);
+    return TrainingTarget(
+      id: 'warehouse.screenshot',
+      child: FilledButton.icon(
+        onPressed: _checking || _recognizing ? null : _pickAndCheck,
+        style: design
+            .filled(height: 52)
+            .copyWith(
+              padding: const WidgetStatePropertyAll(padding),
+              elevation: const WidgetStatePropertyAll(0),
+              textStyle: WidgetStatePropertyAll(labelStyle),
+              backgroundColor: WidgetStateProperty.resolveWith(
+                (states) => states.contains(WidgetState.disabled)
+                    ? WarehouseAddressTone.neutral.fill(design)
+                    : design.accent,
+              ),
+              foregroundColor: WidgetStateProperty.resolveWith(
+                (states) => states.contains(WidgetState.disabled)
+                    ? disabledText
+                    : design.onAccent,
+              ),
+            ),
+        icon: _recognizing
+            ? SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 1.5,
+                  color: disabledText,
+                ),
+              )
+            : CargoIcon(
+                'warehousePhoto',
+                width: 18,
+                color: _checking ? disabledText : design.onAccent,
+              ),
+        label: Text(
+          _recognizing
+              ? tr(context, ru: 'Проверяем…', zh: '正在核对…')
+              : _previewBytes == null
+              ? tr(context, ru: 'Выбрать скриншот', zh: '选择截图')
+              : tr(context, ru: 'Проверить другой скриншот', zh: '核对另一张截图'),
+          textAlign: TextAlign.center,
+        ),
       ),
     );
   }
 }
 
-class _ComparisonValue extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-
-  const _ComparisonValue({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: color.withValues(alpha: 0.18)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontFamily: 'Gilroy',
-              fontSize: 11.5,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 5),
-          SelectableText(
-            value,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontFamily: 'Gilroy',
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              height: 1.35,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+enum _WarehouseCheckFailure { noText, processing }

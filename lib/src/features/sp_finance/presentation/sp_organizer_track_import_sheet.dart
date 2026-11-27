@@ -1,3 +1,4 @@
+import '../../purchase_blanks/presentation/procurement_ui.dart';
 import '../../../core/ui/app_search_field.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../tracks/data/tracks_provider.dart';
@@ -70,7 +71,9 @@ class _SpOrganizerTrackImportSheetState
     return SpFinanceModalSurface(
       key: const ValueKey('track-import-modal'),
       icon: Icons.qr_code_2_rounded,
-      title: 'Добавить из трека',
+      title: tr(context, ru: 'Добавить из трека', zh: '从运单添加'),
+      showCloseButton: false,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
       subtitle:
           'Выберите участника и его товар. Фото, название, количество и трек-номер перенесутся в СП.',
       maxHeightFactor: 0.92,
@@ -78,7 +81,7 @@ class _SpOrganizerTrackImportSheetState
       body: ListView(
         key: const ValueKey('track-import-list'),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.only(top: 14),
+        padding: EdgeInsets.zero,
         children: [
           const _TrackImportNotice(
             icon: Icons.shield_outlined,
@@ -187,47 +190,22 @@ class _SpOrganizerTrackImportSheetState
           ],
         ],
       ),
-      footer: FilledButton.icon(
-        key: const ValueKey('track-import-submit'),
-        onPressed:
+      footer: ProcurementActions(
+        confirmKey: const ValueKey('track-import-submit'),
+        cancelLabel: tr(context, ru: 'Отмена', zh: '取消'),
+        confirmLabel: _saving
+            ? tr(context, ru: 'Добавляем…', zh: '正在添加…')
+            : selectedAlreadyLinked
+            ? tr(context, ru: 'Уже добавлен этому участнику', zh: '已添加给此参与者')
+            : tr(context, ru: 'Добавить товар из трека', zh: '从运单添加商品'),
+        onCancel: _saving ? null : () => Navigator.of(context).maybePop(),
+        onConfirm:
             _saving ||
                 _selected == null ||
                 _customerId == null ||
                 selectedAlreadyLinked
             ? null
             : _save,
-        style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(52),
-          backgroundColor: context.brandPrimary,
-          foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(17),
-          ),
-          textStyle: const TextStyle(
-            fontFamily: 'Gilroy',
-            fontSize: 15,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        icon: _saving
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              )
-            : Icon(
-                selectedAlreadyLinked
-                    ? Icons.check_circle_rounded
-                    : Icons.add_rounded,
-              ),
-        label: Text(
-          selectedAlreadyLinked
-              ? 'Уже добавлен этому участнику'
-              : 'Добавить товар из трека',
-        ),
       ),
     );
   }
@@ -349,9 +327,9 @@ class _ImportStepTitle extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: SpFinanceUi.bodyStyle),
+              Text(title, style: SpFinanceUi.bodyStyle(context)),
               const SizedBox(height: 2),
-              Text(subtitle, style: SpFinanceUi.labelStyle),
+              Text(subtitle, style: SpFinanceUi.labelStyle(context)),
             ],
           ),
         ),
@@ -389,7 +367,7 @@ class _TrackImportCandidateTile extends ConsumerWidget {
     return Material(
       color: selected
           ? context.brandPrimary.withValues(alpha: 0.08)
-          : const Color(0xFFF8FAFC),
+          : context.appInset(const Color(0xFFF8FAFC)),
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: onTap,
@@ -399,7 +377,9 @@ class _TrackImportCandidateTile extends ConsumerWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: selected ? context.brandPrimary : const Color(0xFFE1E5ED),
+              color: selected
+                  ? context.brandPrimary
+                  : context.appBorder(const Color(0xFFE1E5ED)),
               width: selected ? 1.5 : 1,
             ),
           ),
@@ -413,10 +393,10 @@ class _TrackImportCandidateTile extends ConsumerWidget {
                   height: 66,
                   child: photoUrl == null
                       ? Container(
-                          color: const Color(0xFFEFF3F8),
-                          child: const Icon(
+                          color: context.appInset(const Color(0xFFEFF3F8)),
+                          child: Icon(
                             Icons.inventory_2_outlined,
-                            color: AppColors.textSecondary,
+                            color: context.appSecondaryInk,
                           ),
                         )
                       : AppCachedMediaImage(
@@ -436,8 +416,8 @@ class _TrackImportCandidateTile extends ConsumerWidget {
                       candidate.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: context.appInk,
                         fontFamily: 'Gilroy',
                         fontSize: 15,
                         height: 1.15,
@@ -450,7 +430,7 @@ class _TrackImportCandidateTile extends ConsumerWidget {
                         Icon(
                           Icons.qr_code_2_rounded,
                           size: 15,
-                          color: context.brandPrimary,
+                          color: context.brandInk,
                         ),
                         const SizedBox(width: 4),
                         Expanded(
@@ -459,7 +439,7 @@ class _TrackImportCandidateTile extends ConsumerWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: context.brandPrimary,
+                              color: context.brandInk,
                               fontFamily: 'Gilroy',
                               fontSize: 12,
                               fontWeight: FontWeight.w900,
@@ -503,7 +483,7 @@ class _TrackImportCandidateTile extends ConsumerWidget {
                     ? const Color(0xFF16A34A)
                     : selected
                     ? context.brandPrimary
-                    : AppColors.textSecondary,
+                    : context.appSecondaryInk,
                 size: 22,
               ),
             ],
@@ -525,7 +505,9 @@ class _TrackMetaChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: highlighted ? const Color(0xFFDCFCE7) : const Color(0xFFEFF3F8),
+        color: highlighted
+            ? const Color(0xFFDCFCE7)
+            : context.appInset(const Color(0xFFEFF3F8)),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
@@ -533,7 +515,7 @@ class _TrackMetaChip extends StatelessWidget {
         style: TextStyle(
           color: highlighted
               ? const Color(0xFF15803D)
-              : AppColors.textSecondary,
+              : context.appSecondaryInk,
           fontFamily: 'Gilroy',
           fontSize: 11,
           fontWeight: FontWeight.w800,
@@ -564,13 +546,13 @@ class _TrackImportNotice extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 20, color: context.brandPrimary),
+          Icon(icon, size: 20, color: context.brandInk),
           const SizedBox(width: 9),
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
+              style: TextStyle(
+                color: context.appSecondaryInk,
                 fontFamily: 'Gilroy',
                 fontSize: 12,
                 height: 1.3,

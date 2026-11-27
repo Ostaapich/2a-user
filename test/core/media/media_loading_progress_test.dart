@@ -9,6 +9,8 @@ import 'package:mocktail/mocktail.dart';
 import 'package:twoalogisticcabineuser/src/core/media/authenticated_media.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/media_loading_indicator.dart';
+import 'package:twoalogisticcabineuser/src/features/photos/domain/photo_item.dart';
+import 'package:twoalogisticcabineuser/src/features/photos/presentation/photo_viewer_screen.dart';
 
 class _Api extends Mock implements ApiClient {}
 
@@ -17,6 +19,51 @@ final _png = base64Decode(
 );
 
 void main() {
+  for (final invoicePreview in [true, false]) {
+    testWidgets('photo viewer shows one loader (invoice: $invoicePreview)', (
+      tester,
+    ) async {
+      final api = _Api();
+      final response = Completer<Response<List<int>>>();
+      ProgressCallback? reportOriginalProgress;
+      final path = '/uploads/gallery-loading-$invoicePreview.png';
+      when(
+        () => api.getMediaCacheIdentity(),
+      ).thenAnswer((_) async => 'viewer-session');
+      when(
+        () => api.getWithProgress<List<int>>(
+          any(),
+          options: any(named: 'options'),
+          onReceiveProgress: any(named: 'onReceiveProgress'),
+        ),
+      ).thenAnswer((invocation) {
+        if (invocation.positionalArguments.single == path) {
+          reportOriginalProgress =
+              invocation.namedArguments[#onReceiveProgress] as ProgressCallback;
+        }
+        return response.future;
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiClientProvider.overrideWithValue(api)],
+          child: MaterialApp(
+            home: PhotoViewerScreen(
+              item: PhotoItem(url: path, date: DateTime(2026, 11, 26)),
+              title: invoicePreview ? 'Фото с весов' : null,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(reportOriginalProgress, isNotNull);
+      reportOriginalProgress!(50, 100);
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('50%'), findsOneWidget);
+    });
+  }
   for (final known in [true, false]) {
     testWidgets(
       'authenticated image reports chunks and finishes (known size: $known)',

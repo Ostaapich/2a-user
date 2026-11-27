@@ -142,6 +142,7 @@ void _handleDeltaType(Ref ref, String type) {
       ref.invalidate(assembliesDigestProvider);
       ref.invalidate(assembliesCountProvider);
       ref.invalidate(homeAssembliesCountProvider);
+      ref.invalidate(homeAssemblyStageCountProvider);
       ref.invalidate(user_assemblies.assembliesListProvider);
       ref.invalidate(user_assemblies.assembliesCountProvider);
       // SP finance assemblies (NotifierProvider — throttle WS refreshes)
@@ -277,6 +278,7 @@ void _invalidateAllFor(dynamic ref) {
   ref.invalidate(assembliesDigestProvider);
   ref.invalidate(assembliesCountProvider);
   ref.invalidate(homeAssembliesCountProvider);
+  ref.invalidate(homeAssemblyStageCountProvider);
   ref.invalidate(user_assemblies.assembliesListProvider);
   ref.invalidate(user_assemblies.assembliesCountProvider);
   ref.read(spAssembliesControllerProvider.notifier).refreshFromDelta();

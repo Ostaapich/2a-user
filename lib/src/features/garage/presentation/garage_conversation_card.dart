@@ -322,11 +322,11 @@ class _GarageConversationCardState
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Диалог по заявке',
                   style: TextStyle(
-                    color: AppColors.textPrimary,
+                    color: context.appInk,
                     fontFamily: 'Gilroy',
                     fontSize: 17,
                     fontWeight: FontWeight.w900,
@@ -346,7 +346,7 @@ class _GarageConversationCardState
                   child: Text(
                     'Новых: $_initialUnreadCount',
                     style: TextStyle(
-                      color: context.brandPrimary,
+                      color: context.brandInk,
                       fontFamily: 'Gilroy',
                       fontSize: 11.5,
                       fontWeight: FontWeight.w900,
@@ -374,13 +374,13 @@ class _GarageConversationCardState
             )
           else ...[
             if (_page?.messages.isEmpty ?? true)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 14),
                 child: Text(
                   'Сообщений пока нет. Здесь можно уточнить детали заявки.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: AppColors.textSecondary,
+                    color: context.appSecondaryInk,
                     fontFamily: 'Gilroy',
                     fontSize: 13,
                     height: 1.3,
@@ -443,8 +443,8 @@ class _GarageConversationCardState
                     prefix: 'Ответ на вопрос: ',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
+                    style: TextStyle(
+                      color: context.appSecondaryInk,
                       fontFamily: 'Gilroy',
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
@@ -506,7 +506,7 @@ class _GarageConversationCardState
               tooltip: 'Добавить файл',
               onPressed: _sending || _uploading ? null : _pickFiles,
               icon: const Icon(Icons.attach_file_rounded),
-              color: AppColors.textSecondary,
+              color: context.appSecondaryInk,
             ),
             Expanded(
               child: TextField(
@@ -560,11 +560,11 @@ class _GarageConversationCardState
         color: const Color(0xFFF7F9FC),
         borderRadius: BorderRadius.circular(14),
       ),
-      child: const Text(
+      child: Text(
         'Диалог доступен только для чтения.',
         textAlign: TextAlign.center,
         style: TextStyle(
-          color: AppColors.textSecondary,
+          color: context.appSecondaryInk,
           fontFamily: 'Gilroy',
           fontSize: 12.5,
           fontWeight: FontWeight.w700,
@@ -611,9 +611,7 @@ class _MessageBubble extends StatelessWidget {
                     message.senderName,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: mine
-                          ? context.brandPrimary
-                          : AppColors.textPrimary,
+                      color: mine ? context.brandPrimary : context.appInk,
                       fontFamily: 'Gilroy',
                       fontSize: 12,
                       fontWeight: FontWeight.w900,
@@ -623,8 +621,8 @@ class _MessageBubble extends StatelessWidget {
                 const SizedBox(width: 7),
                 Text(
                   _messageTypeLabel(message.messageType),
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: context.appSecondaryInk,
                     fontFamily: 'Gilroy',
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,
@@ -638,15 +636,17 @@ class _MessageBubble extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.72),
+                  color: context
+                      .appSurface(Colors.white)
+                      .withValues(alpha: 0.72),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: _translatedMessageText(
                   replyTarget!,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: context.appSecondaryInk,
                     fontFamily: 'Gilroy',
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
@@ -657,8 +657,8 @@ class _MessageBubble extends StatelessWidget {
             const SizedBox(height: 6),
             _translatedMessageText(
               message,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
+              style: TextStyle(
+                color: context.appInk,
                 fontFamily: 'Gilroy',
                 fontSize: 13.5,
                 height: 1.35,
@@ -754,7 +754,7 @@ class _GarageChatAttachmentTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Material(
-        color: Colors.white.withValues(alpha: 0.74),
+        color: context.appSurface(Colors.white).withValues(alpha: 0.74),
         borderRadius: BorderRadius.circular(11),
         child: ListTile(
           dense: true,

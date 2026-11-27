@@ -8,9 +8,15 @@ import 'otcommerce_store_widgets.dart';
 
 /// Catalogue availability is independent of supplier export and past order access.
 class OtcommerceAccessGate extends ConsumerWidget {
-  const OtcommerceAccessGate({super.key, required this.child, this.provider});
+  const OtcommerceAccessGate({
+    super.key,
+    required this.child,
+    this.provider,
+    this.showPurchaseListLink = false,
+  });
   final Widget child;
   final String? provider;
+  final bool showPurchaseListLink;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -41,6 +47,7 @@ class OtcommerceAccessGate extends ConsumerWidget {
             ),
             onRetry: () => ref.invalidate(shopAvailabilityProvider),
           ),
+          if (showPurchaseListLink) const StorePurchaseListLink(),
           TextButton.icon(
             onPressed: () => context.push('/shop/orders'),
             icon: const Icon(Icons.receipt_long_rounded),

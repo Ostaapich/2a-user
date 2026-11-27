@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/ui/app_colors.dart';
-import '../../../core/ui/media_image_viewport.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/utils/locale_text.dart';
+import '../../photos/domain/photo_item.dart';
 import '../../photos/presentation/photo_report_video_player.dart';
+import '../../photos/presentation/photo_viewer_screen.dart';
 import 'otcommerce_cached_image.dart';
 
 Future<int?> showOtcommerceImageGallery(
@@ -12,31 +13,43 @@ Future<int?> showOtcommerceImageGallery(
   required List<String> imageUrls,
   int initialIndex = 0,
   Widget Function(BuildContext, String)? imageBuilder,
-}) {
-  final selectedUrl = initialIndex >= 0 && initialIndex < imageUrls.length
-      ? imageUrls[initialIndex]
-      : null;
-  final images = imageUrls
-      .where((value) {
-        final uri = Uri.tryParse(value);
-        return uri != null &&
-            (uri.scheme == 'https' || uri.scheme == 'http') &&
-            uri.host.isNotEmpty &&
-            uri.userInfo.isEmpty;
-      })
-      .toList(growable: false);
-  if (images.isEmpty) return Future.value();
-  final selected = images.indexOf(selectedUrl ?? '');
-  return Navigator.of(context, rootNavigator: true).push<int>(
-    MaterialPageRoute<int>(
+}) async {
+  final sourceIndexes = <int>[];
+  final gallery = <PhotoItem>[];
+  final now = DateTime.now();
+  for (var index = 0; index < imageUrls.length; index++) {
+    final url = imageUrls[index];
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        (uri.scheme != 'https' && uri.scheme != 'http') ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
+      continue;
+    }
+    final item = PhotoItem(url: url, date: now);
+    if (item.isVideo) continue;
+    sourceIndexes.add(index);
+    gallery.add(item);
+  }
+  if (gallery.isEmpty) return null;
+  var selected = sourceIndexes.indexOf(initialIndex);
+  if (selected < 0) selected = 0;
+  await Navigator.of(context, rootNavigator: true).push<void>(
+    MaterialPageRoute<void>(
       fullscreenDialog: true,
-      builder: (_) => _ProductGalleryFullscreen(
-        images: images,
-        initialIndex: selected < 0 ? 0 : selected,
-        imageBuilder: imageBuilder,
+      builder: (_) => PhotoViewerScreen(
+        item: gallery[selected],
+        allPhotos: gallery,
+        initialIndex: selected,
+        useOriginalMediaUrls: true,
+        imageBuilder: imageBuilder == null
+            ? null
+            : (context, item) => imageBuilder(context, item.url),
+        onPageChanged: (index) => selected = index,
       ),
     ),
   );
+  return sourceIndexes[selected];
 }
 
 class OtcommerceProductGallery extends StatefulWidget {
@@ -106,12 +119,12 @@ class _ProductGalleryState extends State<OtcommerceProductGallery> {
               child: AspectRatio(
                 aspectRatio: widget.aspectRatio,
                 child: images.isEmpty
-                    ? const ColoredBox(
-                        color: Color(0xFFF2F2F7),
+                    ? ColoredBox(
+                        color: context.appInset(const Color(0xFFF2F2F7)),
                         child: Center(
                           child: Icon(
                             Icons.image_outlined,
-                            color: AppColors.textSecondary,
+                            color: context.appSecondaryInk,
                           ),
                         ),
                       )
@@ -269,13 +282,13 @@ class _ProductGalleryState extends State<OtcommerceProductGallery> {
                   width: 54,
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: context.appSurface(Colors.white),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       width: 1.5,
                       color: index == _index
                           ? context.brandPrimary
-                          : const Color(0xFFE3E7EE),
+                          : context.appBorder(const Color(0xFFE3E7EE)),
                     ),
                   ),
                   child: ClipRRect(
@@ -290,67 +303,4 @@ class _ProductGalleryState extends State<OtcommerceProductGallery> {
       ],
     );
   }
-}
-
-class _ProductGalleryFullscreen extends StatefulWidget {
-  const _ProductGalleryFullscreen({
-    required this.images,
-    required this.initialIndex,
-    this.imageBuilder,
-  });
-  final List<String> images;
-  final int initialIndex;
-  final Widget Function(BuildContext, String)? imageBuilder;
-  @override
-  State<_ProductGalleryFullscreen> createState() => _FullscreenState();
-}
-
-class _FullscreenState extends State<_ProductGalleryFullscreen> {
-  late final _pages = PageController(initialPage: widget.initialIndex);
-  late int _index = widget.initialIndex;
-  bool _zoomed = false;
-  @override
-  void dispose() {
-    _pages.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.white,
-    appBar: AppBar(
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.transparent,
-      foregroundColor: AppColors.textPrimary,
-      leading: IconButton(
-        tooltip: tr(context, ru: 'Закрыть фото', zh: '关闭图片'),
-        onPressed: () => Navigator.of(context).pop(_index),
-        icon: const Icon(Icons.close_rounded),
-      ),
-      title: Text('${_index + 1} / ${widget.images.length}'),
-    ),
-    body: PageView.builder(
-      key: const ValueKey('product-fullscreen-gallery'),
-      controller: _pages,
-      physics: _zoomed
-          ? const NeverScrollableScrollPhysics()
-          : const PageScrollPhysics(),
-      itemCount: widget.images.length,
-      onPageChanged: (index) => setState(() {
-        _index = index;
-        _zoomed = false;
-      }),
-      itemBuilder: (context, index) => MediaImageViewport(
-        imageKey: widget.images[index],
-        active: index == _index,
-        onDismiss: () => Navigator.of(context).pop(_index),
-        onInteractionBlockedChanged: (blocked) {
-          if (mounted && index == _index) setState(() => _zoomed = blocked);
-        },
-        child:
-            widget.imageBuilder?.call(context, widget.images[index]) ??
-            OtcommerceCachedImage(url: widget.images[index], cacheWidth: 3072),
-      ),
-    ),
-  );
 }

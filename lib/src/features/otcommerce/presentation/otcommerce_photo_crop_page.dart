@@ -258,9 +258,9 @@ class _PhotoCropState extends ConsumerState<OtcommercePhotoCropPage> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
-        backgroundColor: const Color(0xFF151518),
+        backgroundColor: context.appForeground(const Color(0xFF151518)),
         appBar: AppBar(
-          backgroundColor: const Color(0xFF151518),
+          backgroundColor: context.appForeground(const Color(0xFF151518)),
           foregroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
           leading: IconButton(

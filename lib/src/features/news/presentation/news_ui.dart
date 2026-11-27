@@ -55,7 +55,7 @@ class NewsPageHeader extends StatelessWidget {
     return Row(
       children: [
         Material(
-          color: Colors.white,
+          color: context.appSurface(Colors.white),
           borderRadius: BorderRadius.circular(16),
           child: InkWell(
             onTap: () {
@@ -83,10 +83,10 @@ class NewsPageHeader extends StatelessWidget {
                   ),
                 ],
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.arrow_back_ios_new_rounded,
                 size: 18,
-                color: AppColors.textPrimary,
+                color: context.appInk,
               ),
             ),
           ),
@@ -97,8 +97,8 @@ class NewsPageHeader extends StatelessWidget {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.appInk,
               fontFamily: 'Gilroy',
               fontSize: 26,
               height: 1.05,
@@ -164,7 +164,9 @@ class NewsHeroCard extends StatelessWidget {
                           width: 58,
                           height: 58,
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
+                            color: context
+                                .appSurface(Colors.white)
+                                .withValues(alpha: 0.18),
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(
                               color: Colors.white.withValues(alpha: 0.22),
@@ -197,8 +199,10 @@ class NewsHeroCard extends StatelessWidget {
                               subtitle,
                               maxLines: 3,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Color(0xE6FFFFFF),
+                              style: TextStyle(
+                                color: context.appSurface(
+                                  const Color(0xE6FFFFFF),
+                                ),
                                 fontFamily: 'Gilroy',
                                 fontSize: 13,
                                 height: 1.2,
@@ -235,7 +239,7 @@ class NewsHeroChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.16),
+        color: context.appSurface(Colors.white).withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: Colors.white.withValues(alpha: 0.20)),
       ),
@@ -409,8 +413,8 @@ class NewsStateCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.appInk,
                     fontFamily: 'Gilroy',
                     fontSize: 18,
                     height: 22 / 18,
@@ -422,8 +426,8 @@ class NewsStateCard extends StatelessWidget {
                   const SizedBox(height: 5),
                   Text(
                     message!,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
+                    style: TextStyle(
+                      color: context.appSecondaryInk,
                       fontFamily: 'Gilroy',
                       fontSize: 13.5,
                       height: 18 / 13.5,

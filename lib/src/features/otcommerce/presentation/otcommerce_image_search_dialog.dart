@@ -228,7 +228,7 @@ class _ImageSearchState extends ConsumerState<OtcommerceImageSearchSheet> {
                 ru: 'Сфотографируйте товар или выберите снимок из галереи.',
                 zh: '拍摄商品或从相册选择照片。',
               ),
-              style: const TextStyle(color: AppColors.textSecondary),
+              style: TextStyle(color: context.appSecondaryInk),
             ),
             const SizedBox(height: 18),
             if (_busy)
@@ -262,7 +262,7 @@ class _ImageSearchState extends ConsumerState<OtcommerceImageSearchSheet> {
               )
             else ...[
               ListTile(
-                tileColor: const Color(0xFFF5F5F7),
+                tileColor: context.appBackground(const Color(0xFFF5F5F7)),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -272,7 +272,7 @@ class _ImageSearchState extends ConsumerState<OtcommerceImageSearchSheet> {
                 ),
                 leading: Icon(
                   Icons.camera_alt_outlined,
-                  color: context.brandPrimary,
+                  color: context.brandInk,
                 ),
                 title: Text(tr(context, ru: 'Сделать фото', zh: '拍照')),
                 trailing: const Icon(Icons.chevron_right_rounded),
@@ -280,7 +280,7 @@ class _ImageSearchState extends ConsumerState<OtcommerceImageSearchSheet> {
               ),
               const SizedBox(height: 8),
               ListTile(
-                tileColor: const Color(0xFFF5F5F7),
+                tileColor: context.appBackground(const Color(0xFFF5F5F7)),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -290,7 +290,7 @@ class _ImageSearchState extends ConsumerState<OtcommerceImageSearchSheet> {
                 ),
                 leading: Icon(
                   Icons.photo_library_outlined,
-                  color: context.brandPrimary,
+                  color: context.brandInk,
                 ),
                 title: Text(tr(context, ru: 'Выбрать из галереи', zh: '从相册选择')),
                 trailing: const Icon(Icons.chevron_right_rounded),
@@ -299,10 +299,7 @@ class _ImageSearchState extends ConsumerState<OtcommerceImageSearchSheet> {
             ],
             if (_error != null && !_busy) ...[
               const SizedBox(height: 12),
-              Text(
-                _error!,
-                style: const TextStyle(color: AppColors.textSecondary),
-              ),
+              Text(_error!, style: TextStyle(color: context.appSecondaryInk)),
               if (_image != null)
                 TextButton(
                   onPressed: _upload,

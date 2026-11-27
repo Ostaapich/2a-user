@@ -1,3 +1,6 @@
+import '../../help/presentation/help_ui.dart';
+import '../../../core/utils/error_utils.dart';
+import '../../../core/ui/cargo_design.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -29,103 +32,73 @@ class SpOrganizerFulfillmentPanel extends ConsumerWidget {
         .asData
         ?.value;
     final canLink = capabilities?.hasFulfillmentLinkActions == true;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: SpFinanceUi.cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: context.brandPrimary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(15),
+    final design = CargoDesign(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: Text(
+                tr(
+                  context,
+                  ru: 'Логистика $companyName',
+                  zh: '$companyName 履约',
                 ),
-                child: Icon(
-                  Icons.local_shipping_outlined,
-                  color: context.brandPrimary,
-                ),
+                style: SpFinanceUi.sectionTitleStyle(context),
               ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr(
-                        context,
-                        ru: 'Логистика $companyName',
-                        zh: '$companyName 履约',
-                      ),
-                      style: SpFinanceUi.sectionTitleStyle,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      tr(
-                        context,
-                        ru: 'Связанные операции и фактические статусы',
-                        zh: '已关联操作与实际状态',
-                      ),
-                      style: SpFinanceUi.labelStyle,
-                    ),
-                  ],
-                ),
-              ),
-              if (canLink)
-                SpFinanceHeaderActionButton(
-                  tooltip: tr(
-                    context,
-                    ru: 'Связать с операцией $companyName',
-                    zh: '关联$companyName操作',
-                  ),
-                  onTap: overviewAsync.asData?.value == null
-                      ? null
-                      : () => _openLinkSheet(
-                          context,
-                          ref,
-                          overviewAsync.asData!.value,
-                        ),
-                  child: Icon(
-                    Icons.add_link_rounded,
-                    color: context.brandPrimary,
-                    size: 20,
-                  ),
-                ),
-              if (canLink) const SizedBox(width: 6),
+            ),
+            if (canLink)
               SpFinanceHeaderActionButton(
-                tooltip: tr(context, ru: 'Обновить логистику', zh: '刷新履约信息'),
-                onTap: () => ref.invalidate(
-                  spOrganizerFulfillmentOverviewProvider(purchaseId),
+                tooltip: tr(
+                  context,
+                  ru: 'Связать с операцией $companyName',
+                  zh: '关联$companyName操作',
                 ),
+                onTap: overviewAsync.asData?.value == null
+                    ? null
+                    : () => _openLinkSheet(
+                        context,
+                        ref,
+                        overviewAsync.asData!.value,
+                      ),
                 child: Icon(
-                  Icons.refresh_rounded,
-                  color: context.brandPrimary,
+                  Icons.add_link_rounded,
+                  color: design.ink,
                   size: 20,
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          overviewAsync.when(
-            loading: () => const SizedBox(
-              height: 112,
-              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-            ),
-            error: (error, _) => _FulfillmentError(
-              message:
-                  '${tr(context, ru: 'Не удалось получить логистику $companyName', zh: '无法获取$companyName履约信息')}: $error',
-              onRetry: () => ref.invalidate(
+            SpFinanceHeaderActionButton(
+              tooltip: tr(context, ru: 'Обновить логистику', zh: '刷新履约信息'),
+              onTap: () => ref.invalidate(
                 spOrganizerFulfillmentOverviewProvider(purchaseId),
               ),
+              child: Icon(Icons.refresh_rounded, color: design.ink, size: 20),
             ),
-            data: (overview) =>
-                _FulfillmentContent(overview: overview, canLink: canLink),
+          ],
+        ),
+        overviewAsync.when(
+          loading: () => HelpStateCard(
+            title: tr(context, ru: 'Загружаем логистику', zh: '正在加载物流'),
+            loading: true,
           ),
-        ],
-      ),
+          error: (error, _) => HelpStateCard(
+            title: tr(
+              context,
+              ru: 'Не удалось загрузить логистику',
+              zh: '无法加载物流',
+            ),
+            message: ErrorUtils.getErrorInfo(error).getMessage(context),
+            onRetry: () => ref.invalidate(
+              spOrganizerFulfillmentOverviewProvider(purchaseId),
+            ),
+          ),
+          data: (overview) =>
+              _FulfillmentContent(overview: overview, canLink: canLink),
+        ),
+      ],
     );
   }
 
@@ -255,11 +228,7 @@ class _FulfillmentContent extends ConsumerWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                Icons.shield_outlined,
-                size: 18,
-                color: context.brandPrimary,
-              ),
+              Icon(Icons.shield_outlined, size: 18, color: context.brandInk),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -272,7 +241,7 @@ class _FulfillmentContent extends ConsumerWidget {
                         ? '仅可添加与现有操作的关联。状态、金额、运单、集货和账单不会更改；无法删除关联。'
                         : '仅查看：状态和金额来自$companyName。本卡片不会修改拼团、运单、集货或账单。',
                   ),
-                  style: SpFinanceUi.labelStyle,
+                  style: SpFinanceUi.labelStyle(context),
                 ),
               ),
             ],
@@ -311,7 +280,7 @@ class _FulfillmentMetric extends StatelessWidget {
               color: context.brandPrimary.withValues(alpha: 0.09),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, size: 18, color: context.brandPrimary),
+            child: Icon(icon, size: 18, color: context.brandInk),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -320,8 +289,8 @@ class _FulfillmentMetric extends StatelessWidget {
               children: [
                 Text(
                   '$value',
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.appInk,
                     fontFamily: 'Gilroy',
                     fontSize: 18,
                     fontWeight: FontWeight.w900,
@@ -331,7 +300,7 @@ class _FulfillmentMetric extends StatelessWidget {
                   label,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: SpFinanceUi.labelStyle,
+                  style: SpFinanceUi.labelStyle(context),
                 ),
               ],
             ),
@@ -412,7 +381,9 @@ class _FulfillmentTracks extends StatelessWidget {
       children: [
         Text(
           tr(context, ru: 'Треки и фото по товарам', zh: '商品运单与照片'),
-          style: SpFinanceUi.bodyStyle.copyWith(fontWeight: FontWeight.w900),
+          style: SpFinanceUi.bodyStyle(
+            context,
+          ).copyWith(fontWeight: FontWeight.w900),
         ),
         const SizedBox(height: 8),
         for (var index = 0; index < tracks.length; index++) ...[
@@ -472,7 +443,7 @@ class _FulfillmentTrackCard extends StatelessWidget {
                             child: Icon(
                               Icons.qr_code_2_rounded,
                               size: 19,
-                              color: context.brandPrimary,
+                              color: context.brandInk,
                             ),
                           ),
                           const SizedBox(width: 9),
@@ -484,16 +455,16 @@ class _FulfillmentTrackCard extends StatelessWidget {
                                   '${tr(context, ru: 'Трек', zh: '运单')} ${track.trackNumber}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: SpFinanceUi.bodyStyle.copyWith(
-                                    fontWeight: FontWeight.w900,
-                                  ),
+                                  style: SpFinanceUi.bodyStyle(
+                                    context,
+                                  ).copyWith(fontWeight: FontWeight.w900),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
                                   track.itemTitle,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: SpFinanceUi.labelStyle,
+                                  style: SpFinanceUi.labelStyle(context),
                                 ),
                               ],
                             ),
@@ -501,7 +472,7 @@ class _FulfillmentTrackCard extends StatelessWidget {
                           const SizedBox(width: 7),
                           Icon(
                             Icons.chevron_right_rounded,
-                            color: context.brandPrimary,
+                            color: context.brandInk,
                           ),
                         ],
                       ),
@@ -590,7 +561,7 @@ class _FulfillmentTrackChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = color ?? AppColors.textSecondary;
+    final foreground = color ?? context.appSecondaryInk;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
@@ -610,10 +581,9 @@ class _FulfillmentTrackChip extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: SpFinanceUi.labelStyle.copyWith(
-                color: foreground,
-                fontWeight: FontWeight.w800,
-              ),
+              style: SpFinanceUi.labelStyle(
+                context,
+              ).copyWith(color: foreground, fontWeight: FontWeight.w800),
             ),
           ),
         ],
@@ -654,7 +624,7 @@ class _FulfillmentPhotoThumbnail extends StatelessWidget {
                     color: context.brandPrimary.withValues(alpha: 0.10),
                     child: Icon(
                       Icons.play_circle_outline_rounded,
-                      color: context.brandPrimary,
+                      color: context.brandInk,
                     ),
                   )
                 : AppCachedMediaImage(
@@ -721,7 +691,7 @@ class _FulfillmentLine extends StatelessWidget {
       padding: const EdgeInsets.all(11),
       child: Row(
         children: [
-          Icon(data.icon, color: context.brandPrimary, size: 20),
+          Icon(data.icon, color: context.brandInk, size: 20),
           const SizedBox(width: 9),
           Expanded(
             child: Column(
@@ -731,16 +701,16 @@ class _FulfillmentLine extends StatelessWidget {
                   data.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: SpFinanceUi.bodyStyle.copyWith(
-                    fontWeight: FontWeight.w900,
-                  ),
+                  style: SpFinanceUi.bodyStyle(
+                    context,
+                  ).copyWith(fontWeight: FontWeight.w900),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   data.subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: SpFinanceUi.labelStyle,
+                  style: SpFinanceUi.labelStyle(context),
                 ),
               ],
             ),
@@ -757,7 +727,7 @@ class _FulfillmentLine extends StatelessWidget {
               data.status.labelFor(languageCode),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: SpFinanceUi.labelStyle.copyWith(color: color),
+              style: SpFinanceUi.labelStyle(context).copyWith(color: color),
             ),
           ),
         ],
@@ -781,7 +751,7 @@ class _FulfillmentEmpty extends ConsumerWidget {
       decoration: SpFinanceUi.softDecoration(context),
       child: Row(
         children: [
-          Icon(Icons.link_off_rounded, color: context.brandPrimary),
+          Icon(Icons.link_off_rounded, color: context.brandInk),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -802,35 +772,8 @@ class _FulfillmentEmpty extends ConsumerWidget {
                       ru: 'Связей с операциями $companyName пока нет. Существующие товары и суммы не изменены.',
                       zh: '暂未关联$companyName操作。现有商品和金额均未改变。',
                     ),
-              style: SpFinanceUi.labelStyle,
+              style: SpFinanceUi.labelStyle(context),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FulfillmentError extends StatelessWidget {
-  final String message;
-  final VoidCallback onRetry;
-
-  const _FulfillmentError({required this.message, required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: SpFinanceUi.softDecoration(context),
-      child: Row(
-        children: [
-          const Icon(Icons.error_outline_rounded, color: Color(0xFFC2413A)),
-          const SizedBox(width: 9),
-          Expanded(child: Text(message, style: SpFinanceUi.labelStyle)),
-          TextButton(
-            onPressed: onRetry,
-            child: Text(tr(context, ru: 'Повторить', zh: '重试')),
           ),
         ],
       ),

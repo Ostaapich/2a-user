@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
+import 'package:intl/intl.dart';
 import '../../../core/ui/app_input_decoration.dart';
 import '../../../core/utils/locale_text.dart';
 import '../domain/calculator_cargo_places.dart';
@@ -49,9 +50,11 @@ class _CalculatorCargoPlacesEditorState
   final _retiredRows = <_CargoPlaceRow>{};
   int _nextId = 1;
 
-  void _emit() => widget.onChanged(
-    calculateCargoPlacesTotals(_rows.map((row) => row.dimensions).toList()),
-  );
+  void _emit() {
+    widget.onChanged(
+      calculateCargoPlacesTotals(_rows.map((row) => row.dimensions).toList()),
+    );
+  }
 
   void _add() {
     FocusScope.of(context).unfocus();
@@ -87,147 +90,166 @@ class _CalculatorCargoPlacesEditorState
     String part,
     TextEditingController controller,
     String label,
-  ) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        label,
-        style: const TextStyle(
-          color: AppColors.textSecondary,
-          fontFamily: 'Gilroy',
-          fontSize: 13,
-          height: 16 / 13,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-      const SizedBox(height: 7),
-      TextField(
-        key: ValueKey('cargo-place-${row.id}-$part'),
-        controller: controller,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        textInputAction: TextInputAction.done,
-        scrollPadding: const EdgeInsets.all(24),
-        onSubmitted: (_) => FocusScope.of(context).unfocus(),
-        onChanged: (_) => _emit(),
-        style: const TextStyle(
-          color: AppColors.textPrimary,
-          fontFamily: 'Gilroy',
-          fontSize: 15,
-          height: 18 / 15,
-          fontWeight: FontWeight.w800,
-        ),
-        decoration: appInputDecoration(
-          context,
-          hintText: '0',
-          radius: 18,
-          focusedWidth: 1.6,
-          isDense: true,
-          fillColor: const Color(0xFFF8FAFC),
-          borderColor: const Color(0xFFE1E5ED),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 13,
-          ),
-        ),
-      ),
-    ],
-  );
-
-  Widget _place(
-    BuildContext context,
-    _CargoPlaceRow row,
-    int index,
-  ) => Container(
-    key: ValueKey('cargo-place-row-${row.id}'),
-    margin: const EdgeInsets.only(bottom: 12),
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: const Color(0xFFE1E5ED)),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  ) {
+    final design = CargoDesign(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                tr(context, ru: 'Место ${index + 1}', zh: '第 ${index + 1} 件'),
-                style: const TextStyle(
-                  fontFamily: 'Gilroy',
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
+        Text(label, style: design.text(13, FontWeight.w700, lineHeight: 17)),
+        const SizedBox(height: 5),
+        TextField(
+          key: ValueKey('cargo-place-${row.id}-$part'),
+          controller: controller,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textInputAction: TextInputAction.done,
+          scrollPadding: const EdgeInsets.all(24),
+          onSubmitted: (_) => FocusScope.of(context).unfocus(),
+          onChanged: (_) {
+            setState(() {});
+            _emit();
+          },
+          style: design.text(15, FontWeight.w700, lineHeight: 20),
+          decoration: appInputDecoration(
+            context,
+            hintText: '0',
+            radius: 11,
+            focusedWidth: 1.6,
+            isDense: true,
+            fillColor: design.surface,
+            borderColor: design.border,
+            focusedBorderColor: design.accent,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 11,
+              vertical: 13,
             ),
-            IconButton(
-              key: ValueKey('cargo-place-remove-${row.id}'),
-              tooltip: tr(
-                context,
-                ru: 'Удалить место ${index + 1}',
-                zh: '删除第 ${index + 1} 件',
-              ),
-              onPressed: _rows.length > 1 ? () => _remove(row) : null,
-              icon: const Icon(Icons.delete_outline_rounded),
-              color: context.brandPrimary,
-              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: _field(
-                context,
-                row,
-                'length',
-                row.length,
-                tr(context, ru: 'Длина, см', zh: '长度，厘米'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _field(
-                context,
-                row,
-                'width',
-                row.width,
-                tr(context, ru: 'Ширина, см', zh: '宽度，厘米'),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: _field(
-                context,
-                row,
-                'height',
-                row.height,
-                tr(context, ru: 'Высота, см', zh: '高度，厘米'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _field(
-                context,
-                row,
-                'weight',
-                row.weight,
-                tr(context, ru: 'Вес, кг', zh: '重量，公斤'),
-              ),
-            ),
-          ],
+          ).copyWith(constraints: const BoxConstraints(minHeight: 48)),
         ),
       ],
-    ),
-  );
+    );
+  }
+
+  Widget _place(BuildContext context, _CargoPlaceRow row, int index) {
+    final design = CargoDesign(context);
+    final volume = calculateCargoPlacesTotals([row.dimensions])?.volumeM3;
+    final formatted = volume == null
+        ? '—'
+        : NumberFormat('0.####', isZh(context) ? 'zh' : 'ru').format(volume);
+    return Container(
+      key: ValueKey('cargo-place-row-${row.id}'),
+      margin: const EdgeInsets.only(bottom: 13),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: BoxDecoration(
+        color: design.surface,
+        borderRadius: BorderRadius.circular(15),
+      ),
+      foregroundDecoration: design.box(radius: 15, color: Colors.transparent),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  tr(context, ru: 'Место ${index + 1}', zh: '第 ${index + 1} 件'),
+                  style: design.text(16, FontWeight.w800, lineHeight: 21),
+                ),
+              ),
+              OutlinedButton(
+                key: ValueKey('cargo-place-remove-${row.id}'),
+                style: design
+                    .outline(radius: 10, height: 42)
+                    .copyWith(
+                      minimumSize: const WidgetStatePropertyAll(Size(95, 42)),
+                      padding: const WidgetStatePropertyAll(
+                        EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                      ),
+                      textStyle: WidgetStatePropertyAll(
+                        design.text(13, FontWeight.w800, lineHeight: 18),
+                      ),
+                    ),
+                onPressed: _rows.length > 1 ? () => _remove(row) : null,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    CargoIcon(
+                      'helpMinus',
+                      width: 17,
+                      color: _rows.length > 1 ? design.ink : design.secondary,
+                    ),
+                    Text(tr(context, ru: 'Удалить', zh: '删除')),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _field(
+                  context,
+                  row,
+                  'length',
+                  row.length,
+                  tr(context, ru: 'Длина, см', zh: '长度，厘米'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _field(
+                  context,
+                  row,
+                  'width',
+                  row.width,
+                  tr(context, ru: 'Ширина, см', zh: '宽度，厘米'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _field(
+                  context,
+                  row,
+                  'height',
+                  row.height,
+                  tr(context, ru: 'Высота, см', zh: '高度，厘米'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _field(
+                  context,
+                  row,
+                  'weight',
+                  row.weight,
+                  tr(context, ru: 'Вес, кг', zh: '重量，公斤'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 19),
+            child: Text(
+              tr(context, ru: 'Объём $formatted м³', zh: '体积 $formatted m³'),
+              style: design.text(
+                13,
+                FontWeight.w600,
+                lineHeight: 18,
+                color: design.secondary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Column(
@@ -235,25 +257,24 @@ class _CalculatorCargoPlacesEditorState
     children: [
       for (var index = 0; index < _rows.length; index++)
         _place(context, _rows[index], index),
-      FilledButton.icon(
+      OutlinedButton(
         key: const ValueKey('cargo-place-add'),
         onPressed: _add,
-        style: FilledButton.styleFrom(
-          backgroundColor: context.brandPrimary,
-          foregroundColor: Colors.white,
-          minimumSize: const Size.fromHeight(48),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-          textStyle: const TextStyle(
-            fontFamily: 'Gilroy',
-            fontSize: 14,
-            fontWeight: FontWeight.w800,
-          ),
+        style: CargoDesign(context)
+            .outline(radius: 12, height: 52)
+            .copyWith(
+              textStyle: WidgetStatePropertyAll(
+                CargoDesign(context).text(15, FontWeight.w800, lineHeight: 20),
+              ),
+            ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            CargoIcon('helpPlus', width: 18, color: CargoDesign(context).ink),
+            Text(tr(context, ru: 'Добавить место', zh: '添加货件')),
+          ],
         ),
-        icon: const Icon(Icons.add_rounded),
-        label: Text(tr(context, ru: 'Добавить место', zh: '添加货件')),
       ),
     ],
   );

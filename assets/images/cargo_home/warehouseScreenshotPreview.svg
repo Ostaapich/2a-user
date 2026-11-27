@@ -1,0 +1,13 @@
+<svg viewBox="0 0 35 36" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="35.000000" height="36.000000" fill="none" customFrame="url(#clipPath_76)">
+	<defs>
+		<clipPath id="clipPath_76">
+			<rect width="35.000000" height="36.000000" x="0.000000" y="0.000000" rx="6.000000" fill="rgb(255,255,255)" />
+		</clipPath>
+	</defs>
+	<rect id="Превью скриншота" width="35.000000" height="36.000000" x="0.000000" y="0.000000" rx="6.000000" fill="rgb(242,239,233)" />
+	<rect id="Лист" width="21.000000" height="24.000000" x="7.000000" y="6.000000" rx="3.000000" fill="rgb(255,255,255)" />
+	<rect id="Строка адреса" width="11.000000" height="2.000000" x="11.000000" y="12.000000" rx="1.000000" fill="rgb(159,160,156)" />
+	<rect id="Текст заказа" width="12.000000" height="1.000000" x="11.000000" y="16.000000" rx="0.500000" fill="rgb(196,196,190)" />
+	<rect id="Текст заказа" width="8.000000" height="1.000000" x="11.000000" y="20.000000" rx="0.500000" fill="rgb(196,196,190)" />
+	<rect id="Текст заказа" width="10.000000" height="1.000000" x="11.000000" y="24.000000" rx="0.500000" fill="rgb(196,196,190)" />
+</svg>

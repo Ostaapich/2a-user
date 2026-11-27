@@ -2,6 +2,26 @@ import 'package:flutter/widgets.dart';
 
 import 'app_keyboard_dismiss.dart';
 
+class WidePageHeaderScope extends InheritedWidget {
+  const WidePageHeaderScope({
+    super.key,
+    required this.visible,
+    required super.child,
+  });
+
+  final bool visible;
+
+  static bool isVisible(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<WidePageHeaderScope>()
+          ?.visible ??
+      false;
+
+  @override
+  bool updateShouldNotify(WidePageHeaderScope oldWidget) =>
+      visible != oldWidget.visible;
+}
+
 class AppLayout {
   const AppLayout._();
 
@@ -18,13 +38,19 @@ class AppLayout {
   static const bottomBarBottomMargin = 10.0;
   static const bottomBarExtraScrollPadding = 32.0;
 
-  static const sideNavCollapsedWidth = 104.0;
-  static const sideNavExpandedWidth = 248.0;
-  static const sideNavHorizontalMargin = 16.0;
+  static const sideNavigationBreakpoint = 768.0;
+  static const expandedSideNavigationBreakpoint = 1120.0;
+  static const sideNavCollapsedWidth = 68.0;
+  static const sideNavExpandedWidth = 220.0;
+  static const wideTopBarHeight = 79.0;
 
-  static double sideNavWidthFor(bool expanded) {
-    return expanded ? sideNavExpandedWidth : sideNavCollapsedWidth;
-  }
+  static bool useExpandedSideNavigation(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >= expandedSideNavigationBreakpoint;
+
+  static double sideNavWidth(BuildContext context, {bool? expanded}) =>
+      (expanded ?? useExpandedSideNavigation(context))
+      ? sideNavExpandedWidth
+      : sideNavCollapsedWidth;
 
   static bool isCompactPhone(BuildContext context) {
     return MediaQuery.sizeOf(context).width <= 390;
@@ -60,16 +86,8 @@ class AppLayout {
     return MediaQuery.sizeOf(context).width >= desktopBreakpoint;
   }
 
-  static bool useSideNavigation(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final width = media.size.width;
-    final height = media.size.height;
-
-    // iPad portrait remains touch/mobile-first, while iPad landscape, macOS
-    // and desktop web get a real side navigation and free vertical space.
-    return width >= desktopBreakpoint ||
-        (width >= tabletBreakpoint && width > height);
-  }
+  static bool useSideNavigation(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >= sideNavigationBreakpoint;
 
   static double horizontalMargin(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;

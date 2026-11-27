@@ -159,7 +159,7 @@ void main() {
             same(originalFocus),
           );
           expect(originalFocus.hasFocus, isTrue);
-          final retry = find.text('Не удалось загрузить счета. Повторить');
+          final retry = find.text('Повторить');
           for (var i = 0; i < 5 && retry.evaluate().isEmpty; i++) {
             await t.pump(const Duration(milliseconds: 100));
           }

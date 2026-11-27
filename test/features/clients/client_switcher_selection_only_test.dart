@@ -236,7 +236,12 @@ void main() {
           expect(find.text('Доступные коды'), findsNothing);
           expect(find.byType(TextField), findsNothing);
           if (empty) {
-            expect(find.text('Коды клиента пока не найдены'), findsOneWidget);
+            expect(
+              find.text(
+                language == 'zh' ? '暂无客户代码' : 'Коды клиента пока не найдены',
+              ),
+              findsOneWidget,
+            );
             expect(codes.selected, isEmpty);
           } else {
             expect(find.text('A-001'), findsWidgets);

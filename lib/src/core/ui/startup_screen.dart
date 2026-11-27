@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+
+import '../../features/splash/presentation/splash_screen.dart';
 
 /// Visible startup/error state while essential local storage is unavailable.
 /// Never substitutes empty preferences for a failed session-store load.
@@ -10,13 +13,17 @@ class StartupScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
+    theme: ThemeData(fontFamily: 'Gilroy'),
+    darkTheme: ThemeData(brightness: Brightness.dark, fontFamily: 'Gilroy'),
+    supportedLocales: const [Locale('ru'), Locale('zh')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
     // A home/route would create a Navigator and consume the platform's initial
     // deep link before the real GoRouter starts. Keep bootstrap navigation-free.
-    builder: (context, _) => Scaffold(
-      body: Center(
-        child: onRetry == null
-            ? const CircularProgressIndicator()
-            : Column(
+    builder: (context, _) => onRetry == null
+        ? const SplashScreen()
+        : Scaffold(
+            body: Center(
+              child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Text('Не удалось запустить приложение / 启动失败'),
@@ -27,7 +34,7 @@ class StartupScreen extends StatelessWidget {
                   ),
                 ],
               ),
-      ),
-    ),
+            ),
+          ),
   );
 }

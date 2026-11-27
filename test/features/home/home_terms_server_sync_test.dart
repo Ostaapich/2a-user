@@ -165,10 +165,10 @@ void main() {
       final server = _Server();
       var container = await _pump(tester, server);
       expect(
-        find.text('Соглашаюсь'),
+        find.text('Принять правила'),
         findsOneWidget,
       ); // Legacy local true is ignored.
-      await _tapText(tester, 'Ознакомиться с правилами');
+      await _tapText(tester, 'Открыть правила');
       await tester.pumpAndSettle();
       server.revision = List.filled(64, 'b').join();
       server.content = 'New published source text';
@@ -177,33 +177,33 @@ void main() {
       expect(server.gets, 1);
       await tester.tap(find.byTooltip('Закрыть правила'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Соглашаюсь'));
-      await _tapText(tester, 'Соглашаюсь');
+      await tester.ensureVisible(find.text('Принять правила'));
+      await _tapText(tester, 'Принять правила');
       await tester.pumpAndSettle();
       expect(server.accepted, false);
       expect(find.text('Обновить правила'), findsOneWidget);
       await _tapText(tester, 'Обновить правила');
       await tester.pumpAndSettle();
       expect(server.gets, 2);
-      expect(find.text('Соглашаюсь'), findsOneWidget);
-      await _tapText(tester, 'Ознакомиться с правилами');
+      expect(find.text('Принять правила'), findsOneWidget);
+      await _tapText(tester, 'Открыть правила');
       expect(find.text('New published source text'), findsOneWidget);
       expect(find.text('Exact original published text'), findsNothing);
       await tester.tap(find.byTooltip('Закрыть правила'));
       await tester.pumpAndSettle();
 
       server.failNextAccept = true;
-      await _tapText(tester, 'Соглашаюсь');
+      await _tapText(tester, 'Принять правила');
       await tester.pumpAndSettle();
       expect(
         find.textContaining('на сервере. Проверьте соединение'),
         findsOneWidget,
       );
       expect(server.accepted, false);
-      await _tapText(tester, 'Соглашаюсь');
+      await _tapText(tester, 'Принять правила');
       await tester.pumpAndSettle();
       expect(server.accepted, true);
-      expect(find.text('Соглашаюсь'), findsNothing);
+      expect(find.text('Принять правила'), findsNothing);
       expect(server.bodies.last, {
         'revision': server.revision,
         'expectedClientId': 17,
@@ -215,7 +215,7 @@ void main() {
         {},
       ); // A different device has no local audit.
       container = await _pump(tester, server);
-      expect(find.text('Соглашаюсь'), findsNothing);
+      expect(find.text('Принять правила'), findsNothing);
       expect(find.text('Повторить проверку правил'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       container.dispose();
@@ -226,7 +226,7 @@ void main() {
     (tester) async {
       final server = _Server()..acceptBarrier = Completer<void>();
       final container = await _pump(tester, server);
-      await _tapText(tester, 'Соглашаюсь');
+      await _tapText(tester, 'Принять правила');
       await tester.pump();
       server.currentClientId = 18;
       (container.read(authProvider.notifier) as _Auth).switchClient(18);
@@ -235,7 +235,7 @@ void main() {
       expect(server.posts, 1);
       expect(server.bodies.single['expectedClientId'], 17);
       expect(server.accepted, false);
-      expect(find.text('Соглашаюсь'), findsOneWidget);
+      expect(find.text('Принять правила'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       container.dispose();

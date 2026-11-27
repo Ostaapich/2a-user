@@ -229,15 +229,13 @@ void main() {
     expect(find.text('Оплата уже подтверждена'), findsOneWidget);
     expect(find.text('Отправить на рассмотрение'), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
-    expect(find.text('Приложить QR/изображение'), findsOneWidget);
+    expect(find.text('Приложить QR или реквизиты'), findsOneWidget);
 
-    await tester.tap(find.text('Отправить на рассмотрение'));
-    await tester.pumpAndSettle();
-
-    expect(
-      find.text('Приложите новое изображение QR или реквизитов'),
-      findsOneWidget,
+    final submit = find.widgetWithText(
+      FilledButton,
+      'Отправить на рассмотрение',
     );
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
     expect(service.correctionCalls, 0);
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();

@@ -1,0 +1,379 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:twoalogisticcabineuser/src/core/persistence/shared_preferences_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
+import 'package:twoalogisticcabineuser/src/core/services/app_theme_mode_provider.dart';
+import 'package:twoalogisticcabineuser/src/features/profile/presentation/profile_theme_selector.dart';
+import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
+import 'package:twoalogisticcabineuser/src/features/auth/data/passkey_auth_service.dart';
+import 'package:twoalogisticcabineuser/src/features/loyalty/data/client_loyalty_provider.dart';
+import 'package:twoalogisticcabineuser/src/features/profile/data/profile_provider.dart';
+import 'package:twoalogisticcabineuser/src/features/profile/presentation/cargo_profile_ui.dart';
+import 'package:twoalogisticcabineuser/src/features/profile/presentation/profile_screen.dart';
+import 'package:twoalogisticcabineuser/src/features/profile/presentation/verified_phone_change_sheet.dart';
+
+import '../../helpers/keyboard_acceptance.dart';
+
+class _Passkeys implements PasskeyAuthService {
+  _Passkeys({required this.available, this.enrolled = false});
+  final bool available;
+  bool enrolled;
+  int enrollAttempts = 0;
+  int unlinkAttempts = 0;
+
+  @override
+  Future<bool> isAvailable() async => available;
+
+  @override
+  Future<PasskeyStatus> getCurrentUserPasskeyStatus() async =>
+      PasskeyStatus(enabled: enrolled, count: enrolled ? 1 : 0);
+
+  @override
+  Future<void> registerCurrentUserPasskey() async {
+    enrollAttempts++;
+    enrolled = true;
+  }
+
+  @override
+  Future<void> unlinkCurrentUserPasskeys() async => unlinkAttempts++;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ProfileRepository implements ProfileRepository {
+  String email = 'anna@example.test';
+  int writes = 0;
+
+  ClientProfile get profile => ClientProfile(
+    id: 17,
+    fullName: 'Анна Смирнова',
+    email: email,
+    phone: '+79000000001',
+    balance: 0,
+    isActive: true,
+    codes: const [],
+    createdAt: DateTime.utc(2026),
+  );
+
+  @override
+  Future<void> updateProfile({
+    String? fullName,
+    String? email,
+    String? phone,
+    ClientTerminal? terminal,
+    bool clearTerminal = false,
+  }) async {
+    writes++;
+    if (email != null) this.email = email;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _PhoneApi extends ApiClient {
+  @override
+  Future<Response<T>> post<T>(
+    String path, {
+    dynamic data,
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+  }) async => Response<T>(
+    requestOptions: RequestOptions(path: path),
+    statusCode: 200,
+    data:
+        (switch (path) {
+              '/register/phone-verification/request' => {
+                'verificationToken': 'fixture-token',
+                'callPhone': '+79000000012',
+                'expiresAt': DateTime.now()
+                    .add(const Duration(minutes: 5))
+                    .toIso8601String(),
+              },
+              '/register/phone-verification/verify' => {'expired': true},
+              _ => throw StateError('Unexpected phone operation'),
+            })
+            as T,
+  );
+}
+
+Future<void> _pumpProfile(
+  WidgetTester tester,
+  _ProfileRepository repo, {
+  required _Passkeys passkeys,
+  Brightness brightness = Brightness.light,
+  Future<ClientProfile?> Function()? loadProfile,
+  ApiClient? api,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = Size(
+    brightness == Brightness.dark ? 320 : 440,
+    956,
+  );
+  addTearDown(tester.view.reset);
+  addTearDown(AppToast.hide);
+  SharedPreferences.setMockInitialValues({});
+  final preferences = await SharedPreferences.getInstance();
+  await tester.pumpWidget(
+    ProviderScope(
+      retry: (_, _) => null,
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        if (api != null) apiClientProvider.overrideWithValue(api),
+        clientLoyaltyProvider.overrideWith((ref) async => null),
+        passkeyAuthServiceProvider.overrideWithValue(passkeys),
+        profileRepositoryProvider.overrideWithValue(repo),
+        clientProfileProvider.overrideWith(
+          (ref) async => loadProfile == null ? repo.profile : loadProfile(),
+        ),
+      ],
+      child: MaterialApp(
+        theme: ThemeData(brightness: brightness, fontFamily: 'Gilroy'),
+        home: const Scaffold(body: ProfileScreen()),
+      ),
+    ),
+  );
+  await tester.pump();
+}
+
+void main() {
+  setUpAll(loadKeyboardAcceptanceFonts);
+
+  testWidgets(
+    'profile changes day, night and automatic mode and restores the choice',
+    (tester) async {
+      await _pumpProfile(
+        tester,
+        _ProfileRepository(),
+        passkeys: _Passkeys(available: false),
+      );
+      final selector = find.byType(ProfileThemeSelector);
+      await tester.ensureVisible(selector);
+      await tester.pumpAndSettle();
+      final scope = ProviderScope.containerOf(tester.element(selector));
+      expect(scope.read(appThemeModeProvider), ThemeMode.system);
+      for (final (name, mode) in [
+        ('Ночь', ThemeMode.dark),
+        ('День', ThemeMode.light),
+        ('Авто', ThemeMode.system),
+        ('Ночь', ThemeMode.dark),
+      ]) {
+        await tester.tap(
+          find.descendant(of: selector, matching: find.text(name)),
+        );
+        await tester.pumpAndSettle();
+        expect(scope.read(appThemeModeProvider), mode);
+        expect(
+          tester
+              .widget<SegmentedButton<ThemeMode>>(
+                find.byType(SegmentedButton<ThemeMode>),
+              )
+              .selected,
+          {mode},
+        );
+      }
+
+      final settings = await SharedPreferences.getInstance();
+      final fresh = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(settings)],
+      );
+      addTearDown(fresh.dispose);
+      expect(fresh.read(appThemeModeProvider), ThemeMode.dark);
+    },
+  );
+
+  testWidgets('profile loading and retry use the redesigned identity card', (
+    tester,
+  ) async {
+    final gate = Completer<ClientProfile?>();
+    final repo = _ProfileRepository();
+    var requests = 0;
+    await _pumpProfile(
+      tester,
+      repo,
+      passkeys: _Passkeys(available: false),
+      loadProfile: () async => ++requests == 1 ? gate.future : repo.profile,
+    );
+    expect(find.byType(CargoProfileSkeleton), findsOneWidget);
+    gate.completeError(StateError('synthetic failure'));
+    await tester.pumpAndSettle();
+    expect(find.text('Не удалось загрузить профиль'), findsOneWidget);
+    await tester.tap(find.text('Повторить'));
+    await tester.pumpAndSettle();
+    expect(find.text('Код клиента'), findsNothing);
+    expect(find.text('Анна Смирнова'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'profile inline email error retains the draft and successful save closes edit',
+    (tester) async {
+      final repo = _ProfileRepository();
+      await _pumpProfile(tester, repo, passkeys: _Passkeys(available: false));
+      await tester.tap(find.text('Изменить'));
+      await tester.pumpAndSettle();
+      final fields = find.descendant(
+        of: find.byType(CargoProfileSheet),
+        matching: find.byType(TextField),
+      );
+      final save = find.widgetWithText(FilledButton, 'Сохранить');
+      final cancel = find.widgetWithText(OutlinedButton, 'Отмена');
+      expect(tester.getSize(cancel), const Size(112, 52));
+      expect(tester.getSize(save), const Size(288, 52));
+      await tester.enterText(fields.at(1), 'anna.example.test');
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.text('Укажите адрес в формате имя@домен.'), findsOneWidget);
+      expect(find.text('anna.example.test'), findsOneWidget);
+      expect(repo.writes, 0);
+      await tester.enterText(fields.at(1), 'updated@example.test');
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.byType(CargoProfileSheet), findsNothing);
+      expect(find.text('updated@example.test'), findsOneWidget);
+      expect(find.text('Профиль обновлён'), findsOneWidget);
+      expect(repo.writes, 1);
+      AppToast.hide();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('profile sheets dismiss by tap or swipe with the draft guard', (
+    tester,
+  ) async {
+    await _pumpProfile(
+      tester,
+      _ProfileRepository(),
+      passkeys: _Passkeys(available: false),
+    );
+    await tester.tap(find.text('Изменить'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 70));
+    await tester.pumpAndSettle();
+    expect(find.byType(CargoProfileSheet), findsNothing);
+
+    await tester.tap(find.text('Изменить'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Имя осталось');
+    await tester.tapAt(const Offset(10, 70));
+    await tester.pumpAndSettle();
+    expect(find.text('Отменить изменения?'), findsOneWidget);
+    await tester.tap(find.text('Остаться'));
+    await tester.pumpAndSettle();
+    expect(find.text('Имя осталось'), findsOneWidget);
+
+    await tester.drag(
+      find.descendant(
+        of: find.byType(CargoProfileSheet),
+        matching: find.text('Личные данные'),
+      ),
+      const Offset(0, 180),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Отменить изменения?'), findsOneWidget);
+    await tester.tap(find.text('Отменить изменения'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CargoProfileSheet), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('phone call expiry keeps the number and offers another call', (
+    tester,
+  ) async {
+    await _pumpProfile(
+      tester,
+      _ProfileRepository(),
+      passkeys: _Passkeys(available: false),
+      api: _PhoneApi(),
+    );
+    await tester.tap(find.text('Изменить'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Телефон для восстановления'));
+    await tester.pumpAndSettle();
+    final editor = find.descendant(
+      of: find.byType(VerifiedPhoneChangeSheet),
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(editor, '9000000011');
+    await tester.tap(find.text('Подтвердить звонком'));
+    await tester.pumpAndSettle();
+    expect(find.text('Номер для звонка'), findsOneWidget);
+    expect(find.text('+79000000012'), findsOneWidget);
+    expect(find.textContaining('Осталось'), findsOneWidget);
+    await tester.tap(find.text('Проверить и сохранить номер'));
+    await tester.pumpAndSettle();
+    expect(find.text('Время проверки истекло'), findsOneWidget);
+    expect(find.text('Запросить звонок'), findsOneWidget);
+    expect(tester.widget<EditableText>(editor).controller.text, isNotEmpty);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'available biometrics offer enrollment through the passkey service',
+    (tester) async {
+      final passkeys = _Passkeys(available: true);
+      await _pumpProfile(tester, _ProfileRepository(), passkeys: passkeys);
+      final security = find.text('Безопасность');
+      await tester.ensureVisible(security);
+      await tester.tap(security);
+      await tester.pumpAndSettle();
+      expect(find.text('Face ID или отпечаток пальца'), findsOneWidget);
+      await tester.tap(find.text('Привязать быстрый вход'));
+      await tester.pumpAndSettle();
+      expect(passkeys.enrollAttempts, 1);
+      expect(find.text('Быстрый вход подключён'), findsOneWidget);
+      expect(find.text('Отвязать быстрый вход'), findsOneWidget);
+      AppToast.hide();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  for (final supported in [false, true]) {
+    testWidgets(
+      'dark security sheet gates fast sign-in by device support ($supported)',
+      (tester) async {
+        final passkeys = _Passkeys(available: supported, enrolled: supported);
+        await _pumpProfile(
+          tester,
+          _ProfileRepository(),
+          brightness: Brightness.dark,
+          passkeys: passkeys,
+        );
+        final security = find.text('Безопасность');
+        await tester.ensureVisible(security);
+        await tester.tap(security);
+        await tester.pumpAndSettle();
+        final sheet = find.byType(CargoProfileSheet);
+        final surface = find
+            .descendant(of: sheet, matching: find.byType(Material))
+            .first;
+        expect(tester.widget<Material>(surface).color, const Color(0xFF262420));
+        expect(find.text('Сменить пароль'), findsOneWidget);
+        final unlink = find.text('Отвязать быстрый вход');
+        expect(unlink, supported ? findsOneWidget : findsNothing);
+        expect(
+          find.textContaining('Face ID или отпечаток пальца'),
+          findsOneWidget,
+        );
+        if (supported) {
+          await tester.tap(unlink);
+          await tester.pumpAndSettle();
+          expect(find.text('Отвязать быстрый вход?'), findsOneWidget);
+          await tester.tap(find.text('Отмена'));
+          await tester.pumpAndSettle();
+          expect(unlink, findsOneWidget);
+          expect(passkeys.unlinkAttempts, 0);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+}

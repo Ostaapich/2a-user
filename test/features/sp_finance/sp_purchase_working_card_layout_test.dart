@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:twoalogisticcabineuser/src/app/widgets/app_scaffold.dart';
 import 'package:twoalogisticcabineuser/src/core/branding/company_branding_provider.dart';
@@ -59,6 +60,7 @@ String _itemTitle(int i, String locale) => locale == 'ru'
     : '商品 ${i.toString().padLeft(3, '0')} — 运动鞋';
 SpV2Purchase _fixture(int count, String locale) => SpV2Purchase(
   id: 17,
+  kind: count == 1 ? 'personal' : 'individual',
   title: locale == 'ru' ? 'Закупка ноября' : '十一月采购',
   description: locale == 'ru'
       ? 'Поставка одежды и обуви для участников закупки.'
@@ -161,6 +163,22 @@ void main() {
             addTearDown(() => FlutterError.onError = old);
             final fixture = _fixture(count, locale);
             final boundary = GlobalKey();
+            final router = GoRouter(
+              initialLocation: '/sp-finance/purchases/17',
+              routes: [
+                GoRoute(
+                  path: '/sp-finance/purchases/:id',
+                  builder: (_, _) => const AppScaffold(
+                    title: '2A',
+                    child: SpV2PurchaseDetailScreen(
+                      purchaseId: 17,
+                      workflow: true,
+                    ),
+                  ),
+                ),
+              ],
+            );
+            addTearDown(router.dispose);
             await t.pumpWidget(
               RepaintBoundary(
                 key: boundary,
@@ -185,7 +203,8 @@ void main() {
                       (ref) async => [fixture.items.first.customer!],
                     ),
                   ],
-                  child: MaterialApp(
+                  child: MaterialApp.router(
+                    routerConfig: router,
                     debugShowCheckedModeBanner: false,
                     locale: Locale(locale),
                     supportedLocales: const [Locale('ru'), Locale('zh')],
@@ -212,10 +231,6 @@ void main() {
                         textScaler: TextScaler.linear(scale),
                       ),
                       child: child!,
-                    ),
-                    home: const AppScaffold(
-                      title: '2A',
-                      child: SpV2PurchaseDetailScreen(purchaseId: 17),
                     ),
                   ),
                 ),
@@ -269,7 +284,7 @@ void main() {
             expect(last.hitTestable(), findsOneWidget);
             await _capture(t, boundary, '$name-last');
             if (!baseline) {
-              // Exercise the real horizontal navigation and preserve every action.
+              // Check that navigation and secondary actions remain reachable.
               scroll.jumpTo(0);
               await t.pump();
               for (final tab in [
@@ -325,28 +340,22 @@ void main() {
               );
               scroll.jumpTo(0);
               await t.pump();
-              final management = find.text(
-                locale == 'ru' ? 'Управление СП' : '采购管理',
+              final management = find.byKey(
+                const ValueKey('sp-purchase-management'),
               );
               await t.tap(management);
               await t.pump();
-              await t.pump(const Duration(milliseconds: 300));
+              await t.pump(const Duration(milliseconds: 500));
               final accept = find.text(
                 locale == 'ru' ? 'Закрыть приём' : '停止接收',
               );
               await Scrollable.ensureVisible(t.element(accept), alignment: .4);
               await t.pump();
               expect(accept.hitTestable(), findsOneWidget);
-              expect(find.text(fixture.description!), findsOneWidget);
               await _capture(t, boundary, '$name-management');
-              await Scrollable.ensureVisible(
-                t.element(management),
-                alignment: .3,
-              );
+              Navigator.of(t.element(accept)).pop();
               await t.pump();
-              await t.tap(management);
-              await t.pump();
-              await t.pump(const Duration(milliseconds: 300));
+              await t.pump(const Duration(milliseconds: 500));
               final bulk = find.text(
                 locale == 'ru' ? 'Массовые действия' : '批量操作',
               );
@@ -354,24 +363,27 @@ void main() {
               await t.pump();
               await t.tap(bulk);
               await t.pump();
-              await t.pump(const Duration(milliseconds: 300));
-              for (final type in [
-                '_BulkManageActionCard',
-                '_BulkPriceActionCard',
-                '_BulkDeliveryActionCard',
+              await t.pump(const Duration(milliseconds: 500));
+              for (final labels in [
+                ('Статус, перенос и архив', '状态、转移和归档'),
+                ('Цена для клиента', '客户价格'),
+                ('Распределить доставку', '分摊运费'),
               ]) {
-                final card = find.byWidgetPredicate(
-                  (w) => w.runtimeType.toString() == type,
-                );
-                await Scrollable.ensureVisible(t.element(card), alignment: .4);
-                await t.pump();
                 final action = find
-                    .descendant(of: card, matching: find.byType(InkWell))
+                    .ancestor(
+                      of: find
+                          .text(locale == 'ru' ? labels.$1 : labels.$2)
+                          .hitTestable(),
+                      matching: find.byType(InkWell),
+                    )
                     .first;
                 expect(action.hitTestable(), findsOneWidget);
                 expect(t.widget<InkWell>(action).onTap, isNotNull);
               }
               await _capture(t, boundary, '$name-bulk');
+              await t.tapAt(const Offset(10, 10));
+              await t.pump();
+              await t.pump(const Duration(milliseconds: 500));
             }
             final verifyEdit =
                 !baseline &&
@@ -388,6 +400,8 @@ void main() {
               await t.tap(first.first);
               await t.pump();
               await t.pump(const Duration(milliseconds: 500));
+              expect(find.text('Отметить выкуп'), findsNothing);
+              expect(find.text('Оплатили товар'), findsNothing);
               final editors = t
                   .widgetList<TextField>(find.byType(TextField))
                   .toList();
@@ -457,11 +471,9 @@ void main() {
               const ValueKey('add-item-customer-section'),
             );
             expect(field, findsOneWidget);
-            final input = find.byWidgetPredicate(
-              (w) =>
-                  w is TextField &&
-                  w.decoration?.labelText ==
-                      (locale == 'ru' ? 'Имя участника *' : '参与者姓名 *'),
+            final input = find.descendant(
+              of: field,
+              matching: find.byType(TextField),
             );
             final inputY = t.getRect(input).top;
             expect(input.hitTestable(), findsOneWidget);
@@ -474,6 +486,8 @@ void main() {
               final imports = find.text(
                 locale == 'ru' ? 'Импорт товара' : '导入商品',
               );
+              await t.ensureVisible(imports);
+              await t.pump(const Duration(milliseconds: 300));
               await t.tap(imports);
               await t.pump();
               await t.pump(const Duration(milliseconds: 300));

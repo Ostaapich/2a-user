@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:flutter/material.dart';
 
 /// Local detail blocks; the page itself retains the application's background.
@@ -20,10 +21,14 @@ class OtcommerceProductSurface extends StatelessWidget {
           width: double.infinity,
           padding: EdgeInsets.all(padding),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.appSurface(Colors.white),
             borderRadius: BorderRadius.circular(elevated ? 22 : 16),
             border: elevated
-                ? Border.all(color: Colors.white.withValues(alpha: .8))
+                ? Border.all(
+                    color: context.appBorder(
+                      Colors.white.withValues(alpha: .8),
+                    ),
+                  )
                 : null,
             boxShadow: elevated
                 ? [

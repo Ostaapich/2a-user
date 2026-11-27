@@ -160,12 +160,13 @@ Future<void> _pump(
 
 void _expectSharedHeaderActionStyle(WidgetTester tester, Finder finder) {
   expect(finder, findsOneWidget);
-  expect(tester.getSize(finder), const Size(46, 44));
+  expect(tester.getSize(finder), const Size(44, 44));
   final material = tester.widget<Material>(
     find.ancestor(of: finder, matching: find.byType(Material)).first,
   );
-  expect(material.color, Colors.white);
-  expect(material.borderRadius, BorderRadius.circular(16));
+  expect(material.color, const Color(0xFFFFFDFA));
+  final shape = material.shape as RoundedRectangleBorder;
+  expect(shape.borderRadius, BorderRadius.circular(12));
 }
 
 void main() {
@@ -177,14 +178,17 @@ void main() {
       size: const Size(390, 1000),
       locale: const Locale('zh'),
     );
-    await tester.tap(find.text('Добавить товар').first);
+    await tester.tap(find.text('添加商品').first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 700));
     expect(find.text('添加商品'), findsWidgets);
     expect(find.text('参与者姓名 *'), findsOneWidget);
-    expect(find.text('新建'), findsOneWidget);
+    expect(find.byTooltip('选择参与者'), findsOneWidget);
     expect(find.text('导入商品'), findsOneWidget);
-    final save = find.widgetWithText(FilledButton, '添加商品');
+    final save = find.descendant(
+      of: find.byKey(const ValueKey('add-item-modal')),
+      matching: find.widgetWithText(FilledButton, '添加商品'),
+    );
     await tester.tap(save);
     await tester.pump();
     expect(find.text('请填写客户和商品'), findsOneWidget);
@@ -198,7 +202,9 @@ void main() {
       locale: const Locale('ru'),
     );
 
-    expect(find.byTooltip('Экспортировать закупку'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('sp-purchase-management')));
+    await tester.pumpAndSettle();
+    expect(find.text('Экспортировать закупку').hitTestable(), findsOneWidget);
     expect(find.text('Закупка июля'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -212,21 +218,10 @@ void main() {
       locale: const Locale('ru'),
     );
 
-    final actionFinders = [
-      find.byKey(const ValueKey('sp-purchase-edit')),
-      find.descendant(
-        of: find.byTooltip('Экспортировать закупку'),
-        matching: find.byType(InkWell),
-      ),
-      find.ancestor(
-        of: find.byIcon(Icons.question_mark_rounded),
-        matching: find.byType(InkWell),
-      ),
-    ];
-
-    for (final finder in actionFinders) {
-      _expectSharedHeaderActionStyle(tester, finder);
-    }
+    _expectSharedHeaderActionStyle(
+      tester,
+      find.byKey(const ValueKey('sp-purchase-management')),
+    );
   });
 
   testWidgets('detail keeps participants and settings inside their own tabs', (
@@ -255,44 +250,50 @@ void main() {
       capabilities: enabledCapabilities,
     );
 
-    expect(find.text('Участники закупки'), findsNothing);
+    expect(find.byKey(const ValueKey('sp-participants-heading')), findsNothing);
     expect(find.text('Параметры расчёта'), findsNothing);
     expect(find.text('Логистика Partner Cargo'), findsNothing);
     expect(find.text('Добавить товар'), findsOneWidget);
     expect(find.text('Закрыть приём'), findsNothing);
-    await tester.tap(find.text('Управление СП'));
+    await tester.tap(find.byKey(const ValueKey('sp-purchase-management')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Закрыть приём'), findsOneWidget);
-    await tester.tap(find.text('Управление СП'));
+    await tester.tapAt(const Offset(10, 18));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.tap(find.text('Участники'));
+    final participants = find.descendant(
+      of: find.byKey(const ValueKey('sp-purchase-section-navigation')),
+      matching: find.text('Участники'),
+    );
+    await tester.ensureVisible(participants);
+    await tester.pump();
+    await tester.tap(participants);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Участники закупки'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('sp-participants-heading')),
+      findsOneWidget,
+    );
     expect(find.text('Добавить товар'), findsNothing);
     expect(find.byTooltip('Добавить товар из каталога'), findsNothing);
-    _expectSharedHeaderActionStyle(
-      tester,
-      find.descendant(
-        of: find.byTooltip('Добавить участника'),
-        matching: find.byType(InkWell),
-      ),
-    );
+    final addParticipant = find.byKey(const ValueKey('sp-add-participant'));
+    expect(addParticipant.hitTestable(), findsOneWidget);
+    expect(tester.getSize(addParticipant).height, 42);
 
     await Scrollable.ensureVisible(tester.element(find.text('Настройки')));
     await tester.tap(find.text('Настройки'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+    final calculation = find.text('Расчёт закупки');
+    final logistics = find.text('Связанные отправления');
+    expect(find.text('Параметры расчёта'), findsNothing);
+    await tester.ensureVisible(calculation);
+    await tester.tap(calculation);
+    await tester.pumpAndSettle();
     expect(find.text('Параметры расчёта'), findsOneWidget);
-    expect(find.text('Логистика Partner Cargo'), findsOneWidget);
-    for (final tooltip in [
-      'Настроить профиль',
-      'Обновить расчёт',
-      'Обновить логистику',
-    ]) {
+    for (final tooltip in ['Настроить профиль', 'Обновить расчёт']) {
       _expectSharedHeaderActionStyle(
         tester,
         find.descendant(
@@ -301,6 +302,19 @@ void main() {
         ),
       );
     }
+    Navigator.of(tester.element(find.text('Параметры расчёта'))).pop();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(logistics);
+    await tester.tap(logistics);
+    await tester.pumpAndSettle();
+    expect(find.text('Логистика Partner Cargo'), findsOneWidget);
+    _expectSharedHeaderActionStyle(
+      tester,
+      find.descendant(
+        of: find.byTooltip('Обновить логистику'),
+        matching: find.byType(InkWell),
+      ),
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -311,7 +325,11 @@ void main() {
       locale: const Locale('zh'),
     );
 
-    expect(find.byTooltip('导出采购'), findsOneWidget);
+    final management = find.byTooltip('采购管理');
+    expect(management, findsOneWidget);
+    await tester.tap(management);
+    await tester.pumpAndSettle();
+    expect(find.text('导出采购').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -330,6 +348,8 @@ void main() {
 
     expect(find.byKey(const ValueKey('add-item-modal')), findsOneWidget);
     expect(find.byKey(const ValueKey('track-import-entry')), findsNothing);
+    await tester.ensureVisible(find.text('Импорт товара'));
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Импорт товара'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -363,6 +383,8 @@ void main() {
     await tester.tap(find.text('Добавить товар').first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
+    await tester.ensureVisible(find.text('Импорт товара'));
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('Импорт товара'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -444,12 +466,12 @@ void main() {
     );
     expect(find.text('Контакты участника'), findsOneWidget);
 
-    final formList = find.byKey(const ValueKey('add-item-form-list'));
-    await tester.drag(formList, const Offset(0, -150));
-    await tester.pump();
-    await tester.tap(
-      find.byKey(const ValueKey('add-item-existing-customer-mode')),
+    final chooseParticipant = find.byKey(
+      const ValueKey('add-item-existing-customer-mode'),
     );
+    await tester.ensureVisible(chooseParticipant);
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(chooseParticipant);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
     expect(
@@ -484,7 +506,12 @@ void main() {
     );
     expect(find.text('Участник теста'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('add-item-new-customer-mode')));
+    final newParticipant = find.byKey(
+      const ValueKey('add-item-new-customer-mode'),
+    );
+    await tester.ensureVisible(newParticipant);
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(newParticipant);
     await tester.pump();
     final contactsSection = find.byKey(
       const ValueKey('add-item-customer-contacts'),
@@ -500,8 +527,8 @@ void main() {
           .crossFadeState,
       CrossFadeState.showFirst,
     );
-    await tester.drag(formList, const Offset(0, -280));
-    await tester.pump();
+    await tester.ensureVisible(find.text('Контакты участника'));
+    await tester.pump(const Duration(milliseconds: 250));
     await tester.tap(find.text('Контакты участника'));
     await tester.pump(const Duration(milliseconds: 220));
     expect(
@@ -516,28 +543,18 @@ void main() {
       CrossFadeState.showSecond,
     );
 
-    await tester.drag(formList, const Offset(0, -520));
-    await tester.pump();
-    expect(
-      find.byKey(const ValueKey('add-item-product-section')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('add-item-product-section')),
-        matching: find.byKey(const ValueKey('add-item-details-section')),
-      ),
-      findsOneWidget,
-    );
-    await tester.drag(formList, const Offset(0, -520));
-    await tester.pump();
-    expect(
-      find.byKey(const ValueKey('add-item-prices-section')),
-      findsOneWidget,
-    );
-    await tester.drag(formList, const Offset(0, -520));
-    await tester.pump();
-    expect(find.text('Можно заполнить позже'), findsOneWidget);
+    final characteristics = find.text('Характеристики');
+    await tester.ensureVisible(characteristics);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(characteristics.hitTestable(), findsOneWidget);
+    final prices = find.byKey(const ValueKey('add-item-prices-section'));
+    await tester.ensureVisible(prices);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('Цена участнику, ¥').hitTestable(), findsOneWidget);
+    final deliveryHint = find.text('Можно заполнить позже');
+    await tester.ensureVisible(deliveryHint);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(deliveryHint.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

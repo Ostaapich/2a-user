@@ -66,6 +66,7 @@ class _Api implements ApiClient {
   final queries = <Map<String, dynamic>>[];
   bool fail = false;
   String? failReason;
+  bool submissionInHistory = false;
   String orderStatus = 'awaiting_payment';
   Completer<Map<String, dynamic>>? pendingFirst;
   @override
@@ -129,7 +130,11 @@ class _Api implements ApiClient {
       );
     }
     final Map<String, dynamic> body;
-    if (path.endsWith('/orders')) {
+    if (path.endsWith('/orders/submission')) {
+      body = {
+        'order': submissionInHistory ? {'id': 7} : null,
+      };
+    } else if (path.endsWith('/orders')) {
       body = pendingFirst != null && queryParameters?['clientCodeId'] == 1
           ? await pendingFirst!.future
           : {
@@ -204,6 +209,59 @@ void main() {
       expect(transport.calls.last['quoteToken'], 'quote');
       expect(transport.calls.last['idempotencyKey'], key);
       expect(preferences.getKeys(), isEmpty);
+    },
+  );
+  test(
+    'a restarted client checks the lost response without resubmitting',
+    () async {
+      final transport = _Api()..fail = true;
+      await expectLater(
+        OtcommerceOrdersApi(transport).submit(
+          owner: 'site:1',
+          codeId: 1,
+          quoteToken: 'quote',
+          cartRevision: [
+            {'id': 'a', 'revision': 1, 'quantity': 2},
+          ],
+        ),
+        throwsA(isA<DioException>()),
+      );
+      final restarted = OtcommerceOrdersApi(transport);
+      final other = await restarted.checkPending(
+        owner: 'site:2',
+        codeId: 1,
+        isCurrent: () => true,
+      );
+      expect(other.confirmed, isEmpty);
+      expect(transport.queries, isEmpty);
+
+      final waiting = await restarted.checkPending(
+        owner: 'site:1',
+        codeId: 1,
+        isCurrent: () => true,
+      );
+      expect(waiting.pending, isTrue);
+      expect(waiting.confirmed, isEmpty);
+      transport.submissionInHistory = true;
+      final recovered = await restarted.checkPending(
+        owner: 'site:1',
+        codeId: 1,
+        isCurrent: () => true,
+      );
+      expect(recovered.pending, isFalse);
+      expect(recovered.confirmed.values, [7]);
+      expect(transport.calls, hasLength(1));
+      expect(
+        transport.queries.last['idempotencyKey'],
+        transport.calls.single['idempotencyKey'],
+      );
+      await restarted.acknowledgePending(recovered.confirmed.keys.single);
+      final acknowledged = await restarted.checkPending(
+        owner: 'site:1',
+        codeId: 1,
+        isCurrent: () => true,
+      );
+      expect(acknowledged.confirmed, isEmpty);
     },
   );
   test(

@@ -34,6 +34,7 @@ class _Payment extends PaymentChatController {
     String content, {
     Map<String, dynamic>? metadata,
     List<int>? attachmentIds,
+    int? replyToMessageId,
   }) async {
     sent.add(content);
     return true;

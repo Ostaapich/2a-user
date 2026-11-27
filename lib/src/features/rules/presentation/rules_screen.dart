@@ -2,17 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../training/presentation/training_target.dart';
-import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_search_field.dart';
-import '../../../core/ui/app_layout.dart';
-import '../../../core/ui/scroll_to_top_button.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/tutorial_card.dart';
-import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
+import '../../help/presentation/help_ui.dart';
+import '../../profile/presentation/cargo_profile_ui.dart';
+import '../../training/presentation/training_target.dart';
 import '../data/rules_provider.dart';
 import '../domain/rule_item.dart';
-import 'rules_ui.dart';
 
 class RulesScreen extends ConsumerStatefulWidget {
   const RulesScreen({super.key});
@@ -22,314 +20,172 @@ class RulesScreen extends ConsumerStatefulWidget {
 }
 
 class _RulesScreenState extends ConsumerState<RulesScreen> {
-  final ScrollController _scrollController = ScrollController();
-  String _query = "";
-  final _searchController = TextEditingController();
-  final GlobalKey _rulesListKey = GlobalKey();
-  final GlobalKey _firstRuleKey = GlobalKey();
-
-  @override
-  Widget build(BuildContext context) {
-    final asyncItems = ref.watch(rulesListProvider);
-    final topPad = AppLayout.topBarTotalHeight(context);
-    final bottomPad = AppLayout.bottomScrollPadding(context);
-    final horizontalPad = AppLayout.horizontalMargin(context);
-
-    Future<void> onRefresh() async {
-      ref.invalidate(rulesListProvider);
-      await ref.read(rulesListProvider.future);
-    }
-
-    Widget buildFrame({required List<Widget> children}) {
-      return Stack(
-        children: [
-          RefreshIndicator(
-            onRefresh: onRefresh,
-            color: context.brandPrimary,
-            child: ListView(
-              controller: _scrollController,
-              key: _rulesListKey,
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(
-                horizontalPad,
-                topPad * 0.7 + 16,
-                horizontalPad,
-                bottomPad + 16,
-              ),
-              children: children,
-            ),
-          ),
-          ScrollToTopButton(controller: _scrollController),
-        ],
-      );
-    }
-
-    List<Widget> baseHeader() {
-      return [
-        RulesPageHeader(
-          title: tr(context, ru: 'Правила', zh: '规则'),
-        ),
-        const SizedBox(height: 12),
-        RulesHeroCard(
-          icon: Icons.verified_user_rounded,
-          title: tr(context, ru: 'Правила оказания услуг', zh: '服务规则'),
-          subtitle: tr(
-            context,
-            ru: 'Актуальные условия работы, доставки, хранения и ответственности сторон.',
-            zh: '服务、配送、仓储和双方责任的最新规则。',
-          ),
-        ),
-        const SizedBox(height: 14),
-      ];
-    }
-
-    return asyncItems.when(
-      loading: () => buildFrame(
-        children: [
-          ...baseHeader(),
-          RulesStateCard(
-            icon: Icons.rule_rounded,
-            title: tr(context, ru: 'Загружаем правила', zh: '正在加载规则'),
-            message: tr(
-              context,
-              ru: 'Получаем актуальные условия оказания услуг.',
-              zh: '正在获取最新服务规则。',
-            ),
-            isLoading: true,
-          ),
-        ],
-      ),
-      error: (e, _) {
-        final errorInfo = ErrorUtils.getErrorInfo(e);
-        return buildFrame(
-          children: [
-            ...baseHeader(),
-            RulesStateCard(
-              icon: errorInfo.icon,
-              title: errorInfo.title,
-              message: errorInfo.message,
-              isError: true,
-            ),
-          ],
-        );
-      },
-      data: (items) {
-        if (items.isEmpty) {
-          return buildFrame(
-            children: [
-              ...baseHeader(),
-              RulesStateCard(
-                icon: Icons.rule_folder_outlined,
-                title: tr(context, ru: 'Правила не найдены', zh: '未找到规则'),
-                message: tr(
-                  context,
-                  ru: 'Здесь появятся актуальные условия работы и доставки.',
-                  zh: '这里将显示最新服务和配送规则。',
-                ),
-              ),
-            ],
-          );
-        }
-        return TutorialScreenWrapper(
-          screenKey: 'rules',
-          steps: [
-            TutorialStep(
-              icon: Icons.rule_rounded,
-              title: 'Правила оказания услуг',
-              description:
-                  'Здесь собраны все условия работы с нами: ограничения, ответственность и порядок доставки.',
-              targetKey: _rulesListKey,
-            ),
-            TutorialStep(
-              icon: Icons.open_in_new_rounded,
-              title: 'Читать правило',
-              description:
-                  'Нажмите на карточку, чтобы открыть полный текст правила.',
-              targetKey: _firstRuleKey,
-            ),
-          ],
-          child: buildFrame(
-            children: [
-              ...baseHeader(),
-              AppSearchField(
-                controller: _searchController,
-                hintText: tr(context, ru: 'Поиск по правилам', zh: '搜索规则'),
-                onChanged: (value) =>
-                    setState(() => _query = value.trim().toLowerCase()),
-              ),
-              const SizedBox(height: 12),
-              _RuleCardsGrid(
-                items: items
-                    .where(
-                      (item) => '${item.title} ${item.content}'
-                          .toLowerCase()
-                          .contains(_query),
-                    )
-                    .toList(),
-                firstItemKey: _firstRuleKey,
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+  final _scroll = ScrollController();
+  final _search = TextEditingController();
+  final _listKey = GlobalKey();
+  final _firstRuleKey = GlobalKey();
+  String _query = '';
 
   @override
   void dispose() {
-    _searchController.dispose();
-    _scrollController.dispose();
+    _scroll.dispose();
+    _search.dispose();
     super.dispose();
   }
-}
 
-class _RuleCardsGrid extends StatelessWidget {
-  final List<RuleItem> items;
-  final GlobalKey firstItemKey;
-
-  const _RuleCardsGrid({required this.items, required this.firstItemKey});
+  String _normalize(String text) =>
+      text.trim().toLowerCase().replaceAll('ё', 'е');
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 900
-            ? 3
-            : constraints.maxWidth >= 520
-            ? 2
-            : 1;
-        final spacing = columns >= 3 ? 14.0 : 12.0;
-        final tileWidth = columns == 1
-            ? constraints.maxWidth
-            : (constraints.maxWidth - spacing * (columns - 1)) / columns;
-
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: [
-            for (var i = 0; i < items.length; i++)
-              SizedBox(
-                width: tileWidth,
-                child: i == 0
-                    ? KeyedSubtree(
-                        key: firstItemKey,
-                        child: _RuleCard(item: items[i], trainingTarget: true),
-                      )
-                    : _RuleCard(item: items[i]),
-              ),
-          ],
-        );
+    final design = CargoDesign(context);
+    final rules = ref.watch(rulesListProvider);
+    final items = rules.value;
+    final matches = items == null
+        ? <(int, RuleItem)>[]
+        : items.indexed
+              .where(
+                (entry) => _normalize(
+                  '${entry.$2.title} ${entry.$2.content}',
+                ).contains(_query),
+              )
+              .toList();
+    final noResults = _query.isNotEmpty && matches.isEmpty;
+    final body = HelpPageList(
+      controller: _scroll,
+      listKey: _listKey,
+      onRefresh: () async {
+        ref.invalidate(rulesListProvider);
+        await ref.read(rulesListProvider.future);
       },
-    );
-  }
-}
-
-class _RuleCard extends StatelessWidget {
-  final RuleItem item;
-  const _RuleCard({required this.item, this.trainingTarget = false});
-  final bool trainingTarget;
-
-  @override
-  Widget build(BuildContext context) {
-    final orderLabel = item.order > 0 ? item.order.toString() : '•';
-    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
-
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(24),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(24),
-        onTap: () => context.push('/rules/${item.slug}'),
-        child: Container(
-          decoration: RulesUi.cardDecoration(),
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (!largeText)
-                Container(
-                  width: 54,
-                  height: 54,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        context.brandPrimary,
-                        context.brandPrimary.withValues(alpha: 0.78),
-                      ],
+      children: [
+        HelpPageHeader(tr(context, ru: 'Правила', zh: '规则')),
+        if (items == null) ...[
+          const SizedBox(height: 17),
+          if (rules.hasError)
+            HelpStateCard(
+              title: tr(
+                context,
+                ru: 'Не удалось загрузить правила',
+                zh: '无法加载规则',
+              ),
+              message: tr(
+                context,
+                ru: 'Проверьте интернет и попробуйте ещё раз.',
+                zh: '请检查网络后重试。',
+              ),
+              onRetry: () => ref.invalidate(rulesListProvider),
+            )
+          else
+            HelpStateCard(
+              title: tr(context, ru: 'Загружаем правила', zh: '正在加载规则'),
+              loading: true,
+            ),
+        ] else ...[
+          SizedBox(height: noResults ? 17 : 13),
+          AppSearchField(
+            cargo: true,
+            radius: 11,
+            cargoIcon: 'helpSearch',
+            cargoClearIcon: 'helpSearchClose',
+            prefixWidth: 38,
+            controller: _search,
+            hintText: tr(context, ru: 'Поиск по правилам', zh: '搜索规则'),
+            onChanged: (value) => setState(() => _query = _normalize(value)),
+          ),
+          SizedBox(height: noResults ? 17 : 13),
+          if (matches.isEmpty)
+            HelpStateCard(
+              icon: 'helpSearch',
+              title: _query.isEmpty
+                  ? tr(context, ru: 'Правила не найдены', zh: '未找到规则')
+                  : tr(context, ru: 'Ничего не найдено', zh: '没有找到结果'),
+              message: _query.isEmpty
+                  ? tr(
+                      context,
+                      ru: 'Здесь появятся актуальные условия работы и доставки.',
+                      zh: '这里将显示最新服务和配送规则。',
+                    )
+                  : tr(
+                      context,
+                      ru: 'Попробуйте другой запрос.',
+                      zh: '请尝试其他关键词。',
                     ),
-                    borderRadius: BorderRadius.circular(19),
-                    boxShadow: [
-                      BoxShadow(
-                        color: context.brandPrimary.withValues(alpha: 0.18),
-                        blurRadius: 18,
-                        spreadRadius: -10,
-                        offset: const Offset(0, 10),
-                      ),
-                    ],
-                  ),
-                  child: Center(
-                    child: Text(
-                      orderLabel,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontFamily: 'Gilroy',
-                        fontWeight: FontWeight.w900,
-                        fontSize: 20,
-                        height: 1,
-                      ),
-                    ),
-                  ),
+            )
+          else ...[
+            if (_query.isNotEmpty) ...[
+              Text(
+                tr(
+                  context,
+                  ru: _matchesLabel(matches.length),
+                  zh: '找到 ${matches.length} 条规则',
                 ),
-              if (!largeText) const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TrainingTarget(
-                      id: trainingTarget
-                          ? 'rules.open'
-                          : 'rules.open.${item.slug}',
-                      child: Text(
-                        largeText ? '$orderLabel. ${item.title}' : item.title,
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
-                          fontFamily: 'Gilroy',
-                          fontWeight: FontWeight.w900,
-                          fontSize: 17,
-                          height: 21 / 17,
-                          letterSpacing: -0.1,
-                        ),
-                      ),
-                    ),
-                    if (item.excerpt.trim().isNotEmpty) ...[
-                      const SizedBox(height: 7),
-                      Text(
-                        item.excerpt,
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
-                          fontFamily: 'Gilroy',
-                          fontSize: 13.5,
-                          height: 18 / 13.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ],
+                style: design.text(
+                  13,
+                  FontWeight.w700,
+                  color: design.secondary,
+                  lineHeight: 18,
                 ),
               ),
-              const SizedBox(width: 8),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: AppColors.textSecondary,
+              const SizedBox(height: 13),
+            ],
+            for (final (index, (originalIndex, item)) in matches.indexed) ...[
+              if (index > 0) const CargoProfileDivider(),
+              TrainingTarget(
+                key: index == 0 ? _firstRuleKey : null,
+                id: index == 0 ? 'rules.open' : 'rules.open.${item.slug}',
+                child: HelpLinkRow(
+                  title: item.title,
+                  titleSize: 15,
+                  subtitle: item.excerpt.isEmpty ? null : item.excerpt,
+                  leading: SizedBox(
+                    width: 30,
+                    child: Text(
+                      (item.order > 0 ? item.order : originalIndex + 1)
+                          .toString()
+                          .padLeft(2, '0'),
+                      style: design.text(
+                        13,
+                        FontWeight.w800,
+                        lineHeight: 17,
+                        color: design.secondary,
+                      ),
+                    ),
+                  ),
+                  onTap: () => context.push('/rules/${item.slug}'),
+                ),
               ),
             ],
-          ),
-        ),
-      ),
+          ],
+        ],
+      ],
     );
+    return TutorialScreenWrapper(
+      screenKey: 'rules',
+      steps: [
+        TutorialStep(
+          icon: Icons.rule_rounded,
+          title: 'Правила оказания услуг',
+          description: 'Здесь собраны условия работы и доставки.',
+          targetKey: _listKey,
+        ),
+        TutorialStep(
+          icon: Icons.open_in_new_rounded,
+          title: 'Читать правило',
+          description: 'Нажмите на пункт, чтобы открыть полный текст.',
+          targetKey: _firstRuleKey,
+        ),
+      ],
+      child: body,
+    );
+  }
+
+  String _matchesLabel(int count) {
+    if (count % 100 >= 11 && count % 100 <= 14) return 'Найдено $count пунктов';
+    return switch (count % 10) {
+      1 => 'Найден $count пункт',
+      2 || 3 || 4 => 'Найдено $count пункта',
+      _ => 'Найдено $count пунктов',
+    };
   }
 }

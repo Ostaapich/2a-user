@@ -12,6 +12,7 @@ import '../../../helpers/mock_data.dart';
 class _ChatApi extends ApiClient {
   Completer<Map<String, dynamic>>? history;
   final poll = Completer<Map<String, dynamic>>();
+  final edit = Completer<ChatMessage>();
   int polls = 0;
   bool legacy = false;
   final queries = <Map<String, dynamic>>[];
@@ -52,6 +53,45 @@ class _ChatApi extends ApiClient {
       data: data as T,
     );
   }
+
+  @override
+  Future<Response<T>> patch<T>(
+    String path, {
+    dynamic data,
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+  }) async {
+    final message = await edit.future;
+    return Response<T>(
+      requestOptions: RequestOptions(path: path),
+      statusCode: 200,
+      data: {'message': message.toJson()} as T,
+    );
+  }
+}
+
+class _ChatSocket extends WebSocketService {
+  _ChatSocket() : super(serverUrl: 'http://127.0.0.1:1');
+
+  final readEvents = StreamController<Map<String, dynamic>>.broadcast(
+    sync: true,
+  );
+  final editEvents = StreamController<Map<String, dynamic>>.broadcast(
+    sync: true,
+  );
+
+  @override
+  Stream<Map<String, dynamic>> get messagesRead => readEvents.stream;
+
+  @override
+  Stream<Map<String, dynamic>> get messageEdited => editEvents.stream;
+
+  @override
+  void dispose() {
+    unawaited(readEvents.close());
+    unawaited(editEvents.close());
+    super.dispose();
+  }
 }
 
 void main() {
@@ -60,7 +100,7 @@ void main() {
     group(payment ? 'payment chat recovery' : 'support chat recovery', () {
       late _ChatApi api;
       late ProviderContainer container;
-      late WebSocketService socket;
+      late _ChatSocket socket;
       late dynamic controller;
       var disposed = false;
       dynamic currentState() => payment
@@ -69,7 +109,7 @@ void main() {
       setUp(() {
         disposed = false;
         api = _ChatApi();
-        socket = WebSocketService(serverUrl: 'http://127.0.0.1:1');
+        socket = _ChatSocket();
         container = ProviderContainer(
           overrides: [
             apiClientProvider.overrideWithValue(api),
@@ -117,6 +157,68 @@ void main() {
           expect(api.queries.last, {'limit': 50, 'beforeMessageId': 3});
         },
       );
+
+      test('reconnect applies missed edits and deletions', () async {
+        await controller.loadConversation();
+        final refresh = controller.refreshVisibleHistory() as Future<void>;
+        final data = api.payload([4, 5]);
+        final rows = data['messages'] as List<Map<String, dynamic>>;
+        rows.first = {...rows.first, 'content': 'Updated', 'isEdited': true};
+        api.poll.complete(data);
+        await refresh;
+        final messages = currentState().messages as List<ChatMessage>;
+        expect(messages.map((message) => message.id), [4, 5]);
+        expect(messages.first.content, 'Updated');
+        expect(messages.first.isEdited, isTrue);
+        expect(currentState().lastMessageId, 5);
+      });
+
+      test(
+        'late edit response preserves a newly received read receipt',
+        () async {
+          await controller.loadConversation();
+          final before = (currentState().messages as List<ChatMessage>).first;
+          expect(before.isRead, isFalse);
+          final save = controller.editMessage(before, 'Edited') as Future<bool>;
+          socket.readEvents.add({'conversationId': 1, 'readBy': 'support'});
+          expect(
+            (currentState().messages as List<ChatMessage>).first.isRead,
+            isTrue,
+          );
+          api.edit.complete(before.copyWith(content: 'Edited', isEdited: true));
+          expect(await save, isTrue);
+          final after = (currentState().messages as List<ChatMessage>).first;
+          expect(after.content, 'Edited');
+          expect(after.isRead, isTrue);
+        },
+      );
+
+      test('edit event preserves a newly received read receipt', () async {
+        await controller.loadConversation();
+        final before = (currentState().messages as List<ChatMessage>).first;
+        socket.readEvents.add({'conversationId': 1, 'readBy': 'support'});
+        socket.editEvents.add(
+          before
+              .copyWith(content: 'Edited on another device', isEdited: true)
+              .toJson(),
+        );
+        final after = (currentState().messages as List<ChatMessage>).first;
+        expect(after.content, 'Edited on another device');
+        expect(after.isRead, isTrue);
+      });
+
+      test('reconnect keeps history when the network fails', () async {
+        await controller.loadConversation();
+        final refresh = controller.refreshVisibleHistory() as Future<void>;
+        api.poll.completeError(
+          DioException.connectionError(
+            requestOptions: RequestOptions(path: '/client/chat'),
+            reason: 'offline',
+          ),
+        );
+        await refresh;
+        expect((currentState().messages as List).map((m) => m.id), [3, 4]);
+      });
 
       test('legacy backend full-history response remains readable', () async {
         api.legacy = true;

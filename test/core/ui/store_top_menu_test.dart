@@ -428,6 +428,15 @@ void main() {
       await tester.tap(action('Корзина'));
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/shop/basket');
+      final procurement = find.text('Список выкупа');
+      await tester.ensureVisible(procurement);
+      await tester.tap(procurement);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/shop/cart');
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(router.state.uri.path, '/shop/basket');
+
       await tester.tap(find.byKey(const ValueKey('store-section-back')));
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/shop/favorites');
@@ -458,7 +467,9 @@ void main() {
       expect(router.state.uri.path, '/shop/product/123');
       await tester.tap(action('Чат поддержки'));
       await tester.pumpAndSettle();
-      expect(find.byType(AppFloatingTopBar), findsNothing);
+      final supportTopBar = find.byType(AppFloatingTopBar);
+      expect(supportTopBar, findsOneWidget);
+      expect(tester.widget<AppFloatingTopBar>(supportTopBar).cargo, isTrue);
       expect(
         tester
             .widget<OtcommerceStoreNavButton>(

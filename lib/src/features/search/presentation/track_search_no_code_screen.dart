@@ -1,6 +1,7 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide SearchController;
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,314 +10,193 @@ import 'package:intl/intl.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.dart';
 
 import '../../training/presentation/training_target.dart';
-import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/app_cached_media_image.dart';
 import '../../../core/ui/app_search_field.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../../core/ui/app_layout.dart';
-import '../../../core/ui/help_dialog.dart';
 import '../../../core/ui/scroll_to_top_button.dart';
 import '../../../core/utils/error_utils.dart';
 import '../../auth/data/auth_provider.dart';
 import '../../clients/application/client_codes_controller.dart';
 import '../../photos/presentation/photo_viewer_screen.dart';
 import '../domain/search_result.dart';
+import '../data/fake_search_repository.dart' show TrackBindingRequestErrorCode;
 import 'search_controller.dart';
-
-const _searchTextColor = Color(0xFF2F2F2F);
-
-BoxDecoration _searchCardDecoration({Color color = Colors.white}) {
-  return BoxDecoration(
-    color: color,
-    borderRadius: BorderRadius.circular(24),
-    border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-    boxShadow: [
-      BoxShadow(
-        color: Colors.black.withValues(alpha: 0.05),
-        blurRadius: 24,
-        spreadRadius: -14,
-        offset: const Offset(0, 14),
-      ),
-    ],
-  );
-}
-
-BoxDecoration _searchSoftDecoration() {
-  return BoxDecoration(
-    color: const Color(0xFFF8FAFC),
-    borderRadius: BorderRadius.circular(18),
-    border: Border.all(color: Colors.black.withValues(alpha: 0.025)),
-  );
-}
-
-Color? _parseSearchColor(String? colorStr) {
-  if (colorStr == null || colorStr.isEmpty) return null;
-  final buffer = StringBuffer();
-  if (colorStr.length == 6 || colorStr.length == 7) buffer.write('ff');
-  buffer.write(colorStr.replaceFirst('#', ''));
-  final value = int.tryParse(buffer.toString(), radix: 16);
-  return value == null ? null : Color(value);
-}
-
-void _showStyledSnackBar(
-  BuildContext context,
-  String message, {
-  bool isError = false,
-}) {
-  AppToast.showFromSnackBar(
-    context,
-    SnackBar(
-      content: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: AppToast.hide,
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(
-                isError
-                    ? Icons.error_outline_rounded
-                    : Icons.check_circle_outline_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                message,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontFamily: 'Gilroy',
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: isError ? const Color(0xFFE53935) : context.brandPrimary,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      margin: EdgeInsets.fromLTRB(
-        16,
-        0,
-        16,
-        AppLayout.bottomBarObstruction(context) + 12,
-      ),
-      duration: const Duration(seconds: 3),
-    ),
-  );
-}
 
 class _SearchPageHeader extends StatelessWidget {
   const _SearchPageHeader();
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     return Row(
       children: [
-        Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          child: InkWell(
-            onTap: () {
-              if (context.canPop()) {
-                context.pop();
-              } else {
-                context.go('/');
-              }
-            },
-            borderRadius: BorderRadius.circular(16),
-            child: Container(
-              width: 46,
-              height: 44,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: Colors.black.withValues(alpha: 0.035),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 18,
-                    spreadRadius: -12,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.arrow_back_ios_new_rounded,
-                size: 18,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
+        _SearchIconButton(
+          icon: 'noCodeBack',
+          label: tr(context, ru: 'Назад', zh: '返回'),
+          onTap: () => context.canPop() ? context.pop() : context.go('/'),
         ),
-        const SizedBox(width: 12),
-        const Expanded(
+        const SizedBox(width: 11),
+        Expanded(
           child: Text(
-            'Товары без кода',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontFamily: 'Gilroy',
-              fontSize: 26,
-              height: 1.05,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.35,
-            ),
+            tr(context, ru: 'Товары без кода', zh: '无客户代码的货物'),
+            style: design.text(22, FontWeight.w800, lineHeight: 28),
           ),
         ),
-        const SizedBox(width: 12),
-        _SearchHelpButton(),
+        const SizedBox(width: 8),
+        _SearchIconButton(
+          icon: 'noCodeHelp',
+          label: tr(context, ru: 'Как найти свою посылку', zh: '如何找到我的包裹'),
+          onTap: () => showBlurredModalBottomSheet<void>(
+            context: context,
+            useRootNavigator: true,
+            isScrollControlled: true,
+            backgroundColor: CargoDesign(context).surface,
+            barrierColor: const Color(0x7814110F),
+            backdropBlurSigma: 0,
+            mobileBorderRadius: const BorderRadius.vertical(
+              top: Radius.circular(26),
+            ),
+            builder: (_) => const _NoCodeHelpSheet(),
+          ),
+        ),
       ],
     );
   }
 }
 
-class _SearchHelpButton extends StatelessWidget {
-  const _SearchHelpButton();
+class _SearchIconButton extends StatelessWidget {
+  const _SearchIconButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+  final String icon;
+  final String label;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: () => showHelpDialog(
-          context,
-          title: 'Как найти свой товар',
-          content: const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Здесь собраны товары, которые склад пока не привязал ни к одному коду клиента.',
-              ),
-              SizedBox(height: 8),
-              Text(
-                '1) Сверьте трек-номер и фотографии с логистикой в вашем приложении.',
-              ),
-              SizedBox(height: 8),
-              Text(
-                '2) При необходимости используйте поиск: введите минимум 3 символа.',
-              ),
-              SizedBox(height: 8),
-              Text(
-                '3) Если нашли свой товар, запросите привязку и приложите подтверждение логистики.',
-              ),
-            ],
-          ),
-        ),
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          width: 46,
-          height: 44,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 18,
-                spreadRadius: -12,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: Icon(
-            Icons.help_outline_rounded,
-            size: 21,
-            color: context.brandPrimary,
-          ),
+    final design = CargoDesign(context);
+    return Tooltip(
+      message: label,
+      child: SizedBox.square(
+        dimension: 44,
+        child: OutlinedButton(
+          onPressed: onTap,
+          style: design
+              .outline(radius: 14)
+              .copyWith(padding: const WidgetStatePropertyAll(EdgeInsets.zero)),
+          child: CargoIcon(icon, width: 22, color: design.ink),
         ),
       ),
     );
   }
 }
 
-class _SearchHeroCard extends StatelessWidget {
-  const _SearchHeroCard();
+class _NoCodeHelpSheet extends StatelessWidget {
+  const _NoCodeHelpSheet();
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        gradient: context.brandGradient,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: context.brandPrimary.withValues(alpha: 0.22),
-            blurRadius: 28,
-            spreadRadius: -12,
-            offset: const Offset(0, 16),
-          ),
-        ],
+    final design = CargoDesign(context);
+    final steps = [
+      tr(
+        context,
+        ru: 'Введите трек-номер или его часть. Достаточно 3 символов.',
+        zh: '输入完整或部分运单号，至少 3 个字符。',
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Stack(
+      tr(
+        context,
+        ru: 'Сверьте фото посылки с данными заказа.',
+        zh: '将包裹照片与订单信息核对。',
+      ),
+      tr(
+        context,
+        ru: 'Запросите привязку и приложите подтверждение.',
+        zh: '提交关联申请并附上证明。',
+      ),
+    ];
+    return ColoredBox(
+      color: design.surface,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          0,
+          16,
+          math.max(24, MediaQuery.paddingOf(context).bottom),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Positioned.fill(child: _SearchHeaderGlowBackdrop()),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Container(
-                    width: 58,
-                    height: 58,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.22),
+            const CargoSheetHandle(bottom: 15),
+            Text(
+              tr(context, ru: 'Как найти свою посылку', zh: '如何找到我的包裹'),
+              style: design.text(24, FontWeight.w800, lineHeight: 30),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              tr(
+                context,
+                ru: 'Здесь собраны посылки, которые склад принял без кода клиента.',
+                zh: '这里展示仓库收到的无客户代码包裹。',
+              ),
+              style: design.text(
+                15,
+                FontWeight.w600,
+                color: design.secondary,
+                lineHeight: 20,
+              ),
+            ),
+            const SizedBox(height: 15),
+            for (final (index, step) in steps.indexed)
+              Padding(
+                padding: EdgeInsets.only(top: index == 0 ? 0 : 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: design.muted,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Text(
+                        '${index + 1}',
+                        style: design.text(14, FontWeight.w800, lineHeight: 18),
                       ),
                     ),
-                    child: const Icon(
-                      Icons.manage_search_rounded,
-                      color: Colors.white,
-                      size: 31,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Товары без кода клиента',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontFamily: 'Gilroy',
-                            fontSize: 22,
-                            height: 1.04,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -0.25,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          step,
+                          style: design.text(
+                            15,
+                            FontWeight.w600,
+                            lineHeight: 20,
                           ),
                         ),
-                        SizedBox(height: 7),
-                        Text(
-                          'Проверяйте трек-номер и фотографии: товар в каталоге не обязательно принадлежит вам.',
-                          style: TextStyle(
-                            color: Color(0xE6FFFFFF),
-                            fontFamily: 'Gilroy',
-                            fontSize: 13,
-                            height: 1.2,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+            const SizedBox(height: 15),
+            OutlinedButton(
+              style: design
+                  .outline(radius: 13, height: 48)
+                  .copyWith(
+                    textStyle: WidgetStatePropertyAll(
+                      design.text(15, FontWeight.w800, lineHeight: 19),
+                    ),
+                  ),
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(tr(context, ru: 'Понятно', zh: '明白了')),
             ),
           ],
         ),
@@ -325,105 +205,6 @@ class _SearchHeroCard extends StatelessWidget {
   }
 }
 
-class _SearchHeaderGlowBackdrop extends StatefulWidget {
-  const _SearchHeaderGlowBackdrop();
-
-  @override
-  State<_SearchHeaderGlowBackdrop> createState() =>
-      _SearchHeaderGlowBackdropState();
-}
-
-class _SearchHeaderGlowBackdropState extends State<_SearchHeaderGlowBackdrop>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 5600),
-    )..repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: RepaintBoundary(
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, child) {
-            final wave = Curves.easeInOutCubic.transform(_controller.value);
-            final shift = (wave * 2) - 1;
-
-            return Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned(
-                  right: -62,
-                  top: -58,
-                  child: Transform.translate(
-                    offset: Offset(-10 * shift, 6 * shift),
-                    child: _SearchGlowCircle(
-                      size: 154,
-                      color: Colors.white.withValues(alpha: 0.13),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: 22,
-                  bottom: -68,
-                  child: Transform.translate(
-                    offset: Offset(9 * shift, -7 * shift),
-                    child: _SearchGlowCircle(
-                      size: 152,
-                      color: Colors.white.withValues(alpha: 0.08),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: -14,
-                  bottom: 16,
-                  child: Transform.translate(
-                    offset: Offset(5 * shift, -4 * shift),
-                    child: _SearchGlowCircle(
-                      size: 82,
-                      color: Colors.white.withValues(alpha: 0.08),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _SearchGlowCircle extends StatelessWidget {
-  final double size;
-  final Color color;
-
-  const _SearchGlowCircle({required this.size, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-    );
-  }
-}
-
-/// Каталог товаров без кода клиента (NOCODE) с фотоотчётами склада.
 class TrackSearchNoCodeScreen extends ConsumerStatefulWidget {
   const TrackSearchNoCodeScreen({super.key, this.initialQuery});
 
@@ -440,6 +221,7 @@ class _TrackSearchNoCodeScreenState
   final _focusNode = FocusNode();
   final _scrollController = ScrollController();
   String? _validationMessage;
+  String _submittedQuery = '';
 
   @override
   void initState() {
@@ -477,18 +259,24 @@ class _TrackSearchNoCodeScreenState
     final query = _ctrl.text.trim();
     if (query.isNotEmpty && query.length < 3) {
       setState(
-        () => _validationMessage = 'Введите минимум 3 символа трек-номера.',
+        () => _validationMessage = tr(
+          context,
+          ru: 'Введите минимум 3 символа трек-номера.',
+          zh: '请输入至少 3 个运单号字符。',
+        ),
       );
       return;
     }
-    setState(() => _validationMessage = null);
+    setState(() {
+      _validationMessage = null;
+      _submittedQuery = query;
+    });
     ref.read(searchControllerProvider.notifier).search(query);
   }
 
   void _clearSearch() {
     _ctrl.clear();
-    setState(() => _validationMessage = null);
-    ref.read(searchControllerProvider.notifier).search('');
+    _run();
   }
 
   void _onScroll() {
@@ -503,112 +291,113 @@ class _TrackSearchNoCodeScreenState
   Widget build(BuildContext context) {
     final activeClientCode = ref.watch(activeClientCodeProvider);
     final results = ref.watch(searchControllerProvider);
-    final topPad = AppLayout.topBarTotalHeight(context);
+    final design = CargoDesign(context);
+    final topPad = AppLayout.useSideNavigation(context)
+        ? 16.0
+        : AppLayout.topBarTotalHeight(context) - 4;
     final bottomPad = AppLayout.bottomScrollPadding(context);
 
-    return Stack(
-      children: [
-        CustomScrollView(
-          controller: _scrollController,
-          slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(16, topPad * 0.7 + 16, 16, 0),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate([
-                  const _SearchPageHeader(),
-                  const SizedBox(height: 12),
-                  const _SearchHeroCard(),
-                  const SizedBox(height: 14),
-                  _buildSearchField(context),
-                  const SizedBox(height: 8),
-                  _buildCatalogNotice(context),
-                  const SizedBox(height: 14),
-                ]),
+    return ColoredBox(
+      color: design.background,
+      child: Stack(
+        children: [
+          CustomScrollView(
+            controller: _scrollController,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(16, topPad, 16, 0),
+                sliver: SliverList(
+                  delegate: SliverChildListDelegate([
+                    const _SearchPageHeader(),
+                    const SizedBox(height: 18),
+                    _buildSearchField(context),
+                    if (_validationMessage case final String message) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          message,
+                          style: design.text(
+                            13,
+                            FontWeight.w600,
+                            color: Theme.of(context).colorScheme.error,
+                            lineHeight: 18,
+                          ),
+                        ),
+                      ),
+                    ] else ...[
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          CargoIcon(
+                            'noCodeInfo',
+                            width: 18,
+                            color: design.secondary,
+                          ),
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: Text(
+                              tr(
+                                context,
+                                ru: 'Сверьте трек-номер и фото с данными заказа.',
+                                zh: '请根据订单信息核对运单号和照片。',
+                              ),
+                              style: design.text(
+                                14,
+                                FontWeight.w600,
+                                color: design.secondary,
+                                lineHeight: 19,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                  ]),
+                ),
               ),
-            ),
-            ..._buildResultSlivers(results, activeClientCode),
-            SliverToBoxAdapter(child: SizedBox(height: bottomPad + 16)),
-          ],
-        ),
-        ScrollToTopButton(controller: _scrollController),
-      ],
+              ..._buildResultSlivers(results, activeClientCode),
+              SliverToBoxAdapter(child: SizedBox(height: bottomPad + 16)),
+            ],
+          ),
+          ScrollToTopButton(controller: _scrollController),
+        ],
+      ),
     );
   }
 
   Widget _buildSearchField(BuildContext context) {
-    return Container(
-      decoration: _searchCardDecoration(),
-      padding: const EdgeInsets.all(12),
-      child: Row(
-        children: [
-          Expanded(
-            child: TrainingTarget(
-              id: 'nocode.search',
-              child: AppSearchField(
-                controller: _ctrl,
-                focusNode: _focusNode,
-                hasError: _validationMessage != null,
-                hintText: tr(context, ru: 'Поиск по трек-номеру', zh: '按运单号搜索'),
-                textInputAction: TextInputAction.search,
-                onChanged: (_) => setState(() => _validationMessage = null),
-                onClear: _clearSearch,
-                onSubmitted: (_) => _run(),
-              ),
+    final design = CargoDesign(context);
+    return Row(
+      children: [
+        Expanded(
+          child: TrainingTarget(
+            id: 'nocode.search',
+            child: AppSearchField(
+              cargo: true,
+              controller: _ctrl,
+              focusNode: _focusNode,
+              hasError: _validationMessage != null,
+              hintText: tr(context, ru: 'Введите трек-номер', zh: '输入运单号'),
+              textInputAction: TextInputAction.search,
+              onChanged: (_) => setState(() => _validationMessage = null),
+              onClear: _clearSearch,
+              onSubmitted: (_) => _run(),
             ),
           ),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: 54,
-            height: 54,
-            child: FilledButton(
-              onPressed: _run,
-              style: FilledButton.styleFrom(
-                backgroundColor: context.brandPrimary,
-                foregroundColor: Colors.white,
-                padding: EdgeInsets.zero,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                elevation: 0,
+        ),
+        const SizedBox(width: 8),
+        FilledButton(
+          style: design
+              .filled(radius: 14)
+              .copyWith(
+                minimumSize: const WidgetStatePropertyAll(Size(82, 48)),
               ),
-              child: const Icon(Icons.search_rounded, size: 24),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCatalogNotice(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.025)),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.info_outline_rounded,
-            size: 18,
-            color: context.brandPrimary,
-          ),
-          const SizedBox(width: 8),
-          const Expanded(
-            child: Text(
-              'Каталог показывает все товары без кода клиента. Сверяйте фотографии и трек-номер с логистикой в вашем приложении.',
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontFamily: 'Gilroy',
-                fontSize: 12.5,
-                height: 1.18,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
+          onPressed: _run,
+          child: Text(tr(context, ru: 'Найти', zh: '搜索')),
+        ),
+      ],
     );
   }
 
@@ -621,11 +410,9 @@ class _TrackSearchNoCodeScreenState
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           sliver: SliverToBoxAdapter(
-            child: Container(
-              decoration: _searchCardDecoration(),
-              padding: const EdgeInsets.symmetric(vertical: 26),
-              child: Center(
-                child: CircularProgressIndicator(color: context.brandPrimary),
+            child: Center(
+              child: CircularProgressIndicator(
+                color: CargoDesign(context).accent,
               ),
             ),
           ),
@@ -638,10 +425,18 @@ class _TrackSearchNoCodeScreenState
             padding: const EdgeInsets.symmetric(horizontal: 16),
             sliver: SliverToBoxAdapter(
               child: _SearchStateCard(
-                icon: info.icon,
-                title: info.title,
-                message: info.message,
+                icon: 'noCodeLoadError',
+                title: tr(
+                  context,
+                  ru: 'Не удалось загрузить каталог',
+                  zh: '无法加载目录',
+                ),
+                message: info.getMessage(context),
                 isError: true,
+                actionLabel: tr(context, ru: 'Повторить', zh: '重试'),
+                onAction: () => ref
+                    .read(searchControllerProvider.notifier)
+                    .search(_submittedQuery),
               ),
             ),
           ),
@@ -649,15 +444,35 @@ class _TrackSearchNoCodeScreenState
       },
       data: (catalog) {
         if (catalog.items.isEmpty) {
-          return const [
+          final searching = catalog.query.isNotEmpty;
+          return [
             SliverPadding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               sliver: SliverToBoxAdapter(
                 child: _SearchStateCard(
-                  icon: Icons.inventory_2_outlined,
-                  title: 'Товаров пока нет',
-                  message:
-                      'Ничего не найдено. Очистите поиск или проверьте каталог позже.',
+                  icon: searching ? 'noCodeNoMatches' : 'noCodeEmpty',
+                  title: searching
+                      ? tr(context, ru: 'Ничего не найдено', zh: '没有匹配结果')
+                      : tr(
+                          context,
+                          ru: 'Пока нет товаров без кода',
+                          zh: '目录暂无包裹',
+                        ),
+                  message: searching
+                      ? tr(
+                          context,
+                          ru: 'Проверьте трек-номер или вернитесь в каталог.',
+                          zh: '请核对运单号或清除搜索。',
+                        )
+                      : tr(
+                          context,
+                          ru: 'Новые посылки без кода появятся здесь.',
+                          zh: '请稍后查看目录。',
+                        ),
+                  actionLabel: searching
+                      ? tr(context, ru: 'Очистить поиск', zh: '清除搜索')
+                      : null,
+                  onAction: searching ? _clearSearch : null,
                 ),
               ),
             ),
@@ -671,8 +486,11 @@ class _TrackSearchNoCodeScreenState
               delegate: SliverChildBuilderDelegate((context, index) {
                 if (index == 0) {
                   return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: _ResultsHeader(count: catalog.total),
+                    padding: const EdgeInsets.only(top: 5, bottom: 10),
+                    child: _ResultsHeader(
+                      count: catalog.total,
+                      searching: catalog.query.isNotEmpty,
+                    ),
                   );
                 }
                 if (index <= catalog.items.length) {
@@ -695,40 +513,32 @@ class _TrackSearchNoCodeScreenState
 }
 
 class _ResultsHeader extends StatelessWidget {
+  const _ResultsHeader({required this.count, required this.searching});
   final int count;
-
-  const _ResultsHeader({required this.count});
+  final bool searching;
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     return Row(
       children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: context.brandPrimary.withValues(alpha: 0.10),
-            borderRadius: BorderRadius.circular(15),
-          ),
-          child: Icon(
-            Icons.manage_search_rounded,
-            color: context.brandPrimary,
-            size: 22,
-          ),
-        ),
-        const SizedBox(width: 10),
         Expanded(
           child: Text(
-            'Найдено: $count',
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontFamily: 'Gilroy',
-              fontSize: 18,
-              height: 1.1,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.15,
-            ),
+            searching
+                ? tr(context, ru: 'Результаты поиска', zh: '搜索结果')
+                : tr(context, ru: 'Посылки в каталоге', zh: '目录中的包裹'),
+            style: design.text(19, FontWeight.w800),
           ),
+        ),
+        Container(
+          constraints: const BoxConstraints(minWidth: 29, minHeight: 24),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: design.muted,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text('$count', style: design.text(13, FontWeight.w800)),
         ),
       ],
     );
@@ -750,7 +560,7 @@ class _CatalogLoadMoreFooter extends ConsumerWidget {
             dimension: 24,
             child: CircularProgressIndicator(
               strokeWidth: 2.4,
-              color: context.brandPrimary,
+              color: CargoDesign(context).accent,
             ),
           ),
         ),
@@ -763,7 +573,7 @@ class _CatalogLoadMoreFooter extends ConsumerWidget {
           onPressed: () =>
               ref.read(searchControllerProvider.notifier).loadMore(),
           icon: const Icon(Icons.refresh_rounded, size: 18),
-          label: const Text('Загрузить ещё раз'),
+          label: Text(tr(context, ru: 'Загрузить ещё раз', zh: '重新加载')),
         ),
       );
     }
@@ -773,280 +583,201 @@ class _CatalogLoadMoreFooter extends ConsumerWidget {
       padding: const EdgeInsets.only(top: 2),
       child: OutlinedButton(
         onPressed: () => ref.read(searchControllerProvider.notifier).loadMore(),
-        child: const Text('Показать ещё'),
+        child: Text(tr(context, ru: 'Показать ещё', zh: '加载更多')),
       ),
     );
   }
 }
 
 class _SearchStateCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String? message;
-  final bool isError;
-
   const _SearchStateCard({
     required this.icon,
     required this.title,
-    this.message,
+    required this.message,
+    this.onAction,
+    this.actionLabel,
     this.isError = false,
   });
+  final String icon;
+  final String title;
+  final String message;
+  final VoidCallback? onAction;
+  final String? actionLabel;
+  final bool isError;
 
   @override
   Widget build(BuildContext context) {
-    final color = isError ? const Color(0xFFE53935) : context.brandPrimary;
-
-    return Container(
-      decoration: _searchCardDecoration(),
-      padding: const EdgeInsets.all(18),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Icon(icon, size: 24, color: color),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: _searchTextColor,
-                    fontFamily: 'Gilroy',
-                    fontSize: 18,
-                    height: 22 / 18,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.1,
-                  ),
+    final design = CargoDesign(context);
+    return Column(
+      children: [
+        Divider(height: 1, color: design.border),
+        const SizedBox(height: 15),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: isError
+                    ? Theme.of(context).colorScheme.errorContainer
+                    : design.inset,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Center(
+                child: CargoIcon(
+                  icon,
+                  color: isError
+                      ? Theme.of(context).colorScheme.onErrorContainer
+                      : design.ink,
+                  width: 22,
                 ),
-                if (message != null) ...[
-                  const SizedBox(height: 5),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 1),
                   Text(
-                    message!,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontFamily: 'Gilroy',
-                      fontSize: 13.5,
-                      height: 18 / 13.5,
-                      fontWeight: FontWeight.w700,
+                    title,
+                    style: design.text(17, FontWeight.w800, lineHeight: 22),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    message,
+                    style: design.text(
+                      14,
+                      FontWeight.w600,
+                      color: design.secondary,
+                      lineHeight: 19,
                     ),
                   ),
+                  if (actionLabel case final String label) ...[
+                    const SizedBox(height: 4),
+                    OutlinedButton(
+                      style: design
+                          .outline(radius: 13)
+                          .copyWith(
+                            minimumSize: WidgetStatePropertyAll(
+                              Size(isError ? 112 : 150, 44),
+                            ),
+                          ),
+                      onPressed: onAction,
+                      child: Text(label),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
 }
 
-class _NoCodeResultTile extends ConsumerStatefulWidget {
-  final SearchResult result;
-  final String? activeClientCode;
-
+class _NoCodeResultTile extends ConsumerWidget {
   const _NoCodeResultTile({
     required this.result,
     required this.activeClientCode,
   });
+  final SearchResult result;
+  final String? activeClientCode;
 
   @override
-  ConsumerState<_NoCodeResultTile> createState() => _NoCodeResultTileState();
-}
-
-class _NoCodeResultTileState extends ConsumerState<_NoCodeResultTile> {
-  @override
-  Widget build(BuildContext context) {
-    final locale = Localizations.localeOf(context).languageCode;
-    final df = DateFormat('dd.MM.yyyy', locale);
-    final r = widget.result;
-    final isZh = locale.toLowerCase().startsWith('zh');
-    final activeClientCode = widget.activeClientCode;
-    final showBindButton = r.showBindButton && activeClientCode != null;
-    final statusColor =
-        _parseSearchColor(r.statusColor) ?? context.brandPrimary;
-    final statusText = (isZh && (r.statusZh?.isNotEmpty ?? false))
+  Widget build(BuildContext context, WidgetRef ref) {
+    final r = result;
+    final design = CargoDesign(context);
+    final locale = Localizations.localeOf(context);
+    final status = locale.languageCode == 'zh' && r.statusZh?.isNotEmpty == true
         ? r.statusZh!
         : r.status;
-
+    final statusFill = design.dark
+        ? const Color(0xFF18382D)
+        : const Color(0xFFDCEFE3);
+    final statusInk = design.dark
+        ? const Color(0xFFACDCC6)
+        : const Color(0xFF24664F);
+    final date = DateFormat('dd.MM.yyyy').format(r.updatedAt.toLocal());
+    final bind = tr(context, ru: 'Запросить привязку', zh: '申请关联');
     return Container(
-      decoration: _searchCardDecoration(),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(13),
+      decoration: design.box(radius: 18),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Text(r.trackCode, style: design.text(19, FontWeight.w800)),
+          const SizedBox(height: 5),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 5,
             children: [
-              Container(
-                width: 48,
-                height: 48,
+              DecoratedBox(
                 decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(18),
+                  color: statusFill,
+                  borderRadius: BorderRadius.circular(7),
                 ),
-                child: Icon(
-                  Icons.local_shipping_rounded,
-                  color: statusColor,
-                  size: 24,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 5,
+                  ),
+                  child: Text(
+                    status,
+                    style: design.text(12, FontWeight.w800, color: statusInk),
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Трек-номер',
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontFamily: 'Gilroy',
-                        fontWeight: FontWeight.w800,
-                        fontSize: 11.5,
-                        height: 1,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      r.trackCode,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: _searchTextColor,
-                        fontFamily: 'Gilroy',
-                        fontWeight: FontWeight.w900,
-                        fontSize: 18,
-                        height: 1.08,
-                        letterSpacing: -0.15,
-                      ),
-                    ),
-                  ],
+              Text(
+                tr(context, ru: 'Обновлён $date', zh: '更新于 $date'),
+                style: design.text(
+                  13,
+                  FontWeight.w600,
+                  color: design.secondary,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(10),
-            decoration: _searchSoftDecoration(),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _SearchStatusPill(text: statusText, color: statusColor),
-                _SearchFactChip(
-                  icon: Icons.update_rounded,
-                  label: 'Обновлён ${df.format(r.updatedAt)}',
-                ),
-                _SearchFactChip(
-                  icon: Icons.qr_code_2_rounded,
-                  label: r.clientCode?.isNotEmpty == true
-                      ? 'Код ${r.clientCode}'
-                      : 'Без кода клиента',
-                  color: context.brandPrimary,
-                ),
-              ],
-            ),
-          ),
+          Divider(height: 1, color: design.border),
           const SizedBox(height: 12),
           _PhotoReportSection(result: r),
           if (r.hasPendingQuestion) ...[
-            const SizedBox(height: 10),
-            _PendingRequestBanner(color: Colors.orange.shade700),
-          ] else if (showBindButton) ...[
             const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: context.brandPrimary.withValues(alpha: 0.07),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: context.brandPrimary.withValues(alpha: 0.10),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.verified_user_rounded,
-                    color: context.brandPrimary,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 9),
-                  const Expanded(
-                    child: Text(
-                      'Если это ваша посылка, отправьте запрос на привязку к текущему коду клиента.',
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontFamily: 'Gilroy',
-                        fontSize: 12.5,
-                        height: 1.18,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          if (showBindButton) ...[
+            const _PendingRequestBanner(),
+          ] else if (r.showBindButton && activeClientCode != null) ...[
             const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () => _openBindingSheet(context),
-                style: FilledButton.styleFrom(
-                  backgroundColor: context.brandPrimary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  elevation: 0,
-                ),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.link_rounded, size: 19),
-                    SizedBox(width: 8),
-                    Text(
-                      'Запросить привязку',
-                      style: TextStyle(
-                        fontFamily: 'Gilroy',
-                        fontSize: 14,
-                        height: 17 / 14,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ],
-                ),
+            if (r.photoReportPhotos.isEmpty)
+              OutlinedButton(
+                style: design.outline(radius: 13),
+                onPressed: () => _openBindingSheet(context, ref),
+                child: Text(bind),
+              )
+            else
+              FilledButton(
+                style: design.filled(radius: 13, height: 44),
+                onPressed: () => _openBindingSheet(context, ref),
+                child: Text(bind),
               ),
-            ),
           ],
         ],
       ),
     );
   }
 
-  void _openBindingSheet(BuildContext context) {
-    final code = widget.activeClientCode;
+  void _openBindingSheet(BuildContext context, WidgetRef ref) {
+    final code = activeClientCode;
     if (code == null) return;
     final auth = ref.read(authProvider);
     final clientId = auth.clientId;
     if (clientId == null) {
-      _showStyledSnackBar(
+      AppToast.show(
         context,
-        'Ошибка: не удалось определить клиента',
+        tr(context, ru: 'Сессия устарела. Войдите заново.', zh: '会话已过期，请重新登录。'),
         isError: true,
       );
       return;
@@ -1054,9 +785,12 @@ class _NoCodeResultTileState extends ConsumerState<_NoCodeResultTile> {
     showBlurredModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: CargoDesign(context).surface,
+      barrierColor: const Color(0x7814110F),
+      backdropBlurSigma: 0,
+      mobileBorderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
       builder: (_) => _RequestBindingSheet(
-        result: widget.result,
+        result: result,
         activeClientCode: code,
         clientId: clientId,
       ),
@@ -1071,249 +805,138 @@ class _PhotoReportSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     final photos = result.photoReportPhotos;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: _searchSoftDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    if (photos.isEmpty) {
+      return Row(
         children: [
-          Row(
-            children: [
-              Icon(
-                Icons.photo_library_outlined,
-                color: context.brandPrimary,
-                size: 19,
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: design.inset,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Center(
+              child: CargoIcon(
+                'noCodePhotoPending',
+                width: 23,
+                color: design.ink,
               ),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'Фото товара',
-                  style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 14,
-                    height: 1.1,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-              if (photos.isNotEmpty)
-                Text(
-                  '${photos.length}',
-                  style: TextStyle(
-                    color: context.brandPrimary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 13,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-            ],
+            ),
           ),
-          const SizedBox(height: 10),
-          if (photos.isEmpty)
-            Row(
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: context.brandPrimary.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(
-                    result.hasPhotoReportRequest
-                        ? Icons.hourglass_top_rounded
-                        : Icons.add_a_photo_outlined,
-                    color: context.brandPrimary,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    result.hasPhotoReportRequest
-                        ? 'Фотоотчёт ещё готовится. Фотографии появятся здесь после выполнения задачи складом.'
-                        : 'Фотоотчёт создаётся. Фотографии появятся здесь после выполнения задачи складом.',
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontFamily: 'Gilroy',
-                      fontSize: 12.5,
-                      height: 1.2,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            )
-          else
-            SizedBox(
-              height: 104,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: photos.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final photo = photos[index];
-                  return Material(
-                    color: Colors.transparent,
-                    borderRadius: BorderRadius.circular(16),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () =>
-                          Navigator.of(context, rootNavigator: true).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => PhotoViewerScreen(
-                                item: photo,
-                                allPhotos: photos,
-                                initialIndex: index,
-                              ),
-                            ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              tr(context, ru: 'Фото ещё готовится', zh: '照片尚在准备中'),
+              style: design.text(15, FontWeight.w800),
+            ),
+          ),
+        ],
+      );
+    }
+    return SizedBox(
+      height: 78,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: photos.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final photo = photos[index];
+          return Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(11),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => PhotoViewerScreen.openFullscreen(
+                context,
+                item: photo,
+                gallery: photos,
+                initialIndex: index,
+              ),
+              child: SizedBox.square(
+                dimension: 78,
+                child: photo.isVideo
+                    ? DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              design.accent.withValues(alpha: 0.82),
+                              Colors.black.withValues(alpha: 0.56),
+                            ],
                           ),
-                      child: SizedBox.square(
-                        dimension: 104,
-                        child: photo.isVideo
-                            ? DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [
-                                      context.brandPrimary.withValues(
-                                        alpha: 0.82,
-                                      ),
-                                      Colors.black.withValues(alpha: 0.56),
-                                    ],
-                                  ),
-                                ),
-                                child: const Icon(
-                                  Icons.play_circle_fill_rounded,
-                                  color: Colors.white,
-                                  size: 38,
-                                ),
-                              )
-                            : AppCachedMediaImage(
-                                url: photo.url,
-                                fit: BoxFit.cover,
-                                thumbnailSize: 480,
-                                memCacheWidth: 320,
-                                memCacheHeight: 320,
-                                maxWidthDiskCache: 640,
-                                maxHeightDiskCache: 640,
-                                filterQuality: FilterQuality.medium,
-                              ),
+                        ),
+                        child: const Icon(
+                          Icons.play_circle_fill_rounded,
+                          color: Colors.white,
+                          size: 38,
+                        ),
+                      )
+                    : AppCachedMediaImage(
+                        url: photo.url,
+                        fit: BoxFit.cover,
+                        thumbnailSize: 480,
+                        memCacheWidth: 320,
+                        memCacheHeight: 320,
+                        maxWidthDiskCache: 640,
+                        maxHeightDiskCache: 640,
+                        filterQuality: FilterQuality.medium,
                       ),
-                    ),
-                  );
-                },
               ),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SearchStatusPill extends StatelessWidget {
-  final String text;
-  final Color color;
-
-  const _SearchStatusPill({required this.text, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.12)),
-      ),
-      child: Text(
-        text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: color,
-          fontFamily: 'Gilroy',
-          fontSize: 12,
-          height: 1,
-          fontWeight: FontWeight.w900,
-        ),
-      ),
-    );
-  }
-}
-
-class _SearchFactChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color? color;
-
-  const _SearchFactChip({required this.icon, required this.label, this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = color ?? AppColors.textSecondary;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: accent),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              color: accent,
-              fontFamily: 'Gilroy',
-              fontSize: 11.5,
-              height: 1,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
 }
 
 class _PendingRequestBanner extends StatelessWidget {
-  final Color color;
-
-  const _PendingRequestBanner({required this.color});
+  const _PendingRequestBanner();
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final ink = design.dark ? const Color(0xFFF3CB80) : const Color(0xFF825003);
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.09),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: color.withValues(alpha: 0.13)),
+        color: design.dark ? const Color(0xFF3D2D15) : const Color(0xFFFFEFCF),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         children: [
-          Icon(Icons.hourglass_top_rounded, size: 19, color: color),
+          CargoIcon('noCodePending', width: 20, color: ink),
           const SizedBox(width: 9),
           Expanded(
-            child: Text(
-              'Запрос на привязку уже отправлен. Склад проверит подтверждение и привяжет трек к вашему коду.',
-              style: TextStyle(
-                color: color,
-                fontFamily: 'Gilroy',
-                fontSize: 12.5,
-                height: 1.18,
-                fontWeight: FontWeight.w800,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr(context, ru: 'Запрос отправлен', zh: '申请已发送'),
+                  style: design.text(
+                    14,
+                    FontWeight.w800,
+                    color: ink,
+                    lineHeight: 19,
+                  ),
+                ),
+                Text(
+                  tr(
+                    context,
+                    ru: 'Склад проверит подтверждение.',
+                    zh: '仓库将核对证明。',
+                  ),
+                  style: design.text(
+                    13,
+                    FontWeight.w600,
+                    color: ink,
+                    lineHeight: 18,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -1322,7 +945,6 @@ class _PendingRequestBanner extends StatelessWidget {
   }
 }
 
-/// Bottom sheet "Запрос привязки" — загрузка скрина логистики и отправка.
 class _RequestBindingSheet extends ConsumerStatefulWidget {
   final SearchResult result;
   final String activeClientCode;
@@ -1343,42 +965,57 @@ class _RequestBindingSheetState extends ConsumerState<_RequestBindingSheet> {
   Uint8List? _photoBytes;
   String? _photoFileName;
   String? _photoUrl;
+  String? _error;
+  bool _picking = false;
   bool _uploading = false;
   bool _sending = false;
+  bool _checkPending = false;
 
   Future<void> _pickPhoto() async {
+    if (_picking || _sending || _uploading) return;
+    setState(() => _picking = true);
     try {
-      final picker = ImagePicker();
-      final img = await picker.pickImage(
+      final file = await ImagePicker().pickImage(
         source: ImageSource.gallery,
         maxWidth: 1600,
         maxHeight: 1600,
         imageQuality: 85,
       );
-      if (img == null) return;
-      final bytes = await img.readAsBytes();
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
       if (!mounted) return;
       setState(() {
         _photoBytes = bytes;
-        _photoFileName = img.name;
-        _photoUrl = null; // сбрасываем прошлый upload
+        _photoFileName = file.name;
+        _photoUrl = null;
       });
       await _upload();
-    } catch (e) {
-      if (!mounted) return;
-      _showStyledSnackBar(
-        context,
-        'Не удалось выбрать фото: $e',
-        isError: true,
-      );
+    } catch (_) {
+      if (mounted) {
+        AppToast.showCargo(
+          context,
+          tr(
+            context,
+            ru: 'Не удалось открыть выбор скриншота',
+            zh: '无法打开截图选择器',
+          ),
+          message: tr(context, ru: 'Попробуйте ещё раз.', zh: '请重试。'),
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _picking = false);
     }
   }
 
   Future<void> _upload() async {
     final bytes = _photoBytes;
     final name = _photoFileName;
-    if (bytes == null || name == null) return;
-    setState(() => _uploading = true);
+    if (bytes == null || name == null || _uploading) return;
+    setState(() {
+      _uploading = true;
+      _error = null;
+    });
     final url = await ref
         .read(searchControllerProvider.notifier)
         .uploadBindingPhoto(bytes, name);
@@ -1386,426 +1023,409 @@ class _RequestBindingSheetState extends ConsumerState<_RequestBindingSheet> {
     setState(() {
       _uploading = false;
       _photoUrl = url;
+      if (url == null) {
+        _error = tr(
+          context,
+          ru: 'Не удалось загрузить фото. Повторите загрузку.',
+          zh: '无法上传照片，请重新上传。',
+        );
+      }
     });
-    if (url == null) {
-      _showStyledSnackBar(
-        context,
-        'Не удалось загрузить фото. Попробуйте ещё раз.',
-        isError: true,
-      );
-    }
   }
 
   Future<void> _send() async {
     final url = _photoUrl;
-    if (url == null) return;
-    setState(() => _sending = true);
-    final result = await ref
-        .read(searchControllerProvider.notifier)
-        .requestBinding(
-          trackId: widget.result.id,
-          trackNumber: widget.result.trackCode,
-          clientCode: widget.activeClientCode,
-          clientId: widget.clientId,
-          clientCodeId: ref.read(activeClientCodeIdProvider),
-          currentClientCode: widget.result.clientCode,
-          photoUrl: url,
-        );
-    if (!mounted) return;
-    setState(() => _sending = false);
-    if (result.isSuccess) {
-      Navigator.of(context).pop();
-      _showStyledSnackBar(context, 'Запрос на привязку отправлен');
-    } else {
-      _showStyledSnackBar(
-        context,
-        trackBindingRequestErrorMessage(
+    if (url == null || _sending || _uploading || _picking) return;
+    final currentCode = ref.read(activeClientCodeProvider);
+    final currentClient = ref.read(authProvider);
+    if (currentCode != widget.activeClientCode ||
+        currentClient.clientId != widget.clientId) {
+      setState(
+        () => _error = tr(
+          context,
+          ru: 'Код клиента изменился. Откройте форму заново.',
+          zh: '客户代码已更改，请重新打开表单。',
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    final controller = ref.read(searchControllerProvider.notifier);
+    final track = widget.result;
+    try {
+      if (_checkPending) {
+        await _checkBinding(controller);
+        return;
+      }
+      final result = await controller.requestBinding(
+        trackId: track.id,
+        trackNumber: track.trackCode,
+        clientCode: widget.activeClientCode,
+        clientId: widget.clientId,
+        clientCodeId: ref.read(activeClientCodeIdProvider),
+        currentClientCode: track.clientCode,
+        photoUrl: url,
+      );
+      if (!mounted) return;
+      if (result.isSuccess) {
+        Navigator.of(context).pop();
+        return;
+      }
+      if (result.errorCode == TrackBindingRequestErrorCode.unknown ||
+          result.errorCode == TrackBindingRequestErrorCode.requestExists) {
+        await _checkBinding(controller);
+        return;
+      }
+      setState(
+        () => _error = trackBindingRequestErrorMessage(
           result.errorCode,
           isZh: Localizations.localeOf(context).languageCode == 'zh',
         ),
-        isError: true,
       );
+    } finally {
+      if (mounted) setState(() => _sending = false);
     }
+  }
+
+  Future<void> _checkBinding(SearchController controller) async {
+    final track = widget.result;
+    final available = await controller.checkBindingAvailability(
+      track.id,
+      track.trackCode,
+    );
+    if (!mounted) return;
+    if (available == false) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _checkPending = available == null;
+      _error = available == null
+          ? tr(
+              context,
+              ru: 'Не удалось проверить статус запроса. Проверьте подключение и повторите проверку.',
+              zh: '无法查看申请状态，请检查网络并重试。',
+            )
+          : tr(
+              context,
+              ru: 'Склад ещё не получил запрос. Можно отправить его снова.',
+              zh: '仓库尚未收到申请，可以重新发送。',
+            );
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final viewInsets = MediaQuery.viewInsetsOf(context).bottom;
-    final safeBottom = MediaQuery.paddingOf(context).bottom;
-    final canSend = _photoUrl != null && !_uploading && !_sending;
-
-    return AnimatedPadding(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOutCubic,
-      padding: EdgeInsets.only(bottom: viewInsets),
-      child: SafeArea(
-        top: false,
-        bottom: false,
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.88,
-            ),
-            child: Container(
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 58,
-                      height: 5,
-                      margin: const EdgeInsets.only(top: 10, bottom: 14),
+    final design = CargoDesign(context);
+    final canSend = _photoUrl != null && !_uploading && !_sending && !_picking;
+    final uploaded = _photoUrl != null;
+    return PopScope(
+      canPop: !_sending,
+      child: Container(
+        color: design.surface,
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * .88,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const CargoSheetHandle(bottom: 15),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 15),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      tr(context, ru: 'Запросить привязку', zh: '申请关联'),
+                      style: design.text(24, FontWeight.w800, lineHeight: 30),
+                    ),
+                    const SizedBox(height: 15),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      constraints: const BoxConstraints(minHeight: 60),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE0E0E0),
-                        borderRadius: BorderRadius.circular(999),
+                        color: design.inset,
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      child: IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: _fact(
+                                design,
+                                tr(context, ru: 'Трек-номер', zh: '运单号'),
+                                widget.result.trackCode,
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            VerticalDivider(
+                              width: 1,
+                              indent: 3,
+                              endIndent: 3,
+                              color: design.border,
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: _fact(
+                                design,
+                                tr(context, ru: 'Код клиента', zh: '客户代码'),
+                                widget.activeClientCode,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
+                    const SizedBox(height: 15),
+                    Text(
+                      tr(
+                        context,
+                        ru: 'Приложите скриншот логистики или накладную, где виден трек-номер. Склад проверит документ.',
+                        zh: '请附上可见运单号的物流截图或运单。仓库将核对文件。',
+                      ),
+                      style: design.text(
+                        15,
+                        FontWeight.w600,
+                        color: design.secondary,
+                        lineHeight: 20,
+                      ),
+                    ),
+                    const SizedBox(height: 15),
+                    Material(
+                      color: uploaded ? design.inset : design.surface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        side: uploaded
+                            ? BorderSide.none
+                            : BorderSide(color: design.border),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(13),
+                        onTap: _uploading || _sending || _picking
+                            ? null
+                            : _photoBytes != null && !uploaded
+                            ? _upload
+                            : _pickPhoto,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: uploaded ? 11 : 8,
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: uploaded
+                                      ? (design.dark
+                                            ? const Color(0xFF1A382B)
+                                            : const Color(0xFFDEF1E5))
+                                      : design.muted,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: _uploading
+                                    ? const Padding(
+                                        padding: EdgeInsets.all(9),
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : Center(
+                                        child: CargoIcon(
+                                          uploaded
+                                              ? 'noCodeUploaded'
+                                              : 'noCodeUpload',
+                                          width: 22,
+                                          color: uploaded
+                                              ? (design.dark
+                                                    ? const Color(0xFFA4E5BB)
+                                                    : const Color(0xFF206148))
+                                              : design.ink,
+                                        ),
+                                      ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _photoFileName ??
+                                          tr(
+                                            context,
+                                            ru: 'Прикрепить подтверждение',
+                                            zh: '添加物流证明',
+                                          ),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: design.text(
+                                        15,
+                                        FontWeight.w800,
+                                        lineHeight: 19,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      _uploading
+                                          ? tr(
+                                              context,
+                                              ru: 'Загружаем фото…',
+                                              zh: '正在上传照片…',
+                                            )
+                                          : uploaded
+                                          ? tr(
+                                              context,
+                                              ru: 'Фото загружено',
+                                              zh: '照片已上传',
+                                            )
+                                          : _photoBytes != null
+                                          ? tr(
+                                              context,
+                                              ru: 'Повторить загрузку',
+                                              zh: '重新上传',
+                                            )
+                                          : tr(
+                                              context,
+                                              ru: 'JPG, PNG, WEBP или HEIC',
+                                              zh: 'JPG、PNG、WEBP 或 HEIC',
+                                            ),
+                                      style: design.text(
+                                        13,
+                                        FontWeight.w600,
+                                        color: design.secondary,
+                                        lineHeight: 17,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (uploaded)
+                                Text(
+                                  tr(context, ru: 'Заменить', zh: '替换'),
+                                  style: design.text(
+                                    15,
+                                    FontWeight.w800,
+                                    lineHeight: 19,
+                                  ),
+                                )
+                              else
+                                CargoIcon(
+                                  'noCodeAttachNext',
+                                  width: 20,
+                                  color: design.ink,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (_error case final String error)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          error,
+                          style: design.text(
+                            13,
+                            FontWeight.w600,
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                0,
+                16,
+                math.max(24, MediaQuery.paddingOf(context).bottom),
+              ),
+              child: Row(
+                children: [
+                  OutlinedButton(
+                    style: design
+                        .outline(height: 48, radius: 13)
+                        .copyWith(
+                          minimumSize: const WidgetStatePropertyAll(
+                            Size(90, 48),
+                          ),
+                          textStyle: WidgetStatePropertyAll(
+                            design.text(15, FontWeight.w800, lineHeight: 19),
+                          ),
+                        ),
+                    onPressed: _sending
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    child: Text(tr(context, ru: 'Отмена', zh: '取消')),
                   ),
-                  Flexible(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              gradient: context.brandGradient,
-                              borderRadius: BorderRadius.circular(24),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton(
+                      style: design
+                          .filled(radius: 13)
+                          .copyWith(
+                            textStyle: WidgetStatePropertyAll(
+                              design.text(15, FontWeight.w800, lineHeight: 19),
                             ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 52,
-                                  height: 52,
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.18),
-                                    borderRadius: BorderRadius.circular(18),
-                                    border: Border.all(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.22,
-                                      ),
-                                    ),
-                                  ),
-                                  child: const Icon(
-                                    Icons.link_rounded,
-                                    color: Colors.white,
-                                    size: 27,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'Запрос привязки',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontFamily: 'Gilroy',
-                                          fontSize: 22,
-                                          height: 1.04,
-                                          fontWeight: FontWeight.w900,
-                                          letterSpacing: -0.25,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 7),
-                                      Text(
-                                        '${widget.result.trackCode} → ${widget.activeClientCode}',
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Color(0xE6FFFFFF),
-                                          fontFamily: 'Gilroy',
-                                          fontSize: 13,
-                                          height: 1.2,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
+                            backgroundColor: WidgetStateProperty.resolveWith(
+                              (states) => states.contains(WidgetState.disabled)
+                                  ? design.muted
+                                  : design.accent,
+                            ),
+                            foregroundColor: WidgetStateProperty.resolveWith(
+                              (states) => states.contains(WidgetState.disabled)
+                                  ? design.secondary
+                                  : design.onAccent,
                             ),
                           ),
-                          const SizedBox(height: 14),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(14),
-                            decoration: _searchSoftDecoration(),
-                            child: const Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(
-                                  Icons.verified_user_rounded,
-                                  size: 20,
-                                  color: AppColors.textSecondary,
-                                ),
-                                SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    'Приложите скрин логистики, ТТН, накладную или другое подтверждение, что этот трек относится к вашему заказу.',
-                                    style: TextStyle(
-                                      color: AppColors.textSecondary,
-                                      fontFamily: 'Gilroy',
-                                      fontSize: 13,
-                                      height: 1.25,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          if (_photoBytes == null)
-                            Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                onTap: _pickPhoto,
-                                borderRadius: BorderRadius.circular(24),
-                                child: Container(
-                                  height: 176,
-                                  width: double.infinity,
-                                  decoration: BoxDecoration(
-                                    color: context.brandPrimary.withValues(
-                                      alpha: 0.06,
-                                    ),
-                                    borderRadius: BorderRadius.circular(24),
-                                    border: Border.all(
-                                      color: context.brandPrimary.withValues(
-                                        alpha: 0.12,
-                                      ),
-                                    ),
-                                  ),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Container(
-                                        width: 56,
-                                        height: 56,
-                                        decoration: BoxDecoration(
-                                          color: Colors.white,
-                                          borderRadius: BorderRadius.circular(
-                                            20,
-                                          ),
-                                        ),
-                                        child: Icon(
-                                          Icons.add_photo_alternate_outlined,
-                                          size: 30,
-                                          color: context.brandPrimary,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 10),
-                                      const Text(
-                                        'Выбрать фото',
-                                        style: TextStyle(
-                                          color: _searchTextColor,
-                                          fontFamily: 'Gilroy',
-                                          fontSize: 16,
-                                          height: 1.1,
-                                          fontWeight: FontWeight.w900,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 5),
-                                      const Text(
-                                        'JPG, PNG, WEBP или HEIC',
-                                        style: TextStyle(
-                                          color: AppColors.textSecondary,
-                                          fontFamily: 'Gilroy',
-                                          fontSize: 12.5,
-                                          height: 1,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            )
-                          else
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: _searchSoftDecoration(),
-                              child: Column(
-                                children: [
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(20),
-                                    child: Container(
-                                      height: 220,
-                                      width: double.infinity,
-                                      color: Colors.white,
-                                      child: Image.memory(
-                                        _photoBytes!,
-                                        fit: BoxFit.contain,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Row(
-                                    children: [
-                                      if (_uploading) ...[
-                                        SizedBox(
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: context.brandPrimary,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        const Text(
-                                          'Загружаем фото...',
-                                          style: TextStyle(
-                                            color: AppColors.textSecondary,
-                                            fontFamily: 'Gilroy',
-                                            fontSize: 12.5,
-                                            height: 1,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ] else if (_photoUrl != null) ...[
-                                        const Icon(
-                                          Icons.check_circle_rounded,
-                                          color: Color(0xFF2EAD57),
-                                          size: 18,
-                                        ),
-                                        const SizedBox(width: 7),
-                                        const Text(
-                                          'Фото загружено',
-                                          style: TextStyle(
-                                            fontFamily: 'Gilroy',
-                                            fontSize: 12.5,
-                                            height: 1,
-                                            color: Color(0xFF2EAD57),
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ] else ...[
-                                        const Icon(
-                                          Icons.error_outline_rounded,
-                                          color: Color(0xFFE53935),
-                                          size: 18,
-                                        ),
-                                        const SizedBox(width: 7),
-                                        const Text(
-                                          'Не удалось загрузить',
-                                          style: TextStyle(
-                                            fontFamily: 'Gilroy',
-                                            fontSize: 12.5,
-                                            height: 1,
-                                            color: Color(0xFFE53935),
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ],
-                                      const Spacer(),
-                                      TextButton.icon(
-                                        onPressed: _uploading || _sending
-                                            ? null
-                                            : _pickPhoto,
-                                        icon: const Icon(
-                                          Icons.refresh_rounded,
-                                          size: 16,
-                                        ),
-                                        label: const Text(
-                                          'Заменить',
-                                          style: TextStyle(
-                                            fontFamily: 'Gilroy',
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
+                      onPressed: canSend ? _send : null,
+                      child: Text(
+                        _sending
+                            ? tr(context, ru: 'Проверяем…', zh: '正在检查…')
+                            : _checkPending
+                            ? tr(context, ru: 'Проверить статус', zh: '检查状态')
+                            : tr(context, ru: 'Отправить запрос', zh: '发送申请'),
+                        textAlign: TextAlign.center,
                       ),
-                    ),
-                  ),
-                  Container(
-                    width: double.infinity,
-                    padding: EdgeInsets.fromLTRB(18, 12, 18, 12 + safeBottom),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      border: Border(
-                        top: BorderSide(
-                          color: Colors.black.withValues(alpha: 0.035),
-                        ),
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(
-                            onPressed: canSend ? _send : null,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: context.brandPrimary,
-                              foregroundColor: Colors.white,
-                              disabledBackgroundColor: context.brandPrimary
-                                  .withValues(alpha: 0.35),
-                              padding: const EdgeInsets.symmetric(vertical: 15),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(18),
-                              ),
-                              elevation: 0,
-                            ),
-                            child: _sending
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Text(
-                                    'Отправить запрос',
-                                    style: TextStyle(
-                                      fontFamily: 'Gilroy',
-                                      fontSize: 14,
-                                      height: 17 / 14,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          width: double.infinity,
-                          child: TextButton(
-                            onPressed: _sending
-                                ? null
-                                : () => Navigator.of(context).pop(),
-                            child: const Text(
-                              'Отмена',
-                              style: TextStyle(
-                                fontFamily: 'Gilroy',
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
                     ),
                   ),
                 ],
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
+
+  Widget _fact(CargoDesign design, String label, String value) => Column(
+    mainAxisAlignment: MainAxisAlignment.center,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: design.text(
+          12,
+          FontWeight.w700,
+          color: design.secondary,
+          lineHeight: 16,
+        ),
+      ),
+      const SizedBox(height: 2),
+      Text(value, style: design.text(16, FontWeight.w800, lineHeight: 19)),
+    ],
+  );
 }

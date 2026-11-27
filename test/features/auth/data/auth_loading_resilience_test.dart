@@ -58,6 +58,9 @@ void main() {
 
     test('uses cached profile immediately when profile API hangs', () async {
       SharedPreferences.setMockInitialValues({
+        'is_logged_in': true,
+        'user_email': 'client@example.com',
+        'client_id': 101,
         'auth_token': 'mock-token',
         'client_profile_cache_v1': jsonEncode(_profileData()),
       });
@@ -68,6 +71,7 @@ void main() {
       );
       addTearDown(container.dispose);
 
+      expect((await _waitForAuthLoaded(container)).isLoggedIn, isTrue);
       final profile = await container.read(clientProfileProvider.future);
 
       expect(profile?.fullName, 'Тестовый Клиент');

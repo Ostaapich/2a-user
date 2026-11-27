@@ -1,41 +1,25 @@
 import 'package:flutter/material.dart';
 
 import '../utils/locale_text.dart';
+import 'cargo_confirmation_dialog.dart';
 
-Future<bool> confirmDiscardChanges(BuildContext context) async {
-  return await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(
-            tr(context, ru: 'Не сохранять изменения?', zh: '放弃未保存的更改？'),
-          ),
-          content: Text(
-            tr(
-              context,
-              ru: 'Введённые данные будут потеряны. Можно вернуться к редактированию.',
-              zh: '填写的内容将丢失。您可以返回继续编辑。',
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(
-                tr(context, ru: 'Продолжить редактирование', zh: '继续编辑'),
-              ),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(tr(context, ru: 'Не сохранять', zh: '放弃更改')),
-            ),
-          ],
-        ),
-      ) ??
-      false;
-}
+Future<bool> confirmDiscardChanges(BuildContext context) =>
+    confirmCargoDestructiveAction(
+      context,
+      title: tr(context, ru: 'Не сохранять изменения?', zh: '放弃未保存的更改？'),
+      message: tr(
+        context,
+        ru: 'Введённые данные будут потеряны.',
+        zh: '填写的内容将丢失。',
+      ),
+      action: tr(context, ru: 'Не сохранять', zh: '放弃更改'),
+      cancelLabel: tr(context, ru: 'Продолжить редактирование', zh: '继续编辑'),
+      icon: 'profileEdit',
+    );
 
 /// Guards back/maybePop. Explicit cancel/X handlers must use maybePop or call
 /// [confirmDiscardChanges]; successful saves may still pop the route directly.
-/// Form sheets should additionally disable drag/barrier dismissal.
+/// Use sheet gestures that request maybePop, so the same draft check applies.
 class UnsavedChangesGuard extends StatefulWidget {
   const UnsavedChangesGuard({
     super.key,

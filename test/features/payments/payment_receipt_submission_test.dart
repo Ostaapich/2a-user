@@ -56,6 +56,7 @@ class _Upload {
   int calls = 0;
   bool fail = false;
   int errorCode = 500;
+  bool acceptedBeforeError = false;
   Completer<void>? pending;
   final List<List<int>> payloads = [];
   Future<void> send(Uint8List bytes) async {
@@ -108,16 +109,35 @@ class _Bank extends BankQrPaymentService {
 class _Self extends SelfBuyoutService {
   _Self(this.upload) : super(ApiClient());
   final _Upload upload;
+  static const _payment = SelfBuyoutPaymentInfo(
+    paymentId: 202,
+    status: 'pending',
+    amountRub: 100,
+    sumKopecks: 10000,
+    purpose: 'Test',
+    qrPayload: 'ST00012|Name=Test|Sum=10000',
+  );
   @override
-  Future<SelfBuyoutPaymentInfo?> startBankQr(int requestId) async =>
-      const SelfBuyoutPaymentInfo(
-        paymentId: 202,
-        status: 'pending',
-        amountRub: 100,
-        sumKopecks: 10000,
-        purpose: 'Test',
-        qrPayload: 'ST00012|Name=Test|Sum=10000',
-      );
+  Future<SelfBuyoutPaymentInfo> startBankQr(int requestId) async => _payment;
+
+  @override
+  Future<SelfBuyoutDetail> getDetail(int requestId) async => SelfBuyoutDetail(
+    request: SelfBuyoutRequest(
+      id: requestId,
+      requestNumber: 'SB-1',
+      status: upload.acceptedBeforeError
+          ? 'payment_review'
+          : 'awaiting_payment',
+      clientCodeId: 1,
+      requestedCnyAmount: 100,
+      paymentRubAmount: 100,
+      clientCnyRubRate: 1,
+      amountEnteredIn: 'cny',
+      activePaymentId: _payment.paymentId,
+    ),
+    payment: _payment,
+  );
+
   @override
   Future<bool> uploadReceipt({
     required int paymentId,
@@ -193,7 +213,6 @@ Future<void> _open(
                 'self' => const SelfBuyoutQrSheet(
                   requestId: 1,
                   requestNumber: 'SB-1',
-                  cnyAmount: 100,
                 ),
                 _ => const GaragePaymentSheet(orderId: 1, orderNumber: 'GO-1'),
               },
@@ -235,6 +254,25 @@ Future<void> _attach(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'self-buyout checks a lost upload response before permitting a retry',
+    (tester) async {
+      FilePicker.platform = _Picker();
+      final upload = _Upload()
+        ..fail = true
+        ..acceptedBeforeError = true;
+      final result = ValueNotifier<bool?>(null);
+      addTearDown(result.dispose);
+      await _open(tester, 'self', upload, result);
+      await _attach(tester);
+      await tester.pumpAndSettle();
+      expect(upload.calls, 1);
+      expect(result.value, true);
+      expect(find.text('Чек отправлен на проверку'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+    },
+  );
+
   for (final kind in ['invoice', 'self', 'garage']) {
     testWidgets('$kind attaches then automatically submits once for review', (
       tester,
@@ -245,9 +283,12 @@ void main() {
       final result = ValueNotifier<bool?>(null);
       addTearDown(result.dispose);
       await _open(tester, kind, upload, result);
-      expect(find.byType(PaymentRecipientWarning), findsOneWidget);
+      final warning = kind == 'self'
+          ? find.text('Не оплачивайте с ИП или ООО')
+          : find.byType(PaymentRecipientWarning);
+      expect(warning, findsOneWidget);
       expect(
-        tester.getBottomRight(find.byType(PaymentRecipientWarning)).dy,
+        tester.getBottomRight(warning).dy,
         lessThan(tester.getTopLeft(find.byType(QrImageView)).dy),
       );
       expect(find.text('Я оплатил'), findsNothing);

@@ -1,34 +1,31 @@
 import '../../training/presentation/training_target.dart';
 import 'dart:async';
 import 'dart:typed_data';
+import 'dart:ui' show ImageFilter;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import '../../../core/ui/app_refresh_indicator.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:excel/excel.dart' as xls;
 import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_config.dart';
 import '../../../core/utils/company_link_launcher.dart';
 import '../../../core/utils/file_download_helper.dart';
 
-import '../../../core/ui/animated_hero_glow_backdrop.dart';
-import '../../../core/ui/app_colors.dart';
-import '../../../core/branding/company_branding_provider.dart';
 import '../../../core/ui/app_input_decoration.dart';
 import '../../../core/ui/scroll_to_top_button.dart';
-import '../../../core/ui/tutorial_card.dart';
 import '../../auth/data/auth_provider.dart';
 import '../../auth/data/passkey_auth_service.dart';
-import '../../../core/ui/app_layout.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../../core/utils/error_utils.dart';
 import '../../tracks/data/tracks_provider.dart';
 import '../../invoices/data/invoices_provider.dart';
-import '../../notifications/presentation/client_notification_preferences_section.dart';
 import '../../loyalty/presentation/client_loyalty_section.dart';
 import '../../loyalty/data/client_loyalty_provider.dart';
 import '../../clients/application/client_codes_controller.dart';
@@ -36,9 +33,10 @@ import '../data/invoice_export_data.dart';
 import '../data/track_export_data.dart';
 import '../data/xlsx_image_embedder.dart';
 import '../data/profile_provider.dart';
+import 'cargo_profile_ui.dart';
+import 'profile_theme_selector.dart';
 import 'verified_phone_change_sheet.dart';
 import '../../../core/utils/locale_text.dart';
-import '../../../core/ui/unsaved_changes_guard.dart';
 import '../../auth/data/auth_input_safety.dart';
 import '../../auth/data/auth_form_exit_guards.dart';
 
@@ -46,128 +44,62 @@ void _showStyledSnackBar(
   BuildContext context,
   String message, {
   bool isError = false,
-}) {
-  AppToast.showFromSnackBar(
-    context,
-    SnackBar(
-      content: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: AppToast.hide,
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(
-                isError
-                    ? Icons.error_outline_rounded
-                    : Icons.check_circle_outline_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                message,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: isError ? const Color(0xFFE53935) : context.brandPrimary,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 15),
-      duration: const Duration(seconds: 3),
-    ),
-  );
-}
+}) => AppToast.showCargo(context, message, isError: isError);
 
-String _profileInitials(String fullName) {
-  final parts = fullName
-      .trim()
-      .split(RegExp(r'\s+'))
-      .where((part) => part.isNotEmpty)
-      .toList();
-  if (parts.isEmpty) return '';
-  final first = parts.first.characters.first.toUpperCase();
-  final second = parts.length > 1
-      ? parts[1].characters.first.toUpperCase()
-      : '';
-  return '$first$second';
-}
-
-class _ProfilePageHeader extends StatelessWidget {
-  const _ProfilePageHeader({this.onBack});
-  final VoidCallback? onBack;
+class _ProfileIdentity extends StatelessWidget {
+  const _ProfileIdentity(this.profile);
+  final ClientProfile profile;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final design = CargoDesign(context);
+    final status = profile.isActive
+        ? (
+            tr(context, ru: 'Активен', zh: '正常'),
+            design.dark ? const Color(0xFF91D2AF) : const Color(0xFF206148),
+          )
+        : (tr(context, ru: 'Неактивен', zh: '未激活'), design.secondary);
+    return CargoProfileCard(
       children: [
-        Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          child: InkWell(
-            onTap: () {
-              if (onBack != null) {
-                onBack!();
-                return;
-              }
-              if (context.canPop()) {
-                context.pop();
-              } else {
-                context.go('/');
-              }
-            },
-            borderRadius: BorderRadius.circular(16),
-            child: Container(
-              width: 46,
-              height: 44,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: Colors.black.withValues(alpha: 0.035),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 91),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 3,
+              children: [
+                Text(
+                  profile.fullName.isEmpty
+                      ? tr(context, ru: 'Личный кабинет', zh: '个人账户')
+                      : profile.fullName,
+                  style: design.text(22, FontWeight.w800, lineHeight: 27),
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 18,
-                    spreadRadius: -12,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.arrow_back_ios_new_rounded,
-                size: 18,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        const Expanded(
-          child: Text(
-            'Профиль',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontFamily: 'Gilroy',
-              fontSize: 26,
-              height: 1.05,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.35,
+                Row(
+                  spacing: 6,
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: status.$2,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const SizedBox.square(dimension: 7),
+                    ),
+                    Flexible(
+                      child: Text(
+                        status.$1,
+                        style: design.text(
+                          13,
+                          FontWeight.w700,
+                          color: status.$2,
+                          lineHeight: 17,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),
@@ -176,173 +108,52 @@ class _ProfilePageHeader extends StatelessWidget {
   }
 }
 
-class _ProfileHeroCard extends ConsumerWidget {
-  final ClientProfile profile;
-
-  const _ProfileHeroCard({required this.profile});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final companyName = ref.watch(companyNameProvider);
-    final agentName = profile.agent?.name.trim();
-    final codeLabel = profile.codes.isEmpty
-        ? 'Код не выбран'
-        : profile.codes.length == 1
-        ? profile.codes.first.code
-        : '${profile.codes.length} кодов';
-
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        gradient: context.brandGradient,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: context.brandPrimary.withValues(alpha: 0.22),
-            blurRadius: 28,
-            spreadRadius: -12,
-            offset: const Offset(0, 16),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Stack(
-          children: [
-            const Positioned.fill(child: AnimatedHeroGlowBackdrop()),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 58,
-                    height: 58,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.22),
-                      ),
-                    ),
-                    child: Text(
-                      _profileInitials(
-                        profile.fullName.trim().isEmpty
-                            ? companyName
-                            : profile.fullName,
-                      ),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontFamily: 'Gilroy',
-                        fontSize: 18,
-                        height: 1,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 13),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          profile.fullName.isEmpty
-                              ? 'Личный кабинет'
-                              : profile.fullName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontFamily: 'Gilroy',
-                            fontSize: 24,
-                            height: 1.04,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -0.35,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          agentName?.isNotEmpty == true
-                              ? agentName!
-                              : 'Данные кабинета и безопасность',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xE6FFFFFF),
-                            fontFamily: 'Gilroy',
-                            fontSize: 13,
-                            height: 1.18,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            _ProfileHeroChip(
-                              icon: Icons.badge_outlined,
-                              label: codeLabel,
-                            ),
-                            _ProfileHeroChip(
-                              icon: profile.isActive
-                                  ? Icons.verified_rounded
-                                  : Icons.pause_circle_outline_rounded,
-                              label: profile.isActive ? 'Активен' : 'Неактивен',
-                            ),
-                            if (profile.terminal != null)
-                              _ProfileHeroChip(
-                                icon: Icons.location_on_outlined,
-                                label: profile.terminal!.nameRu,
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ProfileHeroChip extends StatelessWidget {
-  final IconData icon;
-  final String label;
-
-  const _ProfileHeroChip({required this.icon, required this.label});
+class _ProfileIdentitySkeleton extends StatelessWidget {
+  const _ProfileIdentitySkeleton();
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.20)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: Colors.white, size: 15),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontFamily: 'Gilroy',
-              fontSize: 12.3,
-              height: 1,
-              fontWeight: FontWeight.w900,
+    final color = CargoDesign(context).muted;
+    return CargoProfileCard(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(14),
+          child: SizedBox(
+            height: 56,
+            child: Row(
+              spacing: 13,
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 9,
+                    children: [
+                      for (final width in [142.0, 84.0])
+                        Container(
+                          width: width,
+                          height: 12,
+                          decoration: BoxDecoration(
+                            color: color,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -355,17 +166,11 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
-  static const _textColor = Color(0xFF2F2F2F);
-
   // Export button keys for sharePositionOrigin on iPad
   final ScrollController _scrollController = ScrollController();
+  late final _packageInfo = PackageInfo.fromPlatform();
   final _invoicesExportButtonKey = GlobalKey();
   final _tracksExportButtonKey = GlobalKey();
-
-  final GlobalKey _personalDataKey = GlobalKey();
-  final GlobalKey _companyKey = GlobalKey();
-  final GlobalKey _exportKey = GlobalKey();
-  final GlobalKey _logoutKey = GlobalKey();
 
   // Editing state
   late final AuthFormExitGuards _exitGuards;
@@ -385,11 +190,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             _confirmPasswordController,
           ].any((c) => c.text.isNotEmpty));
   bool _isSaving = false;
+  String? _nameError, _emailError, _profileSaveError, _verifiedPhone;
+  String? _passwordError;
+  final _sheetUpdates = ValueNotifier<int>(0);
   bool _isExportingTracks = false;
   int _trackExportProcessed = 0;
   int _trackExportTotal = 0;
   final _fullNameController = TextEditingController();
-  final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
   ClientTerminal? _selectedTerminal;
 
@@ -423,18 +230,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     ]) {
       c.addListener(_refreshDraftState);
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      unawaited(_loadPasskeyState());
-    });
   }
 
   @override
   void dispose() {
     if (_exitGuards.profile == _confirmProfileExit) _exitGuards.profile = null;
+    _sheetUpdates.dispose();
     _scrollController.dispose();
     _fullNameController.dispose();
-    _phoneController.dispose();
     _emailController.dispose();
     _currentPasswordController.dispose();
     _newPasswordController.dispose();
@@ -444,261 +247,201 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final topPad = AppLayout.topBarTotalHeight(context);
-    final bottomPad = AppLayout.bottomScrollPadding(context);
-    // Загружаем профиль. Статистика на странице профиля больше не показывается.
+    final design = CargoDesign(context);
     final profileAsync = ref.watch(clientProfileProvider);
+    final profile = profileAsync.value;
+    void retry() => ref.invalidate(clientProfileProvider);
 
-    Future<void> onRefresh() async {
-      ref.invalidate(clientProfileProvider);
-      ref.invalidate(clientLoyaltyProvider);
-      await ref.read(clientProfileProvider.future);
-    }
-
-    return profileAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline, size: 48, color: Colors.red),
-            const SizedBox(height: 16),
-            Text('Ошибка загрузки профиля: $e'),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () => ref.invalidate(clientProfileProvider),
-              child: const Text('Повторить'),
-            ),
-          ],
-        ),
-      ),
-      data: (profile) {
-        if (profile == null) {
-          return const Center(child: Text('Профиль не найден'));
-        }
-
-        return TutorialScreenWrapper(
-          screenKey: 'profile',
-          steps: [
-            TutorialStep(
-              icon: Icons.person_rounded,
-              title: 'Личные данные',
-              description:
-                  'Ваше имя, email и телефон. «Редактировать» — обновить данные. «Сменить пароль» — изменить пароль входа.',
-              targetKey: _personalDataKey,
-            ),
-            TutorialStep(
-              icon: Icons.business_rounded,
-              title: 'Компания',
-              description:
-                  'Контакты вашей компании, мессенджеры и соцсети. Позже эти данные будут загружаться с сервера.',
-              targetKey: _companyKey,
-            ),
-            TutorialStep(
-              icon: Icons.file_download_rounded,
-              title: 'Выгрузка данных',
-              description:
-                  'Скачайте все счета или треки в формате Excel — удобно для бухгалтерии и архивирования.',
-              targetKey: _exportKey,
-            ),
-            TutorialStep(
-              icon: Icons.logout_rounded,
-              title: 'Выход из аккаунта',
-              description:
-                  'Кнопка выхода находится внизу страницы. Все данные будут удалены с устройства.',
-              targetKey: _logoutKey,
-            ),
-          ],
-          child: Stack(
+    return Stack(
+      children: [
+        AppRefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(clientProfileProvider);
+            ref.invalidate(clientLoyaltyProvider);
+            try {
+              await ref.read(clientProfileProvider.future);
+            } catch (_) {
+              // The profile's error state supplies the retry action.
+            }
+          },
+          isRefreshSuccessful: () =>
+              ref.read(clientProfileProvider).value != null,
+          child: ListView(
+            controller: _scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: cargoProfilePagePadding(context),
             children: [
-              RefreshIndicator(
-                onRefresh: onRefresh,
-                color: context.brandPrimary,
-                child: ListView(
-                  controller: _scrollController,
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    topPad * 0.7 + 16,
-                    16,
-                    bottomPad + 16,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 17,
+                children: [
+                  CargoProfileHeader(
+                    title: tr(context, ru: 'Профиль', zh: '个人资料'),
+                    onBack: _leaveProfile,
                   ),
-                  children: [
-                    _ProfilePageHeader(onBack: _leaveProfile),
-                    const SizedBox(height: 12),
-                    _ProfileHeroCard(profile: profile),
-                    const SizedBox(height: 14),
-
-                    // Personal Info Section
-                    KeyedSubtree(
-                      key: _personalDataKey,
-                      child: _buildPersonalDataSection(profile),
-                    ),
-                    const SizedBox(height: 15),
-
-                    // Password Change Section
-                    _buildPasswordSection(),
-                    const SizedBox(height: 15),
-
-                    // Client push preferences
-                    const ClientLoyaltySection(),
-                    const ClientNotificationPreferencesSection(),
-                    const SizedBox(height: 15),
-
-                    // Company Info Section
-                    KeyedSubtree(
-                      key: _companyKey,
-                      child: _buildCompanySection(profile),
-                    ),
-                    const SizedBox(height: 15),
-
-                    // Export Section
-                    KeyedSubtree(
-                      key: _exportKey,
-                      child: _buildSectionCard(
-                        title: 'Выгрузка данных',
-                        icon: Icons.file_download_rounded,
+                  if (profile != null) ...[
+                    _ProfileIdentity(profile),
+                    _buildPersonalDataSection(profile),
+                    CargoProfileSection(
+                      title: tr(context, ru: 'Настройки', zh: '设置'),
+                      child: CargoProfileCard(
                         children: [
-                          _buildExportButton(
+                          CargoProfileRow(
+                            icon: 'profileBell',
+                            title: tr(context, ru: 'Уведомления', zh: '通知'),
+                            subtitle: tr(
+                              context,
+                              ru: 'События и разрешения',
+                              zh: '事件与权限',
+                            ),
+                            onTap: () => context.push('/profile/notifications'),
+                          ),
+                          const CargoProfileDivider(),
+                          CargoProfileRow(
+                            icon: 'profileLock',
+                            title: tr(context, ru: 'Безопасность', zh: '账户安全'),
+                            subtitle: tr(
+                              context,
+                              ru: 'Пароль и быстрый вход',
+                              zh: '密码和快捷登录',
+                            ),
+                            onTap: _openSecurity,
+                          ),
+                          const CargoProfileDivider(),
+                          const ProfileThemeSelector(),
+                        ],
+                      ),
+                    ),
+                    if (ref.watch(clientLoyaltyProvider).value
+                        case final loyalty?)
+                      CargoProfileCard(
+                        children: [
+                          CargoProfileRow(
+                            icon: 'profileGift',
+                            title: tr(
+                              context,
+                              ru: 'Бонусы и уровень',
+                              zh: '积分与会员等级',
+                            ),
+                            subtitle: tr(
+                              context,
+                              ru: '${loyaltyTierLabel(context, loyalty.tier)} · ${loyalty.balance} бонусов',
+                              zh: '${loyaltyTierLabel(context, loyalty.tier)} · ${loyalty.balance} 积分',
+                            ),
+                            onTap: () => context.push('/profile/loyalty'),
+                          ),
+                        ],
+                      ),
+                    if (profile.agent != null) _buildCompanySection(profile),
+                    CargoProfileSection(
+                      title: tr(context, ru: 'Выгрузка данных', zh: '导出数据'),
+                      child: CargoProfileCard(
+                        children: [
+                          CargoProfileRow(
                             key: _invoicesExportButtonKey,
-                            icon: Icons.receipt_long_rounded,
-                            label: 'Выгрузить счета в Excel',
-                            onPressed: () =>
+                            icon: 'profileFile',
+                            title: tr(
+                              context,
+                              ru: 'Выгрузить счета в Excel',
+                              zh: '将账单导出到 Excel',
+                            ),
+                            onTap: () =>
                                 _exportInvoices(_invoicesExportButtonKey),
                           ),
-                          const SizedBox(height: 10),
-                          _buildExportButton(
+                          const CargoProfileDivider(),
+                          CargoProfileRow(
                             key: _tracksExportButtonKey,
-                            icon: Icons.local_shipping_rounded,
-                            label: _isExportingTracks
-                                ? 'Подготавливаем выгрузку…'
-                                : 'Выгрузить треки в Excel',
-                            isLoading: _isExportingTracks,
-                            onPressed: () =>
-                                _exportTracks(_tracksExportButtonKey),
+                            icon: 'profileDelivery',
+                            title: tr(
+                              context,
+                              ru: 'Выгрузить треки в Excel',
+                              zh: '将运单导出到 Excel',
+                            ),
+                            onTap: _isExportingTracks
+                                ? null
+                                : () => _exportTracks(_tracksExportButtonKey),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 15),
-
-                    // Logout Button
-                    Container(
-                      key: _logoutKey,
-                      decoration: _profileCardDecoration(),
-                      child: Material(
-                        type: MaterialType.transparency,
-                        borderRadius: BorderRadius.circular(24),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(24),
+                    CargoProfileCard(
+                      children: [
+                        CargoProfileRow(
+                          icon: 'profileExit',
+                          title: tr(
+                            context,
+                            ru: 'Выйти из аккаунта',
+                            zh: '退出账号',
+                          ),
+                          danger: true,
                           onTap: _logout,
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Container(
-                                  width: 34,
-                                  height: 34,
-                                  decoration: BoxDecoration(
-                                    color: Colors.red.withValues(alpha: 0.10),
-                                    borderRadius: BorderRadius.circular(13),
-                                  ),
-                                  child: Icon(
-                                    Icons.logout_rounded,
-                                    color: Colors.red.shade600,
-                                    size: 19,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  'Выйти из аккаунта',
-                                  style: TextStyle(
-                                    color: Colors.red.shade600,
-                                    fontFamily: 'Gilroy',
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 14.6,
-                                    height: 1,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
                         ),
-                      ),
+                      ],
                     ),
-
-                    // App version
-                    const SizedBox(height: 24),
                     FutureBuilder<PackageInfo>(
-                      future: PackageInfo.fromPlatform(),
+                      future: _packageInfo,
                       builder: (context, snapshot) {
-                        if (!snapshot.hasData) return const SizedBox.shrink();
-                        final info = snapshot.data!;
-                        return Center(
-                          child: Text(
-                            'Версия ${info.version} (${info.buildNumber})',
-                            style: const TextStyle(
-                              color: Color(0x992F2F2F),
-                              fontFamily: 'Gilroy',
-                              fontSize: 13,
-                              height: 15 / 13,
-                            ),
-                          ),
-                        );
+                        final info = snapshot.data;
+                        return info == null
+                            ? const SizedBox.shrink()
+                            : Text(
+                                tr(
+                                  context,
+                                  ru: 'Версия ${info.version} (${info.buildNumber})',
+                                  zh: '版本 ${info.version} (${info.buildNumber})',
+                                ),
+                                textAlign: TextAlign.center,
+                                style: design.text(
+                                  13,
+                                  FontWeight.w600,
+                                  color: design.secondary,
+                                  lineHeight: 18,
+                                ),
+                              );
                       },
                     ),
-                  ],
-                ),
+                  ] else if (profileAsync.isLoading &&
+                      !profileAsync.hasError) ...[
+                    const _ProfileIdentitySkeleton(),
+                    const CargoProfileSkeleton([181, 130, 213, 160]),
+                  ] else
+                    CargoProfileRetryCard(
+                      title: tr(
+                        context,
+                        ru: 'Не удалось загрузить профиль',
+                        zh: '无法加载个人资料',
+                      ),
+                      message: tr(
+                        context,
+                        ru: 'Проверьте подключение к интернету и попробуйте ещё раз.',
+                        zh: '请检查网络连接并重试。',
+                      ),
+                      onRetry: retry,
+                    ),
+                ],
               ),
-              ScrollToTopButton(controller: _scrollController),
-              if (_isExportingTracks)
-                Positioned.fill(
-                  child: _TrackExportProgressOverlay(
-                    processed: _trackExportProcessed,
-                    total: _trackExportTotal,
-                  ),
-                ),
             ],
           ),
-        );
-      },
-    );
-  }
-
-  // ===== PERSONAL DATA EDITING =====
-
-  BoxDecoration _profileCardDecoration() {
-    return BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(24),
-      border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: 0.05),
-          blurRadius: 24,
-          spreadRadius: -16,
-          offset: const Offset(0, 14),
         ),
+        ScrollToTopButton(controller: _scrollController),
+        if (_isExportingTracks)
+          Positioned.fill(
+            child: _TrackExportProgressOverlay(
+              processed: _trackExportProcessed,
+              total: _trackExportTotal,
+            ),
+          ),
       ],
     );
   }
 
-  TextStyle get _sectionTitleStyle {
-    return const TextStyle(
-      color: _textColor,
-      fontFamily: 'Gilroy',
-      fontSize: 17,
-      height: 1.05,
-      fontWeight: FontWeight.w900,
-      letterSpacing: -0.05,
-    );
+  void _updateProfile(VoidCallback update) {
+    setState(update);
+    _sheetUpdates.value++;
   }
 
   void _refreshDraftState() {
-    if (mounted) setState(() {});
+    if (mounted) _updateProfile(() {});
   }
 
   Future<bool> _confirmProfileExit() async {
@@ -706,7 +449,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (!_hasUnsavedChanges) return true;
     _confirmingExit = true;
     try {
-      return await confirmDiscardChanges(context);
+      return await _confirmDiscard();
     } finally {
       _confirmingExit = false;
     }
@@ -720,17 +463,36 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  Future<bool> _confirmDiscard() => confirmCargoProfileAction(
+    context,
+    title: tr(context, ru: 'Отменить изменения?', zh: '放弃更改？'),
+    message: _isChangingPassword
+        ? tr(context, ru: 'Изменения пароля ещё не сохранены.', zh: '密码更改尚未保存。')
+        : tr(
+            context,
+            ru: 'Изменения в личных данных ещё не сохранены.',
+            zh: '个人资料的更改尚未保存。',
+          ),
+    action: tr(context, ru: 'Отменить изменения', zh: '放弃更改'),
+    cancelLabel: tr(context, ru: 'Остаться', zh: '继续编辑'),
+    icon: 'profileEdit',
+  );
+
+  Future<void> _cancelForm(BuildContext sheetContext) async {
+    if (await _confirmProfileExit() &&
+        sheetContext.mounted &&
+        ModalRoute.of(sheetContext)?.isCurrent == true) {
+      Navigator.of(sheetContext).pop();
+    }
+  }
+
   Future<void> _changePhone() async {
-    final changed = await showBlurredModalBottomSheet<bool>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      isDismissible: false,
-      enableDrag: false,
-      useSafeArea: true,
-      builder: (_) => const VerifiedPhoneChangeSheet(),
+    final changed = await showCargoProfileSheet<String>(
+      context,
+      (_) => const VerifiedPhoneChangeSheet(),
     );
-    if (!mounted || changed != true) return;
+    if (!mounted || changed == null) return;
+    _updateProfile(() => _verifiedPhone = changed);
     ref.invalidate(clientProfileProvider);
     _showStyledSnackBar(
       context,
@@ -742,47 +504,114 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  void _startEditing(ClientProfile profile) {
-    setState(() {
+  Future<void> _startEditing(ClientProfile profile) async {
+    if (_isEditing) return;
+    _updateProfile(() {
       _isEditing = true;
-      _originalName = profile.fullName;
-      _originalEmail = profile.email;
-      _originalTerminal = profile.terminal;
-      _fullNameController.text = profile.fullName;
-      _phoneController.text = profile.phone ?? '';
-      _emailController.text = profile.email;
-      _selectedTerminal = profile.terminal;
+      _nameError = _emailError = _profileSaveError = null;
+      _originalName = _fullNameController.text = profile.fullName;
+      _originalEmail = _emailController.text = profile.email;
+      _originalTerminal = _selectedTerminal = profile.terminal;
+      _verifiedPhone = profile.phone;
     });
+    await showCargoProfileSheet<void>(
+      context,
+      (sheetContext) => ListenableBuilder(
+        listenable: _sheetUpdates,
+        builder: (context, _) => PopScope<void>(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) unawaited(_cancelForm(sheetContext));
+          },
+          child: CargoProfileSheet(
+            title: tr(context, ru: 'Личные данные', zh: '个人资料'),
+            footer: CargoProfileActions(
+              label: _isSaving
+                  ? tr(context, ru: 'Сохраняем…', zh: '保存中…')
+                  : tr(context, ru: 'Сохранить', zh: '保存'),
+              onCancel: _isSaving ? null : () => _cancelForm(sheetContext),
+              onSubmit: _isSaving
+                  ? null
+                  : () async {
+                      if (await _saveProfile() && sheetContext.mounted) {
+                        Navigator.of(sheetContext).pop();
+                      }
+                    },
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                _buildProfileField(
+                  controller: _fullNameController,
+                  label: tr(context, ru: 'ФИО', zh: '姓名'),
+                  error: _nameError,
+                  onChanged: (_) => _updateProfile(() => _nameError = null),
+                ),
+                _buildProfileField(
+                  controller: _emailController,
+                  label: tr(context, ru: 'Почта', zh: '邮箱'),
+                  error: _emailError,
+                  onChanged: (_) => _updateProfile(() => _emailError = null),
+                  keyboardType: TextInputType.emailAddress,
+                ),
+                CargoProfileCard(
+                  children: [
+                    CargoProfileRow(
+                      icon: 'profilePhone',
+                      title: tr(
+                        context,
+                        ru: 'Телефон для восстановления',
+                        zh: '账户恢复电话',
+                      ),
+                      subtitle: _verifiedPhone ?? '—',
+                      onTap: _isSaving ? null : _changePhone,
+                    ),
+                  ],
+                ),
+                Text(
+                  tr(
+                    context,
+                    ru: 'Новый номер подтверждается звонком.',
+                    zh: '新号码通过电话验证。',
+                  ),
+                  style: CargoDesign(context).text(
+                    13,
+                    FontWeight.w600,
+                    color: CargoDesign(context).secondary,
+                    lineHeight: 18,
+                  ),
+                ),
+                _buildTerminalSelector(),
+                if (_profileSaveError case final message?)
+                  CargoProfileNotice(title: message),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (mounted) _updateProfile(() => _isEditing = false);
   }
 
-  Future<void> _cancelEditing() async {
-    if (_isSaving) return;
-    if (_hasUnsavedChanges && !await confirmDiscardChanges(context)) return;
-    if (!mounted) return;
-    setState(() {
-      _isEditing = false;
-    });
-  }
-
-  Future<void> _saveProfile() async {
+  Future<bool> _saveProfile() async {
     final fullName = _fullNameController.text.trim();
     final email = _emailController.text.trim();
-
-    if (!isValidAuthEmail(email)) {
-      _showStyledSnackBar(
-        context,
-        tr(context, ru: 'Введите корректный email', zh: '请输入有效的邮箱地址'),
-        isError: true,
-      );
-      return;
-    }
-    if (fullName.length < 2) {
-      _showStyledSnackBar(context, 'Введите ФИО', isError: true);
-      return;
-    }
-
-    setState(() => _isSaving = true);
-
+    _updateProfile(() {
+      _nameError = fullName.length < 2
+          ? tr(context, ru: 'Введите ФИО', zh: '请输入姓名')
+          : null;
+      _emailError = isValidAuthEmail(email)
+          ? null
+          : tr(
+              context,
+              ru: 'Укажите адрес в формате имя@домен.',
+              zh: '请输入姓名@域名格式的邮箱。',
+            );
+      _profileSaveError = null;
+    });
+    if (_nameError != null || _emailError != null) return false;
+    _updateProfile(() => _isSaving = true);
     try {
       await ref
           .read(profileRepositoryProvider)
@@ -792,22 +621,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             terminal: _selectedTerminal,
             clearTerminal: _selectedTerminal == null,
           );
-
-      if (!mounted) return;
+      if (!mounted) return false;
       ref.invalidate(clientProfileProvider);
-
+      _showStyledSnackBar(
+        context,
+        tr(context, ru: 'Профиль обновлён', zh: '个人资料已保存'),
+      );
+      return true;
+    } catch (error) {
       if (mounted) {
-        setState(() {
-          _isEditing = false;
-          _isSaving = false;
-        });
-        _showStyledSnackBar(context, 'Профиль обновлён');
+        _updateProfile(
+          () => _profileSaveError = ErrorUtils.getErrorInfo(
+            error,
+          ).getMessage(context),
+        );
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isSaving = false);
-        _showStyledSnackBar(context, 'Ошибка: $e', isError: true);
-      }
+      return false;
+    } finally {
+      if (mounted) _updateProfile(() => _isSaving = false);
     }
   }
 
@@ -864,567 +695,431 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return _webUri(trimmed);
   }
 
-  String _linkDisplayValue(String value) {
-    return value
-        .trim()
-        .replaceFirst(RegExp(r'^https?://'), '')
-        .replaceFirst(RegExp(r'^www\.'), '')
-        .replaceFirst(RegExp(r'/$'), '');
-  }
+  String _terminalLabel(ClientTerminal? terminal) => switch (terminal) {
+    ClientTerminal.lyublino => tr(context, ru: 'Люблино', zh: '柳布利诺'),
+    ClientTerminal.km19 => tr(context, ru: '19 километр', zh: '19 公里'),
+    null => tr(context, ru: 'Не выбрано', zh: '未选择'),
+  };
 
   Widget _buildPersonalDataSection(ClientProfile profile) {
-    if (_isEditing) {
-      return Container(
-        decoration: _profileCardDecoration(),
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+    final design = CargoDesign(context);
+    return CargoProfileCard(
+      hasEdgeCutouts: true,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+            child: Row(
+              spacing: 9,
               children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: context.brandPrimary.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(
-                    Icons.person_outline_rounded,
-                    color: context.brandPrimary,
-                    size: 19,
-                  ),
-                ),
-                const SizedBox(width: 10),
                 Expanded(
-                  child: Text('Личные данные', style: _sectionTitleStyle),
+                  child: Text(
+                    tr(context, ru: 'Личные данные', zh: '个人资料'),
+                    style: design.text(18, FontWeight.w800, lineHeight: 23),
+                  ),
                 ),
-                TextButton(
-                  onPressed: _cancelEditing,
-                  child: const Text('Отмена'),
+                TrainingTarget(
+                  id: 'profile.edit',
+                  child: OutlinedButton.icon(
+                    style: design.outline(radius: 10, height: 42),
+                    onPressed: () => _startEditing(profile),
+                    icon: CargoIcon(
+                      'profileEdit',
+                      width: 17,
+                      color: design.ink,
+                    ),
+                    label: Text(tr(context, ru: 'Изменить', zh: '编辑')),
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
-            _buildEditableField(
-              controller: _fullNameController,
-              label: 'ФИО',
-              icon: Icons.person_outline_rounded,
-            ),
-            const SizedBox(height: 12),
-            _buildReadonlyField(
-              label: tr(
-                context,
-                ru: 'Телефон для восстановления',
-                zh: '账户恢复电话',
-              ),
-              value: profile.phone ?? '—',
-            ),
-            TextButton.icon(
-              onPressed: _isSaving ? null : _changePhone,
-              icon: const Icon(Icons.verified_user_outlined),
-              label: Text(
-                tr(context, ru: 'Изменить и подтвердить номер', zh: '更改并验证号码'),
-              ),
-            ),
-            const SizedBox(height: 12),
-            _buildEditableField(
-              controller: _emailController,
-              label: 'Email',
-              icon: Icons.email_outlined,
-              keyboardType: TextInputType.emailAddress,
-            ),
-            const SizedBox(height: 12),
-            _buildTerminalSelector(),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: FilledButton(
-                onPressed: _isSaving ? null : _saveProfile,
-                style: FilledButton.styleFrom(
-                  backgroundColor: context.brandPrimary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: _isSaving
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Text(
-                        'Сохранить',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                        ),
-                      ),
-              ),
-            ),
-          ],
+          ),
         ),
-      );
-    }
-
-    return Container(
-      decoration: _profileCardDecoration(),
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: context.brandPrimary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(
-                  Icons.person_outline_rounded,
-                  color: context.brandPrimary,
-                  size: 19,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(child: Text('Личные данные', style: _sectionTitleStyle)),
-              TrainingTarget(
-                id: 'profile.edit',
-                child: TextButton.icon(
-                  onPressed: () => _startEditing(profile),
-                  icon: Icon(
-                    Icons.edit_outlined,
-                    size: 20,
-                    color: context.brandPrimary,
-                  ),
-                  label: Text(tr(context, ru: 'Изменить', zh: '编辑')),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          _buildReadonlyField(label: 'ФИО', value: profile.fullName),
-          const SizedBox(height: 12),
-          _buildReadonlyField(
-            label: 'Телефон',
-            value: (profile.phone?.isNotEmpty ?? false) ? profile.phone! : '—',
-          ),
-          const SizedBox(height: 12),
-          _buildReadonlyField(label: 'Email', value: profile.email),
-          const SizedBox(height: 12),
-          _buildReadonlyField(
-            label: 'Терминал получения груза',
-            value: profile.terminal?.nameRu ?? 'Не выбрано',
-          ),
-        ],
-      ),
+        CargoPerforation(
+          background: design.surface,
+          height: 12,
+          lineInset: 16,
+          strokeWidth: 1,
+        ),
+        CargoProfileDatum(tr(context, ru: 'ФИО', zh: '姓名'), profile.fullName),
+        const CargoProfileDivider(),
+        CargoProfileDatum(
+          tr(context, ru: 'Телефон', zh: '电话'),
+          profile.phone ?? '—',
+        ),
+        const CargoProfileDivider(),
+        CargoProfileDatum(tr(context, ru: 'Почта', zh: '邮箱'), profile.email),
+        const CargoProfileDivider(),
+        CargoProfileDatum(
+          tr(context, ru: 'Терминал получения', zh: '提货站'),
+          _terminalLabel(profile.terminal),
+        ),
+      ],
     );
   }
 
-  Widget _buildEditableField({
+  Widget _buildProfileField({
     required TextEditingController controller,
     required String label,
-    required IconData icon,
-    TextInputType keyboardType = TextInputType.text,
+    String? error,
+    ValueChanged<String>? onChanged,
+    TextInputType? keyboardType,
+    String? hint,
+    bool obscure = false,
+    VoidCallback? onToggle,
+    TextInputAction action = TextInputAction.next,
   }) {
-    return TextField(
-      controller: controller,
-      keyboardType: keyboardType,
-      textInputAction: keyboardType == TextInputType.emailAddress
-          ? TextInputAction.done
-          : TextInputAction.next,
-      decoration: appInputDecoration(
-        context,
-        labelText: label,
-        prefixIcon: Icon(icon, size: 20),
-        radius: kAppInputLargeRadius,
-        fillColor: Colors.white,
-        borderColor: const Color(0xFFE0E0E0),
-        focusedWidth: 2,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 14,
+    final design = CargoDesign(context);
+    final outline = error != null ? cargoProfileDanger(context) : design.border;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 5,
+      children: [
+        Text(label, style: design.text(13, FontWeight.w700, lineHeight: 17)),
+        Semantics(
+          label: label,
+          child: TextField(
+            controller: controller,
+            keyboardType: keyboardType,
+            textInputAction: action,
+            onChanged: onChanged,
+            obscureText: obscure,
+            enabled: !_isSaving && !_isSavingPassword,
+            autocorrect: onToggle == null,
+            enableSuggestions: onToggle == null,
+            style: design.text(15, FontWeight.w600, lineHeight: 20),
+            decoration: InputDecoration(
+              isDense: true,
+              filled: true,
+              fillColor: design.surface,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 11,
+                vertical: 13,
+              ),
+              enabledBorder: appInputBorder(outline, radius: 11),
+              disabledBorder: appInputBorder(outline, radius: 11),
+              focusedBorder: appInputBorder(
+                error == null ? design.accent : outline,
+                radius: 11,
+              ),
+              suffixIconConstraints: const BoxConstraints(
+                minWidth: 44,
+                minHeight: 44,
+              ),
+              suffixIcon: onToggle == null
+                  ? null
+                  : IconButton(
+                      tooltip: obscure
+                          ? tr(context, ru: 'Показать пароль', zh: '显示密码')
+                          : tr(context, ru: 'Скрыть пароль', zh: '隐藏密码'),
+                      onPressed: onToggle,
+                      icon: obscure
+                          ? CargoIcon(
+                              'profileEye',
+                              width: 19,
+                              color: design.secondary,
+                            )
+                          : Icon(
+                              Icons.visibility_off_outlined,
+                              size: 19,
+                              color: design.secondary,
+                            ),
+                    ),
+            ),
+          ),
         ),
-      ),
+        if ((error ?? hint) case final message?)
+          Text(
+            message,
+            style: design.text(
+              13,
+              FontWeight.w600,
+              color: error == null
+                  ? design.secondary
+                  : cargoProfileDanger(context),
+              lineHeight: 17,
+            ),
+          ),
+      ],
     );
   }
 
   Widget _buildTerminalSelector() {
+    final design = CargoDesign(context);
+    final terminals = [null, ...ClientTerminal.values];
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 6,
       children: [
-        const Text(
-          'Терминал получения груза',
-          style: TextStyle(
-            fontSize: 12,
-            color: Color(0xFF666666),
-            fontWeight: FontWeight.w500,
-          ),
+        Text(
+          tr(context, ru: 'Терминал получения груза', zh: '货物提货站'),
+          style: design.text(14, FontWeight.w700, lineHeight: 19),
         ),
-        const SizedBox(height: 8),
-        Row(
+        CargoProfileCard(
           children: [
-            Expanded(
-              child: _TerminalChip(
-                label: 'Не выбрано',
-                selected: _selectedTerminal == null,
-                onTap: () => setState(() => _selectedTerminal = null),
+            for (final terminal in terminals) ...[
+              if (terminal != null) const CargoProfileDivider(),
+              Semantics(
+                selected: terminal == _selectedTerminal,
+                button: true,
+                child: Ink(
+                  color: terminal == _selectedTerminal
+                      ? design.inset
+                      : design.surface,
+                  child: InkWell(
+                    onTap: _isSaving
+                        ? null
+                        : () => _updateProfile(
+                            () => _selectedTerminal = terminal,
+                          ),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _terminalLabel(terminal),
+                                style: design.text(
+                                  14,
+                                  terminal == _selectedTerminal
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
+                                  lineHeight: 19,
+                                ),
+                              ),
+                            ),
+                            if (terminal == _selectedTerminal)
+                              CargoIcon(
+                                'profileCheck',
+                                width: 20,
+                                height: 20,
+                                color: design.ink,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _TerminalChip(
-                label: ClientTerminal.lyublino.nameRu,
-                selected: _selectedTerminal == ClientTerminal.lyublino,
-                onTap: () =>
-                    setState(() => _selectedTerminal = ClientTerminal.lyublino),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _TerminalChip(
-                label: ClientTerminal.km19.nameRu,
-                selected: _selectedTerminal == ClientTerminal.km19,
-                onTap: () =>
-                    setState(() => _selectedTerminal = ClientTerminal.km19),
-              ),
-            ),
+            ],
           ],
         ),
       ],
     );
   }
 
-  // ===== PASSWORD CHANGE =====
-
-  Widget _buildPasswordSection() {
-    return Container(
-      decoration: _profileCardDecoration(),
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: context.brandPrimary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(
-                  Icons.shield_outlined,
-                  color: context.brandPrimary,
-                  size: 19,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(child: Text('Безопасность', style: _sectionTitleStyle)),
-            ],
-          ),
-          const SizedBox(height: 14),
-          if (_isChangingPassword) ...[
-            _buildPasswordField(
-              controller: _currentPasswordController,
-              label: 'Текущий пароль',
-              obscure: _obscureCurrentPassword,
-              onToggle: () => setState(
-                () => _obscureCurrentPassword = !_obscureCurrentPassword,
-              ),
-            ),
-            const SizedBox(height: 12),
-            _buildPasswordField(
-              controller: _newPasswordController,
-              label: 'Новый пароль',
-              obscure: _obscureNewPassword,
-              onToggle: () =>
-                  setState(() => _obscureNewPassword = !_obscureNewPassword),
-            ),
-            const SizedBox(height: 12),
-            _buildPasswordField(
-              controller: _confirmPasswordController,
-              label: 'Подтвердите новый пароль',
-              obscure: _obscureConfirmPassword,
-              onToggle: () => setState(
-                () => _obscureConfirmPassword = !_obscureConfirmPassword,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
+  Future<void> _openSecurity() {
+    _updateProfile(() => _isLoadingPasskeyAvailability = true);
+    unawaited(_loadPasskeyState());
+    return showCargoProfileSheet<void>(
+      context,
+      (_) => ListenableBuilder(
+        listenable: _sheetUpdates,
+        builder: (context, _) {
+          final loading =
+              _isLoadingPasskeyAvailability || _isLoadingPasskeyStatus;
+          final hasPasskey =
+              _passkeyAvailable && _passkeyStatus?.enabled == true;
+          final busy = _isBindingPasskey || _isUnlinkingPasskey;
+          return CargoProfileSheet(
+            title: tr(context, ru: 'Безопасность', zh: '账户安全'),
+            child: CargoProfileCard(
               children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: _isSavingPassword
-                        ? null
-                        : () {
-                            setState(() {
-                              _isChangingPassword = false;
-                              for (final c in [
-                                _currentPasswordController,
-                                _newPasswordController,
-                                _confirmPasswordController,
-                              ]) {
-                                c.selection = const TextSelection.collapsed(
-                                  offset: 0,
-                                );
-                                c.clear();
-                              }
-                            });
-                          },
-                    style: OutlinedButton.styleFrom(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                CargoProfileRow(
+                  icon: 'profileLock',
+                  title: tr(context, ru: 'Сменить пароль', zh: '更改密码'),
+                  onTap: _openPassword,
+                ),
+                const CargoProfileDivider(),
+                CargoProfileRow(
+                  icon: 'profileFingerprint',
+                  title: loading
+                      ? tr(
+                          context,
+                          ru: 'Проверяем быстрый вход…',
+                          zh: '正在检查快捷登录…',
+                        )
+                      : hasPasskey
+                      ? tr(context, ru: 'Быстрый вход подключён', zh: '已连接快捷登录')
+                      : _passkeyAvailable
+                      ? tr(context, ru: 'Привязать быстрый вход', zh: '连接快捷登录')
+                      : tr(context, ru: 'Быстрый вход', zh: '快捷登录'),
+                  subtitle: loading
+                      ? null
+                      : _passkeyAvailable
+                      ? tr(
+                          context,
+                          ru: 'Face ID или отпечаток пальца',
+                          zh: 'Face ID 或指纹',
+                        )
+                      : tr(
+                          context,
+                          ru: 'Face ID или отпечаток пальца недоступны. Проверьте настройки устройства.',
+                          zh: 'Face ID 或指纹不可用。请检查设备设置。',
+                        ),
+                  onTap: loading || busy || hasPasskey || !_passkeyAvailable
+                      ? null
+                      : _bindPasskey,
+                ),
+                if (hasPasskey && !loading) ...[
+                  const CargoProfileDivider(),
+                  CargoProfileRow(
+                    icon: 'profileKey',
+                    title: tr(
+                      context,
+                      ru: 'Отвязать быстрый вход',
+                      zh: '取消快捷登录',
                     ),
-                    child: const Text('Отмена'),
+                    danger: true,
+                    onTap: busy ? null : _confirmAndUnlinkPasskey,
+                  ),
+                ],
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _openPassword() async {
+    if (_isChangingPassword) return;
+    _updateProfile(() {
+      _isChangingPassword = true;
+      _passwordError = null;
+      _obscureCurrentPassword = _obscureNewPassword = _obscureConfirmPassword =
+          true;
+    });
+    await showCargoProfileSheet<void>(
+      context,
+      (sheetContext) => ListenableBuilder(
+        listenable: _sheetUpdates,
+        builder: (context, _) => PopScope<void>(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) unawaited(_cancelForm(sheetContext));
+          },
+          child: CargoProfileSheet(
+            title: tr(context, ru: 'Сменить пароль', zh: '更改密码'),
+            footer: CargoProfileActions(
+              label: _isSavingPassword
+                  ? tr(context, ru: 'Сохраняем…', zh: '保存中…')
+                  : tr(context, ru: 'Сменить пароль', zh: '更改密码'),
+              onCancel: _isSavingPassword
+                  ? null
+                  : () => _cancelForm(sheetContext),
+              onSubmit: _isSavingPassword
+                  ? null
+                  : () async {
+                      if (await _savePassword() && sheetContext.mounted) {
+                        Navigator.of(sheetContext).pop();
+                      }
+                    },
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                _buildProfileField(
+                  controller: _currentPasswordController,
+                  label: tr(context, ru: 'Текущий пароль', zh: '当前密码'),
+                  obscure: _obscureCurrentPassword,
+                  onToggle: () => _updateProfile(
+                    () => _obscureCurrentPassword = !_obscureCurrentPassword,
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 2,
-                  child: FilledButton(
-                    onPressed: _isSavingPassword ? null : _savePassword,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: context.brandPrimary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    child: _isSavingPassword
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Text(
-                            'Сменить пароль',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
-                            ),
-                          ),
+                _buildProfileField(
+                  controller: _newPasswordController,
+                  label: tr(context, ru: 'Новый пароль', zh: '新密码'),
+                  hint: tr(context, ru: 'Минимум 6 символов.', zh: '至少 6 个字符。'),
+                  obscure: _obscureNewPassword,
+                  onToggle: () => _updateProfile(
+                    () => _obscureNewPassword = !_obscureNewPassword,
                   ),
+                ),
+                _buildProfileField(
+                  controller: _confirmPasswordController,
+                  label: tr(
+                    context,
+                    ru: 'Подтвердите новый пароль',
+                    zh: '确认新密码',
+                  ),
+                  error: _passwordError,
+                  obscure: _obscureConfirmPassword,
+                  onChanged: (_) => _updateProfile(() => _passwordError = null),
+                  onToggle: () => _updateProfile(
+                    () => _obscureConfirmPassword = !_obscureConfirmPassword,
+                  ),
+                  action: TextInputAction.done,
                 ),
               ],
             ),
-          ] else ...[
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: OutlinedButton.icon(
-                onPressed: () => setState(() => _isChangingPassword = true),
-                icon: const Icon(Icons.lock_outline_rounded, size: 20),
-                label: const Text(
-                  'Сменить пароль',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                style: OutlinedButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-            ),
-          ],
-          if (_passkeyAvailable) ...[
-            const SizedBox(height: 12),
-            _buildPasskeyBindingButton(),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPasskeyBindingButton() {
-    final hasPasskey = _passkeyStatus?.enabled == true;
-    final isBusy =
-        _isLoadingPasskeyStatus ||
-        _isLoadingPasskeyAvailability ||
-        _isBindingPasskey ||
-        _isUnlinkingPasskey;
-    final actionColor = hasPasskey
-        ? const Color(0xFFE53935)
-        : context.brandPrimary;
-    final label = _isLoadingPasskeyStatus
-        ? 'Проверяем быстрый вход...'
-        : hasPasskey
-        ? 'Отвязать Face ID / отпечаток'
-        : 'Привязать быстрый вход';
-    final description = hasPasskey
-        ? 'Быстрый вход уже подключён. После отвязки следующий вход нужно будет выполнить с паролем.'
-        : 'После привязки можно будет входить без телефона, домена партнёра '
-              'и пароля. При нескольких аккаунтах устройство предложит '
-              'выбрать нужного партнёра.';
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          width: double.infinity,
-          height: 48,
-          child: OutlinedButton.icon(
-            onPressed: isBusy || _isSavingPassword
-                ? null
-                : hasPasskey
-                ? _confirmAndUnlinkPasskey
-                : _bindPasskey,
-            icon: isBusy
-                ? SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: actionColor,
-                    ),
-                  )
-                : Icon(
-                    hasPasskey
-                        ? Icons.link_off_rounded
-                        : Icons.fingerprint_rounded,
-                    size: 20,
-                  ),
-            label: Text(
-              label,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: actionColor,
-              side: BorderSide(color: actionColor.withValues(alpha: 0.32)),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          description,
-          style: TextStyle(
-            color: AppColors.textSecondary.withValues(alpha: 0.88),
-            fontSize: 12,
-            height: 1.25,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildPasswordField({
-    required TextEditingController controller,
-    required String label,
-    required bool obscure,
-    required VoidCallback onToggle,
-  }) {
-    return TextField(
-      controller: controller,
-      obscureText: obscure,
-      textInputAction: controller == _confirmPasswordController
-          ? TextInputAction.done
-          : TextInputAction.next,
-      decoration: appInputDecoration(
-        context,
-        labelText: label,
-        prefixIcon: const Icon(Icons.lock_outline, size: 20),
-        suffixIcon: IconButton(
-          tooltip: tr(
-            context,
-            ru: obscure ? 'Показать пароль' : 'Скрыть пароль',
-            zh: obscure ? '显示密码' : '隐藏密码',
-          ),
-          icon: Icon(
-            obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-            size: 20,
-          ),
-          onPressed: onToggle,
-        ),
-        radius: kAppInputLargeRadius,
-        fillColor: Colors.white,
-        borderColor: const Color(0xFFE0E0E0),
-        focusedWidth: 2,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 14,
         ),
       ),
     );
+    if (!mounted) return;
+    _updateProfile(() {
+      _isChangingPassword = false;
+      _currentPasswordController.clear();
+      _newPasswordController.clear();
+      _confirmPasswordController.clear();
+    });
   }
 
-  Future<void> _savePassword() async {
-    final currentPassword = _currentPasswordController.text;
-    final newPassword = _newPasswordController.text;
-    final confirmPassword = _confirmPasswordController.text;
-
-    if (currentPassword.isEmpty ||
-        newPassword.isEmpty ||
-        confirmPassword.isEmpty) {
-      _showStyledSnackBar(context, 'Заполните все поля', isError: true);
-      return;
-    }
-
-    if (newPassword.length < 6) {
-      _showStyledSnackBar(
-        context,
-        'Новый пароль должен быть не менее 6 символов',
-        isError: true,
-      );
-      return;
-    }
-
-    if (newPassword != confirmPassword) {
-      _showStyledSnackBar(context, 'Пароли не совпадают', isError: true);
-      return;
-    }
-
-    setState(() => _isSavingPassword = true);
-
+  Future<bool> _savePassword() async {
+    final current = _currentPasswordController.text;
+    final next = _newPasswordController.text;
+    final confirm = _confirmPasswordController.text;
+    _updateProfile(
+      () => _passwordError = current.isEmpty || next.isEmpty || confirm.isEmpty
+          ? tr(context, ru: 'Заполните все поля', zh: '请填写所有字段')
+          : next.length < 6
+          ? tr(
+              context,
+              ru: 'Новый пароль должен быть не менее 6 символов',
+              zh: '新密码至少需要 6 个字符',
+            )
+          : next != confirm
+          ? tr(context, ru: 'Пароли не совпадают.', zh: '两次密码输入不一致')
+          : null,
+    );
+    if (_passwordError != null) return false;
+    _updateProfile(() => _isSavingPassword = true);
     try {
       await ref
           .read(profileRepositoryProvider)
-          .changePassword(
-            currentPassword: currentPassword,
-            newPassword: newPassword,
-          );
-
+          .changePassword(currentPassword: current, newPassword: next);
+      if (!mounted) return false;
+      _showStyledSnackBar(
+        context,
+        tr(context, ru: 'Пароль изменён', zh: '密码已更改'),
+      );
+      return true;
+    } catch (error) {
       if (mounted) {
-        setState(() {
-          _isSavingPassword = false;
-          _isChangingPassword = false;
-          for (final c in [
-            _currentPasswordController,
-            _newPasswordController,
-            _confirmPasswordController,
-          ]) {
-            c.selection = const TextSelection.collapsed(offset: 0);
-            c.clear();
-          }
-        });
-        _showStyledSnackBar(context, 'Пароль успешно изменён');
+        _updateProfile(
+          () => _passwordError = ErrorUtils.getErrorInfo(
+            error,
+          ).getMessage(context),
+        );
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isSavingPassword = false);
-        String errorMsg = e.toString().replaceAll('Exception: ', '');
-        _showStyledSnackBar(context, errorMsg, isError: true);
-      }
+      return false;
+    } finally {
+      if (mounted) _updateProfile(() => _isSavingPassword = false);
     }
   }
 
   Future<void> _loadPasskeyStatus({bool showLoading = true}) async {
     if (showLoading && mounted) {
-      setState(() => _isLoadingPasskeyStatus = true);
+      _updateProfile(() => _isLoadingPasskeyStatus = true);
     }
 
     final passkeyService = ref.read(passkeyAuthServiceProvider);
@@ -1432,7 +1127,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final status = await passkeyService.getCurrentUserPasskeyStatus();
       if (!mounted) return;
 
-      setState(() {
+      _updateProfile(() {
         _passkeyStatus = status;
         _isLoadingPasskeyStatus = false;
       });
@@ -1440,7 +1135,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       debugPrint('⚠️ Failed to load passkey status: $error');
       if (!mounted) return;
 
-      setState(() => _isLoadingPasskeyStatus = false);
+      _updateProfile(() => _isLoadingPasskeyStatus = false);
     }
   }
 
@@ -1449,7 +1144,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final available = await passkeyService.isAvailable();
     if (!mounted) return;
 
-    setState(() {
+    _updateProfile(() {
       _passkeyAvailable = available;
       _isLoadingPasskeyAvailability = false;
     });
@@ -1457,7 +1152,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (available) {
       await _loadPasskeyStatus();
     } else if (mounted) {
-      setState(() => _isLoadingPasskeyStatus = false);
+      _updateProfile(() => _isLoadingPasskeyStatus = false);
     }
   }
 
@@ -1465,7 +1160,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (_isBindingPasskey) return;
 
     FocusScope.of(context).unfocus();
-    setState(() => _isBindingPasskey = true);
+    _updateProfile(() => _isBindingPasskey = true);
 
     final passkeyService = ref.read(passkeyAuthServiceProvider);
 
@@ -1474,7 +1169,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (!mounted) return;
 
       if (!available) {
-        setState(() => _isBindingPasskey = false);
+        _updateProfile(() => _isBindingPasskey = false);
         _showStyledSnackBar(
           context,
           'Это устройство не поддерживает быстрый вход',
@@ -1486,7 +1181,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       await passkeyService.registerCurrentUserPasskey();
       if (!mounted) return;
 
-      setState(() {
+      _updateProfile(() {
         _isBindingPasskey = false;
         _passkeyStatus = PasskeyStatus(
           enabled: true,
@@ -1502,7 +1197,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     } catch (error) {
       if (!mounted) return;
 
-      setState(() => _isBindingPasskey = false);
+      _updateProfile(() => _isBindingPasskey = false);
       _showStyledSnackBar(
         context,
         passkeyService.humanRegistrationMessage(error),
@@ -1514,120 +1209,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Future<void> _confirmAndUnlinkPasskey() async {
     if (_isUnlinkingPasskey) return;
 
-    final confirmed = await showBlurredModalBottomSheet<bool>(
-      context: context,
-      useRootNavigator: true,
-      backgroundColor: Colors.white,
-      barrierColor: Colors.black.withValues(alpha: 0.34),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    final confirmed = await confirmCargoProfileAction(
+      context,
+      title: tr(context, ru: 'Отвязать быстрый вход?', zh: '取消快捷登录？'),
+      message: tr(
+        context,
+        ru: 'При следующем входе потребуется пароль.',
+        zh: '下次登录时需要输入密码。',
       ),
-      clipBehavior: Clip.antiAlias,
-      builder: (sheetContext) {
-        final bottomPadding = MediaQuery.paddingOf(sheetContext).bottom;
-        const dangerColor = Color(0xFFE53935);
-
-        return Padding(
-          padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + bottomPadding),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 42,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE1E3E8),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
-              const SizedBox(height: 24),
-              Container(
-                width: 68,
-                height: 68,
-                decoration: BoxDecoration(
-                  color: dangerColor.withValues(alpha: 0.09),
-                  borderRadius: BorderRadius.circular(22),
-                ),
-                child: const Icon(
-                  Icons.fingerprint_rounded,
-                  size: 36,
-                  color: dangerColor,
-                ),
-              ),
-              const SizedBox(height: 18),
-              const Text(
-                'Отвязать быстрый вход?',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'Gilroy',
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                  color: _textColor,
-                ),
-              ),
-              const SizedBox(height: 10),
-              const Text(
-                'После отвязки Face ID или отпечаток больше нельзя будет '
-                'использовать для этого аккаунта. Следующий вход потребуется '
-                'выполнить с паролем.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 14,
-                  height: 1.4,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: FilledButton(
-                  onPressed: () => Navigator.of(sheetContext).pop(true),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: dangerColor,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                  ),
-                  child: const Text(
-                    'Отвязать быстрый вход',
-                    style: TextStyle(
-                      fontFamily: 'Gilroy',
-                      fontWeight: FontWeight.w900,
-                      fontSize: 15,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: OutlinedButton(
-                  onPressed: () => Navigator.of(sheetContext).pop(false),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: _textColor,
-                    side: BorderSide(color: _textColor.withValues(alpha: 0.12)),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                  ),
-                  child: const Text(
-                    'Оставить подключённым',
-                    style: TextStyle(
-                      fontFamily: 'Gilroy',
-                      fontWeight: FontWeight.w800,
-                      fontSize: 15,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+      action: tr(context, ru: 'Отвязать', zh: '取消绑定'),
+      icon: 'profileFingerprint',
     );
 
     if (!mounted || confirmed != true) return;
@@ -1638,7 +1229,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (_isUnlinkingPasskey) return;
 
     FocusScope.of(context).unfocus();
-    setState(() => _isUnlinkingPasskey = true);
+    _updateProfile(() => _isUnlinkingPasskey = true);
 
     final passkeyService = ref.read(passkeyAuthServiceProvider);
 
@@ -1646,7 +1237,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       await passkeyService.unlinkCurrentUserPasskeys();
       if (!mounted) return;
 
-      setState(() {
+      _updateProfile(() {
         _isUnlinkingPasskey = false;
         _passkeyStatus = const PasskeyStatus(enabled: false, count: 0);
       });
@@ -1654,7 +1245,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     } catch (error) {
       if (!mounted) return;
 
-      setState(() => _isUnlinkingPasskey = false);
+      _updateProfile(() => _isUnlinkingPasskey = false);
       _showStyledSnackBar(
         context,
         passkeyService.humanUnlinkMessage(error),
@@ -1663,521 +1254,164 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
-  void _logout() {
-    // Сохраняем context перед открытием bottom sheet
-    final navigatorContext = context;
-
-    showBlurredModalBottomSheet(
-      context: context,
-      useRootNavigator: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+  Future<void> _logout() async {
+    final confirmed = await confirmCargoProfileAction(
+      context,
+      title: tr(context, ru: 'Выйти из аккаунта?', zh: '退出账号？'),
+      message: tr(
+        context,
+        ru: 'Для следующего входа понадобятся ваши данные.',
+        zh: '下次登录时需要提供账号信息。',
       ),
-      builder: (context) {
-        final bottomPadding = MediaQuery.paddingOf(context).bottom;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottomPadding),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              Icon(Icons.logout_rounded, size: 48, color: Colors.red.shade400),
-              const SizedBox(height: 16),
-              const Text(
-                'Выйти из аккаунта?',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Вы уверены, что хотите выйти?',
-                style: TextStyle(color: Color(0xFF666666)),
-              ),
-              const SizedBox(height: 24),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Отмена'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () async {
-                        // Закрываем bottom sheet
-                        Navigator.pop(context);
-
-                        // Вызываем logout
-                        await ref.read(authProvider.notifier).logout();
-
-                        // Используем сохранённый context для навигации
-                        if (navigatorContext.mounted) {
-                          navigatorContext.go('/login');
-                        }
-                      },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.red.shade600,
-                      ),
-                      child: const Text('Выйти'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
+      action: tr(context, ru: 'Выйти', zh: '退出'),
+      icon: 'profileExit',
     );
+    if (!mounted || !confirmed) return;
+    await ref.read(authProvider.notifier).logout();
+    if (mounted) context.go('/login');
   }
 
   Widget _buildCompanySection(ClientProfile profile) {
-    final agent = profile.agent;
-    if (agent == null) return const SizedBox.shrink();
-
-    final companyName = agent.name.trim().isNotEmpty
-        ? agent.name.trim()
-        : 'Компания';
-    final companyWebsite = _textOrNull(agent.companyWebsiteUrl);
-    final companyPhone = _textOrNull(agent.phone);
-    final companyEmail = _textOrNull(agent.email);
-    final telegramManagerUrl = _textOrNull(agent.companyTelegramUrl);
-    final telegramChannelUrl = _textOrNull(agent.companyTelegramChannelUrl);
-    final whatsappUrl = _textOrNull(agent.companyWhatsappUrl);
-    final vkUrl = _textOrNull(agent.companyVkUrl);
-    final hasContactRows = companyPhone != null || companyEmail != null;
-    final hasSocialLinks =
-        telegramManagerUrl != null ||
-        telegramChannelUrl != null ||
-        whatsappUrl != null ||
-        vkUrl != null ||
-        companyWebsite != null;
-
-    return _buildSectionCard(
-      title: 'Компания',
-      icon: Icons.business_rounded,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: context.brandPrimary,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              alignment: Alignment.center,
-              child: const Icon(
-                Icons.business_rounded,
-                color: Colors.white,
-                size: 24,
-              ),
+    final agent = profile.agent!;
+    final design = CargoDesign(context);
+    final company = agent.name.trim();
+    final phone = _textOrNull(agent.phone);
+    final email = _textOrNull(agent.email);
+    final telegram = _textOrNull(agent.companyTelegramUrl);
+    final whatsapp = _textOrNull(agent.companyWhatsappUrl);
+    final channel = _textOrNull(agent.companyTelegramChannelUrl);
+    final vk = _textOrNull(agent.companyVkUrl);
+    final website = _textOrNull(agent.companyWebsiteUrl);
+    Widget link(
+      String label,
+      String icon,
+      Uri uri,
+      CompanyLinkDestination destination,
+    ) => OutlinedButton.icon(
+      style: design
+          .outline(height: 42, radius: 10)
+          .copyWith(
+            padding: const WidgetStatePropertyAll(
+              EdgeInsets.symmetric(horizontal: 9, vertical: 7),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            textStyle: WidgetStatePropertyAll(
+              design.text(13, FontWeight.w800, lineHeight: 18),
+            ),
+          ),
+      onPressed: () => _openCompanyLink(uri, destination: destination),
+      icon: CargoIcon(icon, width: 15, color: design.ink),
+      label: Text(label),
+    );
+    return CargoProfileSection(
+      title: tr(context, ru: 'Компания', zh: '公司'),
+      child: CargoProfileCard(
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 47),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                spacing: 8,
                 children: [
-                  Text(
-                    companyName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: _textColor,
-                      fontFamily: 'Gilroy',
-                      fontSize: 18,
-                      height: 22 / 18,
-                      fontWeight: FontWeight.w700,
+                  CargoIcon('profileBox', width: 19, color: design.ink),
+                  Expanded(
+                    child: Text(
+                      company.isEmpty
+                          ? tr(context, ru: 'Компания', zh: '公司')
+                          : company,
+                      style: design.text(16, FontWeight.w800, lineHeight: 20),
                     ),
                   ),
-                  if (companyWebsite != null) ...[
-                    const SizedBox(height: 3),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _openCompanyLink(
-                        _webUri(companyWebsite),
-                        destination: CompanyLinkDestination.website,
-                      ),
-                      child: Text(
-                        _linkDisplayValue(companyWebsite),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0x992F2F2F),
-                          fontFamily: 'Gilroy',
-                          fontSize: 14,
-                          height: 16 / 14,
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
+                ],
+              ),
+            ),
+          ),
+          if (phone != null) ...[
+            const CargoProfileDivider(),
+            CargoProfileRow(
+              title: tr(context, ru: 'Телефон', zh: '电话'),
+              subtitle: phone,
+              icon: 'profilePhone',
+              onTap: () => _openCompanyLink(Uri(scheme: 'tel', path: phone)),
+            ),
+          ],
+          if (email != null) ...[
+            const CargoProfileDivider(),
+            CargoProfileRow(
+              title: tr(context, ru: 'Почта', zh: '邮箱'),
+              subtitle: email,
+              icon: 'profileMail',
+              onTap: () => _openCompanyLink(Uri(scheme: 'mailto', path: email)),
+            ),
+          ],
+          if ([
+            telegram,
+            whatsapp,
+            channel,
+            vk,
+            website,
+          ].any((value) => value != null)) ...[
+            const CargoProfileDivider(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
+                children: [
+                  if (telegram != null || whatsapp != null)
+                    Wrap(
+                      spacing: 7,
+                      runSpacing: 8,
+                      children: [
+                        if (telegram != null)
+                          link(
+                            'Telegram',
+                            'profileSend',
+                            _messengerUri(telegram, isTelegram: true),
+                            CompanyLinkDestination.telegramContact,
+                          ),
+                        if (whatsapp != null)
+                          link(
+                            'WhatsApp',
+                            'profileChat',
+                            _messengerUri(whatsapp),
+                            CompanyLinkDestination.whatsapp,
+                          ),
+                      ],
                     ),
-                  ],
+                  if (channel != null || vk != null || website != null)
+                    Wrap(
+                      spacing: 7,
+                      runSpacing: 8,
+                      children: [
+                        if (channel != null)
+                          link(
+                            tr(context, ru: 'Канал', zh: '频道'),
+                            'profileChannel',
+                            _messengerUri(channel, isTelegram: true),
+                            CompanyLinkDestination.telegramChannel,
+                          ),
+                        if (vk != null)
+                          link(
+                            'VK',
+                            'profileExternal',
+                            _webUri(vk),
+                            CompanyLinkDestination.vk,
+                          ),
+                        if (website != null)
+                          link(
+                            tr(context, ru: 'Сайт', zh: '网站'),
+                            'profileExternal',
+                            _webUri(website),
+                            CompanyLinkDestination.website,
+                          ),
+                      ],
+                    ),
                 ],
               ),
             ),
           ],
-        ),
-        if (hasContactRows) const SizedBox(height: 14),
-        if (companyPhone != null)
-          _buildCompanyContactRow(
-            icon: Icons.phone_rounded,
-            label: 'Телефон',
-            value: companyPhone,
-            onTap: () =>
-                _openCompanyLink(Uri(scheme: 'tel', path: companyPhone)),
-          ),
-        if (companyPhone != null && companyEmail != null)
-          const SizedBox(height: 10),
-        if (companyEmail != null)
-          _buildCompanyContactRow(
-            icon: Icons.email_rounded,
-            label: 'Email',
-            value: companyEmail,
-            onTap: () =>
-                _openCompanyLink(Uri(scheme: 'mailto', path: companyEmail)),
-          ),
-        if (hasSocialLinks) const SizedBox(height: 14),
-        if (hasSocialLinks)
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (telegramManagerUrl != null)
-                _buildSocialChip(
-                  icon: Icons.send_rounded,
-                  label: 'Telegram',
-                  value: _linkDisplayValue(telegramManagerUrl),
-                  onTap: () => _openCompanyLink(
-                    _messengerUri(telegramManagerUrl, isTelegram: true),
-                    destination: CompanyLinkDestination.telegramContact,
-                  ),
-                ),
-              if (telegramChannelUrl != null)
-                _buildSocialChip(
-                  icon: Icons.campaign_rounded,
-                  label: 'Канал',
-                  value: _linkDisplayValue(telegramChannelUrl),
-                  onTap: () => _openCompanyLink(
-                    _messengerUri(telegramChannelUrl, isTelegram: true),
-                    destination: CompanyLinkDestination.telegramChannel,
-                  ),
-                ),
-              if (whatsappUrl != null)
-                _buildSocialChip(
-                  icon: Icons.chat_bubble_outline_rounded,
-                  label: 'WhatsApp',
-                  value: _linkDisplayValue(whatsappUrl),
-                  onTap: () => _openCompanyLink(
-                    _messengerUri(whatsappUrl),
-                    destination: CompanyLinkDestination.whatsapp,
-                  ),
-                ),
-              if (vkUrl != null)
-                _buildSocialChip(
-                  icon: Icons.groups_2_rounded,
-                  label: 'VK',
-                  value: _linkDisplayValue(vkUrl),
-                  onTap: () => _openCompanyLink(
-                    _webUri(vkUrl),
-                    destination: CompanyLinkDestination.vk,
-                  ),
-                ),
-              if (companyWebsite != null)
-                _buildSocialChip(
-                  icon: Icons.language_rounded,
-                  label: 'Сайт',
-                  value: _linkDisplayValue(companyWebsite),
-                  onTap: () => _openCompanyLink(
-                    _webUri(companyWebsite),
-                    destination: CompanyLinkDestination.website,
-                  ),
-                ),
-            ],
-          ),
-      ],
-    );
-  }
-
-  Widget _buildCompanyContactRow({
-    required IconData icon,
-    required String label,
-    required String value,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: const Color(0xFFF8FAFC),
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: context.brandPrimary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                alignment: Alignment.center,
-                child: Icon(icon, size: 18, color: context.brandPrimary),
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontFamily: 'Gilroy',
-                        fontSize: 11.8,
-                        height: 1,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: _textColor,
-                        fontFamily: 'Gilroy',
-                        fontSize: 14,
-                        height: 1,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                size: 20,
-                color: AppColors.textSecondary,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSocialChip({
-    required IconData icon,
-    required String label,
-    required String value,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: context.brandPrimary.withValues(alpha: 0.14),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16, color: context.brandPrimary),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: const TextStyle(
-                color: _textColor,
-                fontFamily: 'Gilroy',
-                fontSize: 13,
-                height: 1,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(width: 5),
-            Text(
-              value,
-              style: const TextStyle(
-                color: Color(0x992F2F2F),
-                fontFamily: 'Gilroy',
-                fontSize: 13,
-                height: 15 / 13,
-                fontWeight: FontWeight.w400,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSectionCard({
-    required String title,
-    IconData? icon,
-    required List<Widget> children,
-  }) {
-    return Container(
-      decoration: _profileCardDecoration(),
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              if (icon != null) ...[
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: context.brandPrimary.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(icon, color: context.brandPrimary, size: 19),
-                ),
-                const SizedBox(width: 10),
-              ],
-              Expanded(child: Text(title, style: _sectionTitleStyle)),
-            ],
-          ),
-          const SizedBox(height: 14),
-          ...children,
         ],
-      ),
-    );
-  }
-
-  Widget _buildReadonlyField({required String label, required String value}) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.035)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 11.8,
-                    height: 1,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  value,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: _textColor,
-                    fontFamily: 'Gilroy',
-                    fontSize: 15,
-                    height: 1.15,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          const Icon(
-            Icons.info_outline_rounded,
-            size: 18,
-            color: AppColors.textSecondary,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildExportButton({
-    Key? key,
-    required IconData icon,
-    required String label,
-    required VoidCallback onPressed,
-    bool isLoading = false,
-  }) {
-    return SizedBox(
-      key: key,
-      width: double.infinity,
-      height: 50,
-      child: Material(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(18),
-        child: InkWell(
-          onTap: isLoading ? null : onPressed,
-          borderRadius: BorderRadius.circular(18),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: context.brandPrimary.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                  child: isLoading
-                      ? Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.4,
-                            color: context.brandPrimary,
-                          ),
-                        )
-                      : Icon(icon, size: 18, color: context.brandPrimary),
-                ),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: _textColor,
-                      fontFamily: 'Gilroy',
-                      fontSize: 14,
-                      height: 1,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                if (!isLoading)
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: AppColors.textSecondary.withValues(alpha: 0.72),
-                  ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -2435,7 +1669,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       }
     } catch (e) {
       if (mounted) {
-        _showStyledSnackBar(context, 'Ошибка экспорта: $e', isError: true);
+        _showStyledSnackBar(
+          context,
+          tr(context, ru: 'Не удалось выгрузить данные', zh: '无法导出数据'),
+          isError: true,
+        );
       }
     } finally {
       if (mounted) {
@@ -2857,101 +2095,121 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       }
     } catch (e) {
       if (mounted) {
-        _showStyledSnackBar(context, 'Ошибка экспорта: $e', isError: true);
+        _showStyledSnackBar(
+          context,
+          tr(context, ru: 'Не удалось выгрузить данные', zh: '无法导出数据'),
+          isError: true,
+        );
       }
     }
   }
 }
 
 class _TrackExportProgressOverlay extends StatelessWidget {
-  final int processed;
-  final int total;
-
   const _TrackExportProgressOverlay({
     required this.processed,
     required this.total,
   });
+  final int processed;
+  final int total;
 
   @override
   Widget build(BuildContext context) {
-    final hasTotal = total > 0;
-    final progress = hasTotal ? (processed / total).clamp(0.0, 1.0) : null;
-    final description = hasTotal
-        ? 'Обрабатываем треки и загружаем фотографии\n$processed из $total'
-        : 'Загружаем список треков…';
-
-    return ColoredBox(
-      color: Colors.black.withValues(alpha: 0.28),
-      child: Center(
-        child: Container(
-          width: 320,
-          margin: const EdgeInsets.symmetric(horizontal: 24),
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.14),
-                blurRadius: 32,
-                offset: const Offset(0, 14),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: context.brandPrimary.withValues(alpha: 0.11),
-                  borderRadius: BorderRadius.circular(18),
+    final design = CargoDesign(context);
+    final progress = total > 0 ? (processed / total).clamp(0.0, 1.0) : null;
+    return AbsorbPointer(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+        child: ColoredBox(
+          color: const Color(0x57171611),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 392),
+                child: Container(
+                  decoration: design.box(radius: 20),
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 13,
+                    children: [
+                      Row(
+                        spacing: 10,
+                        children: [
+                          const CargoProfileIcon('profileFile'),
+                          Expanded(
+                            child: Text(
+                              tr(
+                                context,
+                                ru: 'Подготавливаем Excel',
+                                zh: '正在生成 Excel',
+                              ),
+                              style: design.text(
+                                21,
+                                FontWeight.w800,
+                                lineHeight: 25,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        tr(
+                          context,
+                          ru: 'Обрабатываем треки и загружаем фотографии.',
+                          zh: '正在处理运单并下载照片。',
+                        ),
+                        style: design.text(
+                          14,
+                          FontWeight.w600,
+                          color: design.secondary,
+                          lineHeight: 19,
+                        ),
+                      ),
+                      LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 8,
+                        borderRadius: BorderRadius.circular(4),
+                        color: design.accent,
+                        backgroundColor: design.muted,
+                      ),
+                      Row(
+                        spacing: 8,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              total > 0
+                                  ? tr(
+                                      context,
+                                      ru: 'Готово $processed из $total треков',
+                                      zh: '已完成 $processed / $total 个运单',
+                                    )
+                                  : tr(
+                                      context,
+                                      ru: 'Загружаем список треков…',
+                                      zh: '正在获取运单列表…',
+                                    ),
+                              style: design.text(
+                                13,
+                                FontWeight.w600,
+                                color: design.secondary,
+                              ),
+                            ),
+                          ),
+                          if (progress != null)
+                            Text(
+                              '${(progress * 100).round()}%',
+                              style: design.text(14, FontWeight.w800),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-                padding: const EdgeInsets.all(13),
-                child: CircularProgressIndicator(
-                  value: progress,
-                  strokeWidth: 3,
-                  color: context.brandPrimary,
-                  backgroundColor: context.brandPrimary.withValues(alpha: 0.14),
-                ),
               ),
-              const SizedBox(height: 16),
-              const Text(
-                'Подготавливаем Excel',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: AppColors.textPrimary,
-                  fontFamily: 'Gilroy',
-                  fontSize: 19,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                description,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontFamily: 'Gilroy',
-                  fontSize: 14,
-                  height: 1.35,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Не закрывайте страницу до завершения выгрузки',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontFamily: 'Gilroy',
-                  fontSize: 12,
-                  height: 1.3,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -2964,45 +2222,4 @@ class _DownloadedExportImage {
   final String extension;
 
   const _DownloadedExportImage(this.bytes, this.extension);
-}
-
-class _TerminalChip extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _TerminalChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-        decoration: BoxDecoration(
-          color: selected ? context.brandPrimary : const Color(0xFFF8FAFC),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: selected ? context.brandPrimary : const Color(0xFFE1E5ED),
-          ),
-        ),
-        child: Center(
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-              color: selected ? Colors.white : const Color(0xFF333333),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

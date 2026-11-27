@@ -6,15 +6,21 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/branding/company_branding_provider.dart';
+import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../../core/utils/error_utils.dart';
+import '../../help/presentation/help_ui.dart';
+import '../../purchase_blanks/presentation/procurement_ui.dart';
+import 'sp_procurement_widgets.dart';
 import '../../../core/ui/app_layout.dart';
-import '../../../core/ui/empty_state.dart';
 import '../../../core/ui/scroll_to_top_button.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/sp_organizer_analytics_models.dart';
 import '../data/sp_organizer_models.dart';
 import '../data/sp_organizer_provider.dart';
 import 'sp_finance_date_range_sheet.dart';
+import '../../profile/presentation/cargo_profile_ui.dart';
 import 'sp_finance_ui.dart';
 import 'sp_organizer_navigation.dart';
 
@@ -42,20 +48,18 @@ class _SpOrganizerAnalyticsScreenState
   @override
   Widget build(BuildContext context) {
     final capabilitiesAsync = ref.watch(spOrganizerCapabilitiesProvider);
-    final topPad = widget.embedded ? 0.0 : AppLayout.topBarTotalHeight(context);
     final bottomPad = AppLayout.bottomScrollPadding(context);
 
     return Stack(
       children: [
-        RefreshIndicator(
-          color: context.brandPrimary,
+        AppRefreshIndicator(
           onRefresh: _refresh,
           child: ListView(
             controller: _scrollController,
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
               16,
-              widget.embedded ? 12 : topPad * 0.7 + 16,
+              widget.embedded ? 17 : cargoProfilePagePadding(context).top,
               16,
               bottomPad + 20,
             ),
@@ -126,6 +130,7 @@ class _SpOrganizerAnalyticsScreenState
         ],
         _AnalyticsFilters(
           filter: _filter,
+          compact: widget.embedded,
           onPeriodSelected: (period) => unawaited(_selectPeriod(period)),
           onAudienceChanged: _selectAudience,
           onKindChanged: _selectKind,
@@ -137,14 +142,15 @@ class _SpOrganizerAnalyticsScreenState
             padding: EdgeInsets.symmetric(vertical: 60),
             child: Center(child: CircularProgressIndicator()),
           ),
-          error: (error, _) => EmptyState(
-            icon: Icons.error_outline_rounded,
+          error: (error, _) => HelpStateCard(
+            icon: 'menuJoint',
             title: tr(
               context,
               ru: 'Не удалось построить аналитику',
               zh: '无法生成分析',
             ),
-            message: error.toString(),
+            message: ErrorUtils.getErrorInfo(error).getMessage(context),
+            onRetry: _refresh,
           ),
           data: (analytics) => _AnalyticsContent(
             analytics: analytics,
@@ -177,25 +183,13 @@ class _SpOrganizerAnalyticsScreenState
       return;
     }
     final now = DateTime.now();
-    final range = await showSpFinanceDateRangeSheet(
-      context: context,
-      title: tr(context, ru: 'Период аналитики', zh: '分析周期'),
-      subtitle: tr(
-        context,
-        ru: 'Выберите даты для расчёта показателей',
-        zh: '选择用于计算指标的日期',
-      ),
-      firstDate: DateTime(2020),
-      lastDate: DateTime(now.year + 1, 12, 31),
-      initialDateRange: DateTimeRange(
-        start: _filter.dateFrom ?? now.subtract(const Duration(days: 89)),
-        end: _filter.dateTo ?? now,
-      ),
-      startLabel: tr(context, ru: 'Дата начала', zh: '开始日期'),
-      endLabel: tr(context, ru: 'Дата окончания', zh: '结束日期'),
-      cancelText: tr(context, ru: 'Отмена', zh: '取消'),
-      confirmText: tr(context, ru: 'Применить', zh: '应用'),
+    final initial = DateTimeRange(
+      start: _filter.dateFrom ?? now.subtract(const Duration(days: 89)),
+      end: _filter.dateTo ?? now,
     );
+    final range = await (widget.embedded
+        ? _showCompactPeriod(initial)
+        : _showCalendar(initial, initial.start));
     if (!mounted || range == null) return;
     setState(() {
       _filter = _filter.copyWith(
@@ -204,6 +198,92 @@ class _SpOrganizerAnalyticsScreenState
         dateTo: range.end,
       );
     });
+  }
+
+  Future<DateTimeRange?> _showCalendar(
+    DateTimeRange draft,
+    DateTime initialDate,
+  ) {
+    final now = DateTime.now();
+    return showSpFinanceDateRangeSheet(
+      context: context,
+      title: tr(context, ru: 'Период аналитики', zh: '分析周期'),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(now.year + 1, 12, 31),
+      initialDateRange: draft,
+      initialCalendarDate: initialDate,
+      startLabel: tr(context, ru: 'Дата начала', zh: '开始日期'),
+      endLabel: tr(context, ru: 'Дата окончания', zh: '结束日期'),
+      cancelText: tr(context, ru: 'Отмена', zh: '取消'),
+      confirmText: tr(context, ru: 'Применить', zh: '应用'),
+    );
+  }
+
+  Future<DateTimeRange?> _showCompactPeriod(DateTimeRange initial) {
+    var draft = initial;
+    return showSpFinanceModalSheet<DateTimeRange>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) {
+          final design = CargoDesign(context);
+          Widget dateField(String label, DateTime date) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 5,
+            children: [
+              Text(
+                label,
+                style: design.text(13, FontWeight.w700, lineHeight: 17),
+              ),
+              OutlinedButton(
+                style: procurementOutline(context, height: 48, radius: 11),
+                onPressed: () async {
+                  final selected = await _showCalendar(draft, date);
+                  if (context.mounted && selected != null) {
+                    update(() => draft = selected);
+                  }
+                },
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(DateFormat('dd.MM.yyyy').format(date)),
+                    ),
+                    CargoIcon(
+                      'procurementCalendar',
+                      width: 18,
+                      height: 18,
+                      color: design.ink,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+          return CargoProfileSheet(
+            title: tr(context, ru: 'Период аналитики', zh: '分析周期'),
+            footer: ProcurementActions(
+              cancelLabel: tr(context, ru: 'Отмена', zh: '取消'),
+              confirmLabel: tr(context, ru: 'Применить', zh: '应用'),
+              onCancel: () => Navigator.of(context).pop(),
+              onConfirm: () => Navigator.of(context).pop(draft),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                dateField(
+                  tr(context, ru: 'Дата начала', zh: '开始日期'),
+                  draft.start,
+                ),
+                dateField(
+                  tr(context, ru: 'Дата окончания', zh: '结束日期'),
+                  draft.end,
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   void _selectKind(String? kind) {
@@ -235,6 +315,35 @@ class _AnalyticsContent extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (!showHero) ...[
+          ProcurementBalance(
+            title: tr(context, ru: 'К получению', zh: '待收款'),
+            amount: procurementRubles(context, analytics.summary.receivableRub),
+            rows: [
+              (
+                tr(context, ru: 'Оборот', zh: '成交额'),
+                procurementRubles(context, analytics.summary.turnoverRub),
+              ),
+              (
+                tr(context, ru: 'Прибыль', zh: '利润'),
+                procurementRubles(context, analytics.summary.profitRub),
+              ),
+              (
+                tr(context, ru: 'Закупки', zh: '采购'),
+                '${analytics.summary.purchasesCount}',
+              ),
+              (
+                tr(context, ru: 'Товары', zh: '商品'),
+                '${analytics.summary.itemsCount}',
+              ),
+              (
+                tr(context, ru: 'Клиенты', zh: '客户'),
+                '${analytics.summary.customersCount}',
+              ),
+            ],
+          ),
+          const SizedBox(height: 17),
+        ],
         if (showHero) _AnalyticsHero(summary: analytics.summary),
         if (analytics.comparison.available &&
             analytics.comparison.previous != null &&
@@ -288,7 +397,9 @@ class _AnalyticsHero extends StatelessWidget {
                 width: 52,
                 height: 52,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.18),
+                  color: context
+                      .appSurface(Colors.white)
+                      .withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.22),
@@ -321,8 +432,8 @@ class _AnalyticsHero extends StatelessWidget {
                         ru: 'По полной выборке с сервера',
                         zh: '基于服务器完整数据集',
                       ),
-                      style: const TextStyle(
-                        color: Color(0xE6FFFFFF),
+                      style: TextStyle(
+                        color: context.appSurface(const Color(0xE6FFFFFF)),
                         fontFamily: 'Gilroy',
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -369,7 +480,7 @@ class _HeroValue extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.14),
+        color: context.appSurface(Colors.white).withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -453,7 +564,7 @@ class _ComparisonCard extends StatelessWidget {
     ];
     return Container(
       padding: const EdgeInsets.all(13),
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -461,7 +572,7 @@ class _ComparisonCard extends StatelessWidget {
             children: [
               Icon(
                 Icons.compare_arrows_rounded,
-                color: context.brandPrimary,
+                color: context.brandInk,
                 size: 22,
               ),
               const SizedBox(width: 8),
@@ -472,7 +583,7 @@ class _ComparisonCard extends StatelessWidget {
                     ru: 'Сравнение с прошлым периодом',
                     zh: '与上一周期对比',
                   ),
-                  style: SpFinanceUi.sectionTitleStyle,
+                  style: SpFinanceUi.sectionTitleStyle(context),
                 ),
               ),
             ],
@@ -482,7 +593,7 @@ class _ComparisonCard extends StatelessWidget {
             const SizedBox(height: 5),
             Text(
               '${DateFormat('dd.MM.yyyy').format(comparison.previousDateFrom!.toLocal())}–${DateFormat('dd.MM.yyyy').format(comparison.previousDateTo!.toLocal())}',
-              style: SpFinanceUi.labelStyle,
+              style: SpFinanceUi.labelStyle(context),
             ),
           ],
           const SizedBox(height: 10),
@@ -541,7 +652,7 @@ class _ComparisonMetric extends StatelessWidget {
         ? const Color(0xFF239B63)
         : declining
         ? const Color(0xFFD94A4A)
-        : AppColors.textSecondary;
+        : context.appSecondaryInk;
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: SpFinanceUi.softDecoration(context),
@@ -552,7 +663,7 @@ class _ComparisonMetric extends StatelessWidget {
             metric.label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: SpFinanceUi.labelStyle,
+            style: SpFinanceUi.labelStyle(context),
           ),
           const SizedBox(height: 5),
           Row(
@@ -576,10 +687,9 @@ class _ComparisonMetric extends StatelessWidget {
                       : '${change > 0 ? '+' : ''}${_number(context, change)}%',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: SpFinanceUi.bodyStyle.copyWith(
-                    color: color,
-                    fontWeight: FontWeight.w900,
-                  ),
+                  style: SpFinanceUi.bodyStyle(
+                    context,
+                  ).copyWith(color: color, fontWeight: FontWeight.w900),
                 ),
               ),
             ],
@@ -593,7 +703,7 @@ class _ComparisonMetric extends StatelessWidget {
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: SpFinanceUi.labelStyle,
+            style: SpFinanceUi.labelStyle(context),
           ),
         ],
       ),
@@ -603,6 +713,7 @@ class _ComparisonMetric extends StatelessWidget {
 
 class _AnalyticsFilters extends StatelessWidget {
   final SpOrganizerAnalyticsFilter filter;
+  final bool compact;
   final ValueChanged<String> onPeriodSelected;
   final ValueChanged<String?> onAudienceChanged;
   final ValueChanged<String?> onKindChanged;
@@ -610,6 +721,7 @@ class _AnalyticsFilters extends StatelessWidget {
 
   const _AnalyticsFilters({
     required this.filter,
+    required this.compact,
     required this.onPeriodSelected,
     required this.onAudienceChanged,
     required this.onKindChanged,
@@ -618,15 +730,16 @@ class _AnalyticsFilters extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (compact) return _buildCompact(context);
     return Container(
       padding: const EdgeInsets.all(13),
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             tr(context, ru: 'Период', zh: '周期'),
-            style: SpFinanceUi.sectionTitleStyle,
+            style: SpFinanceUi.sectionTitleStyle(context),
           ),
           const SizedBox(height: 9),
           Wrap(
@@ -684,9 +797,9 @@ class _AnalyticsFilters extends StatelessWidget {
               activeThumbColor: context.brandPrimary,
               title: Text(
                 tr(context, ru: 'Мои товары — как личные', zh: '我的商品计入个人采购'),
-                style: SpFinanceUi.bodyStyle.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
+                style: SpFinanceUi.bodyStyle(
+                  context,
+                ).copyWith(fontWeight: FontWeight.w800),
               ),
               subtitle: Text(
                 tr(
@@ -698,13 +811,130 @@ class _AnalyticsFilters extends StatelessWidget {
                       ? '客户拼团中的自购商品不计入客户指标'
                       : '客户拼团中的自购商品计入个人指标',
                 ),
-                style: SpFinanceUi.labelStyle,
+                style: SpFinanceUi.labelStyle(context),
               ),
               onChanged: onSelfItemsAsPersonalChanged,
             ),
           ],
         ],
       ),
+    );
+  }
+
+  Widget _buildCompact(BuildContext context) {
+    final design = CargoDesign(context);
+    String label(String ru, String zh) => tr(context, ru: ru, zh: zh);
+    final periods = [
+      ('30d', label('30 дней', '30天')),
+      ('90d', label('90 дней', '90天')),
+      ('12m', label('12 месяцев', '12个月')),
+      ('all', label('Всё время', '全部')),
+      ('custom', label('Свой период', '自定义周期')),
+    ];
+    final period = periods
+        .firstWhere(
+          (entry) => entry.$1 == filter.period,
+          orElse: () => periods[1],
+        )
+        .$2;
+    return Column(
+      spacing: 17,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CargoProfileCard(
+          children: [
+            SpSettingRow(
+              title: filter.period == 'custom' ? _rangeLabel(filter) : period,
+              value: label('Период аналитики', '分析周期'),
+              icon: 'procurementCalendar',
+              onTap: () async {
+                final selection = await showSpChoice(
+                  context,
+                  title: label('Период аналитики', '分析周期'),
+                  options: periods,
+                  selected: filter.period,
+                  keyPrefix: 'sp-analytics-period-',
+                );
+                if (context.mounted && selection != null) {
+                  onPeriodSelected(selection.$1);
+                }
+              },
+            ),
+          ],
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color:
+                design.palette?.inset ??
+                (design.dark
+                    ? context.appInset(const Color(0xFF2D2A25))
+                    : design.inset),
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Row(
+              spacing: 4,
+              children: [
+                for (final (value, title) in [
+                  ('all', label('Все закупки', '全部采购')),
+                  ('client', label('Клиентские', '客户采购')),
+                  ('personal', label('Личные', '个人采购')),
+                ])
+                  Expanded(
+                    child: SpSegmentButton(
+                      label: title,
+                      selected: filter.audience == value,
+                      onTap: () => onAudienceChanged(value),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        CargoProfileCard(
+          children: [
+            SpSettingRow(
+              key: const ValueKey('sp-analytics-subtype-selector'),
+              title: label('Тип аналитики', '分析类型'),
+              value: switch (filter.kind) {
+                'individual' => label('Один клиент', '单个客户'),
+                'group' => label('Совместная', '拼团'),
+                _ => label('Все', '全部'),
+              },
+              onTap: () => _selectSubtype(context, [
+                _AnalyticsChoiceOption(
+                  value: 'all',
+                  label: label('Все', '全部'),
+                  icon: Icons.dashboard_outlined,
+                ),
+                _AnalyticsChoiceOption(
+                  value: 'individual',
+                  label: label('Один клиент', '单个客户'),
+                  icon: Icons.person_pin_outlined,
+                ),
+                _AnalyticsChoiceOption(
+                  value: 'group',
+                  label: label('Совместная', '拼团'),
+                  icon: Icons.groups_outlined,
+                ),
+              ]),
+            ),
+            if (filter.audience != 'all') ...[
+              const CargoProfileDivider(),
+              SwitchListTile.adaptive(
+                value: filter.selfItemsAsPersonal,
+                activeTrackColor: design.accent,
+                title: Text(
+                  label('Мои товары — как личные', '我的商品计入个人采购'),
+                  style: design.text(14, FontWeight.w700),
+                ),
+                onChanged: onSelfItemsAsPersonalChanged,
+              ),
+            ],
+          ],
+        ),
+      ],
     );
   }
 
@@ -849,9 +1079,11 @@ class _AnalyticsPeriodButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = selected ? Colors.white : AppColors.textSecondary;
+    final foreground = selected ? Colors.white : context.appSecondaryInk;
     return Material(
-      color: selected ? context.brandPrimary : const Color(0xFFF8FAFC),
+      color: selected
+          ? context.brandPrimary
+          : context.appInset(const Color(0xFFF8FAFC)),
       borderRadius: BorderRadius.circular(15),
       child: InkWell(
         onTap: onTap,
@@ -862,7 +1094,9 @@ class _AnalyticsPeriodButton extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(15),
             border: Border.all(
-              color: selected ? context.brandPrimary : const Color(0xFFE1E5ED),
+              color: selected
+                  ? context.brandPrimary
+                  : context.appBorder(const Color(0xFFE1E5ED)),
             ),
           ),
           child: Row(
@@ -912,10 +1146,10 @@ class _AnalyticsSelectionField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: SpFinanceUi.labelStyle),
+        Text(label, style: SpFinanceUi.labelStyle(context)),
         const SizedBox(height: 6),
         Material(
-          color: const Color(0xFFF8FAFC),
+          color: context.appInset(const Color(0xFFF8FAFC)),
           borderRadius: BorderRadius.circular(18),
           child: InkWell(
             onTap: onTap,
@@ -925,7 +1159,9 @@ class _AnalyticsSelectionField extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0xFFE1E5ED)),
+                border: Border.all(
+                  color: context.appBorder(const Color(0xFFE1E5ED)),
+                ),
               ),
               child: Row(
                 children: [
@@ -936,7 +1172,7 @@ class _AnalyticsSelectionField extends StatelessWidget {
                       color: context.brandPrimary.withValues(alpha: 0.09),
                       borderRadius: BorderRadius.circular(13),
                     ),
-                    child: Icon(icon, color: context.brandPrimary, size: 20),
+                    child: Icon(icon, color: context.brandInk, size: 20),
                   ),
                   const SizedBox(width: 11),
                   Expanded(
@@ -944,8 +1180,8 @@ class _AnalyticsSelectionField extends StatelessWidget {
                       value,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: context.appInk,
                         fontFamily: 'Gilroy',
                         fontSize: 14,
                         fontWeight: FontWeight.w900,
@@ -953,9 +1189,9 @@ class _AnalyticsSelectionField extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Icon(
+                  Icon(
                     Icons.keyboard_arrow_down_rounded,
-                    color: AppColors.textSecondary,
+                    color: context.appSecondaryInk,
                   ),
                 ],
               ),
@@ -1033,22 +1269,19 @@ class _AnalyticsChoiceSheet extends StatelessWidget {
                   color: context.brandPrimary.withValues(alpha: 0.09),
                   borderRadius: BorderRadius.circular(13),
                 ),
-                child: Icon(option.icon, color: context.brandPrimary, size: 20),
+                child: Icon(option.icon, color: context.brandInk, size: 20),
               ),
               title: Text(
                 option.label,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
+                style: TextStyle(
+                  color: context.appInk,
                   fontFamily: 'Gilroy',
                   fontSize: 14,
                   fontWeight: FontWeight.w800,
                 ),
               ),
               trailing: selected
-                  ? Icon(
-                      Icons.check_circle_rounded,
-                      color: context.brandPrimary,
-                    )
+                  ? Icon(Icons.check_circle_rounded, color: context.brandInk)
                   : null,
             ),
           );
@@ -1160,18 +1393,18 @@ class _MetricCard extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(minHeight: 102),
       padding: const EdgeInsets.all(12),
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(metric.icon, size: 21, color: context.brandPrimary),
+          Icon(metric.icon, size: 21, color: context.brandInk),
           const SizedBox(height: 12),
           Text(
             metric.value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.appInk,
               fontFamily: 'Gilroy',
               fontSize: 18,
               fontWeight: FontWeight.w900,
@@ -1182,7 +1415,7 @@ class _MetricCard extends StatelessWidget {
             metric.label,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: SpFinanceUi.labelStyle,
+            style: SpFinanceUi.labelStyle(context),
           ),
         ],
       ),
@@ -1230,7 +1463,7 @@ class _IntegrationsSection extends ConsumerWidget {
     ];
     return Container(
       padding: const EdgeInsets.all(13),
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1240,7 +1473,7 @@ class _IntegrationsSection extends ConsumerWidget {
               ru: 'Использование $companyName',
               zh: '$companyName使用情况',
             ),
-            style: SpFinanceUi.sectionTitleStyle,
+            style: SpFinanceUi.sectionTitleStyle(context),
           ),
           const SizedBox(height: 10),
           LayoutBuilder(
@@ -1300,19 +1533,19 @@ class _IntegrationCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(item.icon, size: 20, color: context.brandPrimary),
+              Icon(item.icon, size: 20, color: context.brandInk),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   item.label,
-                  style: SpFinanceUi.bodyStyle.copyWith(
-                    fontWeight: FontWeight.w900,
-                  ),
+                  style: SpFinanceUi.bodyStyle(
+                    context,
+                  ).copyWith(fontWeight: FontWeight.w900),
                 ),
               ),
               Text(
                 '${_number(context, item.share)}%',
-                style: SpFinanceUi.bodyStyle.copyWith(
+                style: SpFinanceUi.bodyStyle(context).copyWith(
                   color: context.brandPrimary,
                   fontWeight: FontWeight.w900,
                 ),
@@ -1332,7 +1565,7 @@ class _IntegrationCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             '${item.count} ${item.countLabel}',
-            style: SpFinanceUi.labelStyle,
+            style: SpFinanceUi.labelStyle(context),
           ),
         ],
       ),
@@ -1354,13 +1587,13 @@ class _SeriesCard extends StatelessWidget {
     );
     return Container(
       padding: const EdgeInsets.all(13),
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             tr(context, ru: 'Динамика оборота', zh: '营业额趋势'),
-            style: SpFinanceUi.sectionTitleStyle,
+            style: SpFinanceUi.sectionTitleStyle(context),
           ),
           const SizedBox(height: 10),
           for (var index = 0; index < series.length; index++) ...[
@@ -1391,9 +1624,9 @@ class _SeriesRow extends StatelessWidget {
               width: 64,
               child: Text(
                 _monthLabel(point.month),
-                style: SpFinanceUi.labelStyle.copyWith(
-                  fontWeight: FontWeight.w900,
-                ),
+                style: SpFinanceUi.labelStyle(
+                  context,
+                ).copyWith(fontWeight: FontWeight.w900),
               ),
             ),
             Expanded(
@@ -1410,9 +1643,9 @@ class _SeriesRow extends StatelessWidget {
             const SizedBox(width: 9),
             Text(
               _rub(context, point.turnoverRub),
-              style: SpFinanceUi.bodyStyle.copyWith(
-                fontWeight: FontWeight.w900,
-              ),
+              style: SpFinanceUi.bodyStyle(
+                context,
+              ).copyWith(fontWeight: FontWeight.w900),
             ),
           ],
         ),
@@ -1421,7 +1654,7 @@ class _SeriesRow extends StatelessWidget {
           padding: const EdgeInsets.only(left: 64),
           child: Text(
             '${tr(context, ru: 'прибыль', zh: '利润')}: ${_rub(context, point.profitRub)} · ${tr(context, ru: 'закупок', zh: '采购')}: ${point.purchasesCount}',
-            style: SpFinanceUi.labelStyle,
+            style: SpFinanceUi.labelStyle(context),
           ),
         ),
       ],
@@ -1438,13 +1671,13 @@ class _TopPurchasesCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(13),
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             tr(context, ru: 'Крупнейшие закупки', zh: '最大采购'),
-            style: SpFinanceUi.sectionTitleStyle,
+            style: SpFinanceUi.sectionTitleStyle(context),
           ),
           const SizedBox(height: 8),
           for (var index = 0; index < purchases.length; index++) ...[
@@ -1485,7 +1718,7 @@ class _TopPurchaseRow extends StatelessWidget {
                   purchase.has2aFulfillment
                       ? Icons.local_shipping_outlined
                       : Icons.groups_2_outlined,
-                  color: context.brandPrimary,
+                  color: context.brandInk,
                   size: 20,
                 ),
               ),
@@ -1498,14 +1731,14 @@ class _TopPurchaseRow extends StatelessWidget {
                       purchase.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: SpFinanceUi.bodyStyle.copyWith(
-                        fontWeight: FontWeight.w900,
-                      ),
+                      style: SpFinanceUi.bodyStyle(
+                        context,
+                      ).copyWith(fontWeight: FontWeight.w900),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '${_kindLabel(context, purchase.kind)} · ${purchase.itemsCount} ${tr(context, ru: 'тов.', zh: '件')}',
-                      style: SpFinanceUi.labelStyle,
+                      style: SpFinanceUi.labelStyle(context),
                     ),
                   ],
                 ),
@@ -1516,16 +1749,16 @@ class _TopPurchaseRow extends StatelessWidget {
                 children: [
                   Text(
                     _rub(context, purchase.turnoverRub),
-                    style: SpFinanceUi.bodyStyle.copyWith(
-                      fontWeight: FontWeight.w900,
-                    ),
+                    style: SpFinanceUi.bodyStyle(
+                      context,
+                    ).copyWith(fontWeight: FontWeight.w900),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     '${tr(context, ru: 'прибыль', zh: '利润')} ${_rub(context, purchase.profitRub)}',
-                    style: SpFinanceUi.labelStyle.copyWith(
-                      color: const Color(0xFF239B63),
-                    ),
+                    style: SpFinanceUi.labelStyle(
+                      context,
+                    ).copyWith(color: const Color(0xFF239B63)),
                   ),
                 ],
               ),
@@ -1672,16 +1905,19 @@ class _RankedListCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(13),
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, color: context.brandPrimary, size: 21),
+              Icon(icon, color: context.brandInk, size: 21),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(title, style: SpFinanceUi.sectionTitleStyle),
+                child: Text(
+                  title,
+                  style: SpFinanceUi.sectionTitleStyle(context),
+                ),
               ),
             ],
           ),
@@ -1720,7 +1956,7 @@ class _RankedRow extends StatelessWidget {
             ),
             child: Text(
               '${index + 1}',
-              style: SpFinanceUi.bodyStyle.copyWith(
+              style: SpFinanceUi.bodyStyle(context).copyWith(
                 color: context.brandPrimary,
                 fontWeight: FontWeight.w900,
               ),
@@ -1735,16 +1971,16 @@ class _RankedRow extends StatelessWidget {
                   item.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: SpFinanceUi.bodyStyle.copyWith(
-                    fontWeight: FontWeight.w900,
-                  ),
+                  style: SpFinanceUi.bodyStyle(
+                    context,
+                  ).copyWith(fontWeight: FontWeight.w900),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   item.subtitle,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: SpFinanceUi.labelStyle,
+                  style: SpFinanceUi.labelStyle(context),
                 ),
               ],
             ),
@@ -1755,16 +1991,16 @@ class _RankedRow extends StatelessWidget {
             children: [
               Text(
                 item.value,
-                style: SpFinanceUi.bodyStyle.copyWith(
-                  fontWeight: FontWeight.w900,
-                ),
+                style: SpFinanceUi.bodyStyle(
+                  context,
+                ).copyWith(fontWeight: FontWeight.w900),
               ),
               const SizedBox(height: 2),
               Text(
                 item.secondary,
-                style: SpFinanceUi.labelStyle.copyWith(
-                  color: const Color(0xFF239B63),
-                ),
+                style: SpFinanceUi.labelStyle(
+                  context,
+                ).copyWith(color: const Color(0xFF239B63)),
               ),
             ],
           ),
@@ -1804,7 +2040,7 @@ class _FormulaNotice extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.shield_outlined, color: context.brandPrimary, size: 20),
+          Icon(Icons.shield_outlined, color: context.brandInk, size: 20),
           const SizedBox(width: 9),
           Expanded(
             child: Text(
@@ -1813,7 +2049,7 @@ class _FormulaNotice extends StatelessWidget {
                 ru: 'Только просмотр. Показатели рассчитаны сервером по тем же legacy-формулам, что текущий список СП. Период применяется по дате создания закупки; данные и суммы не изменяются.',
                 zh: '仅查看。指标由服务器按当前拼团列表相同的旧版公式计算。周期按采购创建日期筛选；数据和金额不会改变。',
               ),
-              style: SpFinanceUi.labelStyle,
+              style: SpFinanceUi.labelStyle(context),
             ),
           ),
         ],
@@ -1829,7 +2065,7 @@ class _AnalyticsLoadingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 180,
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       child: const Center(child: CircularProgressIndicator()),
     );
   }
@@ -1850,25 +2086,21 @@ class _AnalyticsUnavailableCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(18),
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       child: Column(
         children: [
-          Icon(
-            Icons.query_stats_outlined,
-            size: 36,
-            color: context.brandPrimary,
-          ),
+          Icon(Icons.query_stats_outlined, size: 36, color: context.brandInk),
           const SizedBox(height: 10),
           Text(
             title,
             textAlign: TextAlign.center,
-            style: SpFinanceUi.sectionTitleStyle,
+            style: SpFinanceUi.sectionTitleStyle(context),
           ),
           const SizedBox(height: 5),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: SpFinanceUi.labelStyle,
+            style: SpFinanceUi.labelStyle(context),
           ),
           if (onRetry != null) ...[
             const SizedBox(height: 12),

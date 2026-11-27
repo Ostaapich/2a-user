@@ -201,7 +201,7 @@ class _GaragePaymentSheetState extends ConsumerState<GaragePaymentSheet> {
               children: [
                 Icon(
                   Icons.qr_code_2_rounded,
-                  color: context.brandPrimary,
+                  color: context.brandInk,
                   size: 28,
                 ),
                 const SizedBox(width: 10),
@@ -211,8 +211,8 @@ class _GaragePaymentSheetState extends ConsumerState<GaragePaymentSheet> {
                     children: [
                       Text(
                         tr(context, ru: 'Оплата автозапчастей', zh: '汽车配件付款'),
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
+                        style: TextStyle(
+                          color: context.appInk,
                           fontFamily: 'Gilroy',
                           fontSize: 20,
                           fontWeight: FontWeight.w900,
@@ -224,8 +224,8 @@ class _GaragePaymentSheetState extends ConsumerState<GaragePaymentSheet> {
                           ru: 'Заказ ${widget.orderNumber}',
                           zh: '订单 ${widget.orderNumber}',
                         ),
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
+                        style: TextStyle(
+                          color: context.appSecondaryInk,
                           fontFamily: 'Gilroy',
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
@@ -289,7 +289,7 @@ class _GaragePaymentSheetState extends ConsumerState<GaragePaymentSheet> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.appSurface(Colors.white),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: QrImageView(
@@ -311,8 +311,8 @@ class _GaragePaymentSheetState extends ConsumerState<GaragePaymentSheet> {
               const SizedBox(height: 12),
               Text(
                 _formatRubKopecks(payment.sumKopecks),
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
+                style: TextStyle(
+                  color: context.appInk,
                   fontFamily: 'Gilroy',
                   fontSize: 23,
                   fontWeight: FontWeight.w900,
@@ -328,8 +328,8 @@ class _GaragePaymentSheetState extends ConsumerState<GaragePaymentSheet> {
                   ),
                   key: const ValueKey('garage-payment-invoice-number'),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: context.appInk,
                     fontFamily: 'Gilroy',
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
@@ -340,8 +340,8 @@ class _GaragePaymentSheetState extends ConsumerState<GaragePaymentSheet> {
               Text(
                 payment.purpose,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
+                style: TextStyle(
+                  color: context.appSecondaryInk,
                   fontFamily: 'Gilroy',
                   fontSize: 12.5,
                   height: 1.3,
@@ -358,8 +358,8 @@ class _GaragePaymentSheetState extends ConsumerState<GaragePaymentSheet> {
             children: [
               Text(
                 tr(context, ru: 'Чек об оплате', zh: '付款凭证'),
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
+                style: TextStyle(
+                  color: context.appInk,
                   fontFamily: 'Gilroy',
                   fontSize: 17,
                   fontWeight: FontWeight.w900,
@@ -372,8 +372,8 @@ class _GaragePaymentSheetState extends ConsumerState<GaragePaymentSheet> {
                   ru: 'Оплатите по QR, приложите фото или PDF чека. Платёж перейдёт на проверку.',
                   zh: '扫码付款后，请上传图片或 PDF 凭证。付款将提交审核。',
                 ),
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
+                style: TextStyle(
+                  color: context.appSecondaryInk,
                   fontFamily: 'Gilroy',
                   fontSize: 13,
                   height: 1.3,
@@ -401,7 +401,7 @@ class _GaragePaymentSheetState extends ConsumerState<GaragePaymentSheet> {
                         _receiptMime == 'application/pdf'
                             ? Icons.picture_as_pdf_rounded
                             : Icons.image_rounded,
-                        color: context.brandPrimary,
+                        color: context.brandInk,
                       ),
                       const SizedBox(width: 9),
                       Expanded(

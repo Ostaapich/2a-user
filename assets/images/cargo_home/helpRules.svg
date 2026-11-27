@@ -1,0 +1,5 @@
+<svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="20.000000" height="20.000000" fill="none" customFrame="#000000">
+	<rect id="shield" width="20.000000" height="20.000000" x="0.000000" y="0.000000" />
+	<path id="shield" d="M16.4016 5.29999L16.4016 9.79999C16.4016 13.2 13.4016 16 10.0016 17.3C6.60156 16 3.60156 13.2 3.60156 9.79999L3.60156 5.29999L10.0016 2.79999L16.4016 5.29999Z" fill-rule="nonzero" stroke="rgb(41,40,34)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.650000" />
+	<path id="shield" d="M7 10L9 12L13 8" stroke="rgb(41,40,34)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.650000" />
+</svg>

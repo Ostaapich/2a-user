@@ -1,17 +1,18 @@
-import 'package:twoalogisticcabineuser/src/features/training/presentation/training_target.dart';
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_layout.dart';
+import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_toast.dart';
-import '../../../core/ui/blurred_modal_bottom_sheet.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../payments/data/payment_operator_status.dart';
-import '../../payments/presentation/payment_operator_sleeping_notice.dart';
-import '../../purchase_blanks/presentation/purchase_blank_ui.dart';
+import '../../training/presentation/training_target.dart';
 import '../data/self_buyout_models.dart';
 import '../data/self_buyout_service.dart';
 import 'self_buyout_alipay_qr_instruction_sheet.dart';
@@ -30,16 +31,18 @@ class SelfBuyoutScreen extends ConsumerStatefulWidget {
 
 class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
   Timer? _verificationStatusTimer;
-  String _requestView = 'all';
+  bool _actionsOnly = false;
 
   @override
   void initState() {
     super.initState();
     _verificationStatusTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (!mounted) return;
-      final current = ref.read(selfBuyoutAvailabilityProvider).asData?.value;
-      if (current?.verification.isPending == true ||
-          current?.verification.isRejected == true) {
+      final verification = ref
+          .read(selfBuyoutAvailabilityProvider)
+          .value
+          ?.verification;
+      if (verification?.isPending == true || verification?.isRejected == true) {
         ref.invalidate(selfBuyoutAvailabilityProvider);
       }
     });
@@ -51,530 +54,423 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
     super.dispose();
   }
 
+  bool _needsAction(SelfBuyoutRequest request) =>
+      request.status == 'new' ||
+      request.status == 'awaiting_payment' ||
+      request.status == 'receipt_rejected' ||
+      request.status == 'requisites_rejected';
+
   @override
   Widget build(BuildContext context) {
-    if (_requestView != 'action') {
-      _requestView = 'all';
-    }
-    final requestsAsync = ref.watch(selfBuyoutRequestsProvider);
-    final availabilityAsync = ref.watch(selfBuyoutAvailabilityProvider);
-    final availability = availabilityAsync.asData?.value;
-    final operatorStatus = paymentOperatorStatusOrWorking(
+    final design = CargoDesign(context);
+    final requests = ref.watch(selfBuyoutRequestsProvider);
+    final access = ref.watch(selfBuyoutAvailabilityProvider);
+    final availability = access.value;
+    final sleeping = paymentOperatorStatusOrWorking(
       ref.watch(paymentOperatorStatusProvider),
-    );
-    final topPad = AppLayout.topBarTotalHeight(context);
-    final bottomPad = AppLayout.bottomScrollPadding(context);
-
-    return RefreshIndicator(
-      onRefresh: () async {
-        ref.invalidate(selfBuyoutRequestsProvider);
-        ref.invalidate(selfBuyoutAvailabilityProvider);
-        ref.invalidate(paymentOperatorStatusProvider);
-        await Future.wait([
-          ref.read(selfBuyoutRequestsProvider.future),
-          ref.read(selfBuyoutAvailabilityProvider.future),
-          ref.read(paymentOperatorStatusProvider.future),
-        ]);
-      },
-      color: context.brandPrimary,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(16, topPad * 0.7 + 16, 16, bottomPad + 16),
-        children: [
-          const PurchaseBlankPageHeader(title: 'Самовыкуп'),
-          const SizedBox(height: 12),
-          _hero(context, ref, availability, operatorStatus.sleeping),
-          if (availabilityAsync.hasError)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Column(
-                children: [
-                  Text(
-                    tr(
-                      context,
-                      ru: 'Не удалось проверить доступность самовыкупа. Это не означает запрет услуги.',
-                      zh: '无法确认自助代购是否可用，这不代表服务被禁止。',
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () =>
-                        ref.invalidate(selfBuyoutAvailabilityProvider),
-                    child: Text(
-                      tr(context, ru: 'Повторить проверку', zh: '重新检查'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 18),
-          requestsAsync.when(
-            data: (rows) => _list(context, ref, rows),
-            loading: () => const Padding(
-              padding: EdgeInsets.symmetric(vertical: 40),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-            error: (e, _) => _errorBox(context, ref),
-          ),
-          const SizedBox(height: 24),
-        ],
-      ),
-    );
-  }
-
-  Widget _hero(
-    BuildContext context,
-    WidgetRef ref,
-    SelfBuyoutAvailability? availability,
-    bool operatorsSleeping,
-  ) {
-    final canCreate = availability?.available ?? false;
+    ).sleeping;
+    final top = AppLayout.useSideNavigation(context)
+        ? 16.0
+        : AppLayout.topBarTotalHeight(context) - 3;
     final verification = availability?.verification;
-    final reason = availability?.reason;
     final showVerification =
         verification != null &&
-        verification.required &&
         !verification.isApproved &&
-        (reason == 'verification_required' ||
-            reason == 'verification_pending' ||
-            reason == 'verification_rejected');
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: context.brandGradient,
-        borderRadius: BorderRadius.circular(26),
-        boxShadow: [
-          BoxShadow(
-            color: context.brandPrimary.withValues(alpha: 0.20),
-            blurRadius: 26,
-            spreadRadius: -14,
-            offset: const Offset(0, 16),
-          ),
-        ],
+        const {
+          'verification_required',
+          'verification_pending',
+          'verification_rejected',
+        }.contains(availability?.reason);
+    final canCreate = !sleeping && (availability?.available ?? false);
+    final VoidCallback? onCreate = canCreate
+        ? () => _openCreate(context, ref, availability!)
+        : null;
+    final VoidCallback? open = showVerification
+        ? () => _openAccess(context, verification)
+        : access.hasError
+        ? () => _openAccess(context, null)
+        : onCreate;
+    final createLabel = tr(context, ru: 'Создать заявку', zh: '创建申请');
+    final rateMissing = const {
+      'rate_stale',
+      'no_rate',
+      'rate_invalid',
+    }.contains(availability?.reason);
+    final sorted = [...?requests.value]
+      ..sort((a, b) {
+        final priority = (_needsAction(b) ? 1 : 0) - (_needsAction(a) ? 1 : 0);
+        return priority != 0
+            ? priority
+            : (b.createdAt?.millisecondsSinceEpoch ?? 0).compareTo(
+                a.createdAt?.millisecondsSinceEpoch ?? 0,
+              );
+      });
+    final visible = _actionsOnly ? sorted.where(_needsAction).toList() : sorted;
+
+    final wideHeader = WidePageHeaderScope.isVisible(context);
+    final router = GoRouter.maybeOf(context);
+    final subtitle = Text(
+      tr(context, ru: 'Помощь с Alipay и WeChat Pay', zh: '支付宝和微信支付协助'),
+      style: design.text(
+        14,
+        FontWeight.w600,
+        color: design.secondary,
+        lineHeight: 19,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            tr(context, ru: 'Помощь в самовыкупе', zh: '自助代购协助'),
-            style: const TextStyle(
-              color: Colors.white,
-              fontFamily: 'Gilroy',
-              fontSize: 22,
-              height: 1.1,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.3,
+    );
+    final backButton = SizedBox.square(
+      dimension: 44,
+      child: OutlinedButton(
+        style: design
+            .outline(radius: 12)
+            .copyWith(padding: const WidgetStatePropertyAll(EdgeInsets.zero)),
+        onPressed: () {
+          if (router == null) {
+            Navigator.maybePop(context);
+          } else if (router.canPop()) {
+            router.pop();
+          } else {
+            router.go('/');
+          }
+        },
+        child: Tooltip(
+          message: tr(context, ru: 'Назад', zh: '返回'),
+          child: const SelfBuyoutIcon('Back', size: 21),
+        ),
+      ),
+    );
+    final createButton = !sleeping || showVerification
+        ? TrainingTarget(
+            id: canCreate
+                ? 'selfbuyout.create'
+                : 'selfbuyout.create.unavailable',
+            onActivate: onCreate,
+            child: SelfBuyoutPrimaryButton(
+              label: createLabel,
+              asset: 'Plus',
+              height: 48,
+              onTap: open,
             ),
+          )
+        : null;
+    final filter = _RequestFilter(
+      actionsOnly: _actionsOnly,
+      onChanged: (value) => setState(() => _actionsOnly = value),
+    );
+    final notices = <Widget>[
+      if (rateMissing) ...[
+        SelfBuyoutNotice(
+          title: tr(context, ru: 'Ожидаем обновления курса', zh: '等待汇率更新'),
+          description: tr(
+            context,
+            ru: 'Новая заявка станет доступна после обновления.',
+            zh: '汇率更新后可创建新申请。',
           ),
-          const SizedBox(height: 8),
-          Text(
-            tr(
+          surface: true,
+        ),
+        const SizedBox(height: 8),
+      ] else if (sleeping && !showVerification) ...[
+        TrainingTarget(
+          id: 'selfbuyout.operators.unavailable',
+          child: SelfBuyoutNotice(
+            title: tr(
               context,
-              ru: 'Мы помогаем вам самостоятельно выкупить товары с нужных площадок, предоставляя нужное количество юаней.',
-              zh: '我们为您提供所需数量的人民币，帮助您自行在平台购买商品。',
+              ru: 'Операторы оплаты сейчас отдыхают',
+              zh: '支付人员休息中',
             ),
-            style: const TextStyle(
-              color: Color(0xE6FFFFFF),
-              fontFamily: 'Gilroy',
-              fontSize: 13.5,
-              height: 1.3,
-              fontWeight: FontWeight.w600,
+            description: tr(
+              context,
+              ru: 'Новая заявка станет доступна после возобновления работы.',
+              zh: '恢复工作后可创建新申请。',
+            ),
+            surface: true,
+            tone: SelfBuyoutTone.warning,
+          ),
+        ),
+        const SizedBox(height: 8),
+      ] else if (availability?.reason == 'client_disabled' ||
+          availability?.reason == 'feature_disabled') ...[
+        SelfBuyoutNotice(
+          title: tr(context, ru: 'Самовыкуп недоступен', zh: '自助代购不可用'),
+          description: availability?.disabledReason,
+          surface: true,
+          tone: SelfBuyoutTone.warning,
+        ),
+        const SizedBox(height: 8),
+      ],
+    ];
+    final requestListState = <Widget>[
+      if (requests.isLoading && !requests.hasValue)
+        SelfBuyoutNotice(
+          title: tr(context, ru: 'Загружаем заявки', zh: '正在加载申请'),
+          loading: true,
+          surface: true,
+        )
+      else if (requests.hasError && !requests.hasValue)
+        SelfBuyoutNotice(
+          title: tr(context, ru: 'Не удалось загрузить заявки', zh: '无法加载申请'),
+          description: ErrorUtils.getErrorInfo(
+            requests.error,
+          ).getMessage(context),
+          tone: SelfBuyoutTone.danger,
+          asset: 'Warn',
+          surface: true,
+          action: SelfBuyoutSecondaryButton(
+            label: tr(context, ru: 'Повторить', zh: '重试'),
+            height: 42,
+            onTap: () => ref.invalidate(selfBuyoutRequestsProvider),
+          ),
+        )
+      else if (visible.isEmpty)
+        SelfBuyoutNotice(
+          title: sorted.isEmpty
+              ? tr(context, ru: 'Заявок пока нет', zh: '暂无申请')
+              : tr(context, ru: 'В этом разделе заявок нет', zh: '此分类暂无申请'),
+          description: sorted.isEmpty
+              ? tr(
+                  context,
+                  ru: 'Создайте заявку, когда понадобятся юани.',
+                  zh: '需要人民币时可创建申请。',
+                )
+              : null,
+          asset: 'Wallet',
+          surface: true,
+          action: sorted.isEmpty && open != null
+              ? SelfBuyoutSecondaryButton(
+                  label: createLabel,
+                  height: 42,
+                  onTap: open,
+                )
+              : null,
+        ),
+    ];
+
+    return ColoredBox(
+      color: design.background,
+      child: Padding(
+        padding: EdgeInsets.only(top: top),
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(letterSpacing: 0),
+          child: AppRefreshIndicator(
+            top: 0,
+            onRefresh: () async {
+              await Future.wait([
+                ref.refresh(selfBuyoutRequestsProvider.future),
+                ref.refresh(selfBuyoutAvailabilityProvider.future),
+                ref.refresh(paymentOperatorStatusProvider.future),
+              ]);
+            },
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final gutter = !wideHeader
+                    ? 16.0
+                    : AppLayout.useExpandedSideNavigation(context)
+                    ? 28.0
+                    : 22.0;
+                final twoColumns =
+                    wideHeader && constraints.maxWidth - gutter * 2 >= 700;
+                final columns = twoColumns ? 2 : 1;
+                final maxContentWidth = twoColumns ? 1164.0 : 728.0;
+                final inset = math.max(
+                  gutter,
+                  (constraints.maxWidth - maxContentWidth) / 2,
+                );
+                final rows = requestListState.isEmpty
+                    ? (visible.length + columns - 1) ~/ columns
+                    : 0;
+                return ListView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(
+                    inset,
+                    0,
+                    inset,
+                    MediaQuery.viewPaddingOf(context).bottom + 19,
+                  ),
+                  itemCount: rows + 1,
+                  itemBuilder: (_, row) {
+                    if (row == 0) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (wideHeader)
+                            Row(
+                              spacing: 12,
+                              children: [
+                                if (router?.canPop() == true) backButton,
+                                Expanded(child: subtitle),
+                                if (twoColumns && createButton != null)
+                                  SizedBox(width: 236, child: createButton),
+                              ],
+                            )
+                          else ...[
+                            Row(
+                              spacing: 8,
+                              children: [
+                                backButton,
+                                Expanded(
+                                  child: Text(
+                                    tr(context, ru: 'Самовыкуп', zh: '自助代购'),
+                                    style: design.text(
+                                      27,
+                                      FontWeight.w800,
+                                      lineHeight: 32,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 13),
+                            subtitle,
+                          ],
+                          const SizedBox(height: 13),
+                          if (!twoColumns && createButton != null) ...[
+                            createButton,
+                            const SizedBox(height: 13),
+                          ],
+                          if (twoColumns)
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 440,
+                                ),
+                                child: filter,
+                              ),
+                            )
+                          else
+                            filter,
+                          const SizedBox(height: 13),
+                          ...notices,
+                          ...requestListState,
+                        ],
+                      );
+                    }
+                    final first = (row - 1) * columns;
+                    return Padding(
+                      padding: EdgeInsets.only(top: row > 1 ? 8 : 0),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 12,
+                        children: [
+                          for (
+                            var index = first;
+                            index < first + columns;
+                            index++
+                          )
+                            Expanded(
+                              child: index < visible.length
+                                  ? _RequestCard(
+                                      request: visible[index],
+                                      training: index == 0,
+                                      onTap: () => _onCardTap(
+                                        context,
+                                        ref,
+                                        visible[index],
+                                      ),
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
             ),
           ),
-          const SizedBox(height: 16),
-          if (showVerification)
-            _verificationPanel(context, ref, verification)
-          else if (operatorsSleeping)
-            const TrainingTarget(
-              id: 'selfbuyout.operators.unavailable',
-              child: PaymentOperatorSleepingNotice(
-                onGradient: true,
-                compact: true,
-              ),
-            )
-          else
-            _heroButton(context, ref, canCreate, availability),
-          if (!showVerification &&
-              !operatorsSleeping &&
-              !canCreate &&
-              _availabilityMessage(context, availability) != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              _availabilityMessage(context, availability)!,
-              style: const TextStyle(
-                color: Color(0xE6FFFFFF),
-                fontFamily: 'Gilroy',
-                fontSize: 12.5,
-                height: 1.25,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }
 
-  Widget _verificationPanel(
+  Future<void> _openAccess(
     BuildContext context,
-    WidgetRef ref,
-    SelfBuyoutVerification verification,
-  ) {
-    final rejected = verification.isRejected;
-    final pending = verification.isPending;
-    final title = pending
-        ? tr(context, ru: 'Данные отправлены на проверку', zh: '资料已提交审核')
+    SelfBuyoutVerification? verification,
+  ) async {
+    final pending = verification?.isPending ?? false;
+    final rejected = verification?.isRejected ?? false;
+    final failed = verification == null;
+    final title = failed
+        ? tr(context, ru: 'Не удалось проверить доступность', zh: '无法确认服务状态')
+        : pending
+        ? tr(context, ru: 'Данные на проверке', zh: '资料审核中')
         : rejected
         ? tr(context, ru: 'Проверка не пройдена', zh: '验证未通过')
         : tr(context, ru: 'Нужна проверка', zh: '需要验证');
-    final description = pending
-        ? tr(
-            context,
-            ru: 'Ожидаем решения платёжного партнёра. Статус обновится автоматически.',
-            zh: '正在等待支付合作方审核，状态会自动更新。',
-          )
-        : rejected
-        ? (verification.rejectionReason?.trim().isNotEmpty == true
-              ? verification.rejectionReason!
+    final proceed = await showSelfBuyoutSheet<bool>(
+      context,
+      (sheet) => SelfBuyoutSheet(
+        title: title,
+        subtitle: tr(context, ru: 'Самовыкуп', zh: '自助代购'),
+        body: SelfBuyoutNotice(
+          title: failed
+              ? tr(context, ru: 'Проверка не завершилась', zh: '验证未完成')
+              : pending
+              ? tr(context, ru: 'Ожидаем решение партнёра', zh: '等待合作方审核')
+              : rejected
+              ? tr(context, ru: 'Доступ к самовыкупу закрыт', zh: '自助代购暂不可用')
+              : tr(context, ru: 'Подтвердите контактные данные', zh: '请确认联系方式'),
+          description: failed
+              ? tr(
+                  context,
+                  ru: 'Повторите проверку через несколько секунд.',
+                  zh: '请稍后重新检查。',
+                )
+              : pending
+              ? tr(
+                  context,
+                  ru: 'Статус обновится автоматически. Когда проверка завершится, мы пришлём уведомление.',
+                  zh: '状态会自动更新。审核完成后将通知您。',
+                )
+              : rejected
+              ? verification.rejectionReason?.trim().isNotEmpty == true
+                    ? verification.rejectionReason!
+                    : tr(
+                        context,
+                        ru: 'Платёжный партнёр отклонил проверку. Проверьте контактные данные и отправьте их повторно.',
+                        zh: '支付合作方拒绝了验证。请核对联系方式后重新提交。',
+                      )
               : tr(
                   context,
-                  ru: 'Партнёр не подтвердил доступ к самовыкупу.',
-                  zh: '合作方未批准自助代购权限。',
-                ))
-        : tr(
-            context,
-            ru: 'Перед первой заявкой подтвердите ФИО, телефон и Telegram.',
-            zh: '首次申请前，请验证姓名、电话和 Telegram。',
-          );
-    final accent = rejected
-        ? const Color(0xFFFFD1D1)
-        : pending
-        ? const Color(0xFFFFE0AD)
-        : Colors.white;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                pending
-                    ? Icons.schedule_rounded
-                    : rejected
-                    ? Icons.gpp_bad_rounded
-                    : Icons.verified_user_outlined,
-                color: accent,
-                size: 21,
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        color: accent,
-                        fontFamily: 'Gilroy',
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      description,
-                      style: const TextStyle(
-                        color: Color(0xE6FFFFFF),
-                        fontFamily: 'Gilroy',
-                        fontSize: 12.5,
-                        height: 1.3,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
+                  ru: 'Перед первой заявкой подтвердите ФИО, телефон и Telegram. Платёжный партнёр проверит данные.',
+                  zh: '首次申请前请确认姓名、电话和 Telegram，支付合作方将审核资料。',
                 ),
+          tone: failed || rejected
+              ? SelfBuyoutTone.danger
+              : pending
+              ? SelfBuyoutTone.warning
+              : SelfBuyoutTone.info,
+          asset: failed || rejected ? 'Warn' : 'Shield',
+        ),
+        footer: failed || pending || verification.canSubmit == false
+            ? SelfBuyoutSecondaryButton(
+                label: failed
+                    ? tr(context, ru: 'Повторить проверку', zh: '重新检查')
+                    : tr(context, ru: 'Понятно', zh: '我明白了'),
+                onTap: () => Navigator.of(sheet).pop(failed),
+              )
+            : SelfBuyoutPrimaryButton(
+                label: rejected
+                    ? tr(context, ru: 'Отправить повторно', zh: '重新提交')
+                    : tr(context, ru: 'Пройти проверку', zh: '开始验证'),
+                onTap: () => Navigator.of(sheet).pop(true),
               ),
-            ],
-          ),
-          if (!pending && verification.canSubmit) ...[
-            const SizedBox(height: 12),
-            Material(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () => _openVerification(context, ref, verification),
-                child: Container(
-                  height: 44,
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        rejected
-                            ? Icons.refresh_rounded
-                            : Icons.verified_rounded,
-                        color: context.brandPrimary,
-                        size: 19,
-                      ),
-                      const SizedBox(width: 7),
-                      Text(
-                        rejected
-                            ? tr(context, ru: 'Отправить повторно', zh: '重新提交')
-                            : tr(context, ru: 'Пройти проверку', zh: '开始验证'),
-                        style: TextStyle(
-                          color: context.brandPrimary,
-                          fontFamily: 'Gilroy',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
       ),
     );
-  }
-
-  String? _availabilityMessage(
-    BuildContext context,
-    SelfBuyoutAvailability? availability,
-  ) {
-    final reason = availability?.reason;
-    if (reason == 'rate_stale' ||
-        reason == 'no_rate' ||
-        reason == 'rate_invalid') {
-      return tr(
-        context,
-        ru: 'Создать заявку на самовыкуп можно будет после обновления курсов валют. Ожидайте обновления курсов.',
-        zh: '汇率更新后即可创建自助代购申请，请等待汇率更新。',
-      );
+    if (proceed != true || !context.mounted) return;
+    if (verification == null) {
+      ref.invalidate(selfBuyoutAvailabilityProvider);
+      return;
     }
-    if (reason == 'client_disabled') {
-      return availability?.disabledReason ??
-          tr(
-            context,
-            ru: 'Самовыкуп для вашего аккаунта временно недоступен.',
-            zh: '您的账户暂时无法使用自助代购。',
-          );
-    }
-    if (reason == 'feature_disabled') {
-      return tr(context, ru: 'Самовыкуп временно недоступен.', zh: '自助代购暂不可用。');
-    }
-    return null;
-  }
-
-  Future<void> _openVerification(
-    BuildContext context,
-    WidgetRef ref,
-    SelfBuyoutVerification verification,
-  ) async {
-    final submitted = await showBlurredModalBottomSheet<SelfBuyoutVerification>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
-      builder: (_) => SelfBuyoutVerificationSheet(verification: verification),
+    final result = await showSelfBuyoutSheet<SelfBuyoutVerification>(
+      context,
+      (_) => SelfBuyoutVerificationSheet(verification: verification),
     );
-    if (submitted == null || !context.mounted) return;
+    if (result == null || !context.mounted) return;
     ref.invalidate(selfBuyoutAvailabilityProvider);
-    AppToast.show(
+    AppToast.showCargo(
       context,
       tr(context, ru: 'Данные отправлены на проверку', zh: '资料已提交审核'),
-    );
-  }
-
-  Widget _heroButton(
-    BuildContext context,
-    WidgetRef ref,
-    bool canCreate,
-    SelfBuyoutAvailability? availability,
-  ) {
-    final VoidCallback? openCreate = canCreate
-        ? () => _openCreate(context, ref, availability!)
-        : null;
-    return TrainingTarget(
-      id: canCreate ? 'selfbuyout.create' : 'selfbuyout.create.unavailable',
-      onActivate: openCreate,
-      child: Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          onTap: openCreate,
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            height: 48,
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.add_rounded, color: context.brandPrimary, size: 20),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    canCreate
-                        ? tr(context, ru: 'Создать заявку', zh: '创建申请')
-                        : tr(context, ru: 'Временно недоступно', zh: '暂不可用'),
-                    style: TextStyle(
-                      color: context.brandPrimary,
-                      fontFamily: 'Gilroy',
-                      fontSize: 15,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _list(
-    BuildContext context,
-    WidgetRef ref,
-    List<SelfBuyoutRequest> rows,
-  ) {
-    if (rows.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
-        decoration: PurchaseBlankUi.cardDecoration(),
-        child: Column(
-          children: [
-            const Icon(
-              Icons.inbox_rounded,
-              size: 40,
-              color: AppColors.textSecondary,
-            ),
-            const SizedBox(height: 10),
-            Text(
-              tr(context, ru: 'Заявок пока нет', zh: '暂无申请'),
-              style: PurchaseBlankUi.bodyStyle,
-            ),
-          ],
-        ),
-      );
-    }
-    final sorted = [...rows]
-      ..sort((a, b) {
-        bool needsAction(SelfBuyoutRequest r) =>
-            r.status == 'new' || r.status == 'awaiting_payment';
-        final priority = (needsAction(b) ? 1 : 0) - (needsAction(a) ? 1 : 0);
-        return priority != 0
-            ? priority
-            : (b.createdAt ?? DateTime(1970)).compareTo(
-                a.createdAt ?? DateTime(1970),
-              );
-      });
-    final visible = sorted
-        .where(
-          (r) => switch (_requestView) {
-            'action' => r.status == 'new' || r.status == 'awaiting_payment',
-            _ => true,
-          },
-        )
-        .toList(growable: false);
-    return Column(
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              for (final entry in [
-                ('action', tr(context, ru: 'Требуют действия', zh: '待处理')),
-                ('all', tr(context, ru: 'Все', zh: '全部')),
-              ])
-                ChoiceChip(
-                  label: Text(entry.$2),
-                  selected: _requestView == entry.$1,
-                  backgroundColor: Colors.white,
-                  selectedColor: context.brandPrimary,
-                  surfaceTintColor: Colors.transparent,
-                  checkmarkColor: Colors.white,
-                  showCheckmark: true,
-                  elevation: 0,
-                  pressElevation: 0,
-                  shape: const StadiumBorder(),
-                  side: BorderSide(
-                    color: _requestView == entry.$1
-                        ? context.brandPrimary
-                        : Colors.black.withValues(alpha: 0.06),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: 9,
-                  ),
-                  labelPadding: EdgeInsets.zero,
-                  labelStyle: TextStyle(
-                    color: _requestView == entry.$1
-                        ? Colors.white
-                        : AppColors.textPrimary,
-                    fontFamily: 'Gilroy',
-                    fontSize: 13,
-                    height: 1,
-                    fontWeight: FontWeight.w900,
-                  ),
-                  onSelected: (_) => setState(() => _requestView = entry.$1),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (visible.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Text(
-              tr(context, ru: 'В этом разделе заявок нет', zh: '此分类暂无申请'),
-            ),
-          ),
-        for (final r in visible) ...[
-          _RequestCard(
-            request: r,
-            trainingTarget: identical(r, visible.first),
-            onTap: () => _onCardTap(context, ref, r),
-          ),
-          const SizedBox(height: 10),
-        ],
-      ],
-    );
-  }
-
-  Widget _errorBox(BuildContext context, WidgetRef ref) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: PurchaseBlankUi.cardDecoration(),
-      child: Column(
-        children: [
-          Text(
-            tr(context, ru: 'Не удалось загрузить заявки', zh: '无法加载申请'),
-            style: PurchaseBlankUi.bodyStyle,
-          ),
-          const SizedBox(height: 10),
-          TextButton(
-            onPressed: () => ref.invalidate(selfBuyoutRequestsProvider),
-            child: Text(tr(context, ru: 'Повторить', zh: '重试')),
-          ),
-        ],
-      ),
     );
   }
 
@@ -588,14 +484,9 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
 
     var alipayTopUpExperienced = availability.alipayTopUpExperienced;
     if (availability.showFirstExchangeOnboarding) {
-      final answer = await showBlurredModalBottomSheet<bool>(
-        context: context,
-        useRootNavigator: true,
-        isScrollControlled: true,
-        useSafeArea: true,
-        backgroundColor: Colors.transparent,
-        barrierColor: Colors.black.withValues(alpha: 0.22),
-        builder: (_) => SelfBuyoutAlipayQrInstructionSheet(
+      final answer = await showSelfBuyoutSheet<bool>(
+        context,
+        (_) => SelfBuyoutAlipayQrInstructionSheet(
           initialAlipayTopUpExperienced: alipayTopUpExperienced,
         ),
       );
@@ -603,7 +494,7 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
       alipayTopUpExperienced = answer;
     }
     if (availability.firstExchangeActive && alipayTopUpExperienced == null) {
-      AppToast.show(
+      AppToast.showCargo(
         context,
         tr(
           context,
@@ -615,14 +506,9 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
       return;
     }
 
-    final created = await showBlurredModalBottomSheet<SelfBuyoutRequest>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
-      builder: (_) => SelfBuyoutCreateSheet(
+    final created = await showSelfBuyoutSheet<SelfBuyoutRequest>(
+      context,
+      (_) => SelfBuyoutCreateSheet(
         availability: availability,
         alipayTopUpExperienced: alipayTopUpExperienced,
       ),
@@ -638,14 +524,9 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
     WidgetRef ref,
     SelfBuyoutRequest r,
   ) async {
-    final action = await showBlurredModalBottomSheet<SelfBuyoutDetailAction>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
-      builder: (_) => SelfBuyoutDetailSheet(request: r),
+    final action = await showSelfBuyoutSheet<SelfBuyoutDetailAction>(
+      context,
+      (_) => SelfBuyoutDetailSheet(request: r),
     );
     if (!context.mounted) return;
     switch (action) {
@@ -665,46 +546,39 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
     WidgetRef ref,
     SelfBuyoutRequest request,
   ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      useRootNavigator: true,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Text(
-          tr(context, ru: 'Отменить заявку?', zh: '取消申请？'),
-          style: const TextStyle(
-            fontFamily: 'Gilroy',
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        content: Text(
+    final confirmed = await showSelfBuyoutSheet<bool>(
+      context,
+      (sheetContext) => SelfBuyoutSheet(
+        title: tr(context, ru: 'Отменить заявку?', zh: '取消申请？'),
+        subtitle: request.requestNumber,
+        body: Text(
           tr(
             context,
-            ru: 'Заявка будет отменена и останется в истории. Восстановить отменённую заявку нельзя.',
-            zh: '申请将被取消并保留在历史记录中，取消后无法恢复。',
+            ru: 'Заявка останется в истории. Восстановить отменённую заявку нельзя.',
+            zh: '申请将保留在历史记录中，取消后无法恢复。',
           ),
-          style: const TextStyle(
-            color: AppColors.textSecondary,
-            fontFamily: 'Gilroy',
-            fontWeight: FontWeight.w700,
+          style: CargoDesign(context).text(
+            15,
+            FontWeight.w600,
+            color: CargoDesign(context).secondary,
+            lineHeight: 21,
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(tr(context, ru: 'Оставить заявку', zh: '保留申请')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFE53935),
-              foregroundColor: Colors.white,
+        footer: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            SelfBuyoutSecondaryButton(
+              label: tr(context, ru: 'Отменить заявку', zh: '取消申请'),
+              danger: true,
+              onTap: () => Navigator.of(sheetContext).pop(true),
             ),
-            child: Text(tr(context, ru: 'Отменить заявку', zh: '取消申请')),
-          ),
-        ],
+            SelfBuyoutSecondaryButton(
+              label: tr(context, ru: 'Оставить заявку', zh: '保留申请'),
+              onTap: () => Navigator.of(sheetContext).pop(false),
+            ),
+          ],
+        ),
       ),
     );
     if (confirmed != true || !context.mounted) return;
@@ -716,10 +590,13 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
       if (!context.mounted) return;
       if (!cancelled) throw StateError('Cancellation failed');
       ref.invalidate(selfBuyoutRequestsProvider);
-      AppToast.show(context, tr(context, ru: 'Заявка отменена', zh: '申请已取消'));
+      AppToast.showCargo(
+        context,
+        tr(context, ru: 'Заявка отменена', zh: '申请已取消'),
+      );
     } catch (_) {
       if (!context.mounted) return;
-      AppToast.show(
+      AppToast.showCargo(
         context,
         tr(context, ru: 'Не удалось отменить заявку', zh: '无法取消申请'),
         isError: true,
@@ -732,14 +609,9 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
     WidgetRef ref,
     SelfBuyoutRequest request,
   ) async {
-    final corrected = await showBlurredModalBottomSheet<SelfBuyoutRequest>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
-      builder: (_) =>
+    final corrected = await showSelfBuyoutSheet<SelfBuyoutRequest>(
+      context,
+      (_) =>
           SelfBuyoutCreateSheet.correctRequisites(correctionRequest: request),
     );
     if (!context.mounted) return;
@@ -753,28 +625,19 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
     WidgetRef ref,
     SelfBuyoutRequest r,
   ) async {
-    if (r.activePaymentId == null &&
-        !await _ensurePaymentOperatorsWorking(context, ref)) {
-      return;
-    }
     if (!context.mounted) return;
-    final changed = await showBlurredModalBottomSheet<bool>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.22),
-      builder: (_) => SelfBuyoutQrSheet(
+    final changed = await showSelfBuyoutSheet<bool>(
+      context,
+      (_) => SelfBuyoutQrSheet(
         requestId: r.id,
         requestNumber: r.requestNumber,
-        cnyAmount: r.requestedCnyAmount,
         hasExistingPayment: r.activePaymentId != null,
       ),
     );
     if (!context.mounted) return;
     if (changed == true) {
       ref.invalidate(selfBuyoutRequestsProvider);
+      await _onCardTap(context, ref, r);
     }
   }
 
@@ -789,7 +652,7 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
         PaymentOperatorStatus.workingFallback;
     if (status.working) return true;
     if (context.mounted) {
-      AppToast.show(
+      AppToast.showCargo(
         context,
         tr(
           context,
@@ -803,143 +666,204 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
   }
 }
 
-class _RequestCard extends StatelessWidget {
-  final SelfBuyoutRequest request;
-  final VoidCallback onTap;
-  final bool trainingTarget;
+class _RequestFilter extends StatelessWidget {
+  const _RequestFilter({required this.actionsOnly, required this.onChanged});
 
-  const _RequestCard({
-    required this.request,
-    required this.onTap,
-    required this.trainingTarget,
-  });
+  final bool actionsOnly;
+  final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final color = selfBuyoutStatusColor(request.status);
-    final requestNumber = Text(
-      request.requestNumber,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
-        color: AppColors.textPrimary,
-        fontFamily: 'Gilroy',
-        fontSize: 15,
-        fontWeight: FontWeight.w900,
+    final design = CargoDesign(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: design.muted,
+        borderRadius: BorderRadius.circular(12),
       ),
-    );
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(24),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: PurchaseBlankUi.cardDecoration(),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: trainingTarget
-                        ? TrainingTarget(
-                            id: 'selfbuyout.request.open',
-                            onActivate: onTap,
-                            child: requestNumber,
-                          )
-                        : requestNumber,
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: Row(
+          spacing: 2,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            for (final (value, label) in [
+              (true, tr(context, ru: 'Требуют действия', zh: '待处理')),
+              (false, tr(context, ru: 'Все', zh: '全部')),
+            ])
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: value == actionsOnly,
+                  child: Material(
+                    color: value == actionsOnly
+                        ? design.surface
+                        : Colors.transparent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9),
+                      side: value == actionsOnly
+                          ? BorderSide(color: design.border)
+                          : BorderSide.none,
                     ),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      selfBuyoutStatusLabel(context, request.status),
-                      style: TextStyle(
-                        color: color,
-                        fontFamily: 'Gilroy',
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(9),
+                      onTap: () => onChanged(value),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 38),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 6,
+                          ),
+                          child: Center(
+                            child: Text(
+                              label,
+                              textAlign: TextAlign.center,
+                              style: design.text(
+                                13,
+                                value == actionsOnly
+                                    ? FontWeight.w800
+                                    : FontWeight.w700,
+                                lineHeight: 18,
+                                color: value == actionsOnly
+                                    ? design.ink
+                                    : design.secondary,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 4),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: AppColors.textSecondary,
-                    size: 20,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _kv(
-                      tr(context, ru: 'Юани', zh: '人民币'),
-                      '${formatSelfBuyoutMoney(context, request.requestedCnyAmount)} RMB',
-                    ),
-                  ),
-                  Expanded(
-                    child: _kv(
-                      tr(context, ru: 'К оплате', zh: '应付'),
-                      '${formatSelfBuyoutMoney(context, request.paymentRubAmount)} ₽',
-                    ),
-                  ),
-                ],
-              ),
-              if (request.status == 'new' ||
-                  request.status == 'awaiting_payment') ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.qr_code_2_rounded,
-                      size: 15,
-                      color: context.brandPrimary,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      tr(context, ru: 'Нажмите, чтобы оплатить', zh: '点击付款'),
-                      style: TextStyle(
-                        color: context.brandPrimary,
-                        fontFamily: 'Gilroy',
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
                 ),
-              ],
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );
   }
+}
 
-  Widget _kv(String label, String value) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: PurchaseBlankUi.labelStyle),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: const TextStyle(
-            color: AppColors.textPrimary,
-            fontFamily: 'Gilroy',
-            fontSize: 14,
-            fontWeight: FontWeight.w900,
-          ),
+class _RequestCard extends StatelessWidget {
+  const _RequestCard({
+    required this.request,
+    required this.training,
+    required this.onTap,
+  });
+  final SelfBuyoutRequest request;
+  final bool training;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final tone = selfBuyoutStatusTone(request.status);
+    final card = Material(
+      color: design.surface,
+      clipBehavior: Clip.antiAlias,
+      borderOnForeground: false,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(17),
+        side: BorderSide(color: design.border),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(17),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
+              child: Row(
+                spacing: 6,
+                children: [
+                  Expanded(
+                    child: Text(
+                      request.requestNumber,
+                      style: design.text(17, FontWeight.w800, lineHeight: 22),
+                    ),
+                  ),
+                  Flexible(
+                    flex: 0,
+                    child: Container(
+                      constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(context).width * .46,
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 3.5),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 5,
+                        children: [
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: tone.ink(design),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const SizedBox.square(dimension: 6),
+                          ),
+                          Flexible(
+                            child: Text(
+                              selfBuyoutStatusLabel(context, request.status),
+                              textAlign: TextAlign.end,
+                              style: design.text(
+                                12,
+                                FontWeight.w800,
+                                color: tone.ink(design),
+                                lineHeight: 17,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            CargoPerforation(
+              background: design.background,
+              height: 10,
+              lineInset: 12,
+              strokeWidth: 1,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 11),
+              child: Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${formatSelfBuyoutMoney(context, request.requestedCnyAmount)} ¥',
+                      style: design.text(
+                        16,
+                        FontWeight.w700,
+                        color: design.secondary,
+                        lineHeight: 21,
+                      ),
+                    ),
+                  ),
+                  Flexible(
+                    flex: 2,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        '${formatSelfBuyoutMoney(context, request.paymentRubAmount)} ₽',
+                        textAlign: TextAlign.end,
+                        style: design.text(23, FontWeight.w800, lineHeight: 28),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
+    return training
+        ? TrainingTarget(
+            id: 'selfbuyout.request.open',
+            onActivate: onTap,
+            child: card,
+          )
+        : card;
   }
 }

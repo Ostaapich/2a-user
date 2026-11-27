@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -84,6 +86,8 @@ Map<String, dynamic> _shipment(int id, String number, List<int> boxIds) => {
 
 class _Api extends ApiClient {
   final trackingQueries = <Map<String, dynamic>>[];
+  final assemblyRequests = <String>[];
+  Future<void>? trackingResponse;
 
   @override
   Future<Response<T>> get<T>(
@@ -94,12 +98,19 @@ class _Api extends ApiClient {
     dynamic data = {'data': []};
     if (path == '/carriers/shipments') {
       trackingQueries.add({...?queryParameters});
+      if (trackingResponse case final pending?) await pending;
       data = {
         'shipments': [
           _shipment(1, 'WB-A', [11, 12]),
           if (queryParameters?['assemblyId'] != null)
             _shipment(2, 'WB-B', [13]),
         ],
+      };
+    }
+    if (path == '/assemblies/42') {
+      assemblyRequests.add(path);
+      data = {
+        'tracks': List.generate(6, (index) => {'id': index + 1}),
       };
     }
     return Response<T>(
@@ -127,10 +138,11 @@ void main() {
         'weight': 2,
         'totalCostUSD': 10,
         'totalCostRUB': 1000,
-        'boxes': [
+        'linkedBoxes': [
           for (final box in _boxes.take(2))
             {
               'id': box.id,
+              'assemblyId': '42',
               'number': box.number,
               'orderNumber': box.orderNumber,
               'weight': box.weight,
@@ -184,6 +196,15 @@ void main() {
       expect(find.text('WB-B'), findsNothing);
       expect(find.text('Передано на таможню'), findsOneWidget);
       expect(find.text('Оплачен'), findsWidgets);
+      expect(api.assemblyRequests, ['/assemblies/42']);
+      expect(find.text('6'), findsOneWidget);
+      final carrier = find.byKey(const ValueKey('invoice.carrier.1'));
+      await tester.ensureVisible(carrier);
+      await tester.tap(carrier);
+      await tester.pumpAndSettle();
+      expect(find.text('Данные перевозчика'), findsOneWidget);
+      expect(find.text('14.10.2026'), findsOneWidget);
+      expect(api.trackingQueries, hasLength(1));
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -191,9 +212,10 @@ void main() {
   );
 
   testWidgets(
-    'assembly main and places show separate same-number box groups via assembly scope',
+    'assembly shows tracking after it loads and keeps it visible on refresh',
     (tester) async {
-      final api = _Api();
+      final initial = Completer<void>();
+      final api = _Api()..trackingResponse = initial.future;
       const assembly = TrackAssembly(
         id: 42,
         number: 'ASM-42',
@@ -237,6 +259,9 @@ void main() {
       expect(api.trackingQueries, isEmpty);
       await tester.tap(find.text('ASM-42'));
       await tester.pumpAndSettle();
+      expect(find.text('Название'), findsOneWidget);
+      expect(find.text('Движение груза'), findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
       expect(api.trackingQueries, isNotEmpty);
       expect(
         api.trackingQueries.every(
@@ -244,10 +269,38 @@ void main() {
         ),
         isTrue,
       );
+      initial.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Прибыло 0 из 3 мест'), findsOneWidget);
+      final section = find.text('Движение груза');
+      await tester.ensureVisible(section);
+      await tester.tap(section);
+      await tester.pumpAndSettle();
+      expect(find.text('Данные перевозчика'), findsOneWidget);
       expect(find.text('WB-A'), findsOneWidget);
       expect(find.text('WB-B'), findsOneWidget);
+      expect(find.text('Движение груза'), findsOneWidget);
       expect(find.text('Коробки № 1, 2'), findsOneWidget);
       expect(find.text('Коробки № 3'), findsOneWidget);
+
+      final update = Completer<void>();
+      api.trackingResponse = update.future;
+      final refresh = find.byWidgetPredicate(
+        (widget) =>
+            widget is IconButton && widget.tooltip == 'Обновить статусы',
+      );
+      await tester.ensureVisible(refresh);
+      await tester.tap(refresh);
+      await tester.pumpAndSettle();
+      expect(api.trackingQueries, hasLength(2));
+      expect(find.text('WB-A'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(tester.widget<IconButton>(refresh).onPressed, isNull);
+      update.complete();
+      await tester.pumpAndSettle();
+      expect(tester.widget<IconButton>(refresh).onPressed, isNotNull);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Закрыть'));
+      await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(
           of: find.byWidgetPredicate(
@@ -257,17 +310,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(ClientCarrierTrackingPanel), findsOneWidget);
-      for (final number in ['WB-A', 'WB-B']) {
-        expect(
-          find.descendant(
-            of: find.byType(ClientCarrierTrackingPanel),
-            matching: find.text(number),
-          ),
-          findsOneWidget,
-        );
-      }
-      expect(find.text('Коробки № 1, 2'), findsOneWidget);
+      expect(find.byType(ClientCarrierTrackingPanel), findsNothing);
+      expect(find.text('Движение груза'), findsNothing);
+      expect(find.text('Место 1'), findsOneWidget);
       expect(
         api.trackingQueries.every(
           (q) => q.length == 1 && q['assemblyId'] == 42,

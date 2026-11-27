@@ -286,7 +286,12 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Период аналитики'), findsOneWidget);
-    await tester.tap(find.byTooltip('Закрыть').last);
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('sp-finance-date-range-sheet')),
+        matching: find.widgetWithText(OutlinedButton, 'Отмена'),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 

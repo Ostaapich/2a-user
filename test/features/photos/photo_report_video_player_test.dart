@@ -40,6 +40,11 @@ class FakeVideoController extends VideoPlayerController {
   }
 
   @override
+  Future<void> setVolume(double volume) async {
+    value = value.copyWith(volume: volume);
+  }
+
+  @override
   Future<void> dispose() async {
     disposals++;
     await super.dispose();
@@ -63,6 +68,50 @@ Widget player(
 );
 
 void main() {
+  testWidgets('report opens paused and keeps playback when expanding', (
+    tester,
+  ) async {
+    final controller = FakeVideoController();
+    var expanded = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ru'),
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => PhotoReportVideoPlayer(
+              url: 'report',
+              active: true,
+              controllerFactory: (_, _) async => controller,
+              reportLayout: true,
+              expanded: expanded,
+              onToggleFullscreen: () => setState(() => expanded = !expanded),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.plays, 0);
+    await tester.tap(find.byType(VideoPlayer));
+    await tester.pumpAndSettle();
+    expect(controller.value.isPlaying, isTrue);
+    final mute = find.byTooltip('Выключить звук');
+    await tester.tap(mute);
+    await tester.pumpAndSettle();
+    expect(controller.value.volume, 0);
+    await tester.tap(find.byTooltip('Включить звук'));
+    await tester.pumpAndSettle();
+    expect(controller.value.volume, 1);
+    await tester.tap(find.byTooltip('На весь экран'));
+    await tester.pumpAndSettle();
+    expect(expanded, isTrue);
+    expect(controller.value.isPlaying, isTrue);
+    await tester.tap(find.byTooltip('Выйти из полноэкранного режима'));
+    await tester.pumpAndSettle();
+    expect(expanded, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'neighboring inactive video opens no stream, visible page starts once',
     (tester) async {

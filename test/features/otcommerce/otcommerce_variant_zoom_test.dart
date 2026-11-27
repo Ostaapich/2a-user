@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:twoalogisticcabineuser/src/features/photos/presentation/photo_viewer_screen.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/domain/otcommerce_product.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_product_variants.dart';
@@ -40,25 +42,27 @@ void main() {
       addTearDown(tester.view.reset);
       OtcommerceVariantSelection? result;
       await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: TextButton(
-                onPressed: () async => result =
-                    await showBlurredModalBottomSheet<
-                      OtcommerceVariantSelection
-                    >(
-                      context: context,
-                      isScrollControlled: true,
-                      builder: (_) => OtcommerceVariantPicker(
-                        product: _product(),
-                        initialSelection: const {'color': 'Red'},
-                        initialQuantity: 2,
-                        imageBuilder: (_, _) =>
-                            const ColoredBox(color: Colors.orange),
+        ProviderScope(
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () async => result =
+                      await showBlurredModalBottomSheet<
+                        OtcommerceVariantSelection
+                      >(
+                        context: context,
+                        isScrollControlled: true,
+                        builder: (_) => OtcommerceVariantPicker(
+                          product: _product(),
+                          initialSelection: const {'color': 'Red'},
+                          initialQuantity: 2,
+                          imageBuilder: (_, _) =>
+                              const ColoredBox(color: Colors.orange),
+                        ),
                       ),
-                    ),
-                child: const Text('Open'),
+                  child: const Text('Open'),
+                ),
               ),
             ),
           ),
@@ -74,10 +78,11 @@ void main() {
       expect(tester.getTopLeft(zoom).dy, lessThan(tester.getCenter(choice).dy));
       await tester.tap(zoom);
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Закрыть фото'), findsOneWidget);
+      expect(find.byType(PhotoViewerScreen), findsOneWidget);
+      expect(find.byTooltip('Закрыть просмотр'), findsOneWidget);
       expect(find.text('2 / 2'), findsOneWidget);
       expect(result, isNull);
-      await tester.tap(find.byTooltip('Закрыть фото'));
+      await tester.tap(find.byTooltip('Закрыть просмотр'));
       await tester.pumpAndSettle();
       expect(
         tester

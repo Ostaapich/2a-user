@@ -74,7 +74,7 @@ class OtcommerceCommissionBreakdown extends StatelessWidget {
     if (pricing == null || !OtcommercePricingScope.policyKnown(context)) {
       return Text(
         tr(context, ru: 'Комиссия уточняется', zh: '服务费待确认'),
-        style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+        style: TextStyle(color: context.appSecondaryInk, fontSize: 11),
       );
     }
     final result = pricing.quote(priceCny, quantity: quantity);
@@ -98,7 +98,7 @@ class OtcommerceCommissionBreakdown extends StatelessWidget {
             );
       return Text(
         message,
-        style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+        style: TextStyle(color: context.appSecondaryInk, fontSize: 11),
       );
     }
     final percent = (result.percent / 100).toStringAsFixed(
@@ -116,7 +116,7 @@ class OtcommerceCommissionBreakdown extends StatelessWidget {
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
+        style: TextStyle(fontSize: 10, color: context.appSecondaryInk),
       );
     }
     return Column(
@@ -124,7 +124,7 @@ class OtcommerceCommissionBreakdown extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+          style: TextStyle(fontSize: 13, color: context.appSecondaryInk),
         ),
         const SizedBox(height: 6),
         Text(

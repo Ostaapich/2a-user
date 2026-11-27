@@ -2,18 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/data/auth_provider.dart';
+import '../../features/auth/data/client_partner_invite_provider.dart';
 import '../../features/profile/data/profile_provider.dart';
+import 'agent_palette.dart';
 
 /// Состояние брендовых цветов
 class BrandColors {
   final Color primary;
   final Color primaryDark;
   final Color primaryLight;
+  final int? themePreset;
 
   const BrandColors({
     required this.primary,
     required this.primaryDark,
     required this.primaryLight,
+    this.themePreset,
   });
 
   /// Нейтральные цвета до загрузки профиля агента.
@@ -24,12 +28,19 @@ class BrandColors {
   );
 
   /// Создать из HEX строки
-  factory BrandColors.fromHex(String? primaryHex, String? secondaryHex) {
-    if (primaryHex == null || primaryHex.isEmpty) {
+  factory BrandColors.fromHex(
+    String? primaryHex,
+    String? secondaryHex, {
+    int? themePreset,
+  }) {
+    final preset = AgentPalette.parsePreset(themePreset);
+    if ((primaryHex == null || primaryHex.isEmpty) && preset == null) {
       return defaultColors;
     }
 
-    final primary = _parseColor(primaryHex) ?? defaultColors.primary;
+    final primary = primaryHex == null
+        ? defaultColors.primary
+        : _parseColor(primaryHex) ?? defaultColors.primary;
     final secondary = secondaryHex != null && secondaryHex.isNotEmpty
         ? _parseColor(secondaryHex)
         : null;
@@ -38,8 +49,15 @@ class BrandColors {
       primary: primary,
       primaryDark: _darken(primary, 0.1),
       primaryLight: secondary ?? _lighten(primary, 0.15),
+      themePreset: preset,
     );
   }
+
+  factory BrandColors.fromPalette(AgentPalette palette) => BrandColors(
+    primary: palette.primary,
+    primaryDark: _darken(palette.primary, 0.1),
+    primaryLight: palette.secondaryAccent,
+  );
 
   /// Парсинг HEX цвета
   static Color? _parseColor(String hex) {
@@ -82,13 +100,25 @@ class BrandColors {
 final brandColorsProvider = Provider<BrandColors>((ref) {
   final profileAsync = ref.watch(clientProfileProvider);
   final authState = ref.watch(authProvider);
+  if (!authState.isLoggedIn) {
+    final invite = ref.watch(clientPartnerInviteProvider);
+    return invite.isValidated && invite.clientThemePreset != null
+        ? BrandColors.fromHex(
+            invite.colorPrimary,
+            invite.colorSecondary,
+            themePreset: invite.clientThemePreset,
+          )
+        : BrandColors.defaultColors;
+  }
+  final authAgent = authState.clientData?['agent'];
 
   BrandColors fromAuthData() {
-    final agent = authState.clientData?['agent'];
+    final agent = authAgent;
     if (agent is Map<String, dynamic>) {
       return BrandColors.fromHex(
         agent['colorPrimary'] as String?,
         agent['colorSecondary'] as String?,
+        themePreset: AgentPalette.fromAgentData(agent),
       );
     }
     return BrandColors.defaultColors;
@@ -96,10 +126,19 @@ final brandColorsProvider = Provider<BrandColors>((ref) {
 
   return profileAsync.when(
     data: (profile) {
-      if (profile?.agent != null) {
+      final agent = profile?.agent;
+      if (agent != null &&
+          (authAgent is! Map ||
+              authAgent['id'] == null ||
+              authAgent['id'] == agent.id)) {
         return BrandColors.fromHex(
-          profile!.agent!.colorPrimary,
-          profile.agent!.colorSecondary,
+          agent.colorPrimary,
+          agent.colorSecondary,
+          themePreset: agent.hasClientThemePreset
+              ? agent.clientThemePreset ?? AgentPalette.defaultPreset
+              : authAgent is Map
+              ? AgentPalette.fromAgentData(authAgent)
+              : agent.clientThemePreset,
         );
       }
       return fromAuthData();
@@ -137,6 +176,30 @@ extension BrandColorsExtension on BuildContext {
 
   /// Получить secondary цвет из темы (загруженный из БД)
   Color get brandSecondary => Theme.of(this).colorScheme.secondary;
+
+  Color get brandInk {
+    final palette = AgentPalette.of(this);
+    return palette?.foregroundOn(palette.surface) ?? brandPrimary;
+  }
+
+  Color get onBrandPrimary => AgentPalette.of(this)?.onPrimary ?? Colors.white;
+
+  Color get appInk => AgentPalette.of(this)?.ink ?? AppColors.textPrimary;
+  Color get appSecondaryInk =>
+      AgentPalette.of(this)?.secondary ?? AppColors.textSecondary;
+
+  Color appBackground(Color fallback) =>
+      AgentPalette.of(this)?.background ?? fallback;
+  Color appSurface(Color fallback) =>
+      AgentPalette.of(this)?.surface.withValues(alpha: fallback.a) ?? fallback;
+  Color appInset(Color fallback) => AgentPalette.of(this)?.inset ?? fallback;
+  Color appMuted(Color fallback) => AgentPalette.of(this)?.muted ?? fallback;
+  Color appBorder(Color fallback) => AgentPalette.of(this)?.border ?? fallback;
+  Color appForeground(Color fallback) {
+    final palette = AgentPalette.of(this);
+    if (palette == null) return fallback;
+    return fallback.a <= Colors.black54.a ? palette.secondary : palette.ink;
+  }
 
   /// Создать градиент с цветами бренда
   LinearGradient get brandGradient => LinearGradient(

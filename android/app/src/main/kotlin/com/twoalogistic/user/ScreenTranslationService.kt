@@ -36,6 +36,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.RequiresApi
+import androidx.core.widget.TextViewCompat
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
@@ -60,6 +61,7 @@ class ScreenTranslationService : Service() {
     private var controls: LinearLayout? = null
     private var translateButton: TextView? = null
     private var overlay: View? = null
+    private var messageOverlay: TextView? = null
     private var sourceSize: Point? = null
     private var sourceVisible = true
     private var busy = false
@@ -233,6 +235,8 @@ class ScreenTranslationService : Service() {
         gravity = Gravity.CENTER
         textSize = 22f
         setTextColor(Color.WHITE)
+        includeFontPadding = false
+        if (symbol == "×") typeface = translationTypeface(windowContext, "Bold")
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(color)
@@ -248,6 +252,7 @@ class ScreenTranslationService : Service() {
             return
         }
         if (busy || !sourceVisible || projection == null) return
+        dismissMessage()
         val current = ++generation
         busy = true
         // Hide the controls before attaching a fresh surface. OCR sees only
@@ -365,11 +370,11 @@ class ScreenTranslationService : Service() {
         val translated = result.getOrElse { error ->
             when ((error as? ScreenTranslationFailure)?.code) {
                 "UNAUTHORIZED" -> {
-                    notifyUser(words.signIn)
+                    notifyUser(words.signIn, inSession = false)
                     endSession()
                 }
                 "ACCESS_EXPIRED" -> {
-                    notifyUser(words.expired)
+                    notifyUser(words.expired, inSession = false)
                     endSession()
                 }
                 "RATE_LIMITED" -> notifyUser(words.limited)
@@ -414,6 +419,7 @@ class ScreenTranslationService : Service() {
         super.onConfigurationChanged(newConfig)
         invalidateCapture()
         dismissTranslation()
+        dismissMessage()
         // The projection's size callback supplies the new bounds for an app window.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) sourceSize = null
         val view = controls ?: return
@@ -468,8 +474,46 @@ class ScreenTranslationService : Service() {
         overlay = null
     }
 
-    private fun notifyUser(message: String) {
+    private fun notifyUser(message: String, inSession: Boolean = true) {
+        dismissMessage()
+        if (inSession && controls != null && ::windows.isInitialized) {
+            val label = TextView(windowContext).apply {
+                text = message
+                typeface = translationTypeface(windowContext, "Bold")
+                textSize = 15f
+                setTextColor(Color.WHITE)
+                includeFontPadding = false
+                gravity = Gravity.CENTER
+                minimumHeight = dp(64)
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                TextViewCompat.setLineHeight(this, dp(20))
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat()
+                    setColor(0xFF382822.toInt())
+                }
+            }
+            val params = overlayParams(
+                minOf(dp(360), (screenSize().x - dp(32)).coerceAtLeast(1)),
+                WindowManager.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                y = dp(32)
+                flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            }
+            if (runCatching { windows.addView(label, params) }.isSuccess) {
+                messageOverlay = label
+                main.postDelayed({ if (messageOverlay === label) dismissMessage() }, 3500L)
+                return
+            }
+        }
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun dismissMessage() {
+        val view = messageOverlay ?: return
+        messageOverlay = null
+        runCatching { windows.removeViewImmediate(view) }
     }
 
     private fun endSession() {
@@ -480,6 +524,7 @@ class ScreenTranslationService : Service() {
     private fun releaseSession() {
         invalidateCapture()
         dismissTranslation()
+        dismissMessage()
         controls?.let { runCatching { windows.removeViewImmediate(it) } }
         controls = null
         translateButton = null

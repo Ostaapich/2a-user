@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../helpers/keyboard_acceptance.dart';
@@ -16,6 +17,7 @@ import 'package:twoalogisticcabineuser/src/features/tracks/data/tracks_provider.
 import 'package:twoalogisticcabineuser/src/features/tracks/domain/track_item.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/presentation/tracks_screen.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/presentation/widgets/client_track_compact_card.dart';
+import 'package:twoalogisticcabineuser/src/features/tracks/presentation/widgets/track_sheet_surface.dart';
 import 'package:twoalogisticcabineuser/src/features/assemblies/data/assemblies_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/invoices/data/invoices_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/photos/data/photos_provider.dart';
@@ -31,8 +33,10 @@ class _ReturnlessTracks extends TracksApiService {
 Future<TrainingTargetRegistry> _pump(
   WidgetTester t,
   String mode,
-  double width,
-) async {
+  double width, {
+  Locale locale = const Locale('ru'),
+  double textScale = 1,
+}) async {
   SharedPreferences.setMockInitialValues({'terms_accepted': true});
   final prefs = await SharedPreferences.getInstance();
   final registry = TrainingTargetRegistry(),
@@ -92,8 +96,25 @@ Future<TrainingTargetRegistry> _pump(
   t.view.physicalSize = Size(width, 1100);
   addTearDown(t.view.resetDevicePixelRatio);
   addTearDown(t.view.resetPhysicalSize);
-  Widget body = switch (mode) {
-    'home' => const HomeScreen(),
+  Widget routedHome() {
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) => const Scaffold(body: HomeScreen()),
+        ),
+        GoRoute(
+          path: '/tracks',
+          builder: (_, state) => Scaffold(body: Text(state.uri.toString())),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    return Router.withConfig(config: router);
+  }
+
+  final body = switch (mode) {
+    'home' => routedHome(),
     'tracks' => const TracksScreen(),
     'orphan' => SingleChildScrollView(
       child: TracksScreen.embedded(tracks: [rows.first, rows.last]),
@@ -107,9 +128,15 @@ Future<TrainingTargetRegistry> _pump(
       container: child,
       child: MaterialApp(
         theme: ThemeData(fontFamily: 'Gilroy'),
-        locale: const Locale('ru'),
-        supportedLocales: const [Locale('ru')],
+        locale: locale,
+        supportedLocales: const [Locale('ru'), Locale('zh')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
         home: Scaffold(body: body),
       ),
     ),
@@ -140,12 +167,133 @@ void main() {
     await initializeDateFormatting('ru');
     await loadKeyboardAcceptanceFonts();
   });
+  for (final (width, language, scale) in [
+    (320.0, 'zh', 1.3),
+    (440.0, 'ru', 1.0),
+    (1024.0, 'ru', 1.3),
+  ]) {
+    testWidgets('directory controls at $width dp in $language', (t) async {
+      await _pump(
+        t,
+        'tracks',
+        width,
+        locale: Locale(language),
+        textScale: scale,
+      );
+      String label(String ru, String zh) => language == 'zh' ? zh : ru;
+      Future<void> tap(Finder finder) async {
+        await t.ensureVisible(finder);
+        await t.tap(finder);
+        await t.pumpAndSettle();
+      }
+
+      final sorting = find.byTooltip(label('Сортировка', '排序'));
+      await tap(sorting);
+      final sortHeader = find.text(label('Сортировка', '排序'));
+      expect(sortHeader, findsOneWidget);
+      if (width == 440) {
+        final sheet = find.ancestor(
+          of: sortHeader,
+          matching: find.bySubtype<TrackSheetSurface>(),
+        );
+        expect(t.getSize(sheet), const Size(440, 270));
+      }
+      await tap(find.text(label('По обновлению', '按更新时间')));
+      expect(sortHeader, findsNothing);
+
+      final filter = find.byTooltip(label('Фильтр', '筛选'));
+      await tap(filter);
+      final productFilter = find.text(label('Данные о товаре', '商品信息'));
+      if (width == 440) {
+        final sheet = find.ancestor(
+          of: find.text('Фильтры треков'),
+          matching: find.bySubtype<TrackSheetSurface>(),
+        );
+        expect(t.getSize(sheet), const Size(440, 459));
+
+        await t.tap(productFilter);
+        await t.pump();
+        final back = find.byTooltip('К фильтрам');
+        final opening = t.getTopLeft(back).dy;
+        await t.pump(const Duration(milliseconds: 80));
+        final entering = t.getTopLeft(back).dy;
+        await t.pumpAndSettle();
+        final open = t.getTopLeft(back).dy;
+        expect(entering, inExclusiveRange(open, opening));
+
+        await t.tap(back);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 80));
+        expect(t.getTopLeft(back).dy, greaterThan(open));
+        await t.pumpAndSettle();
+        expect(back, findsNothing);
+        expect(productFilter.hitTestable(), findsOneWidget);
+      }
+      await tap(productFilter);
+      final incomplete = label('Данные не заполнены', '未填写');
+      await tap(find.text(incomplete));
+      if (width == 440) {
+        await tap(find.text('Фотоотчёт'));
+        await t.tapAt(const Offset(8, 8));
+        await t.pumpAndSettle();
+        expect(find.text(incomplete).hitTestable(), findsOneWidget);
+      }
+      await tap(find.text(label('Показать треки', '显示运单')));
+      final chip = label('Товар не заполнен', '未填写商品');
+      expect(find.text(chip), findsOneWidget);
+
+      await tap(find.text(label('Сборки', '集运单')));
+      await tap(filter);
+      expect(find.text(label('Фильтры сборок', '筛选集运单')), findsOneWidget);
+      expect(find.text(label('Сбросить', '重置')), findsNothing);
+      await t.tapAt(const Offset(8, 8));
+      await t.pumpAndSettle();
+      await tap(find.text(label('Треки', '运单')));
+      final clear = find.byTooltip(
+        label('Сбросить фильтр $chip', '清除筛选 $chip'),
+      );
+      await tap(clear);
+      expect(find.text(chip), findsNothing);
+
+      final search = find.byType(TextField);
+      final code = assemblyTrainingTrackCodes.last;
+      await t.enterText(search, code);
+      await t.pump(const Duration(milliseconds: 550));
+      await t.pumpAndSettle();
+      expect(find.byType(ClientTrackCompactCard), findsOneWidget);
+      expect(_card(code), findsOneWidget);
+      await tap(find.byTooltip(label('Очистить поиск', '清除搜索')));
+      await t.pump(const Duration(milliseconds: 550));
+      await t.pumpAndSettle();
+      expect(find.byType(ClientTrackCompactCard), findsWidgets);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox.shrink());
+      await t.pump(const Duration(seconds: 12));
+    });
+  }
   for (final width in [320.0, 390.0]) {
-    for (final mode in ['embedded', 'tracks', 'home']) {
+    testWidgets('home opens the warehouse track list at width $width', (
+      t,
+    ) async {
+      await _pump(t, 'home', width);
+      expect(find.byType(ClientTrackCompactCard), findsNothing);
+      await t.tap(find.text('Выбрать посылки для сборки'));
+      await t.pumpAndSettle();
+      expect(
+        find.text('/tracks?view=singles&status=in_warehouse'),
+        findsOneWidget,
+      );
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox.shrink());
+      await t.pump(const Duration(seconds: 12));
+    });
+    for (final mode in ['embedded', 'tracks']) {
       testWidgets('no duplicate lower actions $mode width$width', (t) async {
         await _pump(t, mode, width);
         final card = _card(assemblyTrainingTrackCodes.last);
         await _reveal(t, card);
+        expect(find.byTooltip('Копировать трек-номер'), findsNothing);
+        expect(find.byKey(const ValueKey('client-track-copy')), findsNothing);
         final widget = t.widget<ClientTrackCompactCard>(card);
         expect(
           widget.actions.map((action) => action.label),
@@ -162,16 +310,27 @@ void main() {
           containsAll(['Перенести', 'Заметка']),
         );
         if (mode == 'tracks') {
-          final delete = find.descendant(
+          final menu = find.descendant(
             of: card,
-            matching: find.text('Удалить'),
+            matching: find.byTooltip('Действия с треком'),
           );
-          await _reveal(t, delete);
-          await t.tap(delete);
+          await _reveal(t, menu);
+          await t.tap(menu);
+          await t.pumpAndSettle();
+          await t.tap(find.text('Удалить трек'));
           await t.pumpAndSettle();
           expect(find.text('Удалить трек?'), findsOneWidget);
-          await t.tap(find.text('Нет'));
+          expect(
+            find.text('Трек будет удалён из списка окончательно.'),
+            findsOneWidget,
+          );
+          expect(
+            find.widgetWithText(FilledButton, 'Удалить трек'),
+            findsOneWidget,
+          );
+          await t.tap(find.text('Отмена'));
           await t.pumpAndSettle();
+          expect(_card(assemblyTrainingTrackCodes.last), findsOneWidget);
         }
         if (mode != 'embedded') {
           final warehouse = _card(assemblyTrainingTrackCodes.first);
@@ -187,6 +346,29 @@ void main() {
             find.descendant(of: warehouse, matching: find.text('Удалить')),
             findsNothing,
           );
+          if (mode == 'tracks') {
+            await t.tap(
+              find.byKey(
+                ValueKey(
+                  'client-track-card-${assemblyTrainingTrackCodes.first}',
+                ),
+              ),
+            );
+            await t.pumpAndSettle();
+            expect(find.byTooltip('Копировать трек-номер'), findsOneWidget);
+            final request = find.widgetWithText(
+              FilledButton,
+              'Запросить возврат',
+            );
+            expect(request.hitTestable(), findsOneWidget);
+            await t.tap(request);
+            await t.pumpAndSettle();
+            expect(
+              find.byKey(const ValueKey('client-track-detail-tab-4')),
+              findsOneWidget,
+            );
+            expect(find.text('Введите код возврата…'), findsOneWidget);
+          }
         }
         expect(t.takeException(), isNull);
         await t.pumpWidget(const SizedBox.shrink());
@@ -206,7 +388,7 @@ void main() {
       await t.tap(upper);
       await t.pumpAndSettle();
       if (tab == 0) {
-        final edit = find.text('Заполнить информацию');
+        final edit = find.text('Заполнить');
         await _reveal(t, edit);
         await t.tap(edit);
         await t.pumpAndSettle();
@@ -220,7 +402,7 @@ void main() {
             .first;
         expect(t.widget<InkWell>(button).onTap, isNotNull);
       } else {
-        final create = find.text('Создать новый вопрос');
+        final create = find.text('Задать вопрос');
         await _reveal(t, create);
         await t.tap(create);
         await t.pumpAndSettle();
@@ -274,7 +456,7 @@ void main() {
     await _reveal(t, anchor);
     await t.tap(anchor);
     await t.pumpAndSettle();
-    expect(find.text('Создать новый вопрос'), findsOneWidget);
+    expect(find.text('Задать вопрос'), findsOneWidget);
     await t.pumpWidget(const SizedBox.shrink());
     await t.pump(const Duration(seconds: 12));
   });

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/ui/app_cached_media_image.dart';
+import '../../purchase_blanks/presentation/procurement_ui.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/sp_organizer_garage_import_models.dart';
@@ -63,244 +64,149 @@ class _SpOrganizerGarageImportSheetState
   @override
   Widget build(BuildContext context) {
     final customers = ref.watch(spV2CustomersProvider);
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    return Container(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.92,
-      ),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-      ),
-      child: Column(
-        children: [
-          _buildHeader(context),
-          Expanded(
-            child: ListView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.fromLTRB(18, 4, 18, 18 + bottomInset),
-              children: [
-                const _GarageImportNotice(
-                  icon: Icons.shield_outlined,
-                  message:
-                      'Заказ, счёт и статус Garage останутся без изменений. В СП копируются карточка, фото, количество и ваша цена покупки; цену для участника задайте отдельно.',
-                ),
-                const SizedBox(height: 12),
-                customers.when(
-                  loading: () => const LinearProgressIndicator(),
-                  error: (_, _) => _GarageImportNotice(
-                    icon: Icons.error_outline_rounded,
-                    message: tr(
-                      context,
-                      ru: 'Не удалось загрузить клиентов организатора.',
-                      zh: '无法加载团购客户。',
-                    ),
-                  ),
-                  data: (items) => items.isEmpty
-                      ? _GarageImportNotice(
-                          icon: Icons.person_add_alt_1_outlined,
-                          message: tr(
-                            context,
-                            ru: 'Сначала добавьте клиента в закупку.',
-                            zh: '请先在采购中添加客户。',
-                          ),
-                        )
-                      : DropdownButtonFormField<int>(
-                          key: const ValueKey(
-                            'garage-import-customer-selector',
-                          ),
-                          initialValue: _customerId,
-                          isExpanded: true,
-                          decoration: SpFinanceUi.inputDecoration(
-                            context,
-                            labelText: tr(
-                              context,
-                              ru: 'Участник закупки',
-                              zh: '采购参与者',
-                            ),
-                            prefixIcon: Icons.person_outline_rounded,
-                          ),
-                          items: items
-                              .map(
-                                (customer) => DropdownMenuItem<int>(
-                                  value: customer.id,
-                                  child: Text(
-                                    customer.fullName,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              )
-                              .toList(growable: false),
-                          onChanged: (value) =>
-                              setState(() => _customerId = value),
-                        ),
-                ),
-                const SizedBox(height: 12),
-                AppSearchField(
-                  key: const ValueKey('garage-import-search'),
-                  controller: _searchController,
-                  onChanged: _onSearchChanged,
-                  onSubmitted: (_) => _load(),
-                  textInputAction: TextInputAction.search,
-                  hintText: tr(
-                    context,
-                    ru: 'Заказ Garage, название, бренд или артикул',
-                    zh: 'Garage订单、名称、品牌或零件号',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                if (_loading)
-                  const Padding(
-                    padding: EdgeInsets.all(28),
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else if (_error != null)
-                  _GarageImportNotice(
-                    icon: Icons.error_outline_rounded,
-                    message: tr(
-                      context,
-                      ru: 'Не удалось загрузить купленные позиции Garage.',
-                      zh: '无法加载已购买的Garage商品。',
-                    ),
-                    actionLabel: tr(context, ru: 'Повторить', zh: '重试'),
-                    onAction: _load,
-                  )
-                else if (_candidates.isEmpty)
-                  _GarageImportNotice(
-                    icon: Icons.search_off_rounded,
-                    message: tr(
-                      context,
-                      ru: 'Подходящие купленные позиции не найдены.',
-                      zh: '未找到合适的已购商品。',
-                    ),
-                  )
-                else ...[
-                  for (final candidate in _candidates)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: _GarageImportCandidateTile(
-                        candidate: candidate,
-                        selected: _selected?.id == candidate.id,
-                        onTap: candidate.imported
-                            ? null
-                            : () => setState(() => _selected = candidate),
-                      ),
-                    ),
-                  if (_hasMore)
-                    Center(
-                      child: TextButton.icon(
-                        onPressed: _loadingMore ? null : _loadMore,
-                        icon: _loadingMore
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.expand_more_rounded),
-                        label: Text(
-                          tr(context, ru: 'Показать ещё', zh: '加载更多'),
-                        ),
-                      ),
-                    ),
-                ],
-              ],
+    return PopScope(
+      canPop: !_saving,
+      child: SpFinanceModalSurface(
+        icon: Icons.directions_car_outlined,
+        title: tr(context, ru: 'Добавить из Garage', zh: '从Garage添加'),
+        keyboardAware: true,
+        showCloseButton: false,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+        body: ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: EdgeInsets.zero,
+          children: [
+            const _GarageImportNotice(
+              icon: Icons.shield_outlined,
+              message:
+                  'Заказ, счёт и статус Garage останутся без изменений. В СП копируются карточка, фото, количество и ваша цена покупки; цену для участника задайте отдельно.',
             ),
-          ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              18,
-              10,
-              18,
-              18 + MediaQuery.paddingOf(context).bottom,
-            ),
-            child: SizedBox(
-              width: double.infinity,
-              height: 54,
-              child: FilledButton.icon(
-                key: const ValueKey('garage-import-submit'),
-                onPressed: _saving || _selected == null || _customerId == null
-                    ? null
-                    : _save,
-                icon: _saving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.download_done_rounded),
-                label: Text(tr(context, ru: 'Добавить в СП', zh: '添加到团购')),
+            const SizedBox(height: 12),
+            customers.when(
+              loading: () => const LinearProgressIndicator(),
+              error: (_, _) => _GarageImportNotice(
+                icon: Icons.error_outline_rounded,
+                message: tr(
+                  context,
+                  ru: 'Не удалось загрузить клиентов организатора.',
+                  zh: '无法加载团购客户。',
+                ),
               ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeader(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 12, 10, 10),
-      child: Column(
-        children: [
-          Container(
-            width: 42,
-            height: 5,
-            decoration: BoxDecoration(
-              color: const Color(0xFFE1E5ED),
-              borderRadius: BorderRadius.circular(999),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: context.brandPrimary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Icon(Icons.garage_outlined, color: context.brandPrimary),
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr(context, ru: 'Добавить из Garage', zh: '从Garage添加'),
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontFamily: 'Gilroy',
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      tr(
+              data: (items) => items.isEmpty
+                  ? _GarageImportNotice(
+                      icon: Icons.person_add_alt_1_outlined,
+                      message: tr(
                         context,
-                        ru: 'Купленная запчасть без повторного ввода',
-                        zh: '无需重复填写已购配件',
+                        ru: 'Сначала добавьте клиента в закупку.',
+                        zh: '请先在采购中添加客户。',
                       ),
-                      style: SpFinanceUi.labelStyle,
+                    )
+                  : DropdownButtonFormField<int>(
+                      key: const ValueKey('garage-import-customer-selector'),
+                      initialValue: _customerId,
+                      isExpanded: true,
+                      decoration: SpFinanceUi.inputDecoration(
+                        context,
+                        labelText: tr(
+                          context,
+                          ru: 'Участник закупки',
+                          zh: '采购参与者',
+                        ),
+                        prefixIcon: Icons.person_outline_rounded,
+                      ),
+                      items: items
+                          .map(
+                            (customer) => DropdownMenuItem<int>(
+                              value: customer.id,
+                              child: Text(
+                                customer.fullName,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )
+                          .toList(growable: false),
+                      onChanged: (value) => setState(() => _customerId = value),
                     ),
-                  ],
+            ),
+            const SizedBox(height: 12),
+            AppSearchField(
+              key: const ValueKey('garage-import-search'),
+              controller: _searchController,
+              onChanged: _onSearchChanged,
+              onSubmitted: (_) => _load(),
+              textInputAction: TextInputAction.search,
+              hintText: tr(
+                context,
+                ru: 'Заказ Garage, название, бренд или артикул',
+                zh: 'Garage订单、名称、品牌或零件号',
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.all(28),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_error != null)
+              _GarageImportNotice(
+                icon: Icons.error_outline_rounded,
+                message: tr(
+                  context,
+                  ru: 'Не удалось загрузить купленные позиции Garage.',
+                  zh: '无法加载已购买的Garage商品。',
                 ),
-              ),
-              IconButton(
-                tooltip: tr(context, ru: 'Закрыть', zh: '关闭'),
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close_rounded),
-              ),
+                actionLabel: tr(context, ru: 'Повторить', zh: '重试'),
+                onAction: _load,
+              )
+            else if (_candidates.isEmpty)
+              _GarageImportNotice(
+                icon: Icons.search_off_rounded,
+                message: tr(
+                  context,
+                  ru: 'Подходящие купленные позиции не найдены.',
+                  zh: '未找到合适的已购商品。',
+                ),
+              )
+            else ...[
+              for (final candidate in _candidates)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _GarageImportCandidateTile(
+                    candidate: candidate,
+                    selected: _selected?.id == candidate.id,
+                    onTap: candidate.imported
+                        ? null
+                        : () => setState(() => _selected = candidate),
+                  ),
+                ),
+              if (_hasMore)
+                Center(
+                  child: TextButton.icon(
+                    onPressed: _loadingMore ? null : _loadMore,
+                    icon: _loadingMore
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.expand_more_rounded),
+                    label: Text(tr(context, ru: 'Показать ещё', zh: '加载更多')),
+                  ),
+                ),
             ],
-          ),
-        ],
+          ],
+        ),
+        footer: ProcurementActions(
+          confirmKey: const ValueKey('garage-import-submit'),
+          cancelLabel: tr(context, ru: 'Отмена', zh: '取消'),
+          confirmLabel: _saving
+              ? tr(context, ru: 'Сохраняем…', zh: '正在保存…')
+              : tr(context, ru: 'Добавить в СП', zh: '添加到团购'),
+          onCancel: _saving ? null : () => Navigator.of(context).maybePop(),
+          onConfirm: !_saving && _selected != null && _customerId != null
+              ? _save
+              : null,
+        ),
       ),
     );
   }
@@ -412,7 +318,7 @@ class _GarageImportCandidateTile extends StatelessWidget {
           ? context.brandPrimary.withValues(alpha: 0.08)
           : candidate.imported
           ? const Color(0xFFF1F5F9)
-          : const Color(0xFFF8FAFC),
+          : context.appInset(const Color(0xFFF8FAFC)),
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: onTap,
@@ -422,7 +328,9 @@ class _GarageImportCandidateTile extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: selected ? context.brandPrimary : const Color(0xFFE7EAF0),
+              color: selected
+                  ? context.brandPrimary
+                  : context.appBorder(const Color(0xFFE7EAF0)),
               width: selected ? 1.5 : 1,
             ),
           ),
@@ -436,10 +344,10 @@ class _GarageImportCandidateTile extends StatelessWidget {
                   height: 64,
                   child: photoUrl == null
                       ? Container(
-                          color: const Color(0xFFEFF3F8),
-                          child: const Icon(
+                          color: context.appInset(const Color(0xFFEFF3F8)),
+                          child: Icon(
                             Icons.car_repair_outlined,
-                            color: AppColors.textSecondary,
+                            color: context.appSecondaryInk,
                           ),
                         )
                       : AppCachedMediaImage(
@@ -459,8 +367,8 @@ class _GarageImportCandidateTile extends StatelessWidget {
                       candidate.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: context.appInk,
                         fontFamily: 'Gilroy',
                         fontSize: 15,
                         fontWeight: FontWeight.w900,
@@ -472,7 +380,7 @@ class _GarageImportCandidateTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: context.brandPrimary,
+                        color: context.brandInk,
                         fontFamily: 'Gilroy',
                         fontSize: 12,
                         fontWeight: FontWeight.w900,
@@ -484,7 +392,7 @@ class _GarageImportCandidateTile extends StatelessWidget {
                         candidate.partLabel,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: SpFinanceUi.labelStyle,
+                        style: SpFinanceUi.labelStyle(context),
                       ),
                     ],
                     const SizedBox(height: 6),
@@ -520,7 +428,7 @@ class _GarageImportCandidateTile extends StatelessWidget {
                     ? const Color(0xFF16A34A)
                     : selected
                     ? context.brandPrimary
-                    : AppColors.textSecondary,
+                    : context.appSecondaryInk,
                 size: 22,
               ),
             ],
@@ -542,7 +450,9 @@ class _GarageMetaChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: highlighted ? const Color(0xFFDCFCE7) : const Color(0xFFEFF3F8),
+        color: highlighted
+            ? const Color(0xFFDCFCE7)
+            : context.appInset(const Color(0xFFEFF3F8)),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
@@ -550,7 +460,7 @@ class _GarageMetaChip extends StatelessWidget {
         style: TextStyle(
           color: highlighted
               ? const Color(0xFF15803D)
-              : AppColors.textSecondary,
+              : context.appSecondaryInk,
           fontFamily: 'Gilroy',
           fontSize: 11,
           fontWeight: FontWeight.w800,
@@ -581,13 +491,13 @@ class _GarageImportNotice extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 20, color: context.brandPrimary),
+          Icon(icon, size: 20, color: context.brandInk),
           const SizedBox(width: 9),
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
+              style: TextStyle(
+                color: context.appSecondaryInk,
                 fontFamily: 'Gilroy',
                 fontSize: 12,
                 height: 1.3,

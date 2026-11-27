@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -138,7 +139,7 @@ class _ImagePlaceholder extends StatelessWidget {
   Widget build(BuildContext context) => AspectRatio(
     aspectRatio: 1,
     child: ColoredBox(
-      color: const Color(0xFFF2F2F7),
+      color: context.appInset(const Color(0xFFF2F2F7)),
       child: Center(
         child: Icon(
           failed ? Icons.broken_image_outlined : Icons.image_outlined,

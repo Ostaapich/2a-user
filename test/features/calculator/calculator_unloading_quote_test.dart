@@ -1,6 +1,11 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
+import 'package:twoalogisticcabineuser/src/app/theme/app_theme.dart';
 import '../../helpers/keyboard_acceptance.dart';
+import '../../helpers/pixso_render.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/cargo_design.dart';
+import 'package:twoalogisticcabineuser/src/features/profile/presentation/cargo_profile_ui.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_keyboard_dismiss.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,9 +19,11 @@ class _Auth extends AuthNotifier {
 }
 
 class _Api implements ApiClient {
-  _Api({this.density = false, this.packagingCost = 0});
+  _Api({this.density = false, this.packagingCost = 0, this.pixso = false});
+  final bool pixso;
   final double packagingCost;
   final bool density;
+  bool failNextQuote = false;
   final requests = <Map<String, dynamic>>[];
 
   @override
@@ -28,32 +35,54 @@ class _Api implements ApiClient {
     final data = switch (path) {
       '/tariffs' => {
         'tariffs': [
-          density
-              ? {
-                  'id': 1,
-                  'name': 'Спец тариф',
-                  'baseCost': 3,
-                  'paidPhotoReport': false,
-                  'pricingType': 'density',
-                  'densityTiers': [
-                    {'minDensity': 0, 'clientPricePerM3': 300},
-                  ],
-                  'packagingSurcharges': [
-                    {'packagingTypeId': 10, 'amount': 0.1, 'isActive': true},
-                  ],
-                }
-              : {
-                  'id': 1,
-                  'name': 'Весовой',
-                  'baseCost': 4,
-                  'paidPhotoReport': false,
-                },
+          if (pixso) ...[
+            {'id': 1, 'name': 'Авто · Стандарт', 'baseCost': 3.8},
+            {'id': 2, 'name': 'Авто · Экспресс', 'baseCost': 4.9},
+            {
+              'id': 3,
+              'name': 'Авто · По плотности',
+              'baseCost': 3.8,
+              'pricingType': 'density',
+            },
+          ] else
+            density
+                ? {
+                    'id': 1,
+                    'name': 'Спец тариф',
+                    'baseCost': 3,
+                    'paidPhotoReport': false,
+                    'pricingType': 'density',
+                    'densityTiers': [
+                      {'minDensity': 0, 'clientPricePerM3': 300},
+                    ],
+                    'packagingSurcharges': [
+                      {'packagingTypeId': 10, 'amount': 0.1, 'isActive': true},
+                    ],
+                  }
+                : {
+                    'id': 1,
+                    'name': 'Весовой',
+                    'baseCost': 4,
+                    'paidPhotoReport': false,
+                  },
         ],
       },
       '/photo-report-coefficients' => {'coefficients': <dynamic>[]},
       '/packagings' => {
         'packagings': [
-          {'id': 10, 'name': 'Коробка', 'baseCost': packagingCost},
+          if (pixso) ...[
+            {'id': 10, 'name': 'Картонная коробка', 'baseCost': 2.5},
+            {'id': 11, 'name': 'Обрешётка', 'baseCost': 8},
+            {
+              'id': 12,
+              'name': 'Пузырчатая плёнка',
+              'baseCost': 1.5,
+              'kind': 'addon',
+            },
+            {'id': 13, 'name': 'Стрейч-плёнка', 'baseCost': 1, 'kind': 'addon'},
+            {'id': 14, 'name': 'Уголки', 'baseCost': 2, 'kind': 'addon'},
+          ] else
+            {'id': 10, 'name': 'Коробка', 'baseCost': packagingCost},
         ],
       },
       _ => throw StateError('Unexpected GET $path'),
@@ -73,10 +102,17 @@ class _Api implements ApiClient {
   }) async {
     expect(path, '/client/unloading-quote');
     requests.add(Map<String, dynamic>.from(data as Map));
+    if (failNextQuote) {
+      failNextQuote = false;
+      throw DioException(
+        requestOptions: RequestOptions(path: path),
+        type: DioExceptionType.connectionError,
+      );
+    }
     return Response<T>(
       data:
           {
-                'data': {'clientCostUsd': 9.23},
+                'data': {'clientCostUsd': pixso ? 7.5 : 9.23},
               }
               as T,
       requestOptions: RequestOptions(path: path),
@@ -99,6 +135,203 @@ Future<void> _settleQuote(WidgetTester tester) async {
 }
 
 void main() {
+  setUpAll(loadPixsoFonts);
+  testWidgets('Pixso calculator states and selectors at 440 dp', (
+    tester,
+  ) async {
+    final api = _Api(pixso: true);
+    final boundary = GlobalKey();
+    tester.view.physicalSize = const Size(440, 956);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          authProvider.overrideWith(_Auth.new),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightWithColors(
+            BrandColors.fromHex('#FF6B35', '#FF955F'),
+          ),
+          builder: (_, child) => RepaintBoundary(key: boundary, child: child!),
+          home: const Scaffold(
+            backgroundColor: Color(0xFFF1EFE9),
+            body: CalculatorScreen(),
+          ),
+        ),
+      ),
+    );
+    await _settleQuote(tester);
+    Future<void> capture(String frame) =>
+        savePixsoRender(tester, boundary, frame);
+    Future<void> tap(Finder item) async {
+      await tester.ensureVisible(item);
+      await tester.pumpAndSettle();
+      expect(item.hitTestable(), findsOneWidget);
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> fill(Finder field, String text) async {
+      await tester.ensureVisible(field);
+      await tester.pump();
+      await tester.enterText(field, text);
+      await _settleQuote(tester);
+    }
+
+    Future<void> dismiss() async {
+      await tester.tapAt(const Offset(220, 100));
+      await tester.pumpAndSettle();
+      expect(find.byType(CargoProfileSheet), findsNothing);
+    }
+
+    Finder svg(String name) =>
+        find.byWidgetPredicate((w) => w is CargoIcon && w.name == name);
+    await capture('10:33730');
+    await tap(find.text('Выбрать тариф'));
+    expect(tester.getSize(find.byType(CargoProfileCard).last).width, 408);
+    await capture('10:34370');
+    await dismiss();
+    await tap(find.text('Основная упаковка'));
+    await capture('10:34499');
+    await tap(find.text('Картонная коробка'));
+    await tap(find.text('Дополнительная защита'));
+    expect(svg('helpMinus').hitTestable(), findsOneWidget);
+    await tap(find.text('Пузырчатая плёнка'));
+    await capture('10:34622');
+    await tap(find.text('Применить'));
+    expect(find.text('Пузырчатая плёнка'), findsOneWidget);
+    await tap(find.text('Дополнительная защита'));
+    await tap(find.text('Без дополнительной защиты'));
+    await tap(find.text('Применить'));
+    await tap(find.text('Выбрать тариф'));
+    await tap(find.text('Авто · Стандарт'));
+    await fill(_field('Вес, кг'), '15,5');
+    await fill(_field('Мест для расчёта'), '2');
+    await fill(_field('Треков'), '3');
+    api.failNextQuote = true;
+    await fill(_field('Объём, м³'), '0,15');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    expect(find.text('Не удалось рассчитать разгрузку'), findsOneWidget);
+    expect(
+      tester.getSize(find.widgetWithText(OutlinedButton, 'Повторить')),
+      const Size(110, 42),
+    );
+    await capture('10:34233');
+    await tap(find.text('Повторить'));
+    await _settleQuote(tester);
+    final goToResult = find.widgetWithText(FilledButton, 'К расчёту');
+    expect(tester.getSize(goToResult), const Size(84, 42));
+    await capture('10:49487');
+    await tap(goToResult);
+    expect(find.text('Предварительный расчёт').hitTestable(), findsOneWidget);
+    await capture('10:49645');
+    void showFromTop(double height) {
+      tester.view.physicalSize = Size(440, height);
+      tester
+          .widget<ListView>(find.byType(ListView).first)
+          .controller!
+          .jumpTo(0);
+    }
+
+    showFromTop(1393);
+    await tester.pumpAndSettle();
+    await capture('10:33830');
+    await tap(find.byKey(const ValueKey('calculator.insurance-switch')));
+    await fill(_field('Стоимость товаров, CNY'), '680');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    expect(find.text('Страховка'), findsWidgets);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    showFromTop(1533);
+    await tester.pumpAndSettle();
+    await capture('10:34097');
+    tester.platformDispatcher.clearPlatformBrightnessTestValue();
+    final mode = find.byKey(const ValueKey('calculator.advanced-mode'));
+    await tap(mode);
+    await tap(find.byKey(const ValueKey('cargo-place-add')));
+    for (final (index, dimensions) in [
+      (0, ['50', '40', '40', '8']),
+      (1, ['50', '35', '40', '7,5']),
+    ]) {
+      for (final (part, value) in [
+        'length',
+        'width',
+        'height',
+        'weight',
+      ].indexed) {
+        await fill(
+          find.byKey(ValueKey('cargo-place-$index-$value')),
+          dimensions[part],
+        );
+      }
+    }
+    final remove = find.byKey(const ValueKey('cargo-place-remove-0'));
+    FocusManager.instance.primaryFocus?.unfocus();
+    showFromTop(1293);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(remove).height, 42);
+    await capture('10:33980');
+    await tap(remove);
+    await _settleQuote(tester);
+    expect(remove, findsNothing);
+    expect(api.requests.last['placesCount'], 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'mobile quote error keeps the draft and retries into the sticky result',
+    (tester) async {
+      final api = _Api(packagingCost: 7);
+      tester.view.physicalSize = const Size(440, 904);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (_, _) => null,
+          overrides: [
+            apiClientProvider.overrideWithValue(api),
+            authProvider.overrideWith(_Auth.new),
+          ],
+          child: const MaterialApp(home: Scaffold(body: CalculatorScreen())),
+        ),
+      );
+      await _settleQuote(tester);
+      await tester.enterText(_field('Вес, кг'), '15,5');
+      await tester.enterText(_field('Мест для расчёта'), '2');
+      await _settleQuote(tester);
+      api.failNextQuote = true;
+      await tester.enterText(_field('Объём, м³'), '0,15');
+      await _settleQuote(tester);
+      expect(_field('Объём, м³'), findsOneWidget);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(find.text('Не удалось рассчитать разгрузку'), findsOneWidget);
+      expect(find.text('15,5 кг'), findsOneWidget);
+      expect(find.text('0,15 м³'), findsOneWidget);
+      final failedDraft = api.requests.last;
+      await tester.tap(find.text('Повторить'));
+      await _settleQuote(tester);
+      await tester.pumpAndSettle();
+      expect(api.requests.last, failedDraft);
+      expect(
+        tester.widget<TextFormField>(_field('Вес, кг')).controller!.text,
+        '15,5',
+      );
+      expect(find.text('Предварительно'), findsOneWidget);
+      expect(find.text('\$85,23').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('К расчёту'));
+      await tester.pumpAndSettle();
+      expect(find.text('Предварительный расчёт').hitTestable(), findsOneWidget);
+      expect(find.text('Предварительно'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'unloading quote uses weight and places before volume is entered',
     (tester) async {
@@ -124,7 +357,7 @@ void main() {
         'packagingTypeIds': [10],
       });
 
-      await tester.enterText(_field('Мест'), '3');
+      await tester.enterText(_field('Мест для расчёта'), '3');
       await _settleQuote(tester);
       expect(api.requests.last['placesCount'], 3);
       await tester.enterText(_field('Вес, кг'), '10.5');
@@ -132,14 +365,14 @@ void main() {
       expect(api.requests.last['weightKg'], 10.5);
 
       await tester.enterText(_field('Объём, м³'), '0.2');
-      await tester.enterText(_field('Треков всего'), '1');
+      await tester.enterText(_field('Треков'), '1');
       await _settleQuote(tester);
       expect(api.requests.last['volumeM3'], 0.2);
       expect(find.text('Снятие упаковки'), findsNothing);
       expect(find.text('Снять коробку'), findsNothing);
       expect(find.text('Снять упаковку с сумки'), findsNothing);
       expect(find.text('Снять всю упаковку'), findsNothing);
-      expect(find.text('\$9.23'), findsOneWidget);
+      expect(find.text('\$9,23'), findsOneWidget);
       expect(find.text('по объёму, минимум \$5'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -167,6 +400,7 @@ void main() {
       await _settleQuote(tester);
       final toggle = find.byKey(const ValueKey('calculator.advanced-mode'));
       await tester.ensureVisible(toggle);
+      await tester.pump();
       await tester.tap(toggle);
       await _settleQuote(tester);
       Future<void> fill(int id, List<String> values) async {
@@ -186,32 +420,36 @@ void main() {
       await tester.tap(add);
       await _settleQuote(tester);
       final previousCount = api.requests.length;
-      expect(find.text('Заполните параметры'), findsOneWidget);
+      expect(find.text('Соберём расчёт здесь'), findsOneWidget);
       await fill(1, ['40', '30', '20', '1.5']);
       expect(api.requests.length, greaterThan(previousCount));
       expect(api.requests.last['weightKg'], 10);
       expect(api.requests.last['volumeM3'], closeTo(.124, 1e-10));
       expect(api.requests.last['placesCount'], 2);
-      expect(find.text('\$14.00'), findsOneWidget);
-      expect(find.text('\$63.23'), findsOneWidget);
+      expect(find.text('\$14,00'), findsOneWidget);
+      expect(find.text('\$63,23'), findsOneWidget);
       await tester.ensureVisible(toggle);
+      await tester.pump();
       await tester.tap(toggle);
       await _settleQuote(tester);
       expect(api.requests.last['weightKg'], 3);
       expect(api.requests.last['volumeM3'], .05);
       expect(api.requests.last['placesCount'], 1);
+      await tester.ensureVisible(toggle);
+      await tester.pump();
       await tester.tap(toggle);
       await _settleQuote(tester);
       expect(api.requests.last['placesCount'], 2);
       expect(api.requests.last['weightKg'], 10);
-      expect(find.text('\$14.00'), findsOneWidget);
+      expect(find.text('\$14,00'), findsOneWidget);
       final remove = find.byKey(const ValueKey('cargo-place-remove-1'));
       await tester.ensureVisible(remove);
+      await tester.pump();
       await tester.tap(remove);
       await _settleQuote(tester);
       expect(api.requests.last['placesCount'], 1);
       expect(api.requests.last['weightKg'], 8.5);
-      expect(find.text('\$7.00'), findsOneWidget);
+      expect(find.text('\$7,00'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 10));
@@ -312,9 +550,9 @@ void main() {
       await tester.enterText(_field('Объём, м³'), '0.2');
       await _settleQuote(tester);
       expect(find.text('Надбавка за упаковку к доставке'), findsOneWidget);
-      expect(find.text('\$2.00'), findsOneWidget);
-      expect(find.text('\$62.00'), findsOneWidget);
-      expect(find.text('\$300.00/м³'), findsOneWidget);
+      expect(find.text('\$2,00'), findsOneWidget);
+      expect(find.text('\$60,00'), findsOneWidget);
+      expect(find.textContaining('× \$300,00 / м³'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 10));

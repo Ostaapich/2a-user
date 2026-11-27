@@ -23,10 +23,10 @@ class ShopItemCard extends StatelessWidget {
       item.title,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w500,
-        color: AppColors.textPrimary,
+        color: context.appInk,
         height: 1.3,
       ),
     );
@@ -34,7 +34,7 @@ class ShopItemCard extends StatelessWidget {
       onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.appSurface(Colors.white),
           borderRadius: BorderRadius.circular(16),
           boxShadow: [
             BoxShadow(
@@ -144,7 +144,7 @@ class ShopItemCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      color: context.brandPrimary,
+                      color: context.brandInk,
                     ),
                   ),
 

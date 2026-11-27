@@ -10,6 +10,8 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import '../core/logging/client_log_service.dart';
 import '../core/services/analytics_service.dart';
 import '../core/ui/app_layout.dart';
+import '../core/ui/app_refresh_indicator.dart';
+import '../core/ui/cargo_design.dart';
 import '../core/utils/locale_text.dart';
 import '../features/auth/data/auth_provider.dart';
 import '../features/auth/data/auth_input_safety.dart';
@@ -22,12 +24,15 @@ import '../features/auth/presentation/login_screen.dart';
 import '../features/auth/presentation/partner_link_screen.dart';
 import '../features/auth/presentation/register_screen.dart';
 import '../features/home/presentation/home_screen.dart';
+import '../features/help/presentation/help_ui.dart';
 import '../features/invoices/presentation/invoices_screen.dart';
 import '../features/news/presentation/news_detail_screen.dart';
 import '../features/news/presentation/news_list_screen.dart';
 import '../features/payment_chat/presentation/payment_chat_screen.dart';
 import '../features/photos/presentation/photos_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
+import '../features/loyalty/presentation/client_loyalty_section.dart';
+import '../features/notifications/presentation/client_notification_preferences_section.dart';
 import '../features/rules/presentation/rule_detail_screen.dart';
 import '../features/rules/presentation/rules_screen.dart';
 import '../features/search/presentation/track_search_no_code_screen.dart';
@@ -53,6 +58,8 @@ import '../features/sp_finance/presentation/sp_organizer_customers_screen.dart';
 import '../features/sp_finance/presentation/sp_organizer_product_detail_screen.dart';
 import '../features/sp_finance/presentation/sp_organizer_products_screen.dart';
 import '../features/sp_finance/presentation/sp_organizer_shell.dart';
+import '../features/sp_finance/presentation/sp_workflow_settings.dart';
+import '../features/sp_finance/presentation/sp_purchase_workflow.dart';
 import '../features/sp_finance/presentation/sp_v2_purchase_detail_screen.dart';
 import '../features/sp_finance/presentation/sp_v2_purchases_screen.dart';
 import '../features/splash/presentation/splash_screen.dart';
@@ -78,15 +85,40 @@ int? _parsePositiveRouteId(String? value) {
   return int.tryParse(value);
 }
 
+// Capture the hash before the bootstrap widget and browser history can update it.
+String? webBootLocation(Uri browserUri) {
+  final fragment = browserUri.fragment;
+  if (!fragment.startsWith('/') ||
+      fragment.startsWith('//') ||
+      fragment.contains('\\')) {
+    return null;
+  }
+  final location = Uri.tryParse(fragment);
+  if (location == null ||
+      location.hasScheme ||
+      location.hasAuthority ||
+      location.hasFragment) {
+    return null;
+  }
+  return location.toString();
+}
+
+final initialWebLocationProvider = Provider<String?>((ref) => null);
+
 final routerProvider = Provider<GoRouter>((ref) {
   final pendingDestination = PendingAuthDestination();
+  final initialWebLocation = ref.read(initialWebLocationProvider);
+  if (initialWebLocation != null) {
+    pendingDestination.remember(Uri.parse(initialWebLocation));
+  }
   // НЕ используем ref.watch здесь — иначе GoRouter пересоздаётся при каждом
   // изменении authState (включая фоновое обновление clientData), что сбрасывает
   // navigation stack в initialLocation '/'. Вместо этого читаем authState прямо
   // внутри redirect через ref.read — он вызывается refreshListenable'ом.
   final router = GoRouter(
     navigatorKey: _rootNavigatorKey,
-    initialLocation: '/',
+    initialLocation: initialWebLocation ?? '/',
+    overridePlatformDefaultLocation: initialWebLocation != null,
     observers: [
       SentryNavigatorObserver(),
       ClientLogNavigatorObserver(),
@@ -148,7 +180,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         if (!isLoggedIn) return '/login';
         return pendingPartnerToken != null
             ? '/partner-connect/$pendingPartnerToken'
-            : pendingDestination.take() ?? '/';
+            : pendingDestination.location ?? '/';
       }
 
       // Not logged in and not on auth route - redirect to login
@@ -161,7 +193,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (isLoggedIn && isAuthRoute) {
         return pendingPartnerToken != null
             ? '/partner-connect/$pendingPartnerToken'
-            : pendingDestination.take() ?? '/';
+            : pendingDestination.location ?? '/';
       }
 
       // Токен мог быть восстановлен после cold start уже на домашнем роуте.
@@ -187,10 +219,19 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         name: 'login',
         path: '/login',
-        pageBuilder: (context, state) => NoTransitionPage<void>(
-          key: state.pageKey,
-          child: const LoginScreen(),
-        ),
+        pageBuilder: (context, state) {
+          final recovered = state.extra is AuthLoginPrefill
+              ? state.extra as AuthLoginPrefill
+              : null;
+          return NoTransitionPage<void>(
+            key: state.pageKey,
+            child: LoginScreen(
+              recoveredScope: recovered?.scope,
+              recoveredPhone: recovered?.phone,
+              invitationDomain: recovered?.invitationDomain,
+            ),
+          );
+        },
       ),
       GoRoute(
         name: 'register',
@@ -262,13 +303,29 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: '/tracks',
                 builder: (context, state) {
                   final query = state.uri.queryParameters;
+                  final filterEntry = state.extra;
+                  const pickerPrefix = 'assemblyPicker:';
+                  final pickerEntry =
+                      filterEntry is String &&
+                          filterEntry.startsWith(pickerPrefix)
+                      ? int.tryParse(filterEntry.substring(pickerPrefix.length))
+                      : null;
                   return TrainingTarget(
                     id: 'route.tracks',
                     child: TracksScreen(
-                      trackUsage: true,
-                      initialViewMode: query['view'] == 'groups'
-                          ? ViewMode.groups
+                      key: pickerEntry != null
+                          ? ValueKey(pickerEntry)
+                          : query['status'] != null && filterEntry is int
+                          ? ValueKey(filterEntry)
                           : null,
+                      trackUsage: true,
+                      openAssemblyPicker: pickerEntry != null,
+                      initialViewMode: switch (query['view']) {
+                        'groups' => ViewMode.groups,
+                        'singles' => ViewMode.singles,
+                        _ => null,
+                      },
+                      initialStatusCode: query['status'],
                       initialTrackId: int.tryParse(query['trackId'] ?? ''),
                       initialTrackCode: query['trackCode'],
                       initialAssemblyId: int.tryParse(
@@ -316,6 +373,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(path: '/more', redirect: (context, state) => '/'),
+      GoRoute(path: '/help', redirect: (context, state) => '/'),
       GoRoute(
         name: 'training',
         path: '/training',
@@ -474,6 +532,30 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: '/profile/notifications',
+        parentNavigatorKey: _rootNavigatorKey,
+        pageBuilder: (context, state) => _adaptivePage(
+          context,
+          state,
+          const AppScaffold(
+            title: 'Настройки уведомлений',
+            child: ClientNotificationPreferencesSection(),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/profile/loyalty',
+        parentNavigatorKey: _rootNavigatorKey,
+        pageBuilder: (context, state) => _adaptivePage(
+          context,
+          state,
+          const AppScaffold(
+            title: 'Бонусы и уровень',
+            child: ProfileLoyaltyPage(),
+          ),
+        ),
+      ),
+      GoRoute(
         name: 'rules',
         path: '/rules',
         parentNavigatorKey: _rootNavigatorKey,
@@ -592,6 +674,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               AppScaffold(
                 title: tr(context, ru: 'Корзина', zh: '购物车'),
                 child: const OtcommerceAccessGate(
+                  showPurchaseListLink: true,
                   child: OtcommerceShopScreen(section: OtcommerceStoreTab.cart),
                 ),
               ),
@@ -837,6 +920,22 @@ final routerProvider = Provider<GoRouter>((ref) {
                 ),
                 routes: [
                   GoRoute(
+                    path: 'defaults',
+                    parentNavigatorKey: _rootNavigatorKey,
+                    pageBuilder: (context, state) => _adaptivePage(
+                      context,
+                      state,
+                      AppScaffold(
+                        title: tr(
+                          context,
+                          ru: 'Настройки по умолчанию',
+                          zh: '默认设置',
+                        ),
+                        child: const SpWorkflowDefaultsScreen(),
+                      ),
+                    ),
+                  ),
+                  GoRoute(
                     name: 'sp-v2-purchase-detail',
                     path: 'purchases/:id',
                     parentNavigatorKey: _rootNavigatorKey,
@@ -866,7 +965,23 @@ final routerProvider = Provider<GoRouter>((ref) {
                             ru: 'Совместная покупка',
                             zh: '共同采购',
                           ),
-                          child: SpV2PurchaseDetailScreen(purchaseId: id),
+                          child: SpV2PurchaseDetailScreen(
+                            purchaseId: id,
+                            workflow: true,
+                            workflowTab:
+                                switch (state.uri.queryParameters['tab']) {
+                                  'delivery' => SpPurchaseWorkflowTab.delivery,
+                                  'payments' => SpPurchaseWorkflowTab.payments,
+                                  _ => SpPurchaseWorkflowTab.orders,
+                                },
+                            workflowCustomer: _parsePositiveRouteId(
+                              state.uri.queryParameters['customer'],
+                            ),
+                            addOrderOnOpen:
+                                state.uri.queryParameters['action'] == 'add',
+                            weighOnOpen:
+                                state.uri.queryParameters['action'] == 'weigh',
+                          ),
                         ),
                       );
                     },
@@ -932,21 +1047,6 @@ final routerProvider = Provider<GoRouter>((ref) {
                           (extraAssemblyId is int && extraAssemblyId > 0)
                           ? extraAssemblyId
                           : queryAssemblyId;
-                      if (assemblyId == null) {
-                        return _adaptivePage(
-                          context,
-                          state,
-                          _InvalidLinkScreen(
-                            reason: tr(
-                              context,
-                              ru:
-                                  'Не указана сборка для трека. '
-                                  'Откройте трек из карточки сборки.',
-                              zh: '未指定物流单所属集货单。请从集货单详情打开物流单。',
-                            ),
-                          ),
-                        );
-                      }
                       return _adaptivePage(
                         context,
                         state,
@@ -1051,7 +1151,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                         state,
                         AppScaffold(
                           title: tr(context, ru: 'Карточка товара', zh: '商品详情'),
-                          child: SpOrganizerProductDetailScreen(productId: id),
+                          child: SpOrganizerProductDetailScreen(
+                            productId: id,
+                            compact: true,
+                          ),
                         ),
                       );
                     },
@@ -1138,6 +1241,26 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  // Redirects can run more than once during session hydration. Consume the
+  // destination only after the router has applied the authenticated location.
+  void confirmDestination() {
+    final location = router.routerDelegate.currentConfiguration.uri;
+    if (location.toString() != pendingDestination.location) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // GoRouter reports RouteInformation at the end of this frame. Until
+      // then an auth refresh can still be parsing the old /splash location.
+      scheduleMicrotask(() {
+        if (ref.mounted &&
+            ref.read(authProvider).isLoggedIn &&
+            router.routeInformationProvider.value.uri == location) {
+          pendingDestination.didNavigate(location);
+        }
+      });
+    });
+  }
+
+  router.routerDelegate.addListener(confirmDestination);
+  ref.onDispose(() => router.routerDelegate.removeListener(confirmDestination));
   ref.onDispose(trackScreenViews(router, AnalyticsService.logScreenView));
   return router;
 });
@@ -1157,9 +1280,10 @@ Page<void> _adaptivePage(
 /// Notifier that triggers router refresh when auth state changes
 class _AuthRefreshNotifier extends ChangeNotifier {
   _AuthRefreshNotifier(this._ref) {
-    _ref.listen(authProvider, (_, _) {
-      notifyListeners();
-    });
+    _ref.listen(
+      authProvider.select((auth) => (auth.isLoading, auth.isLoggedIn)),
+      (_, _) => notifyListeners(),
+    );
     _ref.listen(partnerLinkProvider, (_, _) {
       notifyListeners();
     });
@@ -1178,34 +1302,53 @@ class _InvalidLinkScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final title = tr(context, ru: 'Ссылка недействительна', zh: '链接无效');
+    final design = CargoDesign(context);
     return AppScaffold(
-      title: 'Ссылка недействительна',
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.link_off_rounded, size: 64, color: Colors.grey),
-              const SizedBox(height: 16),
-              Text(
-                reason,
-                style: const TextStyle(fontSize: 16),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 24),
-              FilledButton(
-                onPressed: () {
-                  if (context.canPop()) {
-                    context.pop();
-                  } else {
-                    context.go('/');
-                  }
-                },
-                child: const Text('Назад'),
-              ),
-            ],
+      title: title,
+      child: Builder(
+        builder: (context) => ListView(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            (context
+                        .dependOnInheritedWidgetOfExactType<
+                          AppRefreshViewport
+                        >()
+                        ?.top ??
+                    0) +
+                14,
+            16,
+            AppLayout.bottomBarObstruction(context) + 16,
           ),
+          children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 408),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: [
+                    HelpStateCard(
+                      title: title,
+                      message: reason,
+                      icon: 'helpInfo',
+                    ),
+                    OutlinedButton(
+                      style: design.outline(radius: 12, height: 48),
+                      onPressed: () {
+                        if (context.canPop()) {
+                          context.pop();
+                        } else {
+                          context.go('/');
+                        }
+                      },
+                      child: Text(tr(context, ru: 'Назад', zh: '返回')),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

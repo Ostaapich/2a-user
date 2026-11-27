@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
+import 'cargo_home_widgets.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/ui/sheet_handle.dart';
 import '../../../core/utils/locale_text.dart';
@@ -22,100 +24,37 @@ class HomePaymentAttentionCard extends StatelessWidget {
   final int count;
 
   @override
-  Widget build(BuildContext context) => Container(
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(22),
-      border: Border.all(color: Colors.black.withValues(alpha: .04)),
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: .05),
-          offset: const Offset(0, 8),
-          blurRadius: 22,
-        ),
-      ],
-    ),
-    child: Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(22),
-      child: InkWell(
-        key: const ValueKey('home-payment-attention'),
-        borderRadius: BorderRadius.circular(22),
-        onTap: () => showBlurredModalBottomSheet<void>(
-          context: context,
-          useRootNavigator: true,
-          isScrollControlled: true,
-          useSafeArea: true,
-          backgroundColor: Colors.transparent,
-          builder: (_) => _HomePaymentAttentionSheet(clientCode: clientCode),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: context.brandPrimary.withValues(alpha: .09),
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                child: Icon(
-                  Icons.receipt_long_rounded,
-                  color: context.brandPrimary,
-                  size: 24,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      tr(
-                        context,
-                        ru: 'Требуют оплаты: $count',
-                        zh: '待付款账单：$count',
-                      ),
-                      style: const TextStyle(
-                        fontFamily: 'Gilroy',
-                        fontSize: 16,
-                        height: 1.15,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      tr(
-                        context,
-                        ru: 'Выберите счёт и способ оплаты',
-                        zh: '选择账单和付款方式',
-                      ),
-                      style: const TextStyle(
-                        fontFamily: 'Gilroy',
-                        fontSize: 12.5,
-                        height: 1.2,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: context.brandPrimary,
-                size: 24,
-              ),
-            ],
-          ),
-        ),
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final title = count % 100 >= 11 && count % 100 <= 14
+        ? 'счетов'
+        : switch (count % 10) {
+            1 => 'счёт',
+            2 || 3 || 4 => 'счёта',
+            _ => 'счетов',
+          };
+    return CargoHomeAction(
+      key: const ValueKey('home-payment-attention'),
+      title: tr(context, ru: '$count $title к оплате', zh: '$count 笔待付账单'),
+      subtitle: tr(
+        context,
+        ru: 'Посмотреть счёт и выбрать способ оплаты',
+        zh: '查看账单并选择付款方式',
       ),
-    ),
-  );
+      icon: 'payment',
+      height: 52,
+      fill: design.inset,
+      iconFill: design.accent,
+      onTap: () => showBlurredModalBottomSheet<void>(
+        context: context,
+        useRootNavigator: true,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => _HomePaymentAttentionSheet(clientCode: clientCode),
+      ),
+    );
+  }
 }
 
 class _HomePaymentAttentionSheet extends ConsumerStatefulWidget {
@@ -205,7 +144,12 @@ class _HomePaymentAttentionSheetState
     } else {
       body = ListView.separated(
         key: const ValueKey('home-payment-invoice-list'),
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          4,
+          16,
+          20 + MediaQuery.paddingOf(context).bottom,
+        ),
         itemCount: page.items.length + (page.hasMore ? 1 : 0),
         separatorBuilder: (_, _) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
@@ -298,7 +242,7 @@ class _PaymentAttentionHeader extends StatelessWidget {
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: .18),
+            color: context.appSurface(Colors.white).withValues(alpha: .18),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: Colors.white.withValues(alpha: .22)),
           ),
@@ -328,8 +272,8 @@ class _PaymentAttentionHeader extends StatelessWidget {
               Text(
                 subtitle,
                 maxLines: 2,
-                style: const TextStyle(
-                  color: Color(0xE6FFFFFF),
+                style: TextStyle(
+                  color: context.appSurface(const Color(0xE6FFFFFF)),
                   fontFamily: 'Gilroy',
                   fontSize: 12.8,
                   height: 1.15,
@@ -370,9 +314,9 @@ class _PaymentListMessage extends StatelessWidget {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: 'Gilroy',
-                color: AppColors.textSecondary,
+                color: context.appSecondaryInk,
               ),
             ),
             if (onRetry != null)

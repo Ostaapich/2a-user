@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/app_refresh_indicator.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../profile/presentation/cargo_profile_ui.dart';
+import 'package:intl/intl.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/client_loyalty_provider.dart';
 import '../domain/client_loyalty.dart';
@@ -82,39 +85,87 @@ String loyaltyErrorText(BuildContext context, String? code) => switch (code) {
   ),
 };
 
-/// Kept outside the profile's loading/error state: a legacy server or an
-/// unavailable optional capability cannot block the existing profile.
+class ProfileLoyaltyPage extends ConsumerWidget {
+  const ProfileLoyaltyPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => AppRefreshIndicator(
+    onRefresh: () async {
+      try {
+        ref.invalidate(clientLoyaltyProvider);
+        await ref.read(clientLoyaltyProvider.future);
+      } catch (_) {
+        // The page shows the current error and retry action.
+      }
+    },
+    isRefreshSuccessful: () => !ref.read(clientLoyaltyProvider).hasError,
+    child: ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: cargoProfilePagePadding(context),
+      children: [
+        CargoProfileHeader(
+          title: tr(context, ru: 'Бонусы и уровень', zh: '积分与会员等级'),
+        ),
+        const SizedBox(height: 17),
+        const ClientLoyaltySection(showStates: true),
+      ],
+    ),
+  );
+}
+
+/// A server without the optional loyalty capability keeps the profile usable.
 class ClientLoyaltySection extends ConsumerWidget {
-  const ClientLoyaltySection({super.key});
+  const ClientLoyaltySection({super.key, this.showStates = false});
+  final bool showStates;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final summary = ref.watch(clientLoyaltyProvider);
+    void refresh() => ref.invalidate(clientLoyaltyProvider);
     return summary.when(
-      loading: () => const SizedBox.shrink(),
-      error: (_, _) => const SizedBox.shrink(),
-      data: (value) => value == null
-          ? const SizedBox.shrink()
-          : Padding(
-              padding: const EdgeInsets.only(bottom: 15),
-              child: ClientLoyaltyCard(
-                value: value,
-                onRefresh: () => ref.invalidate(clientLoyaltyProvider),
-                onClaimGift: (tier) async {
-                  await ref.read(clientLoyaltyApiProvider).claimGift(tier);
-                  ref.invalidate(clientLoyaltyProvider);
-                },
+      loading: () => showStates
+          ? const CargoProfileSkeleton([137, 190, 144])
+          : const SizedBox.shrink(),
+      error: (_, _) => showStates
+          ? CargoProfileRetryCard(
+              title: tr(
+                context,
+                ru: 'Не удалось загрузить бонусы',
+                zh: '无法加载积分',
               ),
+              message: tr(
+                context,
+                ru: 'Проверьте подключение и попробуйте ещё раз.',
+                zh: '请检查网络连接，然后重试。',
+              ),
+              onRetry: refresh,
+            )
+          : const SizedBox.shrink(),
+      data: (value) => value == null
+          ? showStates
+                ? CargoProfileNotice(
+                    title: tr(
+                      context,
+                      ru: 'Программа бонусов недоступна',
+                      zh: '积分计划不可用',
+                    ),
+                    icon: 'profileGift',
+                    error: false,
+                  )
+                : const SizedBox.shrink()
+          : ClientLoyaltyCard(
+              value: value,
+              onRefresh: refresh,
+              onClaimGift: (tier) async {
+                await ref.read(clientLoyaltyApiProvider).claimGift(tier);
+                if (context.mounted) refresh();
+              },
             ),
     );
   }
 }
 
 class ClientLoyaltyCard extends StatefulWidget {
-  final ClientLoyalty value;
-  final VoidCallback onRefresh;
-  final Future<void> Function(String tier) onClaimGift;
-
   const ClientLoyaltyCard({
     super.key,
     required this.value,
@@ -122,34 +173,30 @@ class ClientLoyaltyCard extends StatefulWidget {
     required this.onClaimGift,
   });
 
+  final ClientLoyalty value;
+  final VoidCallback onRefresh;
+  final Future<void> Function(String tier) onClaimGift;
+
   @override
   State<ClientLoyaltyCard> createState() => _ClientLoyaltyCardState();
 }
 
 class _ClientLoyaltyCardState extends State<ClientLoyaltyCard> {
   String? _claiming;
-  String? _message;
+  String? _claimError;
 
   Future<void> _claim(String tier) async {
     if (_claiming != null) return;
     setState(() {
       _claiming = tier;
-      _message = null;
+      _claimError = null;
     });
     try {
       await widget.onClaimGift(tier);
-      if (!mounted) return;
-      setState(
-        () => _message = tr(
-          context,
-          ru: 'Заявка на подарок принята. Менеджер согласует получение.',
-          zh: '礼品申请已受理，经理将与您确认领取方式。',
-        ),
-      );
     } catch (_) {
       if (!mounted) return;
       setState(
-        () => _message = tr(
+        () => _claimError = tr(
           context,
           ru: 'Не удалось подтвердить заявку. Обновите данные и повторите: подарок за уровень выдаётся один раз.',
           zh: '无法确认申请。请刷新后重试，每个等级的礼品只能领取一次。',
@@ -163,195 +210,306 @@ class _ClientLoyaltyCardState extends State<ClientLoyaltyCard> {
   @override
   Widget build(BuildContext context) {
     final value = widget.value;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.04)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.035),
-            blurRadius: 18,
-            offset: const Offset(0, 7),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(
-                Icons.workspace_premium_outlined,
-                color: context.brandPrimary,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  tr(context, ru: 'Бонусы и уровень', zh: '积分与会员等级'),
-                  style: const TextStyle(
-                    fontFamily: 'Gilroy',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
+    final design = CargoDesign(context);
+    final weight = NumberFormat.decimalPatternDigits(
+      locale: isZh(context) ? 'zh' : 'ru',
+      decimalDigits: 1,
+    ).format(value.shippedKg);
+    final claimable = value.thresholds
+        .where((threshold) => value.canClaim(threshold.tier))
+        .toList();
+    final hasTasks =
+        value.pendingTracksMissingProductInfo > 0 ||
+        value.assembliesMissingDelivery > 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 17,
+      children: [
+        CargoProfileCard(
+          hasEdgeCutouts: true,
+          children: [
+            ColoredBox(
+              color: design.inset,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 76),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    spacing: 12,
+                    children: [
+                      const CargoProfileIcon('profileGift', size: 38),
+                      Expanded(
+                        child: _LoyaltyMetric(
+                          label: tr(context, ru: 'Текущий уровень', zh: '当前等级'),
+                          value: loyaltyTierLabel(context, value.tier),
+                        ),
+                      ),
+                      SizedBox(
+                        height: 40,
+                        child: VerticalDivider(width: 1, color: design.border),
+                      ),
+                      Expanded(
+                        child: _LoyaltyMetric(
+                          label: tr(context, ru: 'Баланс', zh: '余额'),
+                          value: tr(
+                            context,
+                            ru: '${value.balance} бонусов',
+                            zh: '${value.balance} 积分',
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              IconButton(
-                onPressed: widget.onRefresh,
-                tooltip: tr(context, ru: 'Обновить', zh: '刷新'),
-                icon: const Icon(Icons.refresh_rounded),
-              ),
-            ],
-          ),
-          Text(
-            loyaltyTierLabel(context, value.tier),
-            style: TextStyle(
-              color: context.brandPrimary,
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            tr(
-              context,
-              ru: 'Бонусов: ${value.balance}',
-              zh: '积分：${value.balance}',
-            ),
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            tr(
-              context,
-              ru: 'Расширенный фотоотчёт — 5 бонусов. Короткое видео — 10.',
-              zh: '详细照片报告需5积分，商品短视频需10积分。',
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            tr(
-              context,
-              ru: '1 бонус за трек, добавленный заранее с описанием товара и фактически принятый на склад. Услугу выбирайте в карточке трека в ожидании.',
-              zh: '提前添加运单并填写商品资料，货物实际入库后获得1积分。可在待入库运单卡片中兑换服务。',
-            ),
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 12.5,
-              height: 1.3,
-            ),
-          ),
-          if (value.pendingTracksMissingProductInfo > 0 ||
-              value.assembliesMissingDelivery > 0) ...[
-            const SizedBox(height: 12),
-            Text(
-              tr(context, ru: 'Что нужно заполнить', zh: '待完善资料'),
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            if (value.pendingTracksMissingProductInfo > 0)
-              OutlinedButton.icon(
-                key: const Key('loyalty-complete-product-info'),
-                onPressed: () => context.push('/tracks'),
-                icon: const Icon(Icons.inventory_2_outlined),
-                label: Text(
-                  tr(
-                    context,
-                    ru: 'У ${value.pendingTracksMissingProductInfo} треков не заполнена информация о товаре',
-                    zh: '${value.pendingTracksMissingProductInfo}个运单尚未填写商品资料',
-                  ),
+            CargoPerforation(background: design.background, height: 12),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 47),
+              child: CargoProfileDatum(
+                tr(
+                  context,
+                  ru: 'За ${value.windowDays} дней',
+                  zh: '近 ${value.windowDays} 天',
                 ),
-              ),
-            if (value.assembliesMissingDelivery > 0)
-              OutlinedButton.icon(
-                key: const Key('loyalty-complete-delivery'),
-                onPressed: () => context.push('/tracks?view=groups'),
-                icon: const Icon(Icons.local_shipping_outlined),
-                label: Text(
-                  tr(
-                    context,
-                    ru: 'У ${value.assembliesMissingDelivery} сборок не заполнена доставка по России',
-                    zh: '${value.assembliesMissingDelivery}个集运包裹尚未填写俄罗斯境内配送资料',
-                  ),
+                tr(
+                  context,
+                  ru: '$weight кг · ${value.shipments} сборки',
+                  zh: '$weight 公斤 · ${value.shipments} 个集运包裹',
                 ),
-              ),
-            Text(
-              tr(
-                context,
-                ru: 'Это текущие задачи. За старые пропуски штрафов нет. Дополнительные бонусы за доставку по России пока не начисляются.',
-                zh: '以上为当前待办事项，历史遗漏不会受罚。目前填写俄罗斯境内配送资料不额外增加积分。',
-              ),
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 12.5,
               ),
             ),
           ],
-          const Divider(height: 24),
-          Text(
-            tr(
-              context,
-              ru: 'За ${value.windowDays} дней: ${value.shippedKg.toStringAsFixed(1)} кг · ${value.shipments} сборок',
-              zh: '近${value.windowDays}天：${value.shippedKg.toStringAsFixed(1)}公斤 · ${value.shipments}个集运包裹',
-            ),
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 6),
-          for (final threshold in value.thresholds)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Text(
-                tr(
-                  context,
-                  ru: '${loyaltyTierLabel(context, threshold.tier)}: ${threshold.kg.toStringAsFixed(0)} кг или ${threshold.shipments} отправок',
-                  zh: '${loyaltyTierLabel(context, threshold.tier)}：${threshold.kg.toStringAsFixed(0)}公斤或${threshold.shipments}次发货',
-                ),
-              ),
-            ),
-          Text(
-            tr(
-              context,
-              ru: 'Для уровня нужны отправки минимум в две разные даты. Дни считаются по времени Китая.',
-              zh: '会员等级要求至少在两个不同日期发货，日期按中国时间计算。',
-            ),
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 12.5,
-            ),
-          ),
-          for (final threshold in value.thresholds)
-            if (value.canClaim(threshold.tier))
-              OutlinedButton.icon(
-                onPressed: _claiming != null
-                    ? null
-                    : () => _claim(threshold.tier),
-                icon: const Icon(Icons.card_giftcard_rounded),
-                label: Text(
-                  tr(
-                    context,
-                    ru: 'Запросить подарок: ${loyaltyTierLabel(context, threshold.tier)}',
-                    zh: '申请${loyaltyTierLabel(context, threshold.tier)}等级礼品',
+        ),
+        if (claimable.isNotEmpty ||
+            value.gifts.isNotEmpty ||
+            _claimError != null)
+          CargoProfileSection(
+            title: tr(context, ru: 'Подарок за уровень', zh: '等级礼品'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                for (final threshold in claimable)
+                  CargoProfileCard(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(13),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 11,
+                          children: [
+                            Text(
+                              tr(
+                                context,
+                                ru: 'Подарок за уровень «${loyaltyTierLabel(context, threshold.tier)}»',
+                                zh: '${loyaltyTierLabel(context, threshold.tier)}等级礼品',
+                              ),
+                              style: design.text(
+                                15,
+                                FontWeight.w700,
+                                lineHeight: 20,
+                              ),
+                            ),
+                            FilledButton.icon(
+                              onPressed: _claiming != null
+                                  ? null
+                                  : () => _claim(threshold.tier),
+                              style: design.filled(height: 52),
+                              icon: CargoIcon(
+                                'profileGift',
+                                width: 19,
+                                color: design.onAccent,
+                              ),
+                              label: Text(
+                                _claiming == threshold.tier
+                                    ? tr(
+                                        context,
+                                        ru: 'Отправляем…',
+                                        zh: '正在提交…',
+                                      )
+                                    : tr(
+                                        context,
+                                        ru: 'Запросить подарок',
+                                        zh: '申请礼品',
+                                      ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
+                for (final gift in value.gifts)
+                  CargoProfileCard(
+                    children: [
+                      CargoProfileRow(
+                        icon: 'profileCheck',
+                        title: gift.status == 'fulfilled'
+                            ? tr(context, ru: 'Подарок выдан', zh: '礼品已发放')
+                            : tr(context, ru: 'Заявка принята', zh: '礼品申请已受理'),
+                        subtitle: gift.status == 'fulfilled'
+                            ? loyaltyTierLabel(context, gift.tier)
+                            : tr(
+                                context,
+                                ru: 'Менеджер согласует получение подарка.',
+                                zh: '经理将与您确认领取方式。',
+                              ),
+                      ),
+                    ],
+                  ),
+                if (_claimError case final error?)
+                  CargoProfileRetryCard(
+                    title: tr(
+                      context,
+                      ru: 'Не удалось запросить подарок',
+                      zh: '未能申请礼品',
+                    ),
+                    message: error,
+                    onRetry: widget.onRefresh,
+                  ),
+              ],
+            ),
+          ),
+        if (hasTasks)
+          CargoProfileSection(
+            title: tr(context, ru: 'Что нужно заполнить', zh: '待完善资料'),
+            child: CargoProfileCard(
+              children: [
+                if (value.pendingTracksMissingProductInfo > 0)
+                  CargoProfileRow(
+                    key: const Key('loyalty-complete-product-info'),
+                    icon: 'profileBox',
+                    title: tr(context, ru: 'Данные о товарах', zh: '商品资料'),
+                    subtitle: tr(
+                      context,
+                      ru: 'У ${value.pendingTracksMissingProductInfo} треков в ожидании',
+                      zh: '${value.pendingTracksMissingProductInfo} 个待入库运单',
+                    ),
+                    onTap: () => context.push('/tracks'),
+                  ),
+                if (value.pendingTracksMissingProductInfo > 0 &&
+                    value.assembliesMissingDelivery > 0)
+                  const CargoProfileDivider(),
+                if (value.assembliesMissingDelivery > 0)
+                  CargoProfileRow(
+                    key: const Key('loyalty-complete-delivery'),
+                    icon: 'profileDelivery',
+                    title: tr(context, ru: 'Доставка по России', zh: '俄罗斯境内配送'),
+                    subtitle: tr(
+                      context,
+                      ru: 'У ${value.assembliesMissingDelivery} ${value.assembliesMissingDelivery == 1 ? 'сборки' : 'сборок'}',
+                      zh: '${value.assembliesMissingDelivery} 个集运包裹',
+                    ),
+                    onTap: () => context.push('/tracks?view=groups'),
+                  ),
+              ],
+            ),
+          ),
+        CargoProfileSection(
+          title: tr(context, ru: 'Как работают бонусы', zh: '积分使用说明'),
+          child: CargoProfileCard(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(13),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 8,
+                  children: [
+                    Text(
+                      tr(
+                        context,
+                        ru: 'Добавьте трек заранее и укажите товар. После приёмки на склад начислим 1 бонус.',
+                        zh: '提前添加运单并填写商品资料，货物入库后获得 1 积分。',
+                      ),
+                      style: design.text(14, FontWeight.w600, lineHeight: 20),
+                    ),
+                    Text(
+                      tr(
+                        context,
+                        ru: 'Расширенный фотоотчёт стоит ${value.photo.cost} бонусов, короткое видео стоит ${value.video.cost}. Услуги доступны в карточке трека в ожидании.',
+                        zh: '详细照片报告需 ${value.photo.cost} 积分，短视频需 ${value.video.cost} 积分。服务可在待入库运单卡片中使用。',
+                      ),
+                      style: design.text(14, FontWeight.w600, lineHeight: 20),
+                    ),
+                  ],
                 ),
               ),
-          for (final gift in value.gifts)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
+            ],
+          ),
+        ),
+        CargoProfileSection(
+          title: tr(context, ru: 'Условия уровней', zh: '等级条件'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              CargoProfileCard(
+                children: [
+                  for (final threshold in value.thresholds) ...[
+                    if (threshold != value.thresholds.first)
+                      const CargoProfileDivider(),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: CargoProfileDatum(
+                        loyaltyTierLabel(context, threshold.tier),
+                        tr(
+                          context,
+                          ru: '${threshold.kg.toStringAsFixed(0)} кг или ${threshold.shipments} отправок',
+                          zh: '${threshold.kg.toStringAsFixed(0)} 公斤或 ${threshold.shipments} 次发货',
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              Text(
                 tr(
                   context,
-                  ru: 'Подарок «${loyaltyTierLabel(context, gift.tier)}»: ${gift.status == 'fulfilled' ? 'выдан' : 'заявка принята'}',
-                  zh: '${loyaltyTierLabel(context, gift.tier)}等级礼品：${gift.status == 'fulfilled' ? '已发放' : '已受理申请'}',
+                  ru: 'Для уровня нужны отправки в две разные даты. Даты считаются по времени Китая.',
+                  zh: '提升等级需要在两个不同日期发货，日期按中国时间计算。',
+                ),
+                style: design.text(
+                  13,
+                  FontWeight.w600,
+                  color: design.secondary,
+                  lineHeight: 18,
                 ),
               ),
-            ),
-          if (_message != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(_message!),
-            ),
-        ],
-      ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LoyaltyMetric extends StatelessWidget {
+  const _LoyaltyMetric({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 2,
+      children: [
+        Text(
+          label,
+          style: design.text(
+            13,
+            FontWeight.w600,
+            color: design.secondary,
+            lineHeight: 17,
+          ),
+        ),
+        Text(value, style: design.text(21, FontWeight.w800, lineHeight: 26)),
+      ],
     );
   }
 }

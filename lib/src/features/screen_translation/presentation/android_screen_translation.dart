@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../auth/data/auth_provider.dart';
 
@@ -50,7 +51,11 @@ class _AndroidScreenTranslation extends Notifier<bool> {
     unawaited(_channel.invokeMethod<void>('stop').catchError((Object _) {}));
   }
 
-  Future<_Launch> start({required int accent, required String language}) async {
+  Future<_Launch> start({
+    required int accent,
+    required String language,
+    required bool dark,
+  }) async {
     if (state) return _Launch.cancelled;
     final auth = ref.read(authProvider);
     if (!auth.isLoggedIn || auth.clientId == null) return _Launch.signIn;
@@ -82,7 +87,7 @@ class _AndroidScreenTranslation extends Notifier<bool> {
       final started = await _channel.invokeMethod<bool>('present', {
         'endpoint': endpoint.toString(),
         'accessToken': token,
-        'appearance': {'primary': accent, 'language': language},
+        'appearance': {'primary': accent, 'language': language, 'dark': dark},
       });
       if (!ref.mounted || generation != _generation) return _Launch.cancelled;
       return started == true ? _Launch.started : _Launch.cancelled;
@@ -109,8 +114,9 @@ class AndroidScreenTranslationAction extends ConsumerWidget {
       final result = await ref
           .read(_androidScreenTranslationProvider.notifier)
           .start(
-            accent: Theme.of(context).colorScheme.primary.toARGB32(),
+            accent: CargoDesign(context).accent.toARGB32(),
             language: Localizations.localeOf(context).languageCode,
+            dark: Theme.of(context).brightness == Brightness.dark,
           );
       if (!context.mounted) return;
       final message = switch (result) {

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../helpers/pixso_render.dart';
+import 'package:twoalogisticcabineuser/src/features/profile/presentation/cargo_profile_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -58,6 +60,7 @@ Future<void> _pump(
   bool public = false,
   String locale = 'ru',
   double width = 390,
+  GlobalKey? boundary,
 }) async {
   await tester.binding.setSurfaceSize(Size(width, 1000));
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -73,9 +76,14 @@ Future<void> _pump(
       ],
       child: MaterialApp(
         locale: Locale(locale),
+        theme: ThemeData(fontFamily: 'Gilroy'),
+        builder: boundary == null
+            ? null
+            : (_, child) => RepaintBoundary(key: boundary, child: child!),
         supportedLocales: const [Locale('ru'), Locale('zh')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Scaffold(
+          backgroundColor: boundary == null ? null : const Color(0xFFF1EFE9),
           body: public ? const LoginScreen() : const TariffsScreen(),
         ),
       ),
@@ -84,20 +92,22 @@ Future<void> _pump(
   await tester.pump();
   await tester.pump(const Duration(seconds: 1));
   await tester.pump();
-  if (!public) {
-    final expand = find.text(locale == 'zh' ? '区间及费率' : 'Диапазоны и ставки');
-    if (expand.evaluate().isNotEmpty) {
-      await tester.ensureVisible(expand);
-      await tester.tap(expand);
-      await tester.pump(const Duration(milliseconds: 400));
-    }
-  }
 }
 
 Future<void> _dispose(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
   // Login's existing delayed animation/passkey checks must finish after dispose.
   await tester.pump(const Duration(seconds: 10));
+}
+
+Future<void> _openPublicTariffs(
+  WidgetTester tester, {
+  String locale = 'ru',
+}) async {
+  final button = find.text(locale == 'zh' ? '全部运价' : 'Все тарифы');
+  await tester.ensureVisible(button);
+  await tester.tap(button);
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -114,7 +124,7 @@ void main() {
         'requiresCompleteProductInfo': true,
       }),
     );
-    expect(find.text('Нужны данные о товаре'), findsOneWidget);
+    expect(find.text('Для тарифа нужны данные о товарах.'), findsOneWidget);
     expect(find.text('Без данных о товаре'), findsNothing);
     expect(tester.takeException(), isNull);
     await _dispose(tester);
@@ -128,18 +138,18 @@ void main() {
   });
 
   testWidgets(
-    'mixed density rows and badge show each unit without legacy weight prices',
+    'mixed density rows show each unit without legacy weight prices',
     (tester) async {
-      await _pump(tester, _mixed);
-      expect(find.text('Диапазоны плотности'), findsOneWidget);
-      expect(find.text('0 – 100 кг/м³'), findsOneWidget);
-      expect(find.text('от 200 кг/м³'), findsOneWidget);
-      expect(find.text('\$80 / м³'), findsOneWidget);
-      expect(find.text('\$3 / кг'), findsOneWidget);
-      expect(find.text('от \$3'), findsOneWidget);
-      expect(find.text('от \$80'), findsOneWidget);
-      expect(find.text('за кг'), findsOneWidget);
-      expect(find.text('за м³'), findsOneWidget);
+      final boundary = GlobalKey();
+      await _pump(tester, _mixed, width: 440, boundary: boundary);
+      await savePixsoRender(tester, boundary, '10:33577');
+      expect(find.text('Ставка за кг или м³'), findsOneWidget);
+      expect(find.text('До 100 кг/м³'), findsOneWidget);
+      expect(find.text('От 200 кг/м³'), findsOneWidget);
+      expect(find.text('\$80,00 / м³'), findsOneWidget);
+      expect(find.text('\$3,00 / кг'), findsOneWidget);
+      expect(find.text('от \$3,00'), findsOneWidget);
+      expect(find.text('от \$80,00'), findsNothing);
       expect(find.text('Весовые диапазоны'), findsNothing);
       expect(find.text('\$0.01'), findsNothing);
       expect(find.text('от 999 кг'), findsNothing);
@@ -178,10 +188,10 @@ void main() {
         ],
       });
       await _pump(tester, tariff);
-      expect(find.text('0 – 0 кг/м³'), findsOneWidget);
-      expect(find.text('\$0 / кг'), findsOneWidget);
-      expect(find.text('\$0 / м³'), findsOneWidget);
-      expect(find.text('от \$0'), findsNWidgets(2));
+      expect(find.text('0–0 кг/м³'), findsOneWidget);
+      expect(find.text('\$0,00 / кг'), findsOneWidget);
+      expect(find.text('\$0,00 / м³'), findsOneWidget);
+      expect(find.text('от \$0,00'), findsOneWidget);
       expect(find.text('Цена не указана'), findsOneWidget);
       expect(find.text('\$55'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -214,10 +224,10 @@ void main() {
     'weight card keeps baseCost minimum, rows, and original weight tutorial',
     (tester) async {
       await _pump(tester, _weight);
-      expect(find.text('от \$2'), findsOneWidget);
-      expect(find.text('10 – 20 кг'), findsOneWidget);
-      expect(find.text('\$3 / кг'), findsOneWidget);
-      expect(find.text('Весовые диапазоны'), findsOneWidget);
+      expect(find.text('от \$2,00'), findsOneWidget);
+      expect(find.text('10–20 кг'), findsOneWidget);
+      expect(find.text('\$3,00 / кг'), findsOneWidget);
+      expect(find.text('По весу'), findsOneWidget);
       expect(find.text('Диапазоны плотности'), findsNothing);
       final tutorial = tester.widget<TutorialScreenWrapper>(
         find.byType(TutorialScreenWrapper),
@@ -234,15 +244,40 @@ void main() {
     ) async {
       await _pump(tester, _mixed, locale: locale, width: 320);
       final ru = locale == 'ru';
-      expect(find.text(ru ? 'Диапазоны плотности' : '密度区间'), findsOneWidget);
-      expect(find.text(ru ? '0 – 100 кг/м³' : '0 – 100 kg/m³'), findsOneWidget);
-      expect(find.text(ru ? '\$80 / м³' : '\$80 / m³'), findsOneWidget);
-      expect(find.text(ru ? 'за м³' : '每立方米'), findsOneWidget);
-      expect(find.text(ru ? 'за кг' : '每千克'), findsOneWidget);
+      expect(
+        find.text(ru ? 'Ставка за кг или м³' : '按 kg 或 m³ 计费'),
+        findsOneWidget,
+      );
+      expect(find.text(ru ? 'До 100 кг/м³' : '不超过 100 kg/m³'), findsOneWidget);
+      expect(find.text(ru ? '\$80,00 / м³' : '\$80.00 / m³'), findsOneWidget);
+      final price = find.text(ru ? 'от \$3,00' : '\$3.00 起');
+      expect(price, findsOneWidget);
+      await tester.tap(find.text(_mixed.name));
+      await tester.pumpAndSettle();
+      expect(price, findsOneWidget);
+      expect(find.text(ru ? '\$80,00 / м³' : '\$80.00 / m³'), findsNothing);
       expect(tester.takeException(), isNull);
       await _dispose(tester);
     });
   }
+
+  testWidgets('volume-only density has no per-kg summary', (tester) async {
+    await _pump(
+      tester,
+      const UserDeliveryTariff(
+        id: 3,
+        name: 'Объёмный тариф',
+        baseCost: 55,
+        pricingType: 'density',
+        densityTiers: [UserDensityTier(minDensity: 0, clientPricePerM3: 80)],
+      ),
+    );
+    expect(find.text('\$80,00 / м³'), findsOneWidget);
+    expect(find.textContaining('от \$'), findsNothing);
+    expect(find.text('за кг'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await _dispose(tester);
+  });
 
   for (final locale in ['ru', 'zh']) {
     for (final density in [false, true]) {
@@ -255,38 +290,24 @@ void main() {
             locale: locale,
             width: 320,
           );
-          final tile = find.byType(ExpansionTile);
-          expect(tile, findsOneWidget);
-          final title = tester.widget<Text>(
-            find.descendant(of: tile, matching: find.byType(Text)).first,
-          );
+          final toggle = find.text(density ? _mixed.name : _weight.name);
+          final title = tester.widget<Text>(toggle);
           expect(title.style?.fontFamily, 'Gilroy');
-          expect(title.style?.fontWeight, FontWeight.w900);
-          final surface =
-              tester
-                      .widget<Container>(
-                        find
-                            .ancestor(
-                              of: tile,
-                              matching: find.byType(Container),
-                            )
-                            .first,
-                      )
-                      .decoration
-                  as BoxDecoration;
-          expect(surface.color, const Color(0xFFF8FAFC));
-          expect(surface.borderRadius, BorderRadius.circular(18));
+          expect(title.style?.fontWeight, FontWeight.w800);
+          final surface = tester.widget<CargoProfileCard>(
+            find
+                .ancestor(of: toggle, matching: find.byType(CargoProfileCard))
+                .first,
+          );
+          expect(surface.radius, 16);
           final rangeLabel = density
-              ? (locale == 'ru' ? '0 – 100 кг/м³' : '0 – 100 kg/m³')
-              : (locale == 'ru' ? '10 – 20 кг' : '10 – 20 kg');
+              ? (locale == 'ru' ? 'До 100 кг/м³' : '不超过 100 kg/m³')
+              : (locale == 'ru' ? '10–20 кг' : '10–20 kg');
           final label = find.text(rangeLabel);
           expect(label, findsOneWidget);
           await tester.ensureVisible(label);
           await tester.pump();
           expect(tester.getSize(label).width, greaterThan(0));
-          final toggle = find.text(
-            locale == 'ru' ? 'Диапазоны и ставки' : '区间及费率',
-          );
           await tester.ensureVisible(toggle);
           await tester.tap(toggle);
           await tester.pump(const Duration(milliseconds: 400));
@@ -311,17 +332,17 @@ void main() {
         locale: locale,
         width: 320,
       );
-      expect(find.text(locale == 'ru' ? 'от \$2.5' : '\$2.5起'), findsOneWidget);
+      expect(
+        find.text(locale == 'ru' ? 'от \$2,50' : '\$2.50 起'),
+        findsOneWidget,
+      );
       expect(find.text('\$2.5'), findsNothing);
-      expect(find.byType(ExpansionTile), findsNothing);
       expect(tester.takeException(), isNull);
       await _dispose(tester);
     });
   }
 
-  testWidgets('public Chinese preview retains a zero m3 price and its unit', (
-    tester,
-  ) async {
+  testWidgets('public Chinese tariff sheet hides volume rates', (tester) async {
     await _pump(
       tester,
       const UserDeliveryTariff(
@@ -341,25 +362,28 @@ void main() {
       locale: 'zh',
       width: 320,
     );
-    expect(find.text('\$0/m³起'), findsOneWidget);
-    expect(find.text('\$5/kg起'), findsNothing);
+    await _openPublicTariffs(tester, locale: 'zh');
+    expect(find.text('0.00\$/m³ 起'), findsNothing);
+    expect(find.text('免费运价'), findsOneWidget);
+    expect(find.text('5.00\$/kg 起'), findsNothing);
     expect(tester.takeException(), isNull);
     await _dispose(tester);
   });
 
-  testWidgets(
-    'public preview keeps mixed units separately on a narrow screen',
-    (tester) async {
-      await _pump(tester, _mixed, public: true, width: 320);
-      final prices = find.text('от \$3/кг\nот \$80/м³');
-      expect(prices, findsOneWidget);
-      await tester.ensureVisible(prices);
-      await tester.pump();
-      expect(tester.getSize(prices).width, lessThan(150));
-      expect(tester.takeException(), isNull);
-      await _dispose(tester);
-    },
-  );
+  testWidgets('public sheet shows only the per-kg portion on a narrow screen', (
+    tester,
+  ) async {
+    await _pump(tester, _mixed, public: true, width: 320);
+    await _openPublicTariffs(tester);
+    final prices = find.text('от\u202f3,00\u202f\$/кг').last;
+    expect(find.textContaining('/м³'), findsNothing);
+    expect(prices, findsOneWidget);
+    await tester.ensureVisible(prices);
+    await tester.pump();
+    expect(tester.getSize(prices).width, lessThan(150));
+    expect(tester.takeException(), isNull);
+    await _dispose(tester);
+  });
 
   testWidgets(
     'public preview never labels pure m3 or missing density prices as per kg',
@@ -374,8 +398,11 @@ void main() {
         ],
       );
       await _pump(tester, volumetric, public: true);
-      expect(find.text('от \$80/м³'), findsOneWidget);
-      expect(find.text('от \$55/кг'), findsNothing);
+      expect(find.text('от\u202f80,00\u202f\$/м³'), findsNothing);
+      await _openPublicTariffs(tester);
+      expect(find.text('от\u202f80,00\u202f\$/м³'), findsNothing);
+      expect(find.text('Объём'), findsOneWidget);
+      expect(find.text('от\u202f55,00\u202f\$/кг'), findsNothing);
       expect(tester.takeException(), isNull);
       await _dispose(tester);
       await _pump(
@@ -388,8 +415,9 @@ void main() {
         ),
         public: true,
       );
-      expect(find.text('Цена не указана'), findsOneWidget);
-      expect(find.text('от \$55/кг'), findsNothing);
+      await _openPublicTariffs(tester);
+      expect(find.text('Не настроен'), findsOneWidget);
+      expect(find.text('от\u202f55,00\u202f\$/кг'), findsNothing);
       expect(tester.takeException(), isNull);
       await _dispose(tester);
     },
@@ -399,8 +427,8 @@ void main() {
     tester,
   ) async {
     await _pump(tester, _weight, public: true);
-    expect(find.text('от \$3/кг'), findsOneWidget);
-    expect(find.text('от \$2/кг'), findsNothing);
+    expect(find.text('от\u202f3,00\u202f\$/кг'), findsOneWidget);
+    expect(find.text('от\u202f2,00\u202f\$/кг'), findsNothing);
     expect(tester.takeException(), isNull);
     await _dispose(tester);
   });

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../../core/utils/locale_text.dart';
+import '../../purchase_blanks/presentation/procurement_ui.dart';
 import 'sp_finance_ui.dart';
 
 Future<DateTimeRange?> showSpFinanceDateRangeSheet({
@@ -93,8 +95,14 @@ class _SpFinanceDateRangeSheetState extends State<SpFinanceDateRangeSheet> {
       icon: Icons.date_range_rounded,
       title: widget.title,
       subtitle:
-          widget.subtitle ?? 'Сначала выберите начало, затем окончание периода',
+          widget.subtitle ??
+          tr(
+            context,
+            ru: 'Сначала выберите начало, затем окончание периода.',
+            zh: '请先选择开始日期，再选择结束日期。',
+          ),
       contentPadding: EdgeInsets.zero,
+      showCloseButton: false,
       maxHeightFactor: 1,
       body: SingleChildScrollView(
         key: const ValueKey('sp-date-range-scroll'),
@@ -113,12 +121,12 @@ class _SpFinanceDateRangeSheetState extends State<SpFinanceDateRangeSheet> {
                       onTap: () => setState(() => _selectingEnd = false),
                     ),
                   ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 6),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
                     child: Icon(
                       Icons.arrow_forward_rounded,
                       size: 18,
-                      color: AppColors.textSecondary,
+                      color: CargoDesign(context).secondary,
                     ),
                   ),
                   Expanded(
@@ -136,7 +144,7 @@ class _SpFinanceDateRangeSheetState extends State<SpFinanceDateRangeSheet> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Container(
-                decoration: SpFinanceUi.cardDecoration(),
+                decoration: SpFinanceUi.cardDecoration(context),
                 clipBehavior: Clip.antiAlias,
                 child: Theme(
                   data: _calendarTheme(context),
@@ -157,77 +165,40 @@ class _SpFinanceDateRangeSheetState extends State<SpFinanceDateRangeSheet> {
           ],
         ),
       ),
-      footer: Row(
-        children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed: () => Navigator.of(context).pop(),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(50),
-                foregroundColor: AppColors.textPrimary,
-                side: const BorderSide(color: Color(0xFFE1E5ED)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                textStyle: const TextStyle(
-                  fontFamily: 'Gilroy',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              child: Text(widget.cancelText),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            flex: 2,
-            child: FilledButton(
-              key: const ValueKey('sp-date-range-confirm'),
-              onPressed: _start == null || _end == null ? null : _submit,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(50),
-                backgroundColor: context.brandPrimary,
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: const Color(0xFFE1E5ED),
-                disabledForegroundColor: AppColors.textSecondary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                textStyle: const TextStyle(
-                  fontFamily: 'Gilroy',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              child: Text(widget.confirmText),
-            ),
-          ),
-        ],
+      footer: ProcurementActions(
+        confirmKey: const ValueKey('sp-date-range-confirm'),
+        cancelLabel: widget.cancelText,
+        confirmLabel: widget.confirmText,
+        onCancel: () => Navigator.of(context).maybePop(),
+        onConfirm: _start == null || _end == null ? null : _submit,
       ),
     );
   }
 
   ThemeData _calendarTheme(BuildContext context) {
     final theme = Theme.of(context);
+    final design = CargoDesign(context);
     return theme.copyWith(
       colorScheme: theme.colorScheme.copyWith(
-        primary: context.brandPrimary,
-        onPrimary: Colors.white,
-        surface: Colors.white,
-        onSurface: AppColors.textPrimary,
+        primary: design.accent,
+        onPrimary: design.onAccent,
+        surface: design.surface,
+        onSurface: design.ink,
       ),
-      datePickerTheme: const DatePickerThemeData(
-        backgroundColor: Colors.white,
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: design.surface,
         surfaceTintColor: Colors.transparent,
-        headerBackgroundColor: Colors.white,
-        headerForegroundColor: AppColors.textPrimary,
-        weekdayStyle: TextStyle(
+        headerBackgroundColor: design.inset,
+        headerForegroundColor: design.ink,
+        weekdayStyle: design.text(12, FontWeight.w700, color: design.secondary),
+        dayStyle: const TextStyle(
+          fontFamily: 'Gilroy',
+          fontWeight: FontWeight.w700,
+        ),
+        yearStyle: const TextStyle(
           fontFamily: 'Gilroy',
           fontWeight: FontWeight.w800,
-          color: AppColors.textSecondary,
         ),
-        dayStyle: TextStyle(fontFamily: 'Gilroy', fontWeight: FontWeight.w700),
-        yearStyle: TextStyle(fontFamily: 'Gilroy', fontWeight: FontWeight.w800),
       ),
     );
   }
@@ -287,57 +258,36 @@ class _DateSelectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected
-          ? context.brandPrimary.withValues(alpha: 0.08)
-          : Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 68),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: selected
-                  ? context.brandPrimary.withValues(alpha: 0.35)
-                  : const Color(0xFFE1E5ED),
+    final design = CargoDesign(context);
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: OutlinedButton(
+        onPressed: onTap,
+        style: design.outline(
+          fill: selected ? design.inset : design.surface,
+          height: 58,
+        ),
+        child: Column(
+          spacing: 3,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: design.text(
+                13,
+                FontWeight.w700,
+                color: design.secondary,
+                lineHeight: 17,
+              ),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontFamily: 'Gilroy',
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                date == null
-                    ? 'Выберите'
-                    : DateFormat('dd.MM.yyyy').format(date!),
-                maxLines: 1,
-                style: TextStyle(
-                  color: date == null
-                      ? AppColors.textSecondary
-                      : AppColors.textPrimary,
-                  fontFamily: 'Gilroy',
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ],
-          ),
+            Text(
+              date == null
+                  ? tr(context, ru: 'Выберите', zh: '请选择')
+                  : DateFormat('dd.MM.yyyy').format(date!),
+              style: design.text(15, FontWeight.w700, lineHeight: 20),
+            ),
+          ],
         ),
       ),
     );

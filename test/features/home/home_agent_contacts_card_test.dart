@@ -28,8 +28,7 @@ void main() {
       find.byKey(const ValueKey('home-agent-contacts-card')),
       findsOneWidget,
     );
-    expect(find.text('Контакты'), findsOneWidget);
-    expect(find.text('2A Logistic'), findsOneWidget);
+    expect(find.text('Контакты 2A Logistic'), findsOneWidget);
     expect(find.text('Телефон'), findsOneWidget);
     expect(find.text('+7 900 000-00-00'), findsOneWidget);
     expect(find.text('hello@example.com'), findsOneWidget);
@@ -99,7 +98,7 @@ void main() {
       'Сайт',
       'VK',
       'Телефон',
-      'Email',
+      'Почта',
     ]) {
       await tester.tap(find.byKey(ValueKey('home-contact-$label')));
       await tester.pump();
@@ -127,7 +126,7 @@ void main() {
   ) async {
     await _pumpCard(tester, populatedAgent, locale: const Locale('zh'));
 
-    expect(find.text('联系方式'), findsOneWidget);
+    expect(find.text('2A Logistic 联系方式'), findsOneWidget);
     expect(find.text('电话'), findsOneWidget);
     expect(find.text('Telegram 频道'), findsOneWidget);
     expect(find.text('网站'), findsOneWidget);

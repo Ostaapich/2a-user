@@ -1,5 +1,10 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:twoalogisticcabineuser/src/features/screen_translation/presentation/screen_translation_section.dart';
 import 'package:flutter/material.dart';
+import '../../helpers/pixso_render.dart';
 import 'package:twoalogisticcabineuser/src/features/shop/data/shop_availability_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/shell/presentation/desktop_side_nav.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/domain/client_codes_state.dart';
@@ -11,11 +16,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
-import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
+import 'package:twoalogisticcabineuser/src/core/services/update_service.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/self_buyout/data/self_buyout_models.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/garage/application/garage_providers.dart';
+import 'package:twoalogisticcabineuser/src/features/more/domain/menu_search.dart';
 import 'package:twoalogisticcabineuser/src/features/more/presentation/more_sheet.dart';
 import 'package:twoalogisticcabineuser/src/features/partner_program/data/client_partner_program_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/profile/data/profile_provider.dart';
@@ -29,16 +36,39 @@ class _MenuAuth extends AuthNotifier {
     clientId: 41,
     userDomain: 'synthetic.test',
   );
+
+  void switchClient(int id) => state = state.copyWith(clientId: id);
 }
 
 class _MenuApi implements ApiClient {
   int tokenReads = 0;
+  int translationAccessReads = 0;
+  Future<bool>? pendingTranslationAccess;
   @override
   String get activeBaseUrl => 'https://synthetic.test/api';
   @override
   Future<String?> getToken() async {
     tokenReads++;
     return 'synthetic-token';
+  }
+
+  @override
+  Future<Response<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+  }) async {
+    if (path != '/screen-translate/session') {
+      throw StateError('Unexpected network request: $path');
+    }
+    translationAccessReads++;
+    final pending = pendingTranslationAccess;
+    final allowed = pending == null ? true : await pending;
+    return Response<T>(
+      requestOptions: RequestOptions(path: path),
+      statusCode: 200,
+      data: {'available': allowed} as T,
+    );
   }
 
   @override
@@ -58,9 +88,13 @@ class _MenuNotifications extends NotificationsController {
 }
 
 void main() {
-  testWidgets('search finds grouped service and preserves its navigation', (
+  testWidgets('help entries open their destinations directly from More', (
     tester,
   ) async {
+    if (!kIsWeb) await loadPixsoFonts();
+    tester.view.physicalSize = const Size(440, 956);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final router = GoRouter(
       routes: [
         GoRoute(
@@ -77,6 +111,17 @@ void main() {
             ),
           ),
         ),
+        GoRoute(
+          path: '/training',
+          builder: (context, state) => Scaffold(
+            body: Text(state.uri.queryParameters['lesson'] ?? 'Catalog'),
+          ),
+        ),
+        for (final path in ['/rules', '/news'])
+          GoRoute(
+            path: path,
+            builder: (context, state) => Scaffold(body: Text(path)),
+          ),
         GoRoute(
           path: '/calculator',
           builder: (context, state) =>
@@ -98,37 +143,74 @@ void main() {
           garageAvailabilityProvider.overrideWithValue(const AsyncLoading()),
           clientPartnerProgramProvider.overrideWithValue(const AsyncData(null)),
         ],
-        child: MaterialApp.router(routerConfig: router),
+        child: MaterialApp.router(
+          theme: ThemeData(fontFamily: 'Gilroy'),
+          routerConfig: router,
+        ),
       ),
     );
     await tester.tap(find.text('Open menu'));
     await tester.pumpAndSettle();
     for (final title in [
-      'Обучение',
       'Профиль',
       'Реферальная программа',
+      'Партнёрская программа',
       'Выкуп по бланку',
+      'Самовыкуп',
+      'Магазин',
+      if (!kIsWeb) 'Переводчик',
       'Совместные покупки',
-      'Поиск трека без кода',
-      'Новости',
-      'Правила',
+      'Товары без кода',
       'Тарифы',
-      'Калькулятор',
+      'Калькулятор доставки',
     ]) {
       expect(find.text(title), findsOneWidget);
     }
     expect(find.text('Диагностика сети'), findsNothing);
     expect(find.text('Сообщить о проблеме'), findsNothing);
+    expect(find.text('Справка и сервисы'), findsNothing);
+    if (kIsWeb) {
+      expect(find.text('Переводчик'), findsNothing);
+      expect(find.text('Проверить обновления'), findsNothing);
+      final search = find.byKey(const ValueKey('more-menu-search'));
+      await tester.enterText(search, 'переводчик');
+      await tester.pumpAndSettle();
+      expect(find.text('Переводчик'), findsNothing);
+      await tester.enterText(search, '');
+      await tester.pumpAndSettle();
+    }
+    for (final (title, destination) in [
+      ('Обучение', 'Catalog'),
+      ('Где взять адрес склада', 'warehouse'),
+      ('Как добавить трек', 'tracks'),
+      ('Как создать сборку', 'assembly'),
+      ('Правила', '/rules'),
+      ('Новости', '/news'),
+    ]) {
+      final entry = find.text(title);
+      expect(entry, findsOneWidget);
+      await tester.ensureVisible(entry);
+      await tester.pumpAndSettle();
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(find.text(destination), findsOneWidget);
+      expect(find.byType(MoreSheet), findsNothing);
+      router.pop();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open menu'));
+      await tester.pumpAndSettle();
+    }
+
     await tester.enterText(
       find.byKey(const ValueKey('more-menu-search')),
       'расчет',
     );
     await tester.pumpAndSettle();
-    expect(find.text('Калькулятор'), findsOneWidget);
+    expect(find.text('Калькулятор доставки'), findsOneWidget);
     expect(find.text('Профиль'), findsNothing);
-    expect(find.text('Чат поддержки'), findsNothing);
-    await tester.ensureVisible(find.text('Калькулятор'));
-    await tester.tap(find.text('Калькулятор'));
+    expect(find.text('Поддержка'), findsNothing);
+    await tester.ensureVisible(find.text('Калькулятор доставки'));
+    await tester.tap(find.text('Калькулятор доставки'));
     await tester.pumpAndSettle();
     expect(find.text('Calculator opened'), findsOneWidget);
     expect(
@@ -137,71 +219,81 @@ void main() {
     );
   });
 
-  testWidgets(
-    'desktop menu removes report and diagnostics but preserves support and update',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1200, 900));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final router = GoRouter(
-        routes: [
-          GoRoute(
-            path: '/',
-            builder: (context, state) => const Scaffold(
-              body: Row(
-                children: [
-                  SizedBox(width: 280, child: DesktopSideNav()),
-                  Expanded(child: SizedBox()),
-                ],
-              ),
+  testWidgets('desktop presents all customer menu actions directly', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1200, 900);
+    addTearDown(tester.view.reset);
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (context, state) => const Scaffold(
+            body: Row(
+              children: [
+                SizedBox(width: 220, child: DesktopSideNav()),
+                Expanded(child: SizedBox()),
+              ],
             ),
           ),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(_MenuApi()),
+          authProvider.overrideWith(_MenuAuth.new),
+          clientCodesControllerProvider.overrideWith(_MenuCodes.new),
+          shopAvailabilityProvider.overrideWithValue(const AsyncLoading()),
+          notificationsControllerProvider.overrideWith(_MenuNotifications.new),
+          activeClientCodeProvider.overrideWithValue(null),
+          selfBuyoutAvailabilityProvider.overrideWithValue(
+            const AsyncLoading(),
+          ),
+          garageAvailabilityProvider.overrideWithValue(const AsyncLoading()),
+          clientPartnerProgramProvider.overrideWithValue(const AsyncData(null)),
         ],
-      );
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            apiClientProvider.overrideWithValue(_MenuApi()),
-            authProvider.overrideWith(_MenuAuth.new),
-            clientCodesControllerProvider.overrideWith(_MenuCodes.new),
-            shopAvailabilityProvider.overrideWithValue(const AsyncLoading()),
-            notificationsControllerProvider.overrideWith(
-              _MenuNotifications.new,
-            ),
-            activeClientCodeProvider.overrideWithValue(null),
-            selfBuyoutAvailabilityProvider.overrideWithValue(
-              const AsyncLoading(),
-            ),
-            garageAvailabilityProvider.overrideWithValue(const AsyncLoading()),
-            clientPartnerProgramProvider.overrideWithValue(
-              const AsyncData(null),
-            ),
-          ],
-          child: MaterialApp.router(routerConfig: router),
-        ),
-      );
-      await tester.pumpAndSettle();
-      for (final title in [
-        'Диагностика',
-        'Диагностика сети',
-        'Проблема',
-        'Сообщить о проблеме',
-      ]) {
-        expect(find.text(title), findsNothing);
-      }
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final title in [
+      'Диагностика',
+      'Диагностика сети',
+      'Проблема',
+      'Сообщить о проблеме',
+    ]) {
+      expect(find.text(title), findsNothing);
+    }
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is TrainingTarget && widget.id == 'menu.report',
+      ),
+      findsNothing,
+    );
+    expect(find.text('Поддержка'), findsOneWidget);
+    expect(find.text('Справка и сервисы'), findsNothing);
+    for (final entry in MenuSearchEntry.values) {
+      if (entry == MenuSearchEntry.sentry) continue;
+      final hidden = switch (entry) {
+        MenuSearchEntry.translator => kIsWeb,
+        MenuSearchEntry.updates =>
+          kIsWeb || UpdateService.isRustoreDistribution,
+        _ => false,
+      };
       expect(
-        find.byWidgetPredicate(
-          (widget) => widget is TrainingTarget && widget.id == 'menu.report',
-        ),
-        findsNothing,
+        find.byTooltip(entry.ru),
+        hidden ? findsNothing : findsOneWidget,
+        reason: entry.name,
       );
-      expect(find.text('Поддержка'), findsOneWidget);
-      expect(find.text('Обновление'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpAndSettle();
-      router.dispose();
-    },
-  );
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    router.dispose();
+  });
 
   group('shouldShowManualUpdateMenu', () {
     test('shows update check for direct Android builds', () {
@@ -236,7 +328,7 @@ void main() {
   });
 
   testWidgets(
-    'iOS 26 hides translator; iOS 27 shows it beside self-buyout and keeps session owner mounted',
+    'iOS translator checks platform and server access before native launch',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(430, 1100));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -287,9 +379,17 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('Переводчик'), findsNothing);
+      final entry = find.text('Переводчик');
+      expect(entry, findsOneWidget);
+      await tester.ensureVisible(entry);
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(find.text('Переводчик временно недоступен'), findsOneWidget);
+      expect(find.byType(MoreSheet), findsOneWidget);
+      expect(api.translationAccessReads, 0);
       expect(api.tokenReads, 0);
       expect(calls, isEmpty);
+      AppToast.hide();
       iosVersion = '27.0';
       ProviderScope.containerOf(
         tester.element(find.byType(MoreSheet)),
@@ -298,13 +398,56 @@ void main() {
       await tester.pump();
       final selfBuyout = tester.getCenter(find.text('Самовыкуп'));
       final translator = tester.getCenter(find.text('Переводчик'));
-      expect(translator.dx, greaterThan(selfBuyout.dx));
-      expect(translator.dy, closeTo(selfBuyout.dy, 0.1));
+      expect(translator.dy, greaterThan(selfBuyout.dy));
       expect(api.tokenReads, 0);
       expect(calls, isEmpty);
+
+      final search = find.byKey(const ValueKey('more-menu-search'));
+      await tester.enterText(search, 'переводчик');
+      await tester.pumpAndSettle();
+      final entitlement = Completer<bool>();
+      api.pendingTranslationAccess = entitlement.future;
+      await tester.ensureVisible(entry);
+      await tester.tap(entry);
+      await tester.tap(entry);
+      await tester.pump();
+      expect(api.translationAccessReads, 1);
+      expect(api.tokenReads, 0);
+      expect(calls, isEmpty);
+      entitlement.complete(false);
+      await tester.pumpAndSettle();
+      expect(find.text('Переводчик временно недоступен'), findsOneWidget);
+      expect(find.byType(MoreSheet), findsOneWidget);
+      expect(api.tokenReads, 0);
+      expect(calls, isEmpty);
+      AppToast.hide();
+      await tester.enterText(search, '');
+      await tester.pumpAndSettle();
+
+      final oldSessionEntitlement = Completer<bool>();
+      api.pendingTranslationAccess = oldSessionEntitlement.future;
+      await tester.ensureVisible(entry);
+      await tester.tap(entry);
+      await tester.pump();
+      final auth =
+          ProviderScope.containerOf(
+                tester.element(find.byType(MoreSheet)),
+              ).read(authProvider.notifier)
+              as _MenuAuth;
+      auth.switchClient(42);
+      oldSessionEntitlement.complete(true);
+      await tester.pumpAndSettle();
+      expect(api.translationAccessReads, 2);
+      expect(api.tokenReads, 0);
+      expect(calls, isEmpty);
+
+      api.pendingTranslationAccess = null;
+
+      await tester.ensureVisible(find.text('Переводчик'));
       await tester.tap(find.text('Переводчик'));
       await tester.pump();
       expect(find.byType(MoreSheet), findsOneWidget);
+      expect(api.translationAccessReads, 3);
       expect(api.tokenReads, 1);
       expect(calls.map((call) => call.method), ['present']);
       expect(calls.single.arguments, {
@@ -314,16 +457,17 @@ void main() {
           'primary': Theme.of(
             tester.element(find.byType(MoreSheet)),
           ).colorScheme.primary.toARGB32(),
-          'secondary': Theme.of(
-            tester.element(find.byType(MoreSheet)),
-          ).colorScheme.secondary.toARGB32(),
-          'gradientStart': tester
-              .element(find.byType(MoreSheet))
-              .brandGradient
-              .colors
-              .first
-              .toARGB32(),
+          'dark': false,
           'language': 'en',
+          'palette': {
+            'background': 0xFFF1EFE9,
+            'surface': 0xFFFFFDFA,
+            'inset': 0xFFF5F2EB,
+            'border': 0xFFCEC9BB,
+            'ink': 0xFF292822,
+            'muted': 0xFF555348,
+            'onPrimary': 0xFFFFFFFF,
+          },
         },
       });
       await tester.pumpWidget(const SizedBox.shrink());
@@ -332,10 +476,11 @@ void main() {
       await tester.pump(const Duration(seconds: 10));
     },
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    skip: kIsWeb,
   );
 
   testWidgets(
-    'Android hides translator even when enabled without auth API or channel access',
+    'unsupported Android translator shows a toast without auth API or session access',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(430, 1100));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -379,16 +524,23 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('Переводчик'), findsNothing);
-      expect(find.byIcon(Icons.translate_rounded), findsNothing);
-      expect(find.text('Калькулятор'), findsOneWidget);
+      final translator = find.text('Переводчик');
+      expect(translator, findsOneWidget);
+      await tester.ensureVisible(translator);
+      await tester.tap(translator);
+      await tester.pumpAndSettle();
+      expect(find.text('Переводчик временно недоступен'), findsOneWidget);
+      expect(find.byType(MoreSheet), findsOneWidget);
+      expect(find.text('Калькулятор доставки'), findsOneWidget);
       expect(calls, isEmpty);
+      AppToast.hide();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       expect(calls, isEmpty);
       await tester.pump(const Duration(seconds: 10));
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
+    skip: kIsWeb,
   );
 
   testWidgets('shows the calculator entry in More', (tester) async {
@@ -411,9 +563,7 @@ void main() {
       ),
     );
 
-    expect(find.text('Калькулятор'), findsOneWidget);
-    expect(find.text('Предварительный расчёт сборки'), findsOneWidget);
-    expect(find.byIcon(Icons.calculate_rounded), findsOneWidget);
+    expect(find.text('Калькулятор доставки'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 10));

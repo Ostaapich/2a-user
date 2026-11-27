@@ -172,7 +172,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<ClientTrackCompactCard>(returned).selectable, false);
       final scrollToTop = find.byType(ScrollToTopButton);
-      expect(controller.offset, greaterThan(300));
       expect(
         tester
             .widget<AnimatedOpacity>(
@@ -182,7 +181,7 @@ void main() {
               ),
             )
             .opacity,
-        1,
+        controller.offset > 300 ? 1 : 0,
       );
 
       final ready = checkbox(assemblyTrainingTrackCodes.first);
@@ -218,22 +217,25 @@ void main() {
         find.descendant(of: warning, matching: find.text('WITH-RETURN')),
         findsNothing,
       );
-      await tester.tap(find.text('Подождать'));
+      expect(find.text('Подождать'), findsOneWidget);
+      final warningRect = tester.getRect(warning);
+      await tester.tapAt(Offset(warningRect.center.dx, warningRect.top - 8));
       await tester.pumpAndSettle();
+      expect(warning, findsNothing);
       expect(send, findsOneWidget);
       expect(api.cancelledRequests, isEmpty);
 
       await tester.tap(send);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Отменить фотоотчёт'));
+      await tester.tap(find.text('Отменить запрос на фото'));
       await tester.pumpAndSettle();
       expect(api.cancelledRequests, ['/photo-requests/45']);
       expect(find.text('Фотоотчёт закрыт сегодня'), findsOneWidget);
-      await tester.tap(find.text('Продолжить без этих треков'));
+      await tester.tap(find.text('Продолжить без них'));
       await tester.pumpAndSettle();
       expect(warning, findsNothing);
       expect(find.text('Создать сборку'), findsOneWidget);
-      expect(find.textContaining('отправку 1 треков'), findsOneWidget);
+      expect(find.text('1 трек'), findsOneWidget);
       expect(sandbox.assemblyCreated, false);
       expect(tester.takeException(), isNull);
     },

@@ -200,11 +200,14 @@ void main() {
         final painted = find
             .ancestor(of: footerPadding, matching: find.byType(ColoredBox))
             .first;
-        expect(tester.widget<ColoredBox>(painted).color, Colors.white);
+        expect(
+          tester.widget<ColoredBox>(painted).color,
+          const Color(0xFFFFFDFA),
+        );
         expect(
           tester.getRect(painted),
           padded,
-          reason: 'footer gaps must belong to one continuous white surface',
+          reason: 'footer gaps must belong to one continuous sheet surface',
         );
         expect(save.hitTestable(), findsOneWidget);
         expect(find.text('Отмена').hitTestable(), findsOneWidget);
@@ -282,12 +285,13 @@ void main() {
         final editors = tester
             .widgetList<EditableText>(find.byType(EditableText))
             .toList();
-        expect(editors.length, 4);
+        expect(editors.length, 5);
         const drafts = [
           'Новая ТК',
           'Новый получатель',
           '9997654321',
           'Новый город',
+          '12345,67',
         ];
         for (var index = 0; index < editors.length; index++) {
           await typeDraftThroughIme(
@@ -312,7 +316,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('client-track-detail-tab-0')));
       await tester.pumpAndSettle();
-      final note = find.text('Добавить комментарий');
+      final note = find.text('Добавить личную заметку');
       expect(
         note,
         findsOneWidget,

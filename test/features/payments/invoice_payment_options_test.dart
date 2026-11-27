@@ -12,7 +12,7 @@ import 'package:twoalogisticcabineuser/src/features/invoices/domain/invoice_item
 import 'package:twoalogisticcabineuser/src/features/invoices/presentation/invoices_screen.dart';
 import 'package:twoalogisticcabineuser/src/features/payments/data/invoice_payment_options.dart';
 import 'package:twoalogisticcabineuser/src/features/payments/presentation/invoice_payment_method_sheet.dart';
-import 'package:twoalogisticcabineuser/src/features/tracks/presentation/widgets/track_sheet_surface.dart';
+import 'package:twoalogisticcabineuser/src/features/payments/presentation/cargo_payment_sheet.dart';
 
 class _Auth extends AuthNotifier {
   @override
@@ -166,8 +166,17 @@ Future<ProviderContainer> _pump(
   return ProviderScope.containerOf(tester.element(find.text('open')));
 }
 
+Finder _paymentMethod(String code) =>
+    find.byKey(ValueKey('invoice.payment.method.$code'));
+
+final _paymentMethods = find.byWidgetPredicate((widget) {
+  final key = widget.key;
+  return key is ValueKey<String> &&
+      key.value.startsWith('invoice.payment.method.');
+});
+
 Future<void> _pay(WidgetTester tester) async {
-  await tester.tap(find.byType(TrackSheetPrimaryButton));
+  await tester.tap(find.byKey(const ValueKey('invoice.payment.submit')));
   await tester.pumpAndSettle();
 }
 
@@ -326,7 +335,7 @@ void main() {
   ) async {
     final api = _Api()..locked = true;
     await _pump(tester, api);
-    expect(find.byType(TrackSheetOptionTile), findsNothing);
+    expect(_paymentMethods, findsNothing);
     expect(find.textContaining('Пока чек на проверке'), findsOneWidget);
     expect(api.selections, 0);
     expect(find.textContaining('Отозвать'), findsNothing);
@@ -337,15 +346,19 @@ void main() {
   ) async {
     final api = _Api();
     await _pump(tester, api);
-    expect(find.byType(TrackSheetSurface), findsOneWidget);
-    expect(find.byType(TrackSheetPrimaryButton), findsOneWidget);
-    expect(find.byType(TrackSheetOptionTile), findsNWidgets(4));
-    await tester.tap(find.text('Оплатить USDT · TRC20'));
+    expect(find.byType(CargoPaymentSheet), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('invoice.payment.submit')),
+      findsOneWidget,
+    );
+    expect(_paymentMethods, findsNWidgets(4));
+    await tester.tap(_paymentMethod('usdt_trc20'));
     await tester.pumpAndSettle();
     expect(api.selections, 0);
     expect(
       tester
-          .widget<TrackSheetOptionTile>(find.byType(TrackSheetOptionTile).at(1))
+          .widget<Semantics>(_paymentMethod('usdt_trc20'))
+          .properties
           .selected,
       isTrue,
     );
@@ -360,10 +373,10 @@ void main() {
   ) async {
     final api = _Api()..failSelection = true;
     await _pump(tester, api);
-    await tester.tap(find.text('Оплатить USDT · TRC20'));
+    await tester.tap(_paymentMethod('usdt_trc20'));
     await tester.pumpAndSettle();
     await _pay(tester);
-    expect(find.byType(TrackSheetOptionTile), findsNothing);
+    expect(_paymentMethods, findsNothing);
     expect(find.textContaining('Пока чек на проверке'), findsOneWidget);
     expect(api.selections, 1);
   });
@@ -375,22 +388,28 @@ void main() {
     await _pump(tester, api);
     expect(
       tester
-          .widget<TrackSheetPrimaryButton>(find.byType(TrackSheetPrimaryButton))
-          .onTap,
+          .widget<FilledButton>(
+            find.byKey(const ValueKey('invoice.payment.submit')),
+          )
+          .onPressed,
       isNull,
     );
-    await tester.tap(find.text('Оплатить USDT · TRC20'));
+    await tester.tap(_paymentMethod('usdt_trc20'));
     await tester.pumpAndSettle();
     expect(api.selections, 0);
     Navigator.of(tester.element(find.byType(InvoicePaymentMethodSheet))).pop();
     await tester.pumpAndSettle();
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    final tile = tester.widget<TrackSheetOptionTile>(
-      find.byType(TrackSheetOptionTile).at(1),
+    final tile = tester.widget<Semantics>(_paymentMethod('usdt_trc20'));
+    expect(tile.properties.selected, isTrue);
+    expect(
+      find.descendant(
+        of: _paymentMethod('usdt_trc20'),
+        matching: find.byType(CargoPaymentRadio),
+      ),
+      findsOneWidget,
     );
-    expect(tile.selected, isTrue);
-    expect(tile.radioIndicator, isTrue);
     expect(api.selections, 0);
     await _pay(tester);
     expect(api.selections, 1);
@@ -402,7 +421,7 @@ void main() {
     ) async {
       final api = _Api();
       final container = await _pump(tester, api);
-      await tester.tap(find.text('Оплатить USDT · TRC20'));
+      await tester.tap(_paymentMethod('usdt_trc20'));
       await tester.pumpAndSettle();
       final oldDrafts = container.read(invoicePaymentMethodDraftsProvider);
       switch (change) {
@@ -428,10 +447,10 @@ void main() {
       expect(find.textContaining('Выбранный клиент изменился'), findsOneWidget);
       expect(
         tester
-            .widget<TrackSheetPrimaryButton>(
-              find.byType(TrackSheetPrimaryButton),
+            .widget<FilledButton>(
+              find.byKey(const ValueKey('invoice.payment.submit')),
             )
-            .onTap,
+            .onPressed,
         isNull,
       );
       expect(api.selections, 0);
@@ -443,7 +462,7 @@ void main() {
   ) async {
     final api = _Api();
     await _pump(tester, api);
-    await tester.tap(find.text('Оплатить USDT · TRC20'));
+    await tester.tap(_paymentMethod('usdt_trc20'));
     await tester.pumpAndSettle();
     Navigator.of(tester.element(find.byType(InvoicePaymentMethodSheet))).pop();
     await tester.pumpAndSettle();
@@ -452,14 +471,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<TrackSheetOptionTile>(find.byType(TrackSheetOptionTile).at(1))
+          .widget<Semantics>(_paymentMethod('usdt_trc20'))
+          .properties
           .selected,
       isFalse,
     );
     expect(
       tester
-          .widget<TrackSheetPrimaryButton>(find.byType(TrackSheetPrimaryButton))
-          .onTap,
+          .widget<FilledButton>(
+            find.byKey(const ValueKey('invoice.payment.submit')),
+          )
+          .onPressed,
       isNull,
     );
     expect(api.selections, 0);
@@ -470,7 +492,7 @@ void main() {
   ) async {
     final api = _Api();
     await _pump(tester, api);
-    final title = find.text('Оплатить рублями картой нероссийского банка');
+    final title = find.text('Картой нероссийского банка');
     expect(title, findsOneWidget);
     await tester.ensureVisible(title);
     await tester.tap(title);
@@ -487,7 +509,7 @@ void main() {
     (tester) async {
       final api = _Api();
       final container = await _pump(tester, api);
-      await tester.tap(find.text('Оплатить USDT · TRC20'));
+      await tester.tap(_paymentMethod('usdt_trc20'));
       await tester.pumpAndSettle();
       Navigator.of(
         tester.element(find.byType(InvoicePaymentMethodSheet)),
@@ -509,9 +531,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<TrackSheetOptionTile>(
-              find.byType(TrackSheetOptionTile).at(1),
-            )
+            .widget<Semantics>(_paymentMethod('usdt_trc20'))
+            .properties
             .selected,
         isTrue,
       );
@@ -537,12 +558,10 @@ void main() {
         await tester.pump();
         await tester.tap(find.text('open'));
         await tester.pumpAndSettle();
-        final tile = tester.widget<TrackSheetOptionTile>(
-          find.byType(TrackSheetOptionTile).at(1),
-        );
+        final tile = tester.widget<Semantics>(_paymentMethod('usdt_trc20'));
         if (loggedIn) {
-          expect(tile.onTap, isNotNull);
-          await tester.tap(find.text('Оплатить USDT · TRC20'));
+          expect(tile.properties.enabled, isTrue);
+          await tester.tap(_paymentMethod('usdt_trc20'));
           await tester.pumpAndSettle();
           expect(api.selections, 0);
           await _pay(tester);
@@ -550,13 +569,13 @@ void main() {
           expect(api.lastData, {'method': 'usdt_trc20'});
           expect(find.byType(InvoicePaymentMethodSheet), findsNothing);
         } else {
-          expect(tile.onTap, isNull);
+          expect(tile.properties.enabled, isFalse);
           expect(
             tester
-                .widget<TrackSheetPrimaryButton>(
-                  find.byType(TrackSheetPrimaryButton),
+                .widget<FilledButton>(
+                  find.byKey(const ValueKey('invoice.payment.submit')),
                 )
-                .onTap,
+                .onPressed,
             isNull,
           );
           expect(api.selections, 0);
@@ -571,12 +590,10 @@ void main() {
     final api = _Api()..activeMethod = 'alipay';
     await _pump(tester, api);
     expect(
-      tester
-          .widget<TrackSheetOptionTile>(find.byType(TrackSheetOptionTile).at(2))
-          .selected,
+      tester.widget<Semantics>(_paymentMethod('alipay')).properties.selected,
       isTrue,
     );
-    await tester.tap(find.text('Оплатить USDT · TRC20'));
+    await tester.tap(_paymentMethod('usdt_trc20'));
     await tester.pumpAndSettle();
     Navigator.of(tester.element(find.byType(InvoicePaymentMethodSheet))).pop();
     await tester.pumpAndSettle();
@@ -584,14 +601,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<TrackSheetOptionTile>(find.byType(TrackSheetOptionTile).at(1))
+          .widget<Semantics>(_paymentMethod('usdt_trc20'))
+          .properties
           .selected,
       isTrue,
     );
     expect(
-      tester
-          .widget<TrackSheetOptionTile>(find.byType(TrackSheetOptionTile).at(2))
-          .selected,
+      tester.widget<Semantics>(_paymentMethod('alipay')).properties.selected,
       isFalse,
     );
     expect(api.selections, 0);
@@ -603,9 +619,9 @@ void main() {
       (tester) async {
         final api = _Api()..pendingSelection = Completer<Response<dynamic>>();
         final container = await _pump(tester, api);
-        await tester.tap(find.text('Оплатить USDT · TRC20'));
+        await tester.tap(_paymentMethod('usdt_trc20'));
         await tester.pumpAndSettle();
-        await tester.tap(find.byType(TrackSheetPrimaryButton));
+        await tester.tap(find.byKey(const ValueKey('invoice.payment.submit')));
         await tester.pump();
         expect(api.selections, 1);
         (container.read(authProvider.notifier) as _Auth).switchOwner();
@@ -657,10 +673,10 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         await _pump(tester, _Api(), locale: locale);
-        await tester.ensureVisible(find.byType(TrackSheetOptionTile).last);
+        await tester.ensureVisible(_paymentMethod('manager'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        final close = find.byType(TrackSheetPrimaryButton);
+        final close = find.byKey(const ValueKey('invoice.payment.submit'));
         expect(tester.getBottomRight(close).dy, lessThanOrEqualTo(640));
         expect(tester.getTopLeft(close).dy, greaterThan(0));
       });

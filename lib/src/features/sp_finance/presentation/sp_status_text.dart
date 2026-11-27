@@ -32,6 +32,10 @@ String spStatusText(BuildContext context, String value) {
     'planned': ('Ожидает оплаты', '待付款'),
     'paid': ('Оплачено', '已付款'),
     'pending': ('Ожидает обработки', '待处理'),
+    'new': ('Новый', '新建'),
+    'in_warehouse': ('На складе', '在仓库'),
+    'in_assembly': ('На сборке', '集运处理中'),
+    'shipped': ('Отправлен', '已发货'),
   };
   final label = labels[value];
   return label == null

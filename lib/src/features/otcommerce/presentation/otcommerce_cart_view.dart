@@ -1,5 +1,4 @@
 import 'otcommerce_order_error.dart';
-import 'package:dio/dio.dart';
 import '../data/otcommerce_orders_api.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../clients/presentation/client_switcher_sheet.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/otcommerce_store_api.dart';
@@ -27,6 +27,7 @@ class OtcommerceCartView extends ConsumerStatefulWidget {
 
 class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
   final Set<String> _busy = {};
+  bool _confirmingRemoval = false;
   Future<void> _change(
     OtcommerceCartLine line, {
     int? quantity,
@@ -97,32 +98,31 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
 
   Future<void> _confirmRemove(OtcommerceCartLine line) async {
     final scope = ref.read(otcommerceCartScopeProvider);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          tr(context, ru: 'Убрать товар из корзины?', zh: '从购物车移除商品？'),
+    if (scope == null || _confirmingRemoval || _busy.contains(line.id)) return;
+    final design = CargoDesign(context);
+    _confirmingRemoval = true;
+    bool? confirmed;
+    try {
+      confirmed = await showBlurredModalBottomSheet<bool>(
+        context: context,
+        useRootNavigator: true,
+        isScrollControlled: true,
+        backgroundColor: design.surface,
+        barrierColor: const Color(0x5914110F),
+        backdropBlurSigma: 6,
+        mobileBorderRadius: const BorderRadius.vertical(
+          top: Radius.circular(29),
         ),
-        content: Text(
-          line.product.title,
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
+        builder: (_) => _RemoveCartItemSheet(
+          productLabel: [
+            line.product.title,
+            if (line.variantLabel.isNotEmpty) line.variantLabel,
+          ].join(' · '),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(tr(context, ru: 'Оставить', zh: '保留')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(tr(context, ru: 'Убрать', zh: '移除')),
-          ),
-        ],
-      ),
-    );
+      );
+    } finally {
+      _confirmingRemoval = false;
+    }
     if (!mounted) return;
     if (confirmed == true && scope == ref.read(otcommerceCartScopeProvider)) {
       await _change(line, remove: true);
@@ -162,7 +162,7 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
       );
     }
     final cart = ref.watch(otcommerceCartProvider);
-    return cart.when(
+    final content = cart.when(
       skipLoadingOnRefresh: true,
       skipLoadingOnReload: false,
       loading: () => const Center(
@@ -205,10 +205,10 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                   ru: 'Корзина · ${lines.length}',
                   zh: '购物车 · ${lines.length}',
                 ),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF202024),
+                  color: context.appForeground(const Color(0xFF202024)),
                 ),
               ),
               const SizedBox(height: 14),
@@ -219,8 +219,8 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
                     provider.label,
-                    style: const TextStyle(
-                      color: Color(0xFF202024),
+                    style: TextStyle(
+                      color: context.appForeground(const Color(0xFF202024)),
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
@@ -233,7 +233,7 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                         margin: const EdgeInsets.only(bottom: 12),
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: context.appSurface(Colors.white),
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: Column(
@@ -279,11 +279,13 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                                           line.product.title,
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 14,
                                             height: 1.25,
                                             fontWeight: FontWeight.w500,
-                                            color: Color(0xFF202024),
+                                            color: context.appForeground(
+                                              const Color(0xFF202024),
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -292,9 +294,9 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                                           line.variantLabel,
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 11,
-                                            color: AppColors.textSecondary,
+                                            color: context.appSecondaryInk,
                                           ),
                                         ),
                                       const SizedBox(height: 6),
@@ -303,10 +305,12 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                                           context,
                                           _effectiveCartPrice(line),
                                         ),
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 16,
                                           fontWeight: FontWeight.w700,
-                                          color: Color(0xFF202024),
+                                          color: context.appForeground(
+                                            const Color(0xFF202024),
+                                          ),
                                         ),
                                       ),
                                       if (line.selected) ...[
@@ -317,9 +321,9 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                                             ru: 'Комиссия: ${_previewMoney(context, preview.lines[line.id]?.commissionRub)}',
                                             zh: '服务费：${_previewMoney(context, preview.lines[line.id]?.commissionRub)}',
                                           ),
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 11,
-                                            color: AppColors.textSecondary,
+                                            color: context.appSecondaryInk,
                                           ),
                                         ),
                                         Text(
@@ -430,7 +434,7 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.appSurface(Colors.white),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Column(
@@ -462,9 +466,9 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                   const SizedBox(height: 6),
                   Text(
                     tr(context, ru: 'Доставка не включена.', zh: '不含运费。'),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.appSecondaryInk,
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -486,6 +490,126 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
         );
       },
     );
+    final pending = ref
+        .watch(otcommercePendingOrdersProvider(scope))
+        .asData
+        ?.value;
+    if (pending == null || !pending.pending && pending.confirmed.isEmpty) {
+      return content;
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (pending.pending)
+          OtcommerceStoreNotice(
+            title: tr(context, ru: 'Проверяем статус заказа', zh: '正在确认订单状态'),
+            message: tr(
+              context,
+              ru: 'Ответ не получен. Проверьте, появился ли заказ.',
+              zh: '尚未收到结果，请查询订单是否已生成。',
+            ),
+            onRetry: () => ref.invalidate(otcommercePendingOrdersProvider),
+          ),
+        for (final order in pending.confirmed.entries)
+          OutlinedButton.icon(
+            key: ValueKey('otcommerce-recovered-order-${order.value}'),
+            onPressed: () async {
+              await ref
+                  .read(otcommerceOrdersApiProvider)
+                  .acknowledgePending(order.key);
+              if (!context.mounted ||
+                  scope != ref.read(otcommerceCartScopeProvider)) {
+                return;
+              }
+              ref.invalidate(otcommercePendingOrdersProvider);
+              context.push('/shop/orders/${order.value}');
+            },
+            icon: const Icon(Icons.receipt_long_outlined),
+            label: Text(
+              tr(context, ru: 'Открыть оформленный заказ', zh: '查看已提交的订单'),
+            ),
+          ),
+        content,
+      ],
+    );
+  }
+}
+
+class _RemoveCartItemSheet extends StatelessWidget {
+  const _RemoveCartItemSheet({required this.productLabel});
+
+  final String productLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final danger = design.dangerInk;
+    final actionStyle = design
+        .outline(radius: 12, height: 48)
+        .copyWith(
+          textStyle: WidgetStatePropertyAll(
+            design.text(14, FontWeight.w800, lineHeight: 18),
+          ),
+        );
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.only(bottom: 22),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            const CargoSheetHandle(bottom: 0),
+            Text(
+              tr(context, ru: 'Убрать товар из корзины?', zh: '从购物车移除商品？'),
+              style: design.text(24, FontWeight.w800, lineHeight: 29),
+            ),
+            Text(
+              productLabel,
+              style: design.text(
+                14,
+                FontWeight.w600,
+                color: design.secondary,
+                lineHeight: 19,
+              ),
+            ),
+            Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    style: actionStyle,
+                    onPressed: () => Navigator.pop(context, false),
+                    child: Text(
+                      tr(context, ru: 'Отмена', zh: '取消'),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: OutlinedButton(
+                    style: actionStyle.copyWith(
+                      backgroundColor: WidgetStatePropertyAll(
+                        design.dangerFill,
+                      ),
+                      foregroundColor: WidgetStatePropertyAll(danger),
+                      side: WidgetStatePropertyAll(BorderSide(color: danger)),
+                    ),
+                    onPressed: () => Navigator.pop(context, true),
+                    child: Text(
+                      tr(context, ru: 'Убрать', zh: '移除'),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -501,6 +625,7 @@ class _OtcommerceCheckoutReviewState
   Map<String, dynamic>? _quote;
   Object? _error;
   bool _submitting = false;
+  List<Map<String, dynamic>>? _pendingRevision;
   @override
   void initState() {
     super.initState();
@@ -539,16 +664,24 @@ class _OtcommerceCheckoutReviewState
         ?.value
         .where((line) => line.selected)
         .toList();
-    if (scope == null ||
-        token is! String ||
-        selected == null ||
-        selected.isEmpty) {
-      return;
-    }
+    if (scope == null || token is! String) return;
+    final revision =
+        _pendingRevision ??
+        [
+          for (final line in selected ?? const <OtcommerceCartLine>[])
+            {
+              'id': line.id,
+              'revision': line.revision,
+              'quantity': line.quantity,
+            },
+        ];
+    if (revision.isEmpty) return;
     setState(() {
       _submitting = true;
       _error = null;
     });
+    bool isCurrent() =>
+        mounted && scope == ref.read(otcommerceCartScopeProvider);
     try {
       final order = await ref
           .read(otcommerceOrdersApiProvider)
@@ -556,47 +689,70 @@ class _OtcommerceCheckoutReviewState
             owner: scope.identity,
             codeId: scope.codeId,
             quoteToken: token,
-            cartRevision: [
-              for (final line in selected)
-                {
-                  'id': line.id,
-                  'revision': line.revision,
-                  'quantity': line.quantity,
-                },
-            ],
+            cartRevision: revision,
+            isCurrent: isCurrent,
+          );
+      if (!isCurrent()) return;
+      _openOrder(order['id'] as int);
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (OtcommerceOrdersApi.outcomeUnknown(error)) {
+        setState(() => _pendingRevision = revision);
+        await _checkSubmission();
+      } else {
+        setState(() {
+          _error = error;
+          if (OtcommerceOrdersApi.requiresNewQuote(error)) {
+            _quote = null;
+            _pendingRevision = null;
+          }
+        });
+      }
+    } finally {
+      if (isCurrent()) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _checkSubmission() async {
+    final scope = ref.read(otcommerceCartScopeProvider);
+    final revision = _pendingRevision;
+    if (scope == null || revision == null) return;
+    final wasSubmitting = _submitting;
+    if (!wasSubmitting) setState(() => _submitting = true);
+    try {
+      final result = await ref
+          .read(otcommerceOrdersApiProvider)
+          .checkPending(
+            owner: scope.identity,
+            codeId: scope.codeId,
+            cartRevision: revision,
             isCurrent: () =>
                 mounted && scope == ref.read(otcommerceCartScopeProvider),
           );
       if (!mounted || scope != ref.read(otcommerceCartScopeProvider)) return;
-      ref.invalidate(otcommerceCartProvider);
-      final router = GoRouter.of(context);
-      Navigator.of(context).pop();
-      router.push('/shop/orders/${order['id']}');
-    } catch (error) {
+      ref.invalidate(otcommercePendingOrdersProvider);
+      final saved = result.confirmed.entries.firstOrNull;
+      if (saved == null) return;
+      await ref.read(otcommerceOrdersApiProvider).acknowledgePending(saved.key);
       if (!mounted || scope != ref.read(otcommerceCartScopeProvider)) return;
-      final data = error is DioException ? error.response?.data : null;
-      final reason = data is Map
-          ? (data['reason'] ?? data['error'])?.toString()
-          : null;
-      setState(() {
-        _error = error;
-        if ([
-          'quote_changed',
-          'quote_expired',
-          'quote_required',
-          'cart_revision_conflict',
-          'idempotency_conflict',
-          'order_price_unavailable',
-          'marketplace_unavailable',
-        ].contains(reason)) {
-          _quote = null;
-        }
-      });
+      _openOrder(saved.value);
+    } catch (_) {
+      // The previously saved intention is still available for a later lookup.
     } finally {
-      if (mounted && scope == ref.read(otcommerceCartScopeProvider)) {
+      if (!wasSubmitting &&
+          mounted &&
+          scope == ref.read(otcommerceCartScopeProvider)) {
         setState(() => _submitting = false);
       }
     }
+  }
+
+  void _openOrder(int id) {
+    ref.invalidate(otcommerceCartProvider);
+    ref.invalidate(otcommercePendingOrdersProvider);
+    final router = GoRouter.of(context);
+    Navigator.of(context).pop();
+    router.push('/shop/orders/$id');
   }
 
   @override
@@ -644,6 +800,20 @@ class _OtcommerceCheckoutReviewState
                     children: [
                       if (_quote == null && _error == null)
                         const Center(child: CircularProgressIndicator()),
+                      if (_pendingRevision != null)
+                        OtcommerceStoreNotice(
+                          title: tr(
+                            context,
+                            ru: 'Проверяем статус заказа',
+                            zh: '正在确认订单状态',
+                          ),
+                          message: tr(
+                            context,
+                            ru: 'Ответ не получен. Проверьте статус. Повтор отправит тот же запрос.',
+                            zh: '尚未收到结果。请查询状态，重试会使用同一请求。',
+                          ),
+                          onRetry: _submitting ? null : _checkSubmission,
+                        ),
                       if (_error != null)
                         OtcommerceStoreNotice(
                           title: tr(
@@ -661,7 +831,9 @@ class _OtcommerceCheckoutReviewState
                           margin: const EdgeInsets.only(bottom: 12),
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF5F5F7),
+                            color: context.appBackground(
+                              const Color(0xFFF5F5F7),
+                            ),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Column(
@@ -760,9 +932,9 @@ class _OtcommerceCheckoutReviewState
                             ru: 'Расчёт сервера. Доставка в сумму не входит.',
                             zh: '以上为服务器计算结果，不含运费。',
                           ),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: AppColors.textSecondary,
+                            color: context.appSecondaryInk,
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -811,12 +983,23 @@ class _OtcommerceCheckoutReviewState
                   _quote?['quoteToken'] is String)
                 FilledButton(
                   key: const ValueKey('otcommerce-submit-order'),
-                  onPressed: _submitting || !cartReady ? null : _submitOrder,
+                  onPressed:
+                      _submitting || !cartReady && _pendingRevision == null
+                      ? null
+                      : _submitOrder,
                   child: Text(
                     tr(
                       context,
-                      ru: _submitting ? 'Отправка…' : 'Подтвердить заказ',
-                      zh: _submitting ? '提交中…' : '确认订单',
+                      ru: _submitting
+                          ? 'Проверяем…'
+                          : _pendingRevision != null
+                          ? 'Повторить отправку'
+                          : 'Подтвердить заказ',
+                      zh: _submitting
+                          ? '处理中…'
+                          : _pendingRevision != null
+                          ? '重新提交'
+                          : '确认订单',
                     ),
                   ),
                 ),

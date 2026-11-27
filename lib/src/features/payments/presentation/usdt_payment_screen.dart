@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -420,7 +421,7 @@ class _UsdtPaymentScreenState extends ConsumerState<UsdtPaymentScreen> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.appSurface(Colors.white),
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(

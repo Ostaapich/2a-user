@@ -29,7 +29,15 @@ void main() {
       '计算器',
       '运费计算',
     ],
-    MenuSearchEntry.training: ['инструкции', 'как пользоваться', '使用说明'],
+    MenuSearchEntry.training: [
+      'инструкции',
+      'как пользоваться',
+      'справка',
+      '使用说明',
+    ],
+    MenuSearchEntry.warehouseLesson: ['адрес склада', '仓库地址'],
+    MenuSearchEntry.tracksLesson: ['добавить трек', '添加运单'],
+    MenuSearchEntry.assemblyLesson: ['создать сборку', '创建集运单'],
     MenuSearchEntry.profile: ['настройки', 'личные данные', '个人资料'],
     MenuSearchEntry.referral: [
       'пригласить друга',

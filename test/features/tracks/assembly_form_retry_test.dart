@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:twoalogisticcabineuser/src/features/tracks/presentation/widgets/track_sheet_surface.dart';
 import '../../helpers/keyboard_acceptance.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_keyboard_dismiss.dart';
 import 'package:dio/dio.dart';
@@ -20,6 +23,7 @@ class _FailFirstAssemblyApi extends ApiClient {
   _FailFirstAssemblyApi(this.delegate);
   final ApiClient delegate;
   final attempts = <Map<String, dynamic>>[];
+  final firstAttemptRelease = Completer<void>();
   @override
   Future<Response<T>> get<T>(
     String path, {
@@ -37,6 +41,7 @@ class _FailFirstAssemblyApi extends ApiClient {
     if (path == '/assemblies') {
       attempts.add(Map<String, dynamic>.from(data as Map));
       if (attempts.length == 1) {
+        await firstAttemptRelease.future;
         throw DioException(
           requestOptions: RequestOptions(path: path),
           type: DioExceptionType.connectionError,
@@ -66,7 +71,7 @@ void main() {
   setUpAll(loadKeyboardAcceptanceFonts);
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     testWidgets(
-      'assembly form swipes closed from tracks and groups, restores draft and retries ${platform.name}',
+      'assembly steps share a route, dismiss with a draft and retry ${platform.name}',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         final prefs = await SharedPreferences.getInstance();
@@ -178,10 +183,20 @@ void main() {
         tester.testTextInput.hide();
         await tester.pumpAndSettle();
 
-        Future<void> dismissDraftBySwipe() async {
-          await tester.drag(find.text('Создать сборку'), const Offset(0, 600));
+        final form = find.byWidgetPredicate(
+          (widget) =>
+              widget is TrackSheetSurface && widget.title == 'Создать сборку',
+        );
+
+        Offset aboveForm() {
+          final rect = tester.getRect(form);
+          expect(rect.top, greaterThan(0));
+          return Offset(rect.center.dx, rect.top / 2);
+        }
+
+        Future<void> expectDraftClosed() async {
           await tester.pumpAndSettle();
-          expect(find.text('Создать сборку'), findsNothing);
+          expect(form, findsNothing);
           expect(api.attempts, isEmpty);
           expect(sandbox.assemblyCreated, false);
           expect(tester.takeException(), isNull);
@@ -201,11 +216,30 @@ void main() {
         }
 
         // Both page tabs use this form; dismissal must save, not submit, a draft.
-        await dismissDraftBySwipe();
+        await tester.drag(form, const Offset(0, 600));
+        await expectDraftClosed();
         await tapTarget('tracks.view.groups');
-        await tapTarget('assembly.submit');
-        expect(find.text('Создать сборку'), findsOneWidget);
-        await dismissDraftBySwipe();
+        await tapTarget('assembly.create');
+        expect(find.text('Выбор треков'), findsOneWidget);
+        final route = ModalRoute.of(tester.element(form));
+        await tester.tap(find.text('Далее'));
+        await tester.pumpAndSettle();
+        expect(ModalRoute.of(tester.element(form)), same(route));
+        await tester.tap(find.text('Назад'));
+        await tester.pumpAndSettle();
+        expect(find.text('Выбор треков'), findsOneWidget);
+        expect(ModalRoute.of(tester.element(form)), same(route));
+        expect(
+          tester
+              .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+              .where((tile) => tile.value == true),
+          hasLength(2),
+        );
+        await tester.tap(find.text('Далее'));
+        await tester.pumpAndSettle();
+        expect(ModalRoute.of(tester.element(form)), same(route));
+        await tester.tapAt(aboveForm());
+        await expectDraftClosed();
         await tapTarget('tracks.view.switch-to-singles');
         await tapTarget('assembly.submit');
         expectDraftDescription();
@@ -218,15 +252,26 @@ void main() {
         await tapTarget('assembly.wizard.next.1');
         await tapTarget('assembly.packaging');
         await tapTarget('assembly.wizard.next.2');
+        await tester.tapAt(aboveForm());
+        await expectDraftClosed();
+        await tapTarget('assembly.submit');
+        expect(find.text('Проверьте сборку'), findsOneWidget);
         await tapTarget('assembly.review');
+        expect(find.text('Создаём сборку…'), findsOneWidget);
+        await tester.tapAt(aboveForm());
+        await tester.pumpAndSettle();
+        expect(find.text('Проверьте сборку'), findsOneWidget);
+        expect(api.attempts, hasLength(1));
+        api.firstAttemptRelease.complete();
+        await tester.pumpAndSettle();
         expect(sandbox.assemblyCreated, false);
-        expect(find.text('4. Подтверждение'), findsOneWidget);
+        expect(find.text('Проверьте сборку'), findsOneWidget);
         expect(find.text('Сохранённое описание'), findsOneWidget);
         await tapTarget('assembly.review');
         expect(sandbox.assemblyCreated, true);
         expect(api.attempts.length, 2);
         expect(api.attempts.first, api.attempts.last);
-        expect(find.text('4. Подтверждение'), findsNothing);
+        expect(find.text('Проверьте сборку'), findsNothing);
         expect(tester.takeException(), isNull);
         await tester.pump(const Duration(seconds: 4));
       },

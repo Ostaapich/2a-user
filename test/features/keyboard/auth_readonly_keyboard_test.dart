@@ -71,16 +71,18 @@ class _Api implements ApiClient {
         'confirmed': true,
         'phoneVerificationToken': 'fixture-confirmed',
       },
-      '/password-reset/request' => {
-        'checkId': 'fixture-check',
+      '/password-reset/phone/request' => {
+        'requestId': 'fixture-check',
         'callPhone': '+78000000000',
         'expiresAt': DateTime.now()
             .add(const Duration(minutes: 5))
             .toIso8601String(),
       },
-      '/password-reset/verify' => {
-        'confirmed': true,
-        'resetToken': 'fixture-reset',
+      '/password-reset/phone/verify' => {'confirmed': true},
+      '/password-reset/phone/accounts' => {
+        'accounts': [
+          {'id': 1, 'code': '2A-DEMO-01', 'domain': 'example.test'},
+        ],
       },
       _ => throw StateError(
         'Forbidden account submit or unmocked request: $path',
@@ -199,14 +201,15 @@ void main() {
           _ => const ForgotPasswordScreen(),
         }, api);
         if (page == 'login') {
-          expect(find.byType(EditableText), findsNothing);
-          await _tap(tester, find.byKey(const ValueKey('password-reveal')));
           expect(await _allEditors(tester), 3);
           expect(api.posts, isEmpty);
         } else if (page == 'register') {
           expect(await _allEditors(tester), 3);
           await _tap(tester, find.text('Подтвердить телефон звонком'));
-          await _tap(tester, find.text('Проверить'));
+          if (find.text('Телефон подтверждён').evaluate().isEmpty) {
+            await tester.tap(find.text('Я позвонил'));
+            await _frames(tester);
+          }
           await _tap(tester, find.text('Продолжить'));
           expect(await _allEditors(tester), 2);
           await _tap(tester, find.text('Продолжить'));
@@ -216,14 +219,18 @@ void main() {
             '/register/phone-verification/verify',
           ]);
         } else {
-          expect(await _allEditors(tester), 2);
+          expect(await _allEditors(tester), 1);
+          await _tap(tester, find.text('Получить номер для звонка'));
+          if (find.text('Выберите аккаунт').evaluate().isEmpty) {
+            await tester.tap(find.text('Я позвонил'));
+            await _frames(tester);
+          }
           await _tap(tester, find.text('Продолжить'));
-          await tester.pump(const Duration(seconds: 3));
-          await _frames(tester);
           expect(await _allEditors(tester), 2);
           expect(api.posts, [
-            '/password-reset/request',
-            '/password-reset/verify',
+            '/password-reset/phone/request',
+            '/password-reset/phone/verify',
+            '/password-reset/phone/accounts',
           ]);
         }
         expect(tester.takeException(), isNull);

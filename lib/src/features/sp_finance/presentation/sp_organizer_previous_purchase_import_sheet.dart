@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/branding/company_branding_provider.dart';
+import '../../purchase_blanks/presentation/procurement_ui.dart';
 import '../../../core/ui/app_cached_media_image.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/utils/locale_text.dart';
@@ -66,249 +67,154 @@ class _SpOrganizerPreviousPurchaseImportSheetState
   Widget build(BuildContext context) {
     final companyName = ref.watch(companyNameProvider);
     final customers = ref.watch(spV2CustomersProvider);
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    return Container(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.92,
-      ),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-      ),
-      child: Column(
-        children: [
-          _buildHeader(context),
-          Expanded(
-            child: ListView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.fromLTRB(18, 4, 18, 18 + bottomInset),
-              children: [
-                _ImportNotice(
-                  icon: Icons.shield_outlined,
-                  message: tr(
-                    context,
-                    ru: 'Копируются карточка, unit-цены, заявленный вес и фото. Статус, оплаты, расходы, доставка, треки и связи $companyName остаются только в исходной закупке.',
-                    zh: '仅复制商品卡片、单价、申报重量和照片。状态、付款、费用、配送、运单及$companyName关联仅保留在原采购中。',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                customers.when(
-                  loading: () => const LinearProgressIndicator(),
-                  error: (_, _) => _ImportNotice(
-                    icon: Icons.error_outline_rounded,
-                    message: tr(
-                      context,
-                      ru: 'Не удалось загрузить клиентов организатора.',
-                      zh: '无法加载团购客户。',
-                    ),
-                  ),
-                  data: (items) => items.isEmpty
-                      ? _ImportNotice(
-                          icon: Icons.person_add_alt_1_outlined,
-                          message: tr(
-                            context,
-                            ru: 'Сначала добавьте клиента в закупку.',
-                            zh: '请先在采购中添加客户。',
-                          ),
-                        )
-                      : DropdownButtonFormField<int>(
-                          key: const ValueKey(
-                            'previous-purchase-customer-selector',
-                          ),
-                          initialValue: _customerId,
-                          isExpanded: true,
-                          decoration: SpFinanceUi.inputDecoration(
-                            context,
-                            labelText: tr(
-                              context,
-                              ru: 'Новый участник',
-                              zh: '新的参与者',
-                            ),
-                            prefixIcon: Icons.person_outline_rounded,
-                          ),
-                          items: items
-                              .map(
-                                (customer) => DropdownMenuItem<int>(
-                                  value: customer.id,
-                                  child: Text(
-                                    customer.fullName,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              )
-                              .toList(growable: false),
-                          onChanged: (value) =>
-                              setState(() => _customerId = value),
-                        ),
-                ),
-                const SizedBox(height: 12),
-                AppSearchField(
-                  key: const ValueKey('previous-purchase-search'),
-                  controller: _searchController,
-                  onChanged: _onSearchChanged,
-                  onSubmitted: (_) => _load(),
-                  textInputAction: TextInputAction.search,
-                  hintText: tr(
-                    context,
-                    ru: 'Товар, закупка, прошлый участник или ссылка',
-                    zh: '商品、采购、原参与者或链接',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                if (_loading)
-                  const Padding(
-                    padding: EdgeInsets.all(28),
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else if (_error != null)
-                  _ImportNotice(
-                    icon: Icons.error_outline_rounded,
-                    message: tr(
-                      context,
-                      ru: 'Не удалось загрузить товары прошлых закупок.',
-                      zh: '无法加载历史采购商品。',
-                    ),
-                    actionLabel: tr(context, ru: 'Повторить', zh: '重试'),
-                    onAction: _load,
-                  )
-                else if (_candidates.isEmpty)
-                  _ImportNotice(
-                    icon: Icons.search_off_rounded,
-                    message: tr(
-                      context,
-                      ru: 'Подходящие товары не найдены.',
-                      zh: '未找到合适的商品。',
-                    ),
-                  )
-                else ...[
-                  for (final candidate in _candidates)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: _PreviousPurchaseCandidateTile(
-                        candidate: candidate,
-                        selected: _selected?.id == candidate.id,
-                        onTap: candidate.imported
-                            ? null
-                            : () => setState(() => _selected = candidate),
-                      ),
-                    ),
-                  if (_hasMore)
-                    Center(
-                      child: TextButton.icon(
-                        onPressed: _loadingMore ? null : _loadMore,
-                        icon: _loadingMore
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.expand_more_rounded),
-                        label: Text(
-                          tr(context, ru: 'Показать ещё', zh: '加载更多'),
-                        ),
-                      ),
-                    ),
-                ],
-              ],
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              18,
-              10,
-              18,
-              18 + MediaQuery.paddingOf(context).bottom,
-            ),
-            child: SizedBox(
-              width: double.infinity,
-              height: 54,
-              child: FilledButton.icon(
-                key: const ValueKey('previous-purchase-import-submit'),
-                onPressed: _saving || _selected == null || _customerId == null
-                    ? null
-                    : _save,
-                icon: _saving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.content_copy_rounded),
-                label: Text(
-                  tr(context, ru: 'Добавить копию в СП', zh: '复制到团购'),
-                ),
+    return PopScope(
+      canPop: !_saving,
+      child: SpFinanceModalSurface(
+        icon: Icons.history_rounded,
+        title: tr(context, ru: 'Товар из прошлой закупки', zh: '历史采购商品'),
+        keyboardAware: true,
+        showCloseButton: false,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+        body: ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: EdgeInsets.zero,
+          children: [
+            _ImportNotice(
+              icon: Icons.shield_outlined,
+              message: tr(
+                context,
+                ru: 'Копируются карточка, unit-цены, заявленный вес и фото. Статус, оплаты, расходы, доставка, треки и связи $companyName остаются только в исходной закупке.',
+                zh: '仅复制商品卡片、单价、申报重量和照片。状态、付款、费用、配送、运单及$companyName关联仅保留在原采购中。',
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeader(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 12, 10, 10),
-      child: Column(
-        children: [
-          Container(
-            width: 42,
-            height: 5,
-            decoration: BoxDecoration(
-              color: const Color(0xFFE1E5ED),
-              borderRadius: BorderRadius.circular(999),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: context.brandPrimary.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(16),
+            const SizedBox(height: 12),
+            customers.when(
+              loading: () => const LinearProgressIndicator(),
+              error: (_, _) => _ImportNotice(
+                icon: Icons.error_outline_rounded,
+                message: tr(
+                  context,
+                  ru: 'Не удалось загрузить клиентов организатора.',
+                  zh: '无法加载团购客户。',
                 ),
-                child: Icon(Icons.history_rounded, color: context.brandPrimary),
               ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr(context, ru: 'Товар из прошлой закупки', zh: '历史采购商品'),
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontFamily: 'Gilroy',
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      tr(
+              data: (items) => items.isEmpty
+                  ? _ImportNotice(
+                      icon: Icons.person_add_alt_1_outlined,
+                      message: tr(
                         context,
-                        ru: 'Быстро повторить уже оформленную позицию',
-                        zh: '快速复用已创建的商品',
+                        ru: 'Сначала добавьте клиента в закупку.',
+                        zh: '请先在采购中添加客户。',
                       ),
-                      style: SpFinanceUi.labelStyle,
+                    )
+                  : DropdownButtonFormField<int>(
+                      key: const ValueKey(
+                        'previous-purchase-customer-selector',
+                      ),
+                      initialValue: _customerId,
+                      isExpanded: true,
+                      decoration: SpFinanceUi.inputDecoration(
+                        context,
+                        labelText: tr(
+                          context,
+                          ru: 'Новый участник',
+                          zh: '新的参与者',
+                        ),
+                        prefixIcon: Icons.person_outline_rounded,
+                      ),
+                      items: items
+                          .map(
+                            (customer) => DropdownMenuItem<int>(
+                              value: customer.id,
+                              child: Text(
+                                customer.fullName,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )
+                          .toList(growable: false),
+                      onChanged: (value) => setState(() => _customerId = value),
                     ),
-                  ],
+            ),
+            const SizedBox(height: 12),
+            AppSearchField(
+              key: const ValueKey('previous-purchase-search'),
+              controller: _searchController,
+              onChanged: _onSearchChanged,
+              onSubmitted: (_) => _load(),
+              textInputAction: TextInputAction.search,
+              hintText: tr(
+                context,
+                ru: 'Товар, закупка, прошлый участник или ссылка',
+                zh: '商品、采购、原参与者或链接',
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.all(28),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_error != null)
+              _ImportNotice(
+                icon: Icons.error_outline_rounded,
+                message: tr(
+                  context,
+                  ru: 'Не удалось загрузить товары прошлых закупок.',
+                  zh: '无法加载历史采购商品。',
                 ),
-              ),
-              IconButton(
-                tooltip: tr(context, ru: 'Закрыть', zh: '关闭'),
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close_rounded),
-              ),
+                actionLabel: tr(context, ru: 'Повторить', zh: '重试'),
+                onAction: _load,
+              )
+            else if (_candidates.isEmpty)
+              _ImportNotice(
+                icon: Icons.search_off_rounded,
+                message: tr(
+                  context,
+                  ru: 'Подходящие товары не найдены.',
+                  zh: '未找到合适的商品。',
+                ),
+              )
+            else ...[
+              for (final candidate in _candidates)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _PreviousPurchaseCandidateTile(
+                    candidate: candidate,
+                    selected: _selected?.id == candidate.id,
+                    onTap: candidate.imported
+                        ? null
+                        : () => setState(() => _selected = candidate),
+                  ),
+                ),
+              if (_hasMore)
+                Center(
+                  child: TextButton.icon(
+                    onPressed: _loadingMore ? null : _loadMore,
+                    icon: _loadingMore
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.expand_more_rounded),
+                    label: Text(tr(context, ru: 'Показать ещё', zh: '加载更多')),
+                  ),
+                ),
             ],
-          ),
-        ],
+          ],
+        ),
+        footer: ProcurementActions(
+          confirmKey: const ValueKey('previous-purchase-import-submit'),
+          cancelLabel: tr(context, ru: 'Отмена', zh: '取消'),
+          confirmLabel: _saving
+              ? tr(context, ru: 'Сохраняем…', zh: '正在保存…')
+              : tr(context, ru: 'Добавить копию в СП', zh: '复制到团购'),
+          onCancel: _saving ? null : () => Navigator.of(context).maybePop(),
+          onConfirm: !_saving && _selected != null && _customerId != null
+              ? _save
+              : null,
+        ),
       ),
     );
   }
@@ -418,7 +324,7 @@ class _PreviousPurchaseCandidateTile extends StatelessWidget {
           ? context.brandPrimary.withValues(alpha: 0.08)
           : candidate.imported
           ? const Color(0xFFF1F5F9)
-          : const Color(0xFFF8FAFC),
+          : context.appInset(const Color(0xFFF8FAFC)),
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: onTap,
@@ -428,7 +334,9 @@ class _PreviousPurchaseCandidateTile extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: selected ? context.brandPrimary : const Color(0xFFE7EAF0),
+              color: selected
+                  ? context.brandPrimary
+                  : context.appBorder(const Color(0xFFE7EAF0)),
               width: selected ? 1.5 : 1,
             ),
           ),
@@ -442,10 +350,10 @@ class _PreviousPurchaseCandidateTile extends StatelessWidget {
                   height: 64,
                   child: photoUrl == null
                       ? Container(
-                          color: const Color(0xFFEFF3F8),
-                          child: const Icon(
+                          color: context.appInset(const Color(0xFFEFF3F8)),
+                          child: Icon(
                             Icons.inventory_2_outlined,
-                            color: AppColors.textSecondary,
+                            color: context.appSecondaryInk,
                           ),
                         )
                       : AppCachedMediaImage(
@@ -465,8 +373,8 @@ class _PreviousPurchaseCandidateTile extends StatelessWidget {
                       candidate.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: context.appInk,
                         fontFamily: 'Gilroy',
                         fontSize: 15,
                         fontWeight: FontWeight.w900,
@@ -478,7 +386,7 @@ class _PreviousPurchaseCandidateTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: context.brandPrimary,
+                        color: context.brandInk,
                         fontFamily: 'Gilroy',
                         fontSize: 12,
                         fontWeight: FontWeight.w900,
@@ -516,7 +424,7 @@ class _PreviousPurchaseCandidateTile extends StatelessWidget {
                     ? const Color(0xFF16A34A)
                     : selected
                     ? context.brandPrimary
-                    : AppColors.textSecondary,
+                    : context.appSecondaryInk,
                 size: 22,
               ),
             ],
@@ -538,7 +446,9 @@ class _MetaChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: highlighted ? const Color(0xFFDCFCE7) : const Color(0xFFEFF3F8),
+        color: highlighted
+            ? const Color(0xFFDCFCE7)
+            : context.appInset(const Color(0xFFEFF3F8)),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
@@ -546,7 +456,7 @@ class _MetaChip extends StatelessWidget {
         style: TextStyle(
           color: highlighted
               ? const Color(0xFF15803D)
-              : AppColors.textSecondary,
+              : context.appSecondaryInk,
           fontFamily: 'Gilroy',
           fontSize: 11,
           fontWeight: FontWeight.w800,
@@ -577,13 +487,13 @@ class _ImportNotice extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 20, color: context.brandPrimary),
+          Icon(icon, size: 20, color: context.brandInk),
           const SizedBox(width: 9),
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
+              style: TextStyle(
+                color: context.appSecondaryInk,
                 fontFamily: 'Gilroy',
                 fontSize: 12,
                 height: 1.3,

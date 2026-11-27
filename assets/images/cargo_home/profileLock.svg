@@ -1,0 +1,5 @@
+<svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="20.000000" height="20.000000" fill="none" customFrame="#000000">
+	<rect id="lock" width="20.000000" height="20.000000" x="0.000000" y="0.000000" />
+	<path id="lock" d="M15 9C15.6667 9 16 9.33333 16 10L16 16C16 16.6667 15.6667 17 15 17L5 17C4.33333 17 4 16.6667 4 16L4 10C4 9.33333 4.33333 9 5 9L15 9Z" fill-rule="nonzero" stroke="rgb(41,40,34)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.650000" />
+	<path id="lock" d="M6.9 9.00002L6.9 6.50002C6.9 2.70002 13.1 2.70002 13.1 6.50002L13.1 9.00002M10 12L10 14.5" stroke="rgb(41,40,34)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.650000" />
+</svg>

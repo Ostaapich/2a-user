@@ -34,7 +34,7 @@ class GaragePartPositionCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xFFF9FAFB),
         borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: const Color(0xFFE4E7EC)),
+        border: Border.all(color: context.appBorder(const Color(0xFFE4E7EC))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -62,7 +62,7 @@ class GaragePartPositionCard extends StatelessWidget {
                 child: Text(
                   '${item.orderNumber}',
                   style: TextStyle(
-                    color: context.brandPrimary,
+                    color: context.brandInk,
                     fontFamily: 'Gilroy',
                     fontWeight: FontWeight.w900,
                   ),
@@ -75,8 +75,8 @@ class GaragePartPositionCard extends StatelessWidget {
                   children: [
                     Text(
                       item.partName,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: context.appInk,
                         fontFamily: 'Gilroy',
                         fontSize: 14,
                         height: 1.15,
@@ -111,11 +111,11 @@ class GaragePartPositionCard extends StatelessWidget {
           const SizedBox(height: 11),
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Подобранные варианты',
                   style: TextStyle(
-                    color: AppColors.textSecondary,
+                    color: context.appSecondaryInk,
                     fontFamily: 'Gilroy',
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
@@ -131,15 +131,15 @@ class GaragePartPositionCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.appSurface(Colors.white),
                 borderRadius: BorderRadius.circular(13),
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.schedule_rounded,
                     size: 17,
-                    color: AppColors.textSecondary,
+                    color: context.appSecondaryInk,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -147,8 +147,8 @@ class GaragePartPositionCard extends StatelessWidget {
                       hasPublishedOffer
                           ? 'Варианты ещё не добавлены'
                           : 'Менеджер ещё подбирает варианты',
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
+                      style: TextStyle(
+                        color: context.appSecondaryInk,
                         fontFamily: 'Gilroy',
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
@@ -214,7 +214,9 @@ class _GarageOptionChoiceCard extends StatelessWidget {
           padding: const EdgeInsets.all(11),
           decoration: BoxDecoration(
             border: Border.all(
-              color: selected ? context.brandPrimary : const Color(0xFFE4E7EC),
+              color: selected
+                  ? context.brandPrimary
+                  : context.appBorder(const Color(0xFFE4E7EC)),
               width: selected ? 1.5 : 1,
             ),
             borderRadius: BorderRadius.circular(16),
@@ -245,8 +247,8 @@ class _GarageOptionChoiceCard extends StatelessWidget {
                           translatedText: translatedTitle,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
+                          style: TextStyle(
+                            color: context.appInk,
                             fontFamily: 'Gilroy',
                             fontSize: 14,
                             height: 1.15,
@@ -269,7 +271,7 @@ class _GarageOptionChoiceCard extends StatelessWidget {
                       Text(
                         garageMoney(option.clientUnitPriceRub, '₽'),
                         style: TextStyle(
-                          color: context.brandPrimary,
+                          color: context.brandInk,
                           fontFamily: 'Gilroy',
                           fontSize: 16,
                           fontWeight: FontWeight.w900,
@@ -278,8 +280,8 @@ class _GarageOptionChoiceCard extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         garageMoney(option.clientUnitPriceCny, '¥'),
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
+                        style: TextStyle(
+                          color: context.appSecondaryInk,
                           fontFamily: 'Gilroy',
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
@@ -308,8 +310,8 @@ class _GarageOptionChoiceCard extends StatelessWidget {
                       GarageTranslatedText(
                         option.description ?? option.displayDescription!,
                         translatedText: option.descriptionRu,
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
+                        style: TextStyle(
+                          color: context.appSecondaryInk,
                           fontFamily: 'Gilroy',
                           fontSize: 12.5,
                           height: 1.25,
@@ -325,7 +327,7 @@ class _GarageOptionChoiceCard extends StatelessWidget {
                           Icon(
                             Icons.chat_bubble_outline_rounded,
                             size: 15,
-                            color: context.brandPrimary,
+                            color: context.brandInk,
                           ),
                           const SizedBox(width: 6),
                           Expanded(
@@ -333,8 +335,8 @@ class _GarageOptionChoiceCard extends StatelessWidget {
                               option.employeeComment ??
                                   option.displayEmployeeComment!,
                               translatedText: option.employeeCommentRu,
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
+                              style: TextStyle(
+                                color: context.appSecondaryInk,
                                 fontFamily: 'Gilroy',
                                 fontSize: 12.5,
                                 height: 1.25,
@@ -349,10 +351,10 @@ class _GarageOptionChoiceCard extends StatelessWidget {
                       const Divider(height: 18),
                       Row(
                         children: [
-                          const Text(
+                          Text(
                             'Количество',
                             style: TextStyle(
-                              color: AppColors.textSecondary,
+                              color: context.appSecondaryInk,
                               fontFamily: 'Gilroy',
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -411,8 +413,8 @@ class _GarageQuantityControls extends StatelessWidget {
             '$quantity',
             key: ValueKey('garage-option-$optionId-quantity'),
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.appInk,
               fontFamily: 'Gilroy',
               fontSize: 14,
               fontWeight: FontWeight.w900,

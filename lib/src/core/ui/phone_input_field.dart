@@ -12,6 +12,7 @@ class PhoneInputField extends StatelessWidget {
   final ValueChanged<PhoneNumber>? onChanged;
   final bool enabled;
   final TextInputAction? textInputAction;
+  final InputDecoration? decoration;
 
   /// Matches gradient-framed delivery fields; existing callers keep their style.
   final bool gradientFrame;
@@ -25,6 +26,7 @@ class PhoneInputField extends StatelessWidget {
     this.onChanged,
     this.enabled = true,
     this.textInputAction,
+    this.decoration,
     this.gradientFrame = false,
   });
 
@@ -68,7 +70,7 @@ class PhoneInputField extends StatelessWidget {
           minChildSize: 0.45,
           maxChildSize: maxCountrySheetSize,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-          backgroundColor: Colors.white,
+          backgroundColor: context.appSurface(Colors.white),
           favorites: const [
             IsoCode.RU,
             IsoCode.CN,
@@ -82,18 +84,18 @@ class PhoneInputField extends StatelessWidget {
           noResultMessage: 'Страна не найдена',
           flagSize: 28,
           searchBoxIconColor: primary,
-          titleStyle: const TextStyle(
+          titleStyle: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
+            color: context.appInk,
           ),
-          subtitleStyle: const TextStyle(
+          subtitleStyle: TextStyle(
             fontSize: 13,
-            color: AppColors.textSecondary,
+            color: context.appSecondaryInk,
           ),
-          searchBoxTextStyle: const TextStyle(
+          searchBoxTextStyle: TextStyle(
             fontSize: 15,
-            color: AppColors.textPrimary,
+            color: context.appInk,
             fontWeight: FontWeight.w600,
           ),
           searchBoxDecoration: appInputDecoration(
@@ -118,46 +120,48 @@ class PhoneInputField extends StatelessWidget {
           showFlag: true,
           flagSize: 20,
           dropdownIconColor: primary,
-          textStyle: const TextStyle(
+          textStyle: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
+            color: context.appInk,
           ),
         ),
-        decoration: gradientFrame
-            ? InputDecoration(
-                hintText: hintText,
-                hintStyle: const TextStyle(
-                  fontSize: 14,
-                  color: Color(0xFF999999),
-                  fontWeight: FontWeight.w500,
-                ),
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                prefixIconConstraints: const BoxConstraints(minHeight: 0),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-              )
-            : appInputDecoration(
-                context,
-                hintText: hintText,
-                hintStyle: const TextStyle(
-                  color: Color(0xFF999999),
-                  fontWeight: FontWeight.w500,
-                ),
-                fillColor: Colors.white,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                borderColor: const Color(0xFFE0E0E0),
-                focusedBorderColor: primary,
-                radius: kAppInputLargeRadius,
-                focusedWidth: 2,
-              ),
+        decoration:
+            decoration ??
+            (gradientFrame
+                ? InputDecoration(
+                    hintText: hintText,
+                    hintStyle: const TextStyle(
+                      fontSize: 14,
+                      color: Color(0xFF999999),
+                      fontWeight: FontWeight.w500,
+                    ),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    prefixIconConstraints: const BoxConstraints(minHeight: 0),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                  )
+                : appInputDecoration(
+                    context,
+                    hintText: hintText,
+                    hintStyle: const TextStyle(
+                      color: Color(0xFF999999),
+                      fontWeight: FontWeight.w500,
+                    ),
+                    fillColor: context.appSurface(Colors.white),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    borderColor: const Color(0xFFE0E0E0),
+                    focusedBorderColor: primary,
+                    radius: kAppInputLargeRadius,
+                    focusedWidth: 2,
+                  )),
         enabled: enabled,
         textInputAction: textInputAction,
         onChanged: onChanged,

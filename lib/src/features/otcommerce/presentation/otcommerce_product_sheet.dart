@@ -168,7 +168,7 @@ class _OtcommerceProductSheetState
           context: context,
           useRootNavigator: true,
           isScrollControlled: true,
-          backgroundColor: Colors.white,
+          backgroundColor: context.appSurface(Colors.white),
           builder: (_) => OtcommercePricingScope(
             child: OtcommerceVariantPicker(
               product: product,
@@ -309,7 +309,7 @@ class _OtcommerceProductSheetState
       style: TextStyle(
         fontSize: 26,
         fontWeight: FontWeight.w800,
-        color: context.brandPrimary,
+        color: context.brandInk,
       ),
     );
     final groups = <String, Map<String, OtcommerceOption>>{};
@@ -359,7 +359,7 @@ class _OtcommerceProductSheetState
                 padding: const EdgeInsets.all(8),
                 child: Text(
                   '${_image + 1} / ${item.imageUrls.length}',
-                  style: const TextStyle(color: AppColors.textSecondary),
+                  style: TextStyle(color: context.appSecondaryInk),
                 ),
               ),
             ),
@@ -387,7 +387,7 @@ class _OtcommerceProductSheetState
               padding: const EdgeInsets.only(top: 8),
               child: Text(
                 item.vendorName,
-                style: const TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(color: context.appSecondaryInk),
               ),
             ),
           if (_error != null)
@@ -566,7 +566,7 @@ class _OtcommerceProductSheetState
                             ru: 'Доступно: $stock шт.',
                             zh: '库存：$stock 件',
                           ),
-                    style: const TextStyle(color: AppColors.textSecondary),
+                    style: TextStyle(color: context.appSecondaryInk),
                   ),
                   if (item.minOrderQuantity != null)
                     Text(
@@ -708,7 +708,7 @@ class _OtcommerceProductSheetState
                     favorite
                         ? Icons.favorite_rounded
                         : Icons.favorite_border_rounded,
-                    color: context.brandPrimary,
+                    color: context.brandInk,
                   ),
                 ),
                 if (widget.pageMode)
@@ -742,7 +742,7 @@ class _VariantChoice extends StatelessWidget {
     child: Material(
       color: selected
           ? context.brandPrimary.withValues(alpha: .1)
-          : const Color(0xFFF8FAFC),
+          : context.appInset(const Color(0xFFF8FAFC)),
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: enabled ? onTap : null,
@@ -756,7 +756,9 @@ class _VariantChoice extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: selected ? context.brandPrimary : const Color(0xFFE3E7EE),
+              color: selected
+                  ? context.brandPrimary
+                  : context.appBorder(const Color(0xFFE3E7EE)),
             ),
           ),
           child: Row(

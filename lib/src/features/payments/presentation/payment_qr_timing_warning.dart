@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
-import '../../tracks/presentation/widgets/track_sheet_surface.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
+import 'cargo_payment_sheet.dart';
 
 Future<void> showPaymentQrTimingWarning(
   BuildContext context, {
   String? paymentAttemptKey,
+  WidgetBuilder? builder,
 }) async {
   final preferences = paymentAttemptKey == null
       ? null
@@ -22,8 +24,13 @@ Future<void> showPaymentQrTimingWarning(
     isScrollControlled: true,
     isDismissible: false,
     enableDrag: false,
-    backgroundColor: Colors.transparent,
-    builder: (dialogContext) => const _PaymentQrTimingWarningDialog(),
+    useSafeArea: true,
+    backgroundColor: builder == null
+        ? Colors.transparent
+        : CargoDesign(context).surface,
+    barrierColor: cargoPaymentScrim,
+    mobileBorderRadius: cargoPaymentRadius,
+    builder: builder ?? (_) => const _PaymentQrTimingWarningDialog(),
   );
   if (preferences != null && acknowledged == true) {
     await preferences.setBool(key, true);
@@ -35,35 +42,24 @@ class _PaymentQrTimingWarningDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     return PopScope(
       canPop: false,
-      child: TrackSheetSurface(
-        showHandle: false,
-        icon: Icons.receipt_long_rounded,
+      child: CargoPaymentSheet(
         title: tr(context, ru: 'Условия оплаты', zh: '付款说明'),
         subtitle: tr(context, ru: 'Оплата по QR и зачисление', zh: '二维码付款与入账'),
-        footer: TrackSheetPrimaryButton(
-          label: tr(context, ru: 'Я понял', zh: '我明白了'),
-          icon: Icons.check_rounded,
-          onTap: () => Navigator.of(context).pop(true),
+        footer: FilledButton(
+          style: design.filled(),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(tr(context, ru: 'Я понял', zh: '我明白了')),
         ),
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFE3E7EE)),
-          ),
+          padding: const EdgeInsets.all(12),
+          decoration: design.box(color: design.inset, radius: 14),
           child: Text(
             paymentQrTimingRules(context),
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontFamily: 'Gilroy',
-              fontSize: 14,
-              height: 1.4,
-              fontWeight: FontWeight.w600,
-            ),
+            style: design.text(14, FontWeight.w600, lineHeight: 20),
           ),
         ),
       ),
@@ -97,25 +93,25 @@ class PaymentQrTimingNotice extends StatelessWidget {
         collapsedShape: const Border(),
         iconColor: context.brandPrimary,
         collapsedIconColor: context.brandPrimary,
-        leading: Icon(Icons.info_outline_rounded, color: context.brandPrimary),
+        leading: Icon(Icons.info_outline_rounded, color: context.brandInk),
         title: Text(
           tr(context, ru: 'Условия оплаты и зачисления', zh: '付款及入账说明'),
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'Gilroy',
             fontSize: 14,
             fontWeight: FontWeight.w800,
-            color: AppColors.textPrimary,
+            color: context.appInk,
           ),
         ),
         children: [
           Text(
             paymentQrTimingRules(context),
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Gilroy',
               fontSize: 13.5,
               height: 1.4,
               fontWeight: FontWeight.w600,
-              color: AppColors.textSecondary,
+              color: context.appSecondaryInk,
             ),
           ),
         ],

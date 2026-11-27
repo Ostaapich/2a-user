@@ -4,7 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/ui/app_colors.dart';
 import '../../../core/branding/company_branding_provider.dart';
+import '../../../core/utils/locale_text.dart';
+import '../../help/presentation/help_ui.dart';
 import '../data/shop_availability_provider.dart';
+import 'shop_procurement_ui.dart';
 
 class MarketplaceAccessGate extends ConsumerWidget {
   const MarketplaceAccessGate({
@@ -21,6 +24,64 @@ class MarketplaceAccessGate extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final availability = ref.watch(shopAvailabilityProvider);
+    if (requirePurchaseList) {
+      final value = availability.value;
+      final allowed =
+          value != null &&
+          (platformCode == null
+              ? value.platforms.any(
+                  (platform) => value.canUsePurchaseList(platform.code),
+                )
+              : value.canUsePurchaseList(platformCode!));
+      if (allowed) return child;
+      final checking = availability.isLoading && !availability.hasError;
+      return ShopPurchasePage(
+        title: tr(context, ru: 'Список выкупа', zh: '代购清单'),
+        fallback: '/shop',
+        children: [
+          HelpStateCard(
+            icon: 'procurementBlank',
+            title: checking
+                ? tr(
+                    context,
+                    ru: 'Проверяем доступность выкупа',
+                    zh: '正在检查代购权限',
+                  )
+                : tr(
+                    context,
+                    ru: 'Не удалось проверить доступность маркетплейсов',
+                    zh: '无法确认平台是否可用',
+                  ),
+            message: checking
+                ? null
+                : switch (value?.reason) {
+                    'agent_marketplaces_disabled' ||
+                    'agent_platform_disabled' => tr(
+                      context,
+                      ru: 'Ваш агент пока не подключил выкуп из каталога.',
+                      zh: '代理暂未开通目录代购。',
+                    ),
+                    'client_inactive' => tr(
+                      context,
+                      ru: 'Выкуп недоступен для неактивного аккаунта.',
+                      zh: '未激活的账户无法代购。',
+                    ),
+                    _ => tr(
+                      context,
+                      ru: 'Проверьте подключение к интернету и попробуйте ещё раз.',
+                      zh: '请检查网络连接后重试。',
+                    ),
+                  },
+            loading: checking,
+            onRetry: checking
+                ? null
+                : () => ref.invalidate(shopAvailabilityProvider),
+          ),
+          const SizedBox(height: 17),
+          const PurchaseHistoryButton(),
+        ],
+      );
+    }
     return availability.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (_, _) => _UnavailableMarketplace(
@@ -33,13 +94,7 @@ class MarketplaceAccessGate extends ConsumerWidget {
             ? null
             : value.platform(platformCode!);
         final allowed = platformCode == null
-            ? requirePurchaseList
-                  ? value.platforms.any(
-                      (platform) => value.canUsePurchaseList(platform.code),
-                    )
-                  : value.hasBrowsablePlatform
-            : requirePurchaseList
-            ? value.canUsePurchaseList(platformCode!)
+            ? value.hasBrowsablePlatform
             : value.canBrowse(platformCode!);
         if (allowed) return child;
         return _UnavailableMarketplace(
@@ -99,7 +154,7 @@ class _UnavailableMarketplace extends ConsumerWidget {
           child: Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.appSurface(Colors.white),
               borderRadius: BorderRadius.circular(24),
               border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
               boxShadow: [
@@ -145,17 +200,14 @@ class _UnavailableMarketplace extends ConsumerWidget {
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
+                    color: context.appInk,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   text,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    height: 1.4,
-                  ),
+                  style: TextStyle(color: context.appSecondaryInk, height: 1.4),
                 ),
                 const SizedBox(height: 18),
                 Wrap(

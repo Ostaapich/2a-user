@@ -1,3 +1,5 @@
+import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
+import 'package:twoalogisticcabineuser/src/features/sp_finance/data/sp_workflow_repository.dart';
 import 'package:twoalogisticcabineuser/src/core/branding/company_branding_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_keyboard_dismiss.dart';
@@ -148,6 +150,12 @@ class _TestPurchasesController extends SpV2PurchasesController {
   }
 }
 
+class _DefaultsFixture extends SpWorkflowRepository {
+  _DefaultsFixture() : super(ApiClient());
+  @override
+  Future<Map<String, dynamic>> loadDefaults() async => {'currency': 'RUB'};
+}
+
 Future<_TestPurchasesController> _pumpDirectory(
   WidgetTester tester, {
   required Size size,
@@ -162,6 +170,7 @@ Future<_TestPurchasesController> _pumpDirectory(
     ProviderScope(
       overrides: [
         companyNameProvider.overrideWithValue('Partner Cargo'),
+        spWorkflowRepositoryProvider.overrideWithValue(_DefaultsFixture()),
         spV2PurchasesControllerProvider.overrideWith(() {
           controller = _TestPurchasesController();
           return controller;
@@ -208,11 +217,14 @@ void main() {
           platform: platform,
         );
         expect(await probeCurrentFormEditors(tester), 1);
-        await tester.ensureVisible(find.byIcon(Icons.add_rounded));
-        await tester.tap(find.byIcon(Icons.add_rounded));
+        await tester.ensureVisible(find.byKey(const Key('sp-create-purchase')));
+        await tester.tap(find.byKey(const Key('sp-create-purchase')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
-        expect(await probeCurrentFormEditors(tester, minimumFields: 3), 3);
+        expect(await probeCurrentFormEditors(tester), 1);
+        expect(find.text('Дата начала'), findsOneWidget);
+        expect(find.text('Плановое окончание'), findsOneWidget);
+        expect(find.text('Валюта товаров'), findsOneWidget);
       },
     );
   }
@@ -221,7 +233,9 @@ void main() {
     await _pumpDirectory(tester, size: const Size(390, 900), embedded: true);
 
     expect(find.text('Закупки организатора'), findsNothing);
-    expect(find.byKey(const Key('sp-purchase-filter-button')), findsOneWidget);
+    expect(find.byKey(const Key('sp-purchase-filter-button')), findsNothing);
+    expect(find.text('Активные'), findsOneWidget);
+    expect(find.text('Завершённые'), findsOneWidget);
   });
 
   testWidgets(
@@ -233,10 +247,8 @@ void main() {
       );
 
       expect(find.textContaining('по дате создания'), findsNothing);
-      expect(find.text('Себестоимость'), findsWidgets);
-      expect(find.text('Сервисы Partner Cargo'), findsOneWidget);
-      expect(find.byTooltip('Самовыкуп: 1'), findsOneWidget);
-      expect(find.byTooltip('Фото и запросы фото: 5'), findsOneWidget);
+      expect(find.text('Летняя закупка'), findsOneWidget);
+      expect(find.text('Себестоимость'), findsNothing);
       expect(
         find.byKey(const Key('sp-purchase-filter-button')),
         findsOneWidget,
@@ -248,12 +260,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
 
       expect(find.byKey(const Key('sp-purchase-filter-sheet')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('sp-purchase-status')));
+      await tester.pumpAndSettle();
       expect(find.text('Сервер: выкуп'), findsWidgets);
       await tester.ensureVisible(
         find.byKey(const Key('sp-purchase-status-purchasing')),
       );
       await tester.pump();
       await tester.tap(find.byKey(const Key('sp-purchase-status-purchasing')));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(
         find.byKey(const Key('sp-purchase-filter-apply')),
       );
@@ -298,8 +313,8 @@ void main() {
     final card = find.byKey(const ValueKey('sp-purchase-card-1'));
     expect(card, findsOneWidget);
     expect(tester.getSize(card).height, lessThanOrEqualTo(310));
-    expect(find.text('Себестоимость'), findsWidgets);
-    expect(find.text('Сервисы Partner Cargo'), findsOneWidget);
+    expect(find.text('Летняя закупка'), findsOneWidget);
+    expect(find.text('Себестоимость'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -312,22 +327,24 @@ void main() {
         size: const Size(390, 1000),
         observer: observer,
       );
-      final addButton = find.byIcon(Icons.add_rounded).first;
+      final addButton = find.byKey(const Key('sp-create-purchase')).first;
       final pushesBefore = observer.pushes;
 
       await tester.tap(addButton);
       await tester.tap(addButton, warnIfMissed: false);
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('Новая СП'), findsOneWidget);
+      expect(find.byKey(const Key('sp-create-purchase-modal')), findsOneWidget);
       expect(observer.pushes, pushesBefore + 1);
 
-      Navigator.of(tester.element(find.text('Новая СП'))).pop();
+      Navigator.of(
+        tester.element(find.byKey(const Key('sp-create-purchase-modal'))),
+      ).pop();
       await tester.pump(const Duration(milliseconds: 500));
       await tester.tap(addButton);
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('Новая СП'), findsOneWidget);
+      expect(find.byKey(const Key('sp-create-purchase-modal')), findsOneWidget);
       expect(observer.pushes, pushesBefore + 2);
     },
   );

@@ -22,7 +22,7 @@ class TermsAcceptanceDialog extends ConsumerWidget {
         child: Container(
           constraints: const BoxConstraints(maxWidth: 500),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.appSurface(Colors.white),
             borderRadius: BorderRadius.circular(24),
             boxShadow: [
               BoxShadow(
@@ -58,7 +58,9 @@ class TermsAcceptanceDialog extends ConsumerWidget {
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
+                          color: context
+                              .appSurface(Colors.white)
+                              .withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: const Icon(
@@ -162,11 +164,8 @@ class TermsAcceptanceDialog extends ConsumerWidget {
                           icon: const Icon(Icons.article_outlined, size: 20),
                           label: const Text('Ознакомиться с правилами'),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: context.brandPrimary,
-                            side: BorderSide(
-                              color: context.brandPrimary,
-                              width: 2,
-                            ),
+                            foregroundColor: context.brandInk,
+                            side: BorderSide(color: context.brandInk, width: 2),
                             padding: const EdgeInsets.symmetric(
                               horizontal: 24,
                               vertical: 16,

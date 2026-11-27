@@ -1,0 +1,5 @@
+<svg viewBox="0 0 17 17" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="17.000000" height="17.000000" fill="none" customFrame="#000000">
+	<rect id="chat" width="17.000000" height="17.000000" x="0.000000" y="0.000000" />
+	<path id="chat" d="M13.6008 3.73999C14.1674 3.73999 14.4508 4.02332 14.4508 4.58999L14.4508 10.795C14.4508 11.3617 14.1674 11.645 13.6008 11.645L6.80078 11.645L3.40078 14.195L3.40078 11.645C2.83411 11.645 2.55078 11.3617 2.55078 10.795L2.55078 4.58999C2.55078 4.02332 2.83411 3.73999 3.40078 3.73999L13.6008 3.73999Z" fill-rule="nonzero" stroke="rgb(41,40,34)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.402500" />
+	<path id="chat" d="M5.10156 6.79999L11.9016 6.79999M5.10156 9.09499L9.35156 9.09499" stroke="rgb(41,40,34)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.402500" />
+</svg>

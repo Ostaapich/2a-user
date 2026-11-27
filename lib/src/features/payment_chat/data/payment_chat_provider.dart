@@ -88,6 +88,7 @@ class PaymentChatRepository {
     String contentType = 'text',
     Map<String, dynamic>? metadata,
     List<int>? attachmentIds,
+    int? replyToMessageId,
   }) async {
     try {
       final response = await _apiClient.post(
@@ -96,6 +97,7 @@ class PaymentChatRepository {
           'content': content,
           'contentType': contentType,
           if (metadata != null) 'metadata': metadata,
+          if (replyToMessageId != null) 'replyToMessageId': replyToMessageId,
           if (attachmentIds != null && attachmentIds.isNotEmpty)
             'attachmentIds': attachmentIds,
         },
@@ -110,6 +112,20 @@ class PaymentChatRepository {
       debugPrint('Error sending payment message: $e');
       rethrow;
     }
+  }
+
+  Future<ChatMessage> editMessage(ChatMessage message, String content) async {
+    final response = await _apiClient.patch<Map<String, dynamic>>(
+      '/client/payment-chat/${message.id}',
+      data: {'content': content, 'previousContent': message.content},
+    );
+    return ChatMessage.fromJson(
+      response.data!['message'] as Map<String, dynamic>,
+    );
+  }
+
+  Future<void> deleteMessage(int messageId) async {
+    await _apiClient.delete<void>('/client/payment-chat/$messageId');
   }
 
   /// Загрузить файл в чат (изображение или PDF)
@@ -269,32 +285,24 @@ class PaymentChatRepository {
     return null;
   }
 
-  /// Получить новые сообщения после указанного ID (для polling)
   Future<List<ChatMessage>> getNewMessages(
     int conversationId,
     int afterMessageId,
   ) async {
-    try {
-      final response = await _apiClient.get(
-        '/client/payment-chat',
-        queryParameters: {'afterMessageId': afterMessageId.toString()},
-      );
-
-      if (response.statusCode == 200 && response.data != null) {
-        final data = response.data as Map<String, dynamic>;
-
-        final messagesJson = data['messages'] as List<dynamic>? ?? [];
-
-        return messagesJson
-            .map((m) => ChatMessage.fromJson(m as Map<String, dynamic>))
-            .where((m) => m.id > afterMessageId)
-            .toList();
-      }
-      return [];
-    } on DioException catch (e) {
-      debugPrint('Error polling payment messages: $e');
-      return [];
+    final response = await _apiClient.get<Map<String, dynamic>>(
+      '/client/payment-chat',
+      queryParameters: {'afterMessageId': afterMessageId},
+    );
+    final data = response.data;
+    if (data?['conversation'] is! Map ||
+        (data!['conversation'] as Map)['id'] != conversationId) {
+      throw StateError('Payment conversation changed');
     }
+    final rows = data['messages'] as List<dynamic>;
+    return rows
+        .map((row) => ChatMessage.fromJson(row as Map<String, dynamic>))
+        .where((message) => message.id > afterMessageId)
+        .toList();
   }
 }
 
@@ -374,6 +382,7 @@ class PaymentChatController extends Notifier<PaymentChatState> {
   StreamSubscription<Map<String, dynamic>>? _messageSubscription;
   StreamSubscription<Map<String, dynamic>>? _messageEditedSubscription;
   StreamSubscription<Map<String, dynamic>>? _messageDeletedSubscription;
+  StreamSubscription<Map<String, dynamic>>? _messagesReadSubscription;
   Timer? _fallbackPollingTimer;
 
   bool _isDisposed = false;
@@ -399,6 +408,7 @@ class PaymentChatController extends Notifier<PaymentChatState> {
       _messageSubscription?.cancel();
       _messageEditedSubscription?.cancel();
       _messageDeletedSubscription?.cancel();
+      _messagesReadSubscription?.cancel();
       _fallbackPollingTimer?.cancel();
       final conversationId = _conversationIdForCleanup;
       if (conversationId != null) {
@@ -423,6 +433,7 @@ class PaymentChatController extends Notifier<PaymentChatState> {
           }
           if (status == SocketConnectionStatus.connected) {
             _fallbackPollingTimer?.cancel();
+            unawaited(refreshVisibleHistory());
           } else if (status == SocketConnectionStatus.disconnected) {
             _startFallbackPolling();
           }
@@ -476,7 +487,13 @@ class PaymentChatController extends Notifier<PaymentChatState> {
         if (state.conversation != null &&
             editedMessage.conversationId == state.conversation!.id) {
           final updatedMessages = state.messages.map((m) {
-            return m.id == editedMessage.id ? editedMessage : m;
+            if (m.id != editedMessage.id ||
+                m.updatedAt.isAfter(editedMessage.updatedAt)) {
+              return m;
+            }
+            return m.isRead && !editedMessage.isRead
+                ? editedMessage.copyWith(isRead: true, readAt: m.readAt)
+                : editedMessage;
           }).toList();
           state = state.copyWith(messages: updatedMessages);
         }
@@ -503,6 +520,25 @@ class PaymentChatController extends Notifier<PaymentChatState> {
       } catch (e) {
         debugPrint('[WebSocket] Error parsing deleted payment message: $e');
       }
+    });
+
+    _messagesReadSubscription?.cancel();
+    _messagesReadSubscription = _wsService.messagesRead.listen((data) {
+      if (!_isRealtimeActive ||
+          state.conversation == null ||
+          data['conversationId'] != state.conversation!.id ||
+          data['readBy'] != 'support') {
+        return;
+      }
+      state = state.copyWith(
+        messages: [
+          for (final message in state.messages)
+            if (message.isFromClient && !message.isRead)
+              message.copyWith(isRead: true)
+            else
+              message,
+        ],
+      );
     });
   }
 
@@ -614,6 +650,7 @@ class PaymentChatController extends Notifier<PaymentChatState> {
     String content, {
     Map<String, dynamic>? metadata,
     List<int>? attachmentIds,
+    int? replyToMessageId,
   }) async {
     if (!ref.mounted || state.isSending) return false;
     if (content.trim().isEmpty &&
@@ -636,6 +673,7 @@ class PaymentChatController extends Notifier<PaymentChatState> {
         content.trim(),
         metadata: metadata,
         attachmentIds: attachmentIds,
+        replyToMessageId: replyToMessageId,
       );
       if (!ref.mounted) return false;
       final newMessages = state.messages.any((m) => m.id == message.id)
@@ -676,6 +714,43 @@ class PaymentChatController extends Notifier<PaymentChatState> {
       );
       return false;
     }
+  }
+
+  Future<bool> editMessage(ChatMessage message, String content) async {
+    if (!ref.mounted || state.conversation?.id != message.conversationId) {
+      return false;
+    }
+    final generation = _generation;
+    final updated = await _repository.editMessage(message, content);
+    if (!ref.mounted || generation != _generation) return false;
+    state = state.copyWith(
+      messages: [
+        for (final current in state.messages)
+          if (current.id != updated.id ||
+              current.updatedAt.isAfter(updated.updatedAt))
+            current
+          else if (current.isRead && !updated.isRead)
+            updated.copyWith(isRead: true, readAt: current.readAt)
+          else
+            updated,
+      ],
+    );
+    return true;
+  }
+
+  Future<bool> deleteMessage(ChatMessage message) async {
+    if (!ref.mounted || state.conversation?.id != message.conversationId) {
+      return false;
+    }
+    final generation = _generation;
+    await _repository.deleteMessage(message.id);
+    if (!ref.mounted || generation != _generation) return false;
+    state = state.copyWith(
+      messages: state.messages
+          .where((current) => current.id != message.id)
+          .toList(),
+    );
+    return true;
   }
 
   /// Загрузить файл на сервер
@@ -897,6 +972,60 @@ class PaymentChatController extends Notifier<PaymentChatState> {
       debugPrint('Error polling payment messages: $e');
     } finally {
       _pollInFlight = false;
+    }
+  }
+
+  Future<void> refreshVisibleHistory() async {
+    if (!ref.mounted || !_isRealtimeActive || state.conversation == null) {
+      return;
+    }
+    final conversationId = state.conversation!.id;
+    final snapshot = {
+      for (final message in state.messages) message.id: message,
+    };
+    if (snapshot.isEmpty) {
+      await pollNewMessages();
+      return;
+    }
+    final oldest = snapshot.keys.reduce((a, b) => a < b ? a : b);
+    final generation = _generation;
+    try {
+      final messages = await _repository.getNewMessages(
+        conversationId,
+        oldest - 1,
+      );
+      if (!ref.mounted || generation != _generation) return;
+      final current = {
+        for (final message in state.messages) message.id: message,
+      };
+      final fetchedIds = messages.map((message) => message.id).toSet();
+      final merged = [
+        for (final message in messages)
+          if (!snapshot.containsKey(message.id) ||
+              current.containsKey(message.id))
+            switch (current[message.id]) {
+              final existing?
+                  when existing.updatedAt.isAfter(message.updatedAt) =>
+                existing,
+              final existing? when existing.isRead && !message.isRead =>
+                message.copyWith(isRead: true),
+              _ => message,
+            },
+        for (final message in current.values)
+          if (!snapshot.containsKey(message.id) &&
+              !fetchedIds.contains(message.id))
+            message,
+      ]..sort((a, b) => a.id.compareTo(b.id));
+      state = state.copyWith(
+        messages: merged,
+        lastMessageId:
+            merged.lastOrNull != null &&
+                merged.last.id > (state.lastMessageId ?? 0)
+            ? merged.last.id
+            : state.lastMessageId,
+      );
+    } catch (_) {
+      // Keep the last complete set while connections or sessions recover.
     }
   }
 

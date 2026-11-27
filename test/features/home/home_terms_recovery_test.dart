@@ -90,7 +90,7 @@ void main() {
           .setIndex(ShellBranchIndex.home);
       await tester.pumpAndSettle();
       expect(find.text('User form'), findsOneWidget);
-      expect(find.text('Соглашаюсь'), findsNothing);
+      expect(find.text('Принять правила'), findsNothing);
       expect(calls, 1);
       await tester.tap(find.text('Close form'));
       await tester.pumpAndSettle();
@@ -98,11 +98,11 @@ void main() {
       await tester.tap(find.text('Повторить проверку правил'));
       await tester.pumpAndSettle();
       expect(calls, 2);
-      expect(find.text('Соглашаюсь'), findsOneWidget);
-      await tester.ensureVisible(find.text('Соглашаюсь'));
-      await tester.tap(find.text('Соглашаюсь'));
+      expect(find.text('Принять правила'), findsOneWidget);
+      await tester.ensureVisible(find.text('Принять правила'));
+      await tester.tap(find.text('Принять правила'));
       await tester.pumpAndSettle();
-      expect(find.text('Соглашаюсь'), findsNothing);
+      expect(find.text('Принять правила'), findsNothing);
       container
           .read(activeShellBranchIndexProvider.notifier)
           .setIndex(ShellBranchIndex.tracks);
@@ -110,7 +110,7 @@ void main() {
           .read(activeShellBranchIndexProvider.notifier)
           .setIndex(ShellBranchIndex.home);
       await tester.pumpAndSettle();
-      expect(find.text('Соглашаюсь'), findsNothing);
+      expect(find.text('Принять правила'), findsNothing);
       expect(calls, 3);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

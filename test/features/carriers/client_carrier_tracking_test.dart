@@ -145,31 +145,7 @@ const previewKey = ValueKey('carrier-preview');
 Widget panel({
   ClientCarrierTarget target = assembly,
   List<Box> localBoxes = boxes,
-}) => ClientCarrierTrackingPanel(
-  target: target,
-  boxes: localBoxes,
-  sectionBuilder: (context, child) => Container(
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: const Color(0xFFF8FAFC),
-      borderRadius: BorderRadius.circular(18),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'Движение груза',
-          style: TextStyle(
-            fontFamily: 'Gilroy',
-            fontSize: 15,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        child,
-      ],
-    ),
-  ),
-);
+}) => ClientCarrierTrackingPanel(target: target, boxes: localBoxes);
 
 Future<ProviderContainer> pump(
   WidgetTester t,
@@ -258,6 +234,11 @@ void main() {
       expect(api.requests, [
         {'assemblyId': 5494},
       ]);
+      expect(find.text('Прибыло 1 из 4 мест'), findsOneWidget);
+      expect(find.text('AA-84-DY-10-14-2'), findsNothing);
+      await t.tap(find.text('Движение груза'));
+      await t.pumpAndSettle();
+      expect(find.text('Данные перевозчика'), findsOneWidget);
       expect(find.text('AA-84-DY-10-14-2'), findsOneWidget);
       expect(find.text('Коробки № 1, 2'), findsOneWidget);
       expect(find.text('Коробки № 3'), findsOneWidget);
@@ -295,7 +276,7 @@ void main() {
     'invoice query scopes tracking to exact invoice and retry reads server snapshot',
     (t) async {
       final api = _Api()..fail = true;
-      await pump(t, api, target: invoice);
+      await pump(t, api, target: invoice, width: 440);
       await t.pumpAndSettle();
       expect(api.requests.single, {'invoiceId': 5851});
       expect(find.text('Повторить'), findsOneWidget);
@@ -303,7 +284,16 @@ void main() {
       await t.tap(find.text('Повторить'));
       await t.pumpAndSettle();
       expect(api.requests.length, 2);
+      final summary = find.byKey(const ValueKey('invoice.carrier.1'));
+      expect(t.getSize(summary), const Size(408, 73));
+      expect(find.byTooltip('Обновить статусы'), findsNothing);
+      expect(find.text('Передано на таможню'), findsOneWidget);
+      await t.tap(summary);
+      await t.pumpAndSettle();
+      expect(find.text('Данные перевозчика'), findsOneWidget);
       expect(find.text('Коробки № 1, 2'), findsOneWidget);
+      expect(find.text('24.10.2026 14:30'), findsOneWidget);
+      expect(api.requests, hasLength(2));
     },
   );
 
@@ -324,6 +314,8 @@ void main() {
       };
     await pump(t, api);
     await t.pumpAndSettle();
+    await t.tap(find.text('Движение груза'));
+    await t.pumpAndSettle();
     expect(find.text('Ожидается загрузка истории'), findsOneWidget);
     await t.tap(find.text('AA-84-DY-10-14-2'));
     await t.pumpAndSettle();
@@ -335,6 +327,8 @@ void main() {
     t,
   ) async {
     await pump(t, _Api(), localBoxes: boxes.take(3).toList());
+    await t.pumpAndSettle();
+    await t.tap(find.text('Движение груза'));
     await t.pumpAndSettle();
     expect(find.text('Коробки № 1, 2'), findsOneWidget);
     expect(find.text('Коробки № 3'), findsOneWidget);
@@ -361,7 +355,7 @@ void main() {
     t,
   ) async {
     final api = _Api();
-    final container = await pump(t, api);
+    final container = await pump(t, api, target: invoice);
     await t.pumpAndSettle();
     expect(find.text('AA-84-DY-10-14-2'), findsOneWidget);
     final next = Completer<Map<String, dynamic>>();
@@ -379,6 +373,8 @@ void main() {
       t,
     ) async {
       await pump(t, _Api(), locale: locale, width: 320, textScale: 1.4);
+      await t.pumpAndSettle();
+      await t.tap(find.text(locale == 'ru' ? 'Движение груза' : '货物运输动态'));
       await t.pumpAndSettle();
       await t.tap(find.text('AA-84-DY-10-14-2'));
       await t.pumpAndSettle();

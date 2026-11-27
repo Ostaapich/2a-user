@@ -176,7 +176,7 @@ class SpPurchaseLifecycleSummary extends StatelessWidget {
                 height: 2,
                 color: index < currentStage.index
                     ? context.brandPrimary.withValues(alpha: 0.38)
-                    : const Color(0xFFE1E5ED),
+                    : context.appBorder(const Color(0xFFE1E5ED)),
               ),
           ],
         ],
@@ -225,7 +225,7 @@ class _LifecycleSummaryStage extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: active ? AppColors.textPrimary : const Color(0xFFADB4C0),
+            color: active ? context.appInk : const Color(0xFFADB4C0),
             fontFamily: 'Gilroy',
             fontSize: 9.5,
             fontWeight: FontWeight.w800,
@@ -236,7 +236,7 @@ class _LifecycleSummaryStage extends StatelessWidget {
           date == null ? '—' : DateFormat('dd.MM.yy').format(date!),
           maxLines: 1,
           style: TextStyle(
-            color: active ? AppColors.textSecondary : const Color(0xFFB8BEC8),
+            color: active ? context.appSecondaryInk : const Color(0xFFB8BEC8),
             fontFamily: 'Gilroy',
             fontSize: 9,
             fontWeight: FontWeight.w700,
@@ -262,7 +262,10 @@ class SpPurchaseStatusDatesEditor extends StatelessWidget {
     return Container(
       key: const Key('sp-purchase-status-dates'),
       padding: const EdgeInsets.all(14),
-      decoration: SpFinanceUi.cardDecoration(color: const Color(0xFFFBFCFE)),
+      decoration: SpFinanceUi.cardDecoration(
+        context,
+        color: const Color(0xFFFBFCFE),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -277,19 +280,19 @@ class SpPurchaseStatusDatesEditor extends StatelessWidget {
                 ),
                 child: Icon(
                   Icons.route_rounded,
-                  color: context.brandPrimary,
+                  color: context.brandInk,
                   size: 19,
                 ),
               ),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'Статус и даты',
                       style: TextStyle(
-                        color: AppColors.textPrimary,
+                        color: context.appInk,
                         fontFamily: 'Gilroy',
                         fontSize: 17,
                         fontWeight: FontWeight.w900,
@@ -299,7 +302,7 @@ class SpPurchaseStatusDatesEditor extends StatelessWidget {
                     Text(
                       'Можно сразу создать СП на нужном этапе',
                       style: TextStyle(
-                        color: AppColors.textSecondary,
+                        color: context.appSecondaryInk,
                         fontFamily: 'Gilroy',
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -353,10 +356,10 @@ class SpPurchaseStatusDatesEditor extends StatelessWidget {
                   icon: const Icon(Icons.arrow_back_rounded, size: 18),
                   label: const Text('Назад'),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: context.brandPrimary,
+                    foregroundColor: context.brandInk,
                     minimumSize: const Size.fromHeight(46),
                     side: BorderSide(
-                      color: context.brandPrimary.withValues(alpha: 0.22),
+                      color: context.brandInk.withValues(alpha: 0.22),
                     ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
@@ -386,7 +389,7 @@ class SpPurchaseStatusDatesEditor extends StatelessWidget {
                     backgroundColor: context.brandPrimary,
                     foregroundColor: Colors.white,
                     disabledBackgroundColor: const Color(0xFFE8EBF0),
-                    disabledForegroundColor: AppColors.textSecondary,
+                    disabledForegroundColor: context.appSecondaryInk,
                     minimumSize: const Size.fromHeight(46),
                     elevation: 0,
                     shape: RoundedRectangleBorder(
@@ -547,9 +550,7 @@ class _TimelineRow extends StatelessWidget {
                   Text(
                     title,
                     style: TextStyle(
-                      color: enabled
-                          ? AppColors.textPrimary
-                          : const Color(0xFFADB4C0),
+                      color: enabled ? context.appInk : const Color(0xFFADB4C0),
                       fontFamily: 'Gilroy',
                       fontSize: 14,
                       fontWeight: isCurrent ? FontWeight.w900 : FontWeight.w700,
@@ -573,7 +574,7 @@ class _TimelineRow extends StatelessWidget {
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: enabled
-                                ? const Color(0xFFE1E5ED)
+                                ? context.appBorder(const Color(0xFFE1E5ED))
                                 : const Color(0xFFE8EBF0),
                           ),
                         ),
@@ -591,8 +592,8 @@ class _TimelineRow extends StatelessWidget {
                                 children: [
                                   Text(
                                     dateLabel,
-                                    style: const TextStyle(
-                                      color: AppColors.textSecondary,
+                                    style: TextStyle(
+                                      color: context.appSecondaryInk,
                                       fontFamily: 'Gilroy',
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w700,
@@ -607,7 +608,7 @@ class _TimelineRow extends StatelessWidget {
                                           ).format(date!),
                                     style: TextStyle(
                                       color: enabled
-                                          ? AppColors.textPrimary
+                                          ? context.appInk
                                           : const Color(0xFFADB4C0),
                                       fontFamily: 'Gilroy',
                                       fontSize: 14,

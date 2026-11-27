@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/ui/agent_palette.dart';
+import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/tutorial_card.dart';
 import '../data/payments_provider.dart';
 import '../domain/payment_model.dart';
@@ -156,13 +158,18 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     }
 
     if (_paymentResult != null) {
+      final palette = AgentPalette.of(context);
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.payment, size: 64, color: Colors.orange),
+              Icon(
+                Icons.payment,
+                size: 64,
+                color: palette == null ? Colors.orange : context.brandInk,
+              ),
               const SizedBox(height: 24),
               Text(
                 'Сумма: ${widget.amount.toStringAsFixed(2)} ₽',
@@ -174,7 +181,10 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
               const SizedBox(height: 8),
               Text(
                 'Заказ: ${_paymentResult!.orderId}',
-                style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+                style: TextStyle(
+                  fontSize: 14,
+                  color: context.appForeground(Colors.grey.shade600),
+                ),
               ),
               const SizedBox(height: 32),
               const Text(
@@ -191,8 +201,8 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                   label: const Text('Перейти к оплате'),
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
-                    backgroundColor: Colors.orange,
-                    foregroundColor: Colors.white,
+                    backgroundColor: palette?.primary ?? Colors.orange,
+                    foregroundColor: context.onBrandPrimary,
                   ),
                 ),
               ),
@@ -205,7 +215,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.grey[100],
+                  color: context.appInset(Colors.grey.shade100),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Column(
@@ -267,8 +277,8 @@ Future<bool?> showPaymentConfirmationDialog(
         ElevatedButton(
           onPressed: () => Navigator.of(context).pop(true),
           style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.orange,
-            foregroundColor: Colors.white,
+            backgroundColor: AgentPalette.of(context)?.primary ?? Colors.orange,
+            foregroundColor: context.onBrandPrimary,
           ),
           child: const Text('Оплатить'),
         ),

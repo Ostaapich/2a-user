@@ -6,7 +6,7 @@ void main() {
   for (final width in [390.0, 1200.0]) {
     for (final safe in [true, false]) {
       testWidgets(
-        'route consumes only its owned safe inset width=$width safe=$safe',
+        'route exposes system padding with keyboard closed width=$width safe=$safe',
         (tester) async {
           tester.view.physicalSize = Size(width, 900);
           tester.view.devicePixelRatio = 1;
@@ -36,13 +36,8 @@ void main() {
           );
           await tester.tap(find.text('open'));
           await tester.pumpAndSettle();
-          final expected = width < 840 && safe ? 0.0 : 34.0;
-          expect(
-            childMedia!.padding.bottom,
-            expected,
-            reason: 'inner form must not repeat route-owned system padding',
-          );
-          expect(childMedia!.viewPadding.bottom, expected);
+          expect(childMedia!.padding.bottom, 34.0);
+          expect(childMedia!.viewPadding.bottom, 34.0);
           tester.view.viewInsets = const FakeViewPadding(bottom: 320);
           tester.view.padding = const FakeViewPadding();
           await tester.pumpAndSettle();

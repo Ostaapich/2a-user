@@ -1,7 +1,7 @@
 package com.twoalogistic.user
 
 import android.app.Activity
-import android.app.AlertDialog
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
@@ -22,7 +22,7 @@ internal class ScreenTranslationPlugin :
     private var binding: ActivityPluginBinding? = null
     private lateinit var channel: MethodChannel
     private var pending: Launch? = null
-    private var dialog: AlertDialog? = null
+    private var dialog: Dialog? = null
 
     private data class Launch(
         val config: ScreenTranslationConfig,
@@ -80,44 +80,40 @@ internal class ScreenTranslationPlugin :
                     result.success(false)
                     return
                 }
-                val config = try {
+                val (config, dark) = try {
+                    val appearance = call.argument<Map<String, Any>>("appearance").orEmpty()
                     val endpoint = URL(requireNotNull(call.argument<String>("endpoint")))
                     require(endpoint.protocol == "https" && endpoint.host.isNotBlank())
                     require(endpoint.userInfo == null && endpoint.query == null && endpoint.ref == null)
                     require(endpoint.path.endsWith("/screen-translate/v1"))
                     val token = requireNotNull(call.argument<String>("accessToken"))
                     require(token.isNotBlank() && token.none { it == '\r' || it == '\n' })
-                    val appearance = call.argument<Map<String, Any>>("appearance").orEmpty()
                     ScreenTranslationConfig(
                         endpoint = endpoint,
                         token = token,
-                        accent = (appearance["primary"] as? Number)?.toInt() ?: 0xFFFF6537.toInt(),
+                        accent = (appearance["primary"] as? Number)?.toInt() ?: 0xFFFF6B35.toInt(),
                         chineseUi = appearance["language"] == "zh",
-                    )
+                    ) to (appearance["dark"] == true)
                 } catch (_: Exception) {
                     result.error("INVALID_SESSION", null, null)
                     return
                 }
-                if (ScreenTranslationService.isRunning) {
-                    val words = ScreenTranslationWords(config.chineseUi)
-                    dialog?.dismiss()
-                    dialog = AlertDialog.Builder(activity)
-                        .setMessage(words.running)
-                        .setNegativeButton(words.cancel, null)
-                        .setPositiveButton(words.stop) { _, _ -> ScreenTranslationService.stop(activity) }
-                        .show()
+                val running = ScreenTranslationService.isRunning
+                if (!running) pending = Launch(config, result)
+                dialog = ScreenTranslationDialog(
+                    activity, ScreenTranslationWords(config.chineseUi),
+                    config.accent, dark = dark,
+                ).show(
+                    running = running,
+                    onAction = {
+                        dialog = null
+                        if (running) ScreenTranslationService.stop(activity) else requestPermission(activity)
+                    },
+                    onCancel = ::cancel,
+                )
+                if (running) {
                     result.success(true)
-                    return
                 }
-                pending = Launch(config, result)
-                val words = ScreenTranslationWords(config.chineseUi)
-                dialog = AlertDialog.Builder(activity)
-                    .setTitle(words.title)
-                    .setMessage(words.disclosure)
-                    .setNegativeButton(words.cancel) { _, _ -> cancel() }
-                    .setPositiveButton(words.start) { _, _ -> requestPermission(activity) }
-                    .setOnCancelListener { cancel() }
-                    .show()
             }
             else -> result.notImplemented()
         }

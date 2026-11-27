@@ -4,13 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/network/api_config.dart';
-import '../../../../core/ui/app_colors.dart';
+import '../../../../core/ui/cargo_design.dart';
 import '../../../../core/ui/unsaved_changes_guard.dart';
-import '../../../../core/ui/app_input_decoration.dart';
 import '../../../../core/utils/locale_text.dart';
 import '../../data/purchase_blank_model.dart';
 import '../../data/blank_item_save_session.dart';
-import '../purchase_blank_ui.dart';
+import '../../../profile/presentation/cargo_profile_ui.dart';
+import '../procurement_ui.dart';
 
 typedef BlankItemPhotoPicker = Future<List<XFile>> Function();
 
@@ -33,6 +33,7 @@ class BlankItemForm extends StatefulWidget {
 
   final VoidCallback? onCancel;
   final BlankItemPhotoPicker? photoPicker;
+  final bool inSheet;
 
   const BlankItemForm({
     super.key,
@@ -40,6 +41,7 @@ class BlankItemForm extends StatefulWidget {
     required this.onSave,
     this.onCancel,
     this.photoPicker,
+    this.inSheet = false,
   });
 
   @override
@@ -188,434 +190,203 @@ class _BlankItemFormState extends State<BlankItemForm> {
 
   @override
   Widget build(BuildContext context) {
-    final isEditing = widget.existingItem != null;
+    final design = CargoDesign(context);
+    final editing = widget.existingItem != null;
+    final title = editing
+        ? tr(context, ru: 'Редактировать товар', zh: '编辑商品')
+        : tr(context, ru: 'Добавить товар', zh: '添加商品');
+    final submitLabel = _isSaving
+        ? tr(context, ru: 'Сохраняем…', zh: '正在保存…')
+        : editing
+        ? tr(context, ru: 'Сохранить изменения', zh: '保存更改')
+        : title;
+    final enabled = !_isSaving && !_isPickingPhotos;
+    final fields = Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ProcurementField(
+            controller: _nameCtrl,
+            label: tr(context, ru: 'Название товара', zh: '商品名称 *'),
+            hint: tr(
+              context,
+              ru: 'Например: Кроссовки Nike Air Max 90',
+              zh: '例如：Nike Air Max 90运动鞋',
+            ),
+            validator: (v) => (v == null || v.trim().isEmpty)
+                ? tr(context, ru: 'Обязательное поле', zh: '必填项')
+                : null,
+          ),
+          const SizedBox(height: 12),
 
-    return UnsavedFormGuard(
-      controllers: _controllers,
-      extraState: '${_pickedPhotos.length}',
-      isBusy: _isSaving || _isPickingPhotos,
-      child: Container(
-        decoration: PurchaseBlankUi.cardDecoration(),
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          // ── Ссылка на товар ────────────
+          ProcurementField(
+            controller: _urlCtrl,
+            label: tr(context, ru: 'Ссылка на товар', zh: '商品链接 *'),
+            hint: 'https://...',
+            keyboardType: TextInputType.url,
+            validator: (v) => (v == null || v.trim().isEmpty)
+                ? tr(context, ru: 'Обязательное поле', zh: '必填项')
+                : null,
+          ),
+          const SizedBox(height: 12),
+
+          // ── Характеристики ─────────────
+          ProcurementField(
+            controller: _charCtrl,
+            label: tr(context, ru: 'Характеристики', zh: '规格'),
+            hint: tr(context, ru: 'Размер, цвет, модель...', zh: '尺寸、颜色、型号……'),
+            maxLines: 3,
+          ),
+          const SizedBox(height: 12),
+
+          // ── Количество + Цена ──────────
+          Row(
             children: [
-              // ── Заголовок ──────────────────
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: context.brandPrimary.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Icon(
-                      isEditing ? Icons.edit_rounded : Icons.add_rounded,
-                      color: context.brandPrimary,
-                      size: 23,
-                    ),
+              Expanded(
+                child: ProcurementField(
+                  controller: _qtyCtrl,
+                  label: tr(context, ru: 'Количество', zh: '数量'),
+                  hint: '1',
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  validator: (v) {
+                    final n = int.tryParse(v ?? '');
+                    return (n == null || n < 1)
+                        ? tr(context, ru: 'Мин. 1', zh: '至少1件')
+                        : null;
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ProcurementField(
+                  controller: _priceCtrl,
+                  label: tr(context, ru: 'Цена за шт., ¥', zh: '单价（¥）'),
+                  hint: '0.00',
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          isEditing
-                              ? tr(
-                                  context,
-                                  ru: 'Редактирование товара',
-                                  zh: '编辑商品',
-                                )
-                              : tr(context, ru: 'Новый товар', zh: '新商品'),
-                          style: PurchaseBlankUi.sectionTitleStyle,
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          tr(
-                            context,
-                            ru: 'Добавьте ссылку, параметры, цену и фото товара',
-                            zh: '填写商品链接、参数、价格和图片',
-                          ),
-                          style: TextStyle(
-                            color: AppColors.textSecondary,
-                            fontFamily: 'Gilroy',
-                            fontSize: 12,
-                            height: 1.18,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (widget.onCancel != null) ...[
-                    const SizedBox(width: 8),
-                    Material(
-                      color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(14),
-                      child: InkWell(
-                        onTap: _isSaving ? null : _cancel,
-                        borderRadius: BorderRadius.circular(14),
-                        child: const SizedBox(
-                          width: 38,
-                          height: 38,
-                          child: Icon(
-                            Icons.close_rounded,
-                            size: 20,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(
+                      RegExp(r'^\d+[.,]?\d{0,2}'),
                     ),
                   ],
-                ],
-              ),
-              const SizedBox(height: 16),
-
-              // ── Название товара ────────────
-              _FormField(
-                controller: _nameCtrl,
-                label: tr(context, ru: 'Название товара *', zh: '商品名称 *'),
-                hint: tr(
-                  context,
-                  ru: 'Например: Кроссовки Nike Air Max 90',
-                  zh: '例如：Nike Air Max 90运动鞋',
-                ),
-                validator: (v) => (v == null || v.trim().isEmpty)
-                    ? tr(context, ru: 'Обязательное поле', zh: '必填项')
-                    : null,
-              ),
-              const SizedBox(height: 12),
-
-              // ── Ссылка на товар ────────────
-              _FormField(
-                controller: _urlCtrl,
-                label: tr(context, ru: 'Ссылка на товар *', zh: '商品链接 *'),
-                hint: 'https://...',
-                keyboardType: TextInputType.url,
-                validator: (v) => (v == null || v.trim().isEmpty)
-                    ? tr(context, ru: 'Обязательное поле', zh: '必填项')
-                    : null,
-              ),
-              const SizedBox(height: 12),
-
-              // ── Характеристики ─────────────
-              _FormField(
-                controller: _charCtrl,
-                label: tr(context, ru: 'Характеристики', zh: '规格'),
-                hint: tr(
-                  context,
-                  ru: 'Размер, цвет, модель...',
-                  zh: '尺寸、颜色、型号……',
-                ),
-                maxLines: 3,
-              ),
-              const SizedBox(height: 12),
-
-              // ── Количество + Цена ──────────
-              Row(
-                children: [
-                  Expanded(
-                    flex: 2,
-                    child: _FormField(
-                      controller: _qtyCtrl,
-                      label: tr(context, ru: 'Кол-во', zh: '数量'),
-                      hint: '1',
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      validator: (v) {
-                        final n = int.tryParse(v ?? '');
-                        return (n == null || n < 1)
-                            ? tr(context, ru: 'Мин. 1', zh: '至少1件')
-                            : null;
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 3,
-                    child: _FormField(
-                      controller: _priceCtrl,
-                      label: tr(context, ru: 'Цена за шт. (¥)', zh: '单价（¥）'),
-                      hint: '0.00',
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(
-                          RegExp(r'^\d+[.,]?\d{0,2}'),
-                        ),
-                      ],
-                      validator: (v) {
-                        final n = double.tryParse(
-                          (v ?? '').replaceAll(',', '.'),
-                        );
-                        return (n == null || n <= 0)
-                            ? tr(context, ru: 'Укажите цену', zh: '请输入价格')
-                            : null;
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-
-              // ── Фото ──────────────────────
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: Colors.black.withValues(alpha: 0.025),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr(context, ru: 'Фото товара', zh: '商品图片'),
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontFamily: 'Gilroy',
-                        fontSize: 13,
-                        height: 16 / 13,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      tr(
-                        context,
-                        ru: 'Можно добавить несколько снимков, чтобы сотруднику было проще выкупить товар.',
-                        zh: '可以添加多张图片，方便工作人员采购商品。',
-                      ),
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontFamily: 'Gilroy',
-                        fontSize: 11.5,
-                        height: 1.22,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        // Существующие фото (если редактирование)
-                        if (widget.existingItem != null)
-                          ...widget.existingItem!.photoUrls.map(
-                            (url) => _PhotoThumb(imageUrl: url),
-                          ),
-                        // Новые фото
-                        ..._pickedPhotos.asMap().entries.map(
-                          (e) => _PhotoThumb(
-                            bytes: e.value.bytes,
-                            onRemove: () => _removePhoto(e.key),
-                          ),
-                        ),
-                        // Кнопка добавления
-                        Material(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          child: InkWell(
-                            key: const Key('blank_item_add_photos'),
-                            onTap: _isPickingPhotos ? null : _pickPhotos,
-                            borderRadius: BorderRadius.circular(16),
-                            child: Container(
-                              width: 76,
-                              height: 76,
-                              decoration: BoxDecoration(
-                                border: Border.all(
-                                  color: context.brandPrimary.withValues(
-                                    alpha: 0.18,
-                                  ),
-                                  width: 1.2,
-                                ),
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: Icon(
-                                Icons.add_a_photo_rounded,
-                                color: context.brandPrimary,
-                                size: 24,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-
-              if (_saveError != null) ...[
-                Text(_saveError!, style: const TextStyle(color: Colors.red)),
-                const SizedBox(height: 12),
-              ],
-              // ── Кнопка сохранения ─────────
-              SizedBox(
-                height: 52,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: _isSaving ? null : context.brandGradient,
-                    color: _isSaving
-                        ? context.brandPrimary.withValues(alpha: 0.55)
-                        : null,
-                    borderRadius: BorderRadius.circular(18),
-                    boxShadow: _isSaving
-                        ? null
-                        : [
-                            BoxShadow(
-                              color: context.brandPrimary.withValues(
-                                alpha: 0.18,
-                              ),
-                              blurRadius: 18,
-                              spreadRadius: -10,
-                              offset: const Offset(0, 10),
-                            ),
-                          ],
-                  ),
-                  child: FilledButton(
-                    onPressed: _isSaving ? null : _save,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.transparent,
-                      disabledBackgroundColor: Colors.transparent,
-                      foregroundColor: Colors.white,
-                      disabledForegroundColor: Colors.white,
-                      shadowColor: Colors.transparent,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                    ),
-                    child: _isSaving
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Text(
-                            isEditing
-                                ? tr(
-                                    context,
-                                    ru: 'Сохранить изменения',
-                                    zh: '保存更改',
-                                  )
-                                : tr(context, ru: 'Добавить товар', zh: '添加商品'),
-                            style: const TextStyle(
-                              fontFamily: 'Gilroy',
-                              fontWeight: FontWeight.w900,
-                              fontSize: 15,
-                              height: 18 / 15,
-                            ),
-                          ),
-                  ),
+                  validator: (v) {
+                    final n = double.tryParse((v ?? '').replaceAll(',', '.'));
+                    return (n == null || n <= 0)
+                        ? tr(context, ru: 'Укажите цену', zh: '请输入价格')
+                        : null;
+                  },
                 ),
               ),
             ],
           ),
-        ),
+
+          const SizedBox(height: 12),
+          CargoProfileCard(
+            children: [
+              InkWell(
+                key: const Key('blank_item_add_photos'),
+                onTap: enabled ? _pickPhotos : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    spacing: 10,
+                    children: [
+                      const CargoProfileIcon('procurementPhoto'),
+                      Expanded(
+                        child: Text(
+                          tr(context, ru: 'Добавить фото', zh: '添加图片'),
+                          style: design.text(
+                            15,
+                            FontWeight.w800,
+                            lineHeight: 19,
+                          ),
+                        ),
+                      ),
+                      CargoIcon(
+                        'profileNext',
+                        width: 17,
+                        height: 17,
+                        color: design.ink,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (_pickedPhotos.isNotEmpty ||
+                  widget.existingItem?.photoUrls.isNotEmpty == true)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final url
+                          in widget.existingItem?.photoUrls ?? const <String>[])
+                        _PhotoThumb(imageUrl: url),
+                      for (final (index, photo) in _pickedPhotos.indexed)
+                        _PhotoThumb(
+                          bytes: photo.bytes,
+                          onRemove: enabled ? () => _removePhoto(index) : null,
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          if (_saveError case final message?) ...[
+            const SizedBox(height: 12),
+            Text(
+              message,
+              style: design.text(
+                13,
+                FontWeight.w700,
+                color: cargoProfileDanger(context),
+              ),
+            ),
+          ],
+        ],
       ),
     );
-  }
-}
-
-// ── Поле формы ──────────────────────────────────────────────
-
-class _FormField extends StatelessWidget {
-  final TextEditingController controller;
-  final String label;
-  final String? hint;
-  final int maxLines;
-  final TextInputType? keyboardType;
-  final List<TextInputFormatter>? inputFormatters;
-  final String? Function(String?)? validator;
-
-  const _FormField({
-    required this.controller,
-    required this.label,
-    this.hint,
-    this.maxLines = 1,
-    this.keyboardType,
-    this.inputFormatters,
-    this.validator,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
-            fontFamily: 'Gilroy',
-            fontSize: 13,
-            height: 16 / 13,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 7),
-        AppOutlinedInputFrame(
-          radius: 18,
-          borderWidth: 1.2,
-          focusedBorderWidth: 1.6,
-          fillColor: const Color(0xFFF8FAFC),
-          borderColor: const Color(0xFFE1E5ED),
-          focusedBorderColor: context.brandPrimary,
-          builder: (context, focusNode) {
-            return TextFormField(
-              controller: controller,
-              focusNode: focusNode,
-              maxLines: maxLines,
-              keyboardType: keyboardType,
-              inputFormatters: inputFormatters,
-              validator: validator,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontFamily: 'Gilroy',
-                fontSize: 15,
-                height: 18 / 15,
-                fontWeight: FontWeight.w800,
-              ),
-              decoration: InputDecoration(
-                hintText: hint,
-                hintStyle: const TextStyle(
-                  color: Color(0xFFB0B4BE),
-                  fontFamily: 'Gilroy',
-                  fontSize: 14,
-                  height: 16 / 14,
-                  fontWeight: FontWeight.w600,
+    final actions = widget.onCancel == null
+        ? FilledButton(
+            style: procurementFilled(context),
+            onPressed: enabled ? _save : null,
+            child: Text(submitLabel),
+          )
+        : ProcurementActions(
+            cancelLabel: tr(context, ru: 'Отмена', zh: '取消'),
+            confirmLabel: submitLabel,
+            onCancel: enabled ? _cancel : null,
+            onConfirm: enabled ? _save : null,
+          );
+    return UnsavedFormGuard(
+      controllers: _controllers,
+      extraState: '${_pickedPhotos.length}',
+      isBusy: !enabled,
+      child: widget.inSheet
+          ? CargoProfileSheet(title: title, footer: actions, child: fields)
+          : CargoProfileCard(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 13,
+                    children: [fields, actions],
+                  ),
                 ),
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                errorBorder: InputBorder.none,
-                focusedErrorBorder: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 13,
-                ),
-                isDense: true,
-              ),
-            );
-          },
-        ),
-      ],
+              ],
+            ),
     );
   }
 }
-
-// ── Модель выбранного фото ──────────────────────────────────
 
 class _PickedPhoto {
   final Uint8List bytes;
@@ -649,9 +420,9 @@ class _PhotoThumb extends StatelessWidget {
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) => Container(
                         color: Colors.white,
-                        child: const Icon(
+                        child: Icon(
                           Icons.broken_image_rounded,
-                          color: AppColors.textSecondary,
+                          color: CargoDesign(context).secondary,
                         ),
                       ),
                     )

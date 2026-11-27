@@ -31,45 +31,53 @@ class TrainingEntryScreen extends ConsumerWidget {
       );
     }
     final accountKey = '${auth.userDomain ?? ''}:${auth.clientId}';
-    return TrainingScreen(
-      key: ValueKey('$accountKey:$initialLessonId:$initialPractice'),
-      initialLessonId: initialLessonId,
-      initialPractice: initialPractice,
-      onStartPractice: () {
-        ref.read(trainingTourControllerProvider)?.stop();
-        context.go(assemblyPracticeRoute);
-      },
-      onStartTour: () {
-        ref
-            .read(trainingTourControllerProvider)
-            ?.start(trainingTourSteps(context).map((step) => step.id).toList());
-      },
-      onShowInApp: (lessonId, stepIndex) {
-        if (lessonId == 'assembly') {
+    final tour = ref.watch(trainingTourControllerProvider);
+    return ListenableBuilder(
+      listenable: tour ?? const AlwaysStoppedAnimation(null),
+      builder: (context, _) => TrainingScreen(
+        hasTourProgress:
+            tour?.resumeId != null || (tour?.viewed.isNotEmpty ?? false),
+        key: ValueKey('$accountKey:$initialLessonId:$initialPractice'),
+        initialLessonId: initialLessonId,
+        initialPractice: initialPractice,
+        onStartPractice: () {
           ref.read(trainingTourControllerProvider)?.stop();
           context.go(assemblyPracticeRoute);
-          return;
-        }
-        ref
-            .read(trainingTourControllerProvider)
-            ?.start(
-              trainingTourSteps(context)
-                  .where((step) => step.lessonId == lessonId)
-                  .map((step) => step.id)
-                  .toList(),
-              initialStepId: '$lessonId:$stepIndex',
-            );
-      },
-      store: TrainingProgressStore(
-        ref.watch(sharedPreferencesProvider),
-        accountKey: accountKey,
+        },
+        onStartTour: () {
+          ref
+              .read(trainingTourControllerProvider)
+              ?.start(
+                trainingTourSteps(context).map((step) => step.id).toList(),
+              );
+        },
+        onShowInApp: (lessonId, stepIndex) {
+          if (lessonId == 'assembly') {
+            ref.read(trainingTourControllerProvider)?.stop();
+            context.go(assemblyPracticeRoute);
+            return;
+          }
+          ref
+              .read(trainingTourControllerProvider)
+              ?.start(
+                trainingTourSteps(context)
+                    .where((step) => step.lessonId == lessonId)
+                    .map((step) => step.id)
+                    .toList(),
+                initialStepId: '$lessonId:$stepIndex',
+              );
+        },
+        store: TrainingProgressStore(
+          ref.watch(sharedPreferencesProvider),
+          accountKey: accountKey,
+        ),
+        // AppScaffold already reserves the status bar inset.
+        topPadding: AppLayout.useSideNavigation(context)
+            ? 0
+            : AppLayout.topBarTopMarginFor(context) +
+                  AppLayout.topBarHeightFor(context) +
+                  AppLayout.topBarBottomGapFor(context),
       ),
-      // AppScaffold already reserves the status bar inset.
-      topPadding: AppLayout.useSideNavigation(context)
-          ? 0
-          : AppLayout.topBarTopMarginFor(context) +
-                AppLayout.topBarHeightFor(context) +
-                AppLayout.topBarBottomGapFor(context),
     );
   }
 }

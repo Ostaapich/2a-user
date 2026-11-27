@@ -263,7 +263,7 @@ class _PhotoReportSelectionSheetState extends State<PhotoReportSelectionSheet> {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: context.appInset(const Color(0xFFF8FAFC)),
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
                     color: Colors.black.withValues(alpha: 0.035),
@@ -274,8 +274,8 @@ class _PhotoReportSelectionSheetState extends State<PhotoReportSelectionSheet> {
                   children: [
                     Text(
                       tr(context, ru: 'Регламент склада', zh: '仓库标准检查内容'),
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: context.appInk,
                         fontFamily: 'Gilroy',
                         fontSize: 14.5,
                         fontWeight: FontWeight.w900,
@@ -300,14 +300,14 @@ class _PhotoReportSelectionSheetState extends State<PhotoReportSelectionSheet> {
                             Icon(
                               Icons.check_rounded,
                               size: 17,
-                              color: context.brandPrimary,
+                              color: context.brandInk,
                             ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 label,
-                                style: const TextStyle(
-                                  color: AppColors.textPrimary,
+                                style: TextStyle(
+                                  color: context.appInk,
                                   fontFamily: 'Gilroy',
                                   fontSize: 13.5,
                                   height: 1.25,
@@ -325,8 +325,8 @@ class _PhotoReportSelectionSheetState extends State<PhotoReportSelectionSheet> {
                         ru: 'Без индивидуальных пожеланий.',
                         zh: '不包含个人要求。',
                       ),
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
+                      style: TextStyle(
+                        color: context.appSecondaryInk,
                         fontFamily: 'Gilroy',
                         fontSize: 12.5,
                         height: 1.25,
@@ -381,8 +381,8 @@ class _PhotoReportSelectionSheetState extends State<PhotoReportSelectionSheet> {
                     ru: 'Выполненный отчёт стоит \$${_price.toStringAsFixed(2)} и оплачивается также при возврате товара. Стоимость включат в ближайший счёт на доставку.',
                     zh: '报告完成后收费 \$${_price.toStringAsFixed(2)}，退货也需支付。费用将计入下一张运输账单。',
                   ),
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: context.appSecondaryInk,
                     fontFamily: 'Gilroy',
                     fontSize: 13,
                     height: 1.25,

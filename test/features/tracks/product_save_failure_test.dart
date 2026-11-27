@@ -75,7 +75,7 @@ void main() {
           find.byKey(const ValueKey('client-track-detail-tab-0')),
         );
         await tester.pumpAndSettle();
-        final comment = find.text('Добавить комментарий');
+        final comment = find.text('Добавить личную заметку');
         await tester.ensureVisible(comment);
         await tester.tap(comment);
         await tester.pumpAndSettle();
@@ -84,12 +84,13 @@ void main() {
         await tester.tap(find.text('Отмена'));
         await tester.pumpAndSettle();
         await tester.scrollUntilVisible(
-          find.text('Изменить информацию'),
+          find.text('Изменить'),
           300,
           scrollable: find.byType(Scrollable).last,
         );
-        await tester.tap(find.text('Изменить информацию'));
+        await tester.tap(find.text('Изменить'));
         await tester.pumpAndSettle();
+        expect(find.text('Данные о товаре'), findsOneWidget);
         expect(await exerciseCurrentRouteEditors(tester), 2);
         final field = find.byType(TextField).first;
         await tester.enterText(field, 'Новое название');
@@ -98,7 +99,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(TextField), findsWidgets);
         expect(find.text('Новое название'), findsOneWidget);
-        expect(find.text('Изменить информацию'), findsNothing);
+        expect(find.text('Данные о товаре'), findsOneWidget);
+        await tester.tap(find.text('Отмена'));
+        await tester.pumpAndSettle();
+        expect(find.text('Старое название').hitTestable(), findsOneWidget);
+        expect(find.text('Изменить').hitTestable(), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pump(const Duration(seconds: 4));
       },

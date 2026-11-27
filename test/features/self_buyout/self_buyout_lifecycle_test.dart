@@ -82,7 +82,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('останется в истории'), findsOneWidget);
       expect(find.text('Оставить заявку'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'Отменить заявку'));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Отменить заявку'));
       await tester.pumpAndSettle();
 
       expect(service.cancelCalls, 1);
@@ -113,29 +113,28 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Создать заявку'));
+    await tester.tap(find.text('Создать заявку').first);
     await tester.pumpAndSettle();
 
     expect(find.text('QR-код для получения юаней'), findsOneWidget);
-    expect(find.textContaining('Pay/Receive'), findsOneWidget);
+    expect(find.text('Откройте Pay/Receive'), findsOneWidget);
     expect(find.byType(PageView), findsOneWidget);
     expect(tester.getSize(find.byType(PageView)).height, greaterThan(200));
 
-    expect(
-      find.text('Пополняли ли Вы ранее Alipay хотя бы 3 раза?'),
-      findsOneWidget,
-    );
+    expect(find.text('Пополняли Alipay хотя бы три раза?'), findsOneWidget);
     await tester.tap(find.text('Понятно, продолжить'));
     await tester.pump();
     expect(find.text('QR-код для получения юаней'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Нет'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Нет'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Понятно, продолжить'));
     await tester.pumpAndSettle();
     expect(find.text('Новая заявка'), findsOneWidget);
-    expect(find.textContaining('ограничена 1000 ¥'), findsOneWidget);
+    expect(find.textContaining('Лимит первого пополнения'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -19,8 +19,8 @@ class GarageOrderCompositionCard extends StatelessWidget {
         children: [
           Text(
             'Состав заказа · ${order.items.length}',
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: context.appInk,
               fontFamily: 'Gilroy',
               fontSize: 17,
               fontWeight: FontWeight.w900,
@@ -57,7 +57,7 @@ class _GarageOrderItemCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xFFF9FAFB),
         borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: const Color(0xFFE4E7EC)),
+        border: Border.all(color: context.appBorder(const Color(0xFFE4E7EC))),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -73,8 +73,8 @@ class _GarageOrderItemCard extends StatelessWidget {
                       item.partName,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: context.appInk,
                         fontFamily: 'Gilroy',
                         fontSize: 14.5,
                         height: 1.15,
@@ -88,8 +88,8 @@ class _GarageOrderItemCard extends StatelessWidget {
                         translatedText: translatedTitle,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
+                        style: TextStyle(
+                          color: context.appSecondaryInk,
                           fontFamily: 'Gilroy',
                           fontSize: 12.5,
                           height: 1.15,
@@ -107,7 +107,7 @@ class _GarageOrderItemCard extends StatelessWidget {
                   Text(
                     garageMoney(item.lineTotalRub, '₽'),
                     style: TextStyle(
-                      color: context.brandPrimary,
+                      color: context.brandInk,
                       fontFamily: 'Gilroy',
                       fontSize: 15.5,
                       fontWeight: FontWeight.w900,
@@ -116,8 +116,8 @@ class _GarageOrderItemCard extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     garageMoney(item.lineTotalCny, '¥'),
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
+                    style: TextStyle(
+                      color: context.appSecondaryInk,
                       fontFamily: 'Gilroy',
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
@@ -150,8 +150,8 @@ class _GarageOrderItemCard extends StatelessWidget {
             GarageTranslatedText(
               item.description!,
               translatedText: item.descriptionRu,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
+              style: TextStyle(
+                color: context.appSecondaryInk,
                 fontFamily: 'Gilroy',
                 fontSize: 12.5,
                 height: 1.25,
@@ -217,8 +217,8 @@ class _PurchaseInfo extends StatelessWidget {
                   children: [
                     Text(
                       'Статус закупки',
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
+                      style: TextStyle(
+                        color: context.appSecondaryInk,
                         fontFamily: 'Gilroy',
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
@@ -243,8 +243,8 @@ class _PurchaseInfo extends StatelessWidget {
                           const SizedBox(width: 6),
                           Text(
                             '· ${_purchaseDate(item.purchasedAt!)}',
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
+                            style: TextStyle(
+                              color: context.appSecondaryInk,
                               fontFamily: 'Gilroy',
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
@@ -263,11 +263,11 @@ class _PurchaseInfo extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Номер заказа / трек',
                     style: TextStyle(
-                      color: AppColors.textSecondary,
+                      color: context.appSecondaryInk,
                       fontFamily: 'Gilroy',
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
@@ -282,8 +282,8 @@ class _PurchaseInfo extends StatelessWidget {
                       'garage-order-item-${item.id}-supplier-order',
                     ),
                     textAlign: TextAlign.right,
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
+                    style: TextStyle(
+                      color: context.appInk,
                       fontFamily: 'Gilroy',
                       fontSize: 12.5,
                       fontWeight: FontWeight.w900,
@@ -310,7 +310,7 @@ class _ItemPriceSummary extends StatelessWidget {
       key: ValueKey('garage-order-item-${item.id}-price-summary'),
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 9),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.appSurface(Colors.white),
         borderRadius: BorderRadius.circular(13),
       ),
       child: Row(
@@ -353,7 +353,7 @@ class _PriceDivider extends StatelessWidget {
       width: 1,
       height: 38,
       margin: const EdgeInsets.symmetric(horizontal: 7),
-      color: const Color(0xFFE4E7EC),
+      color: context.appBorder(const Color(0xFFE4E7EC)),
     );
   }
 }
@@ -380,8 +380,8 @@ class _PriceFact extends StatelessWidget {
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
+          style: TextStyle(
+            color: context.appSecondaryInk,
             fontFamily: 'Gilroy',
             fontSize: 10.5,
             fontWeight: FontWeight.w700,
@@ -393,7 +393,7 @@ class _PriceFact extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: emphasized ? context.brandPrimary : AppColors.textPrimary,
+            color: emphasized ? context.brandPrimary : context.appInk,
             fontFamily: 'Gilroy',
             fontSize: 12,
             fontWeight: FontWeight.w900,
@@ -405,8 +405,8 @@ class _PriceFact extends StatelessWidget {
             secondary!,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
+            style: TextStyle(
+              color: context.appSecondaryInk,
               fontFamily: 'Gilroy',
               fontSize: 10.5,
               fontWeight: FontWeight.w700,
@@ -436,10 +436,10 @@ class _FinancialSummary extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Финансовая сводка',
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: context.appInk,
               fontFamily: 'Gilroy',
               fontSize: 13.5,
               fontWeight: FontWeight.w900,

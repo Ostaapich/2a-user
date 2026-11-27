@@ -181,7 +181,7 @@ class _CategorySheetState extends State<OtcommerceCategorySheet> {
                 width: 36,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE3E7EE),
+                  color: context.appBorder(const Color(0xFFE3E7EE)),
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),
@@ -205,7 +205,7 @@ class _CategorySheetState extends State<OtcommerceCategorySheet> {
               height: 48,
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: const Color(0xFFF0F0F3),
+                color: context.appInset(const Color(0xFFF0F0F3)),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
@@ -234,7 +234,7 @@ class _CategorySheetState extends State<OtcommerceCategorySheet> {
                                 fontWeight: FontWeight.w800,
                                 color: provider == _provider
                                     ? context.brandPrimary
-                                    : AppColors.textSecondary,
+                                    : context.appSecondaryInk,
                               ),
                             ),
                           ),
@@ -345,13 +345,15 @@ class _CategorySheetState extends State<OtcommerceCategorySheet> {
                       ),
                       padding: const EdgeInsets.only(top: 4, bottom: 16),
                       itemCount: rows.length,
-                      separatorBuilder: (_, _) =>
-                          const Divider(height: 1, color: Color(0xFFEDEDF0)),
+                      separatorBuilder: (_, _) => Divider(
+                        height: 1,
+                        color: context.appMuted(const Color(0xFFEDEDF0)),
+                      ),
                       itemBuilder: (context, index) {
                         final path = rows[index], node = path.last;
                         final branch = node.children.isNotEmpty;
                         return Material(
-                          color: Colors.white,
+                          color: context.appSurface(Colors.white),
                           borderRadius: BorderRadius.circular(12),
                           clipBehavior: Clip.antiAlias,
                           child: InkWell(
@@ -371,7 +373,7 @@ class _CategorySheetState extends State<OtcommerceCategorySheet> {
                                         ? Icons.grid_view_rounded
                                         : Icons.shopping_bag_outlined,
                                     size: 20,
-                                    color: AppColors.textSecondary,
+                                    color: context.appSecondaryInk,
                                   ),
                                   const SizedBox(width: 14),
                                   Expanded(
@@ -393,9 +395,9 @@ class _CategorySheetState extends State<OtcommerceCategorySheet> {
                                                 .take(path.length - 1)
                                                 .map((n) => n.name)
                                                 .join(' · '),
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 12,
-                                              color: AppColors.textSecondary,
+                                              color: context.appSecondaryInk,
                                             ),
                                           ),
                                         ],
@@ -408,7 +410,7 @@ class _CategorySheetState extends State<OtcommerceCategorySheet> {
                                         ? Icons.chevron_right_rounded
                                         : Icons.arrow_forward_rounded,
                                     size: 20,
-                                    color: AppColors.textSecondary,
+                                    color: context.appSecondaryInk,
                                   ),
                                 ],
                               ),

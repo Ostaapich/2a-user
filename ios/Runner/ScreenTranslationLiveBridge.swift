@@ -96,27 +96,52 @@ enum ScreenTranslationLiveBridge {
 @available(iOS 27.0, *)
 private struct ScreenTranslationAppearance {
   let primary: Color
-  let secondary: Color
-  let gradientStart: Color
   let language: String
-  var gradient: LinearGradient { LinearGradient(colors: [gradientStart, secondary], startPoint: .topLeading, endPoint: .bottomTrailing) }
+  let dark: Bool
+  var palette: [String: Color] = [:]
+
+  var background: Color { palette["background"] ?? Self.color(dark ? 0xFF1A1917 : 0xFFF1EFE9) }
+  var surface: Color { palette["surface"] ?? Self.color(dark ? 0xFF262420 : 0xFFFFFDFA) }
+  var inset: Color { palette["inset"] ?? Self.color(dark ? 0xFF2D2A25 : 0xFFF5F2EB) }
+  var border: Color { palette["border"] ?? Self.color(dark ? 0xFF565146 : 0xFFCEC9BB) }
+  var ink: Color { palette["ink"] ?? Self.color(dark ? 0xFFF7F3EC : 0xFF292822) }
+  var muted: Color { palette["muted"] ?? Self.color(dark ? 0xFFCFC7BB : 0xFF555348) }
+  var onPrimary: Color { palette["onPrimary"] ?? .white }
+  var danger: Color { Self.color(dark ? 0xFFFFB2AC : 0xFFA03436) }
+
   static func parse(_ raw: Any?) -> Self? {
     guard let raw else {
-      return Self(primary: color(0xFF6B7280), secondary: color(0xFF9CA3AF), gradientStart: color(0xFF4B5563), language: Locale.current.language.languageCode?.identifier ?? "ru")
+      return Self(primary: color(0xFFFF6B35), language: Locale.current.language.languageCode?.identifier ?? "ru",
+        dark: UITraitCollection.current.userInterfaceStyle == .dark)
     }
-    guard let values = raw as? [String: Any], Set(values.keys) == ["primary", "secondary", "gradientStart", "language"],
-          let primary = argb(values["primary"]), let secondary = argb(values["secondary"]),
-          let start = argb(values["gradientStart"]), let language = values["language"] as? String,
+    let oldKeys: Set<String> = ["primary", "language", "dark"]
+    guard let values = raw as? [String: Any],
+          Set(values.keys) == oldKeys || Set(values.keys) == oldKeys.union(["palette"]),
+          let primary = parseColor(values["primary"]),
+          let dark = values["dark"] as? NSNumber, CFGetTypeID(dark) == CFBooleanGetTypeID(),
+          let language = values["language"] as? String,
           language.range(of: "^[a-z]{2,3}$", options: .regularExpression) != nil else { return nil }
-    return Self(primary: color(primary), secondary: color(secondary), gradientStart: color(start), language: language)
+    var palette: [String: Color] = [:]
+    if let rawPalette = values["palette"] {
+      guard let colors = rawPalette as? [String: Any],
+            Set(colors.keys) == ["background", "surface", "inset", "border", "ink", "muted", "onPrimary"]
+      else { return nil }
+      for (name, rawColor) in colors {
+        guard let parsed = parseColor(rawColor) else { return nil }
+        palette[name] = parsed
+      }
+    }
+    return Self(primary: primary, language: language, dark: dark.boolValue, palette: palette)
   }
-  private static func argb(_ raw: Any?) -> UInt32? {
-    guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
-          number.doubleValue >= 0, number.doubleValue <= Double(UInt32.max),
-          number.doubleValue.rounded() == number.doubleValue else { return nil }
-    return number.uint32Value
+
+  private static func parseColor(_ raw: Any?) -> Color? {
+    guard let value = raw as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID(),
+          value.doubleValue >= 0, value.doubleValue <= Double(UInt32.max),
+          value.doubleValue.rounded() == value.doubleValue else { return nil }
+    return color(value.uint32Value)
   }
-  private static func color(_ argb: UInt32) -> Color {
+
+  static func color(_ argb: UInt32) -> Color {
     Color(.sRGB, red: Double((argb >> 16) & 255) / 255, green: Double((argb >> 8) & 255) / 255,
       blue: Double(argb & 255) / 255, opacity: Double((argb >> 24) & 255) / 255)
   }
@@ -126,7 +151,7 @@ private struct ScreenTranslationAppearance {
 private enum TranslationFont {
   private static let names: [String: String] = {
     var result: [String: String] = [:]
-    for weight in ["Regular", "SemiBold", "Bold", "Black"] {
+    for weight in ["SemiBold", "ExtraBold"] {
       let path = "Frameworks/App.framework/flutter_assets/assets/fonts/gilroy/Gilroy-\(weight).ttf"
       let url = Bundle.main.bundleURL.appendingPathComponent(path)
       guard FileManager.default.fileExists(atPath: url.path) else { continue }
@@ -139,9 +164,17 @@ private enum TranslationFont {
     }
     return result
   }()
-  static func font(_ size: CGFloat, _ weight: String = "Regular") -> Font {
-    guard let name = names[weight] else { return .system(size: size, weight: weight == "Regular" ? .regular : .semibold) }
+  static func font(_ size: CGFloat, _ weight: String) -> Font {
+    guard let name = names[weight] else {
+      return .system(size: size, weight: weight == "ExtraBold" ? .heavy : .semibold)
+    }
     return .custom(name, size: size, relativeTo: .body)
+  }
+
+  static func lineSpacing(_ size: CGFloat, _ height: CGFloat, _ weight: String) -> CGFloat {
+    let uiFont = names[weight].flatMap { UIFont(name: $0, size: size) }
+      ?? UIFont.systemFont(ofSize: size, weight: weight == "ExtraBold" ? .heavy : .semibold)
+    return max(0, height - uiFont.lineHeight)
   }
 }
 
@@ -196,118 +229,207 @@ private struct ScreenTranslationLiveView: View {
     }
   }
 
-  private let ink = Color(red: 17/255, green: 17/255, blue: 17/255)
-  private let muted = Color(red: 107/255, green: 114/255, blue: 128/255)
+  private var statusStyle: (icon: String, background: Color, ink: Color) {
+    let color = ScreenTranslationAppearance.color
+    if model.state == "permission_required" && model.running {
+      return ("Info", color(appearance.dark ? 0xFF43321C : 0xFFFFF0D1),
+        color(appearance.dark ? 0xFFF9C881 : 0xFF815000))
+    }
+    if model.state == "capture_cancelled" || model.state == "off" ||
+        (model.running && !model.automaticPiPArmed) {
+      return (model.state == "capture_cancelled" ? "Close" : "Info", appearance.inset, appearance.ink)
+    }
+    if !model.running || model.ocrState == "no_network" ||
+        ["translation_failed", "translation_timeout", "layout_failed", "layout_partial",
+          "rate_limited", "translated_partial"].contains(model.ocrState) {
+      return ("Warn", color(appearance.dark ? 0xFF432827 : 0xFFFBE6E3), appearance.danger)
+    }
+    return ("Check", color(appearance.dark ? 0xFF1A382B : 0xFFDEF1E5),
+      color(appearance.dark ? 0xFFA4E5BB : 0xFF206148))
+  }
 
-  private func surface<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-    content().padding(18).frame(maxWidth: .infinity, alignment: .leading)
-      .background(.white.opacity(0.76), in: RoundedRectangle(cornerRadius: 20))
-      .overlay(RoundedRectangle(cornerRadius: 20).stroke(.white.opacity(0.6), lineWidth: 0.8))
-      .shadow(color: .black.opacity(0.045), radius: 12, x: 0, y: 7)
+  private func type(_ title: String, _ size: CGFloat, _ lineHeight: CGFloat,
+                    strong: Bool = false, color: Color? = nil) -> some View {
+    let weight = strong ? "ExtraBold" : "SemiBold"
+    return Text(title).font(TranslationFont.font(size, weight))
+      .foregroundStyle(color ?? appearance.ink)
+      .lineSpacing(TranslationFont.lineSpacing(size, lineHeight, weight))
+      .fixedSize(horizontal: false, vertical: true)
+  }
+
+  private func tile(_ color: Color, radius: CGFloat) -> some View {
+    RoundedRectangle(cornerRadius: radius).fill(color)
+      .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(appearance.border))
+  }
+
+  private func image(_ name: String, width: CGFloat, height: CGFloat, tint: Color? = nil) -> some View {
+    Group {
+      if let asset = ScreenTranslationArt.images[name] {
+        Image(uiImage: asset).renderingMode(tint == nil ? .original : .template)
+          .resizable().foregroundStyle(tint ?? .primary)
+      }
+    }.frame(width: width, height: height).accessibilityHidden(true)
+  }
+
+  private func iconBox(_ icon: String, size: CGFloat, tint: Color) -> some View {
+    image(icon, width: 20, height: 20, tint: tint)
+      .frame(width: size, height: size)
+      .background(appearance.inset, in: RoundedRectangle(cornerRadius: 11))
+  }
+
+  private var header: some View {
+    HStack(spacing: 12) {
+      Button(action: close) {
+        image("Back", width: 20, height: 20, tint: appearance.ink)
+          .frame(width: 44, height: 44).background(tile(appearance.surface, radius: 12))
+      }.buttonStyle(.plain).accessibilityLabel(text("Назад и остановить переводчик", "返回并停止翻译器"))
+      type(text("Переводчик", "翻译器"), 25, 30, strong: true)
+        .accessibilityAddTraits(.isHeader)
+      Spacer(minLength: 0)
+    }.frame(minHeight: 46)
+  }
+
+  private var perforation: some View {
+    GeometryReader { bounds in
+      Path { path in
+        let center = bounds.size.height / 2
+        path.move(to: CGPoint(x: 16, y: center))
+        path.addLine(to: CGPoint(x: bounds.size.width - 16, y: center))
+      }.stroke(appearance.border, style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+    }.frame(height: 12)
+      .overlay(alignment: .leading) {
+        Circle().fill(appearance.surface).frame(width: 10, height: 10).offset(x: -5)
+      }.overlay(alignment: .trailing) {
+        Circle().fill(appearance.surface).frame(width: 10, height: 10).offset(x: 5)
+      }.accessibilityHidden(true)
+  }
+
+  private var preview: some View {
+    let name = switch statusStyle.icon {
+    case "Check": "PreviewReady"
+    case "Info": "PreviewPermission"
+    default: "PreviewInactive"
+    }
+    let art = name + (appearance.dark ? "Dark" : "")
+    return ZStack {
+      // Keep the real PiP source attached to the visible screen for iOS auto-start.
+      ScreenTranslationLayerPreview(layer: model.pip.layer)
+        .aspectRatio(model.pip.previewAspectRatio, contentMode: .fit)
+        .frame(maxHeight: 176).id(ObjectIdentifier(model.pip))
+        .accessibilityHidden(true)
+      tile(appearance.inset, radius: 12)
+      image(art, width: 148, height: 110).offset(y: -4)
+    }.frame(height: 176)
+  }
+
+  private var controls: some View {
+    let style = statusStyle
+    return VStack(spacing: 0) {
+      HStack(spacing: 12) {
+        iconBox("Translate", size: 42, tint: appearance.primary)
+        VStack(alignment: .leading, spacing: 2) {
+          type(text("Китайский → Русский", "中文 → 俄文"), 20, 24, strong: true)
+            .frame(minHeight: 24, alignment: .topLeading)
+          type(text("Перевод поверх других приложений", "在其他应用上方显示翻译"),
+            13, 18, color: appearance.muted).frame(minHeight: 18, alignment: .topLeading)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+      }.padding(.horizontal, 14).padding(.vertical, 10).frame(minHeight: 75)
+      perforation
+      VStack(spacing: 10) {
+        HStack(spacing: 9) {
+          image(style.icon, width: 17, height: 17, tint: style.icon == "Close" ? appearance.muted : style.ink)
+          type(status, 14, 19, strong: true, color: style.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("screenTranslationStatus")
+        }.padding(.horizontal, 12).padding(.vertical, 8).frame(minHeight: 44)
+          .background(style.background, in: RoundedRectangle(cornerRadius: 10))
+        preview
+      }.padding(.horizontal, 14).padding(.top, 7).padding(.bottom, 14)
+    }.background(tile(appearance.surface, radius: 17))
+
   }
 
   private func instruction(_ icon: String, _ title: String, _ detail: String) -> some View {
-    HStack(alignment: .top, spacing: 12) {
-      Image(systemName: icon).font(.system(size: 18, weight: .semibold))
-        .foregroundStyle(appearance.primary).frame(width: 38, height: 38)
-        .background(appearance.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
-      VStack(alignment: .leading, spacing: 5) {
-        Text(title).font(TranslationFont.font(15, "SemiBold")).foregroundStyle(ink)
-        Text(detail).font(TranslationFont.font(13)).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
-      }
+    HStack(alignment: .top, spacing: 11) {
+      iconBox(icon, size: 38, tint: appearance.ink)
+      VStack(alignment: .leading, spacing: 3) {
+        type(title, 15, 20, strong: true).frame(minHeight: 20, alignment: .topLeading)
+        type(detail, 13, 18, color: appearance.muted).frame(minHeight: 36, alignment: .topLeading)
+      }.frame(maxWidth: .infinity, alignment: .leading)
     }
   }
 
-  private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      Text(title).font(TranslationFont.font(15, "SemiBold")).foregroundStyle(.white)
-        .frame(maxWidth: .infinity).padding(.vertical, 15)
-        .background(appearance.gradient, in: RoundedRectangle(cornerRadius: 10))
-        .shadow(color: appearance.primary.opacity(0.22), radius: 4, x: 0, y: 4)
+  private var instructions: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      type(text("Как пользоваться", "使用方法"), 17, 22, strong: true)
+        .frame(minHeight: 22, alignment: .topLeading).accessibilityAddTraits(.isHeader)
+      instruction("Launch", text("Откройте нужное приложение", "打开需要翻译的应用"),
+        text("После разрешения захвата окно перевода появится при выходе из 2A.", "允许屏幕捕获后，离开 2A 时会显示翻译窗口。"))
+      instruction("PiP", text("Управляйте переводом в окне", "在窗口中控制翻译"),
+        text("Переместите окно, чтобы перевести другую половину экрана. Пауза фиксирует перевод.", "移动窗口即可翻译屏幕的另一半。暂停可固定译文。"))
+    }.padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 15)
+      .background(tile(appearance.surface, radius: 15))
+  }
+
+  private func button(_ icon: String, _ title: String, stop: Bool = false, action: @escaping () -> Void) -> some View {
+    let ink = stop ? appearance.danger : appearance.onPrimary
+    return Button(action: action) {
+      HStack(spacing: 8) {
+        image(icon, width: 18, height: 18, tint: ink)
+        type(title, 15, 20, strong: true, color: ink)
+      }.padding(.horizontal, 14).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 52)
+        .background {
+          if stop { tile(appearance.surface, radius: 12) }
+          else { RoundedRectangle(cornerRadius: 12).fill(appearance.primary) }
+        }
     }.buttonStyle(.plain)
   }
 
   var body: some View {
-    ZStack {
-      LinearGradient(colors: [Color(red: 242/255, green: 242/255, blue: 247/255),
-        Color(red: 232/255, green: 240/255, blue: 255/255), Color(red: 245/255, green: 230/255, blue: 255/255)],
-        startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
-      VStack(spacing: 0) {
-        HStack(spacing: 12) {
-          Button(action: close) {
-            Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundStyle(ink)
-              .frame(width: 46, height: 44).background(.white, in: RoundedRectangle(cornerRadius: 16))
-              .overlay(RoundedRectangle(cornerRadius: 16).stroke(.black.opacity(0.035)))
-          }.buttonStyle(.plain).accessibilityLabel(text("Назад и остановить переводчик", "返回并停止翻译器"))
-          Text(text("Переводчик", "翻译器")).font(TranslationFont.font(26, "Black")).foregroundStyle(ink)
-          Spacer(minLength: 0)
-        }.padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 18)
-
+    GeometryReader { viewport in
+      VStack(spacing: 12) {
+        header.padding(.horizontal, 16)
         ScrollView {
-          VStack(spacing: 16) {
-            HStack(alignment: .top, spacing: 12) {
-              Image(systemName: "character.bubble.fill").font(.system(size: 25))
-                .frame(width: 46, height: 46).background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 17))
-              VStack(alignment: .leading, spacing: 6) {
-                Text(text("Китайский → Русский", "中文 → 俄文")).font(TranslationFont.font(21, "Black"))
-                Text(text("Перевод поверх других приложений", "在其他应用上方显示翻译")).font(TranslationFont.font(13, "SemiBold")).opacity(0.9)
-              }
-              Spacer(minLength: 0)
-            }.foregroundStyle(.white).padding(18).frame(maxWidth: .infinity, alignment: .leading)
-              .background(appearance.gradient, in: RoundedRectangle(cornerRadius: 24))
-              .shadow(color: appearance.primary.opacity(0.17), radius: 10, x: 0, y: 7)
-
-            surface {
-              VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 9) {
-                  Circle().fill(model.running ? appearance.primary : muted).frame(width: 8, height: 8).padding(.top, 5)
-                  Text(status).font(TranslationFont.font(15, "SemiBold")).foregroundStyle(ink)
-                    .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("screenTranslationStatus")
-                }
-                ScreenTranslationLayerPreview(layer: model.pip.layer)
-                  .aspectRatio(model.pip.previewAspectRatio, contentMode: .fit)
-                  .background(.black.opacity(0.035), in: RoundedRectangle(cornerRadius: 14))
-                  .clipShape(RoundedRectangle(cornerRadius: 14)).id(ObjectIdentifier(model.pip))
-              }
+          VStack(alignment: .leading, spacing: 14) {
+            controls
+            instructions
+            type(text("Первые 14 дней с первого запуска действует пробный доступ. Затем нужен хотя бы один приход на склад за последние 30 дней.",
+              "首次启动后可试用 14 天。之后，最近 30 天内需至少有一批货物入库。"), 13, 18, color: appearance.muted)
+              .frame(minHeight: 54, alignment: .topLeading)
+            if model.canRetryTranslation {
+              button("Retry", text("Повторить перевод", "重试翻译")) { model.retryTranslation() }
             }
-
-            surface {
-              VStack(alignment: .leading, spacing: 18) {
-                Text(text("Как пользоваться", "使用方法")).font(TranslationFont.font(17, "Bold")).foregroundStyle(ink)
-                instruction("arrow.up.forward.app", text("Откройте нужное приложение", "打开需要翻译的应用"),
-                  text("После разрешения захвата окно перевода появится автоматически при выходе из 2A.", "允许屏幕捕获后，离开2A时会自动显示翻译窗口。"))
-                instruction("backward.end.fill", text("Управляйте переводом в окне", "在窗口中控制翻译"),
-                  text("Переместите окно вверх или вниз — перевод переключится на противоположную половину. Пауза фиксирует перевод.", "将窗口移到上方或下方，翻译会切换到另一半画面。暂停可固定翻译。"))
-              }
+            if model.running {
+              button("Stop", text("Остановить переводчик", "停止翻译器"), stop: true) { model.stop() }
+            } else {
+              button("Play", text("Запустить переводчик", "启动翻译器")) { model.beginLive() }
             }
-
-            surface {
-              Text(text("Первые 14 дней с первого запуска — пробный доступ. Затем переводчик доступен при поступлении на наш склад за последние 30 дней.", "首次启动后可试用14天，之后需在最近30天内有货物入库方可使用。"))
-                .font(TranslationFont.font(13)).foregroundStyle(muted)
-            }
-            VStack(spacing: 12) {
-              if model.canRetryTranslation { primaryButton(text("Повторить перевод", "重试翻译")) { model.retryTranslation() } }
-              if model.running {
-                Button { model.stop() } label: {
-                  HStack(spacing: 8) {
-                    Image(systemName: "stop.circle").font(.system(size: 19))
-                    Text(text("Остановить переводчик", "停止翻译器")).font(TranslationFont.font(15, "SemiBold"))
-                  }.foregroundStyle(Color(red: 229/255, green: 57/255, blue: 53/255))
-                    .frame(maxWidth: .infinity).padding(.vertical, 15)
-                    .background(.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(.red.opacity(0.15)))
-                }.buttonStyle(.plain)
-              } else { primaryButton(text("Запустить переводчик", "启动翻译器")) { model.beginLive() } }
-            }.padding(.top, 4)
-            Text(text("Текст распознаётся на iPhone и передаётся в 2A и Яндекс для перевода. Закрытие PiP останавливает переводчик.", "文字在iPhone本地识别，并发送到2A及Yandex进行翻译。关闭画中画即停止翻译器。"))
-              .font(TranslationFont.font(12)).foregroundStyle(muted).multilineTextAlignment(.center).padding(.horizontal, 4)
-          }.padding(.horizontal, 20).padding(.bottom, 28)
-        }
-      }
-    }.tint(appearance.primary).environment(\.locale, Locale(identifier: appearance.language))
+            type(text("Текст распознаётся на iPhone и передаётся в 2A и Яндекс для перевода. Закрытие окна останавливает переводчик.",
+              "文字在 iPhone 上识别，再发送到 2A 和 Yandex 翻译。关闭窗口会停止翻译器。"), 12, 17, color: appearance.muted)
+              .frame(minHeight: 34, alignment: .topLeading)
+          }.padding(.horizontal, 16).padding(.bottom, 28)
+        }.scrollIndicators(.hidden)
+      }.frame(maxWidth: 560).frame(maxWidth: .infinity)
+        .padding(.top, max(0, 32 - viewport.safeAreaInsets.top))
+    }.background(appearance.background.ignoresSafeArea())
+      .preferredColorScheme(appearance.dark ? .dark : .light)
+      .environment(\.locale, Locale(identifier: appearance.language))
   }
-
 }
+
+private enum ScreenTranslationArt {
+  static let images: [String: UIImage] = {
+    let directory = Bundle.main.bundleURL
+      .appendingPathComponent("Frameworks/App.framework/flutter_assets/assets/images/screen_translation")
+    let names = ["Back", "Translate", "Launch", "PiP", "Check", "Info", "Close", "Warn", "Stop", "Play", "Retry",
+      "PreviewReady", "PreviewReadyDark", "PreviewPermission", "PreviewPermissionDark", "PreviewInactive", "PreviewInactiveDark"]
+    return Dictionary(uniqueKeysWithValues: names.compactMap { name in
+      UIImage(contentsOfFile: directory.appendingPathComponent(name + ".png").path).map { (name, $0) }
+    })
+  }()
+}
+
 @available(iOS 27.0, *)
 private struct ScreenTranslationLayerPreview: UIViewRepresentable {
   let layer: CALayer

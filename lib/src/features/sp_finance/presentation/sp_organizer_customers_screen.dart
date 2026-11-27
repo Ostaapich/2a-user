@@ -1,22 +1,31 @@
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
+import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_search_field.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../../core/branding/company_branding_provider.dart';
-import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/empty_state.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../../core/utils/error_utils.dart';
+import '../../help/presentation/help_ui.dart';
+import '../../purchase_blanks/presentation/procurement_ui.dart';
+import 'sp_procurement_widgets.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/app_toast.dart';
-import '../../../core/ui/empty_state.dart';
 import '../../../core/ui/scroll_to_top_button.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/sp_organizer_customer_models.dart';
 import '../data/sp_organizer_models.dart';
 import '../data/sp_organizer_provider.dart';
+import '../../profile/presentation/cargo_profile_ui.dart';
 import 'sp_finance_ui.dart';
+import 'sp_workflow_ui.dart';
+import 'sp_workflow_customer.dart';
+import '../data/sp_v2_provider.dart';
 import 'sp_organizer_navigation.dart';
 
 class SpOrganizerCustomersScreen extends ConsumerStatefulWidget {
@@ -60,13 +69,11 @@ class _SpOrganizerCustomersScreenState
   Widget build(BuildContext context) {
     final capabilitiesAsync = ref.watch(spOrganizerCapabilitiesProvider);
     final state = ref.watch(spOrganizerCustomersControllerProvider);
-    final topPad = widget.embedded ? 0.0 : AppLayout.topBarTotalHeight(context);
     final bottomPad = AppLayout.bottomScrollPadding(context);
 
     return Stack(
       children: [
-        RefreshIndicator(
-          color: context.brandPrimary,
+        AppRefreshIndicator(
           onRefresh: () async {
             if (capabilitiesAsync.asData?.value.customersDirectory != true) {
               return;
@@ -80,7 +87,7 @@ class _SpOrganizerCustomersScreenState
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
               16,
-              widget.embedded ? 12 : topPad * 0.7 + 16,
+              widget.embedded ? 17 : cargoProfilePagePadding(context).top,
               16,
               bottomPad + 20,
             ),
@@ -150,27 +157,59 @@ class _SpOrganizerCustomersScreenState
           ),
           const SizedBox(height: 12),
         ],
-        _CustomersToolbar(
-          controller: _searchController,
-          scope: state.scope,
-          isLoading: state.isLoading,
-          onChanged: _onSearchChanged,
-          onScopeChanged: (scope) {
-            ref
-                .read(spOrganizerCustomersControllerProvider.notifier)
-                .setScope(scope);
-          },
-        ),
+        if (widget.embedded && state.scope == 'active')
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              AppSearchField(
+                cargo: true,
+                controller: _searchController,
+                hintText: tr(context, ru: 'Имя или телефон', zh: '姓名或电话'),
+                onChanged: _onSearchChanged,
+              ),
+              SpWorkflowButton(
+                tr(context, ru: 'Новый клиент', zh: '新客户'),
+                icon: 'sp22Plus',
+                onPressed: () async {
+                  final customer = await showSpNewCustomer(
+                    context,
+                    ref.read(spV2RepositoryProvider),
+                  );
+                  if (!mounted || customer == null) return;
+                  ref.invalidate(spV2CustomersProvider);
+                  await ref
+                      .read(spOrganizerCustomersControllerProvider.notifier)
+                      .load();
+                },
+              ),
+            ],
+          )
+        else
+          _CustomersToolbar(
+            controller: _searchController,
+            scope: state.scope,
+            isLoading: state.isLoading,
+            onChanged: _onSearchChanged,
+            onScopeChanged: (scope) {
+              ref
+                  .read(spOrganizerCustomersControllerProvider.notifier)
+                  .setScope(scope);
+            },
+          ),
         const SizedBox(height: 14),
         if (state.error != null && state.customers.isEmpty)
-          EmptyState(
-            icon: Icons.error_outline_rounded,
+          HelpStateCard(
+            icon: 'menuProfile',
             title: tr(
               context,
               ru: 'Не удалось загрузить клиентов',
               zh: '无法加载客户',
             ),
-            message: state.error!,
+            message: ErrorUtils.getErrorInfo(state.error!).getMessage(context),
+            onRetry: () => ref
+                .read(spOrganizerCustomersControllerProvider.notifier)
+                .load(),
           )
         else if (state.isLoading && state.customers.isEmpty)
           const Padding(
@@ -180,34 +219,53 @@ class _SpOrganizerCustomersScreenState
         else if (state.customers.isEmpty)
           _CustomersEmptyCard(scope: state.scope)
         else ...[
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final desktop = constraints.maxWidth >= 760;
-              final cardWidth = desktop
-                  ? (constraints.maxWidth - 12) / 2
-                  : constraints.maxWidth;
-              return Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: state.customers
-                    .map(
-                      (customer) => SizedBox(
-                        width: cardWidth,
-                        child: _CustomerCard(
-                          customer: customer,
-                          onOpen: () => context.push(
-                            '/sp-finance/customers/${customer.id}',
+          if (widget.embedded && state.scope == 'active')
+            CargoProfileCard(
+              children: [
+                for (final (index, customer) in state.customers.indexed) ...[
+                  if (index > 0) const CargoProfileDivider(),
+                  SpWorkflowRow(
+                    title: customer.fullName,
+                    subtitle: _purchaseCount(
+                      context,
+                      customer.metrics.purchasesCount,
+                    ),
+                    icon: 'menuProfile',
+                    onTap: () =>
+                        context.push('/sp-finance/customers/${customer.id}'),
+                  ),
+                ],
+              ],
+            )
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final desktop = constraints.maxWidth >= 760;
+                final cardWidth = desktop
+                    ? (constraints.maxWidth - 12) / 2
+                    : constraints.maxWidth;
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: state.customers
+                      .map(
+                        (customer) => SizedBox(
+                          width: cardWidth,
+                          child: _CustomerCard(
+                            customer: customer,
+                            onOpen: () => context.push(
+                              '/sp-finance/customers/${customer.id}',
+                            ),
+                            onArchive: customer.isArchived
+                                ? () => _restoreCustomer(customer)
+                                : () => _archiveCustomer(customer),
                           ),
-                          onArchive: customer.isArchived
-                              ? () => _restoreCustomer(customer)
-                              : () => _archiveCustomer(customer),
                         ),
-                      ),
-                    )
-                    .toList(growable: false),
-              );
-            },
-          ),
+                      )
+                      .toList(growable: false),
+                );
+              },
+            ),
           if (state.hasMore) ...[
             const SizedBox(height: 14),
             OutlinedButton.icon(
@@ -228,17 +286,39 @@ class _SpOrganizerCustomersScreenState
           ],
         ],
         const SizedBox(height: 12),
-        SpInfoNotice(
-          icon: Icons.lock_outline_rounded,
-          title: tr(context, ru: 'Отдельный внутренний учёт', zh: '独立内部账本'),
-          message: tr(
-            context,
-            ru: 'Долги клиентов организатора не смешиваются со счетами организатора перед $companyName. Архив не удаляет историю.',
-            zh: '团长客户欠款不会与团长对$companyName的账单混合，归档不会删除历史。',
+        if (widget.embedded && state.scope == 'active')
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () => ref
+                  .read(spOrganizerCustomersControllerProvider.notifier)
+                  .setScope('archived'),
+              child: Text(tr(context, ru: 'Архив', zh: '归档')),
+            ),
+          )
+        else
+          SpInfoNotice(
+            icon: Icons.lock_outline_rounded,
+            title: tr(context, ru: 'Отдельный внутренний учёт', zh: '独立内部账本'),
+            message: tr(
+              context,
+              ru: 'Долги клиентов организатора не смешиваются со счетами организатора перед $companyName. Архив не удаляет историю.',
+              zh: '团长客户欠款不会与团长对$companyName的账单混合，归档不会删除历史。',
+            ),
           ),
-        ),
       ],
     );
+  }
+
+  String _purchaseCount(BuildContext context, int count) {
+    final ending = (count % 100 >= 11 && count % 100 <= 14)
+        ? 'закупок'
+        : switch (count % 10) {
+            1 => 'закупка',
+            2 || 3 || 4 => 'закупки',
+            _ => 'закупок',
+          };
+    return tr(context, ru: '$count $ending', zh: '$count 次采购');
   }
 
   void _onSearchChanged(String value) {
@@ -277,7 +357,7 @@ class _SpOrganizerCustomersScreenState
       if (!mounted) return;
       AppToast.show(
         context,
-        '${tr(context, ru: 'Не удалось архивировать клиента', zh: '无法归档客户')}: $error',
+        ErrorUtils.getErrorInfo(error).getMessage(context),
         isError: true,
       );
     } finally {
@@ -301,7 +381,7 @@ class _SpOrganizerCustomersScreenState
       if (!mounted) return;
       AppToast.show(
         context,
-        '${tr(context, ru: 'Не удалось восстановить клиента', zh: '无法恢复客户')}: $error',
+        ErrorUtils.getErrorInfo(error).getMessage(context),
         isError: true,
       );
     } finally {
@@ -325,7 +405,7 @@ class _CustomersHero extends StatelessWidget {
             width: 58,
             height: 58,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.18),
+              color: context.appSurface(Colors.white).withValues(alpha: 0.18),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
             ),
@@ -356,8 +436,8 @@ class _CustomersHero extends StatelessWidget {
                     ru: 'Контакты, история закупок, оплаты и отправки в одном месте.',
                     zh: '集中查看联系方式、采购历史、付款和发货。',
                   ),
-                  style: const TextStyle(
-                    color: Color(0xE6FFFFFF),
+                  style: TextStyle(
+                    color: context.appSurface(const Color(0xE6FFFFFF)),
                     fontFamily: 'Gilroy',
                     fontSize: 13,
                     height: 1.2,
@@ -399,95 +479,54 @@ class _CustomersToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: SpFinanceUi.cardDecoration(),
-      child: Column(
-        children: [
-          AppSearchField(
-            controller: controller,
-            onChanged: onChanged,
-            textInputAction: TextInputAction.search,
-            hintText: tr(
-              context,
-              ru: 'Имя, телефон, email или мессенджер',
-              zh: '姓名、电话、邮箱或聊天账号',
+    final design = CargoDesign(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 17,
+      children: [
+        Text(
+          tr(context, ru: 'Клиенты', zh: '客户'),
+          style: SpFinanceUi.sectionTitleStyle(context),
+        ),
+        AppSearchField(
+          controller: controller,
+          onChanged: onChanged,
+          textInputAction: TextInputAction.search,
+          hintText: tr(context, ru: 'Имя, телефон или email', zh: '姓名、电话或邮箱'),
+          cargo: true,
+          height: 46,
+          radius: 11,
+          cargoIcon: 'procurementSearch',
+          prefixWidth: 36,
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: design.inset,
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Row(
+              spacing: 4,
+              children: [
+                for (final (value, label) in [
+                  ('active', tr(context, ru: 'Активные', zh: '活跃')),
+                  ('archived', tr(context, ru: 'Архив', zh: '归档')),
+                ])
+                  Expanded(
+                    child: SpSegmentButton(
+                      label: label,
+                      selected: value == scope,
+                      onTap: () {
+                        if (!isLoading && value != scope) onScopeChanged(value);
+                      },
+                    ),
+                  ),
+              ],
             ),
           ),
-          const SizedBox(height: 9),
-          Row(
-            children: [
-              Expanded(
-                child: _ScopeButton(
-                  selected: scope == 'active',
-                  icon: Icons.people_alt_rounded,
-                  label: tr(context, ru: 'Активные', zh: '活跃'),
-                  onTap: isLoading ? null : () => onScopeChanged('active'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _ScopeButton(
-                  selected: scope == 'archived',
-                  icon: Icons.archive_outlined,
-                  label: tr(context, ru: 'Архив', zh: '归档'),
-                  onTap: isLoading ? null : () => onScopeChanged('archived'),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ScopeButton extends StatelessWidget {
-  final bool selected;
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-
-  const _ScopeButton({
-    required this.selected,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final foreground = selected ? Colors.white : AppColors.textSecondary;
-    return Material(
-      color: selected ? context.brandPrimary : const Color(0xFFF8FAFC),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 18, color: foreground),
-              const SizedBox(width: 7),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: foreground,
-                    fontFamily: 'Gilroy',
-                    fontSize: 13,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -505,187 +544,48 @@ class _CustomerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final contacts = customer.compactContacts;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onOpen,
-        borderRadius: BorderRadius.circular(24),
-        child: Ink(
-          padding: const EdgeInsets.all(14),
-          decoration: SpFinanceUi.cardDecoration(),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: context.brandPrimary.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(17),
-                    ),
-                    child: Icon(
-                      customer.isArchived
-                          ? Icons.person_off_outlined
-                          : Icons.person_rounded,
-                      color: context.brandPrimary,
-                    ),
-                  ),
-                  const SizedBox(width: 11),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          customer.fullName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: SpFinanceUi.sectionTitleStyle,
-                        ),
-                        if (customer.city != null) ...[
-                          const SizedBox(height: 4),
-                          Text(customer.city!, style: SpFinanceUi.labelStyle),
-                        ],
-                        if (contacts.isNotEmpty) ...[
-                          const SizedBox(height: 5),
-                          Text(
-                            contacts.take(2).join(' • '),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: SpFinanceUi.labelStyle,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: customer.isArchived
-                        ? tr(context, ru: 'Восстановить', zh: '恢复')
-                        : tr(context, ru: 'В архив', zh: '归档'),
-                    onPressed: onArchive,
-                    icon: Icon(
-                      customer.isArchived
-                          ? Icons.unarchive_outlined
-                          : Icons.archive_outlined,
-                      color: context.brandPrimary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _CustomerMetric(
-                      label: tr(context, ru: 'Закупки', zh: '采购'),
-                      value: '${customer.metrics.purchasesCount}',
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _CustomerMetric(
-                      label: tr(context, ru: 'Оборот', zh: '成交额'),
-                      value: _rub(context, customer.metrics.turnoverRub),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _CustomerMetric(
-                      label: tr(context, ru: 'Долг', zh: '欠款'),
-                      value: _rub(context, customer.metrics.debtRub),
-                      warning: customer.metrics.debtRub > 0,
-                    ),
-                  ),
-                ],
-              ),
-              if (customer.metrics.lastPurchase case final purchase?) ...[
-                const SizedBox(height: 10),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: 9,
-                  ),
-                  decoration: SpFinanceUi.softDecoration(context),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.history_rounded,
-                        size: 17,
-                        color: context.brandPrimary,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          tr(
-                            context,
-                            ru: 'Последняя: ${purchase.title}',
-                            zh: '最近：${purchase.title}',
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: SpFinanceUi.labelStyle,
-                        ),
-                      ),
-                      const Icon(
-                        Icons.chevron_right_rounded,
-                        size: 19,
-                        color: AppColors.textSecondary,
-                      ),
-                    ],
-                  ),
+    final design = CargoDesign(context);
+    final metrics = customer.metrics;
+    final archive = customer.isArchived;
+    return ProcurementTicket(
+      title: customer.fullName,
+      subtitle: customer.compactContacts.firstOrNull ?? customer.city,
+      onOpen: onOpen,
+      status: Text(
+        archive
+            ? tr(context, ru: 'В архиве', zh: '已归档')
+            : metrics.debtRub > 0
+            ? tr(context, ru: 'Есть долг', zh: '有欠款')
+            : tr(context, ru: 'Без долга', zh: '无欠款'),
+        style: design.text(
+          13,
+          FontWeight.w700,
+          color: archive
+              ? design.secondary
+              : design.statusInk(
+                  metrics.debtRub > 0 ? 'in_assembly' : 'delivered',
                 ),
-              ],
-            ],
-          ),
+          lineHeight: 17,
         ),
       ),
-    );
-  }
-}
-
-class _CustomerMetric extends StatelessWidget {
-  final String label;
-  final String value;
-  final bool warning;
-
-  const _CustomerMetric({
-    required this.label,
-    required this.value,
-    this.warning = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-      decoration: SpFinanceUi.softDecoration(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: warning ? const Color(0xFFE65100) : AppColors.textPrimary,
-              fontFamily: 'Gilroy',
-              fontSize: 13,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: SpFinanceUi.labelStyle,
-          ),
-        ],
-      ),
+      trailing: archive
+          ? IconButton(
+              tooltip: tr(context, ru: 'Восстановить', zh: '恢复'),
+              onPressed: onArchive,
+              icon: Icon(Icons.unarchive_outlined, color: design.ink, size: 19),
+            )
+          : null,
+      metrics: [
+        (tr(context, ru: 'Закупки', zh: '采购'), '${metrics.purchasesCount}'),
+        (
+          tr(context, ru: 'Оборот', zh: '成交额'),
+          procurementRubles(context, metrics.turnoverRub),
+        ),
+        (
+          tr(context, ru: 'Долг', zh: '欠款'),
+          procurementRubles(context, metrics.debtRub),
+        ),
+      ],
     );
   }
 }
@@ -726,7 +626,7 @@ class _CustomersLoadingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 140,
-      decoration: SpFinanceUi.cardDecoration(),
+      decoration: SpFinanceUi.cardDecoration(context),
       child: const Center(child: CircularProgressIndicator()),
     );
   }
@@ -746,13 +646,4 @@ class _CustomersUnavailableCard extends StatelessWidget {
       message: message,
     );
   }
-}
-
-String _rub(BuildContext context, double value) {
-  final locale = Localizations.localeOf(context).languageCode;
-  final format = NumberFormat.decimalPatternDigits(
-    locale: locale,
-    decimalDigits: value == value.roundToDouble() ? 0 : 2,
-  );
-  return '${format.format(value)} ₽';
 }
