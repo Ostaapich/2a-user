@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const html = readFileSync(new URL('../../web/index.html', import.meta.url), 'utf8');
+const preferences = html.match(/<script id="web-startup-preferences">([\s\S]*?)<\/script>/)[1];
 const guard = html.match(/<script id="web-startup-guard">([\s\S]*?)<\/script>/)[1];
 const bootstrap = readFileSync(new URL('../../web/flutter_bootstrap.js', import.meta.url), 'utf8')
   .replace('{{flutter_js}}', '').replace('{{flutter_build_config}}', '');
@@ -11,8 +12,9 @@ const bootstrap = readFileSync(new URL('../../web/flutter_bootstrap.js', import.
 function fixture(base = 'https://cabinet.synthetic.test/') {
   let time = 0, timerID = 0, reloads = 0, config;
   const timers = new Map(), listeners = new Map();
-  const nodes = Object.fromEntries(['flutter-splash', 'flutter-startup-spinner', 'flutter-startup-error', 'flutter-startup-retry'].map(id => [id, {
-    hidden: id === 'flutter-startup-error', removed: false, classes: [],
+  const ids = ['flutter-splash', 'flutter-startup-spinner', 'flutter-startup-status', 'flutter-startup-slow', 'flutter-startup-error', 'flutter-startup-retry'];
+  const nodes = Object.fromEntries(ids.map(id => [id, {
+    hidden: html.match(new RegExp(`<[^>]+id="${id}"[^>]*>`))[0].includes(' hidden'), removed: false, classes: [],
     classList: { add(value) { nodes[id].classes.push(value); } },
     remove() { this.removed = true; }, addEventListener(type, fn) { this[type] = fn; },
   }]));
@@ -28,10 +30,38 @@ function fixture(base = 'https://cabinet.synthetic.test/') {
   vm.runInContext(guard, context);
   return { window, nodes, context, get config() { return config; }, get reloads() { return reloads; },
     boot(load) { if (load) context._flutter.loader.load = load; vm.runInContext(bootstrap, context); },
-    event(type) { for (const fn of [...(listeners.get(type) ?? [])]) fn(); },
+    event(type, event = {}) { for (const fn of [...(listeners.get(type) ?? [])]) fn(event); },
     tick(ms) { time += ms; for (const [id, timer] of [...timers]) if (timer.at <= time) { timers.delete(id); timer.fn(); } },
   };
 }
+
+test('splash uses the saved language and theme before Flutter starts', () => {
+  const root = { lang: 'ru', dataset: {} };
+  const saved = { 'flutter.app_language': 'zh', 'flutter.app_theme_mode': 'light' };
+  const context = {
+    document: { documentElement: root },
+    localStorage: { getItem: key => JSON.stringify(saved[key]) },
+    navigator: { language: 'ru-RU' },
+    matchMedia: () => ({ matches: true }),
+  };
+  vm.runInNewContext(preferences, context);
+  assert.deepEqual(root, { lang: 'zh', dataset: {} });
+  saved['flutter.app_theme_mode'] = 'dark';
+  context.matchMedia = () => ({ matches: false });
+  vm.runInNewContext(preferences, context);
+  assert.equal(root.dataset.startupTheme, 'dark');
+});
+
+test('splash follows browser settings when local preferences are unavailable', () => {
+  const root = { lang: 'ru', dataset: {} };
+  vm.runInNewContext(preferences, {
+    document: { documentElement: root },
+    localStorage: { getItem() { throw new Error('Storage disabled'); } },
+    navigator: { language: 'zh-CN' },
+    matchMedia: () => ({ matches: true }),
+  });
+  assert.deepEqual(root, { lang: 'zh', dataset: { startupTheme: 'dark' } });
+});
 
 test('same-origin CanvasKit respects a local base path and rejects cross-origin base', () => {
   for (const [base, expected] of [['https://cabinet.synthetic.test/sub/', 'https://cabinet.synthetic.test/sub/canvaskit/'],
@@ -40,14 +70,22 @@ test('same-origin CanvasKit respects a local base path and rejects cross-origin 
   }
 });
 
-test('pending engine shows bounded bilingual retry without reloading automatically', async () => {
+test('pending downloads keep loading past 45 seconds and offer a manual retry', () => {
   const f = fixture(); f.boot();
-  void f.config.onEntrypointLoaded({ initializeEngine: () => new Promise(() => {}) });
-  f.tick(44999); assert.equal(f.nodes['flutter-startup-error'].hidden, true);
-  f.tick(1); assert.equal(f.nodes['flutter-startup-error'].hidden, false);
-  assert.equal(f.nodes['flutter-startup-spinner'].hidden, true); assert.equal(f.reloads, 0);
+  f.tick(14999);
+  assert.equal(f.nodes['flutter-startup-slow'].hidden, true);
+  assert.equal(f.nodes['flutter-startup-retry'].hidden, true);
+  assert.equal(f.nodes['flutter-startup-status'].hidden, false);
+  f.tick(1);
+  assert.equal(f.nodes['flutter-startup-status'].hidden, true);
+  assert.equal(f.nodes['flutter-startup-slow'].hidden, false);
+  assert.equal(f.nodes['flutter-startup-retry'].hidden, false);
+  f.tick(75000);
+  assert.equal(f.nodes['flutter-startup-error'].hidden, true);
+  assert.equal(f.nodes['flutter-startup-spinner'].hidden, false);
+  assert.equal(f.reloads, 0);
   f.nodes['flutter-startup-retry'].click(); assert.equal(f.reloads, 1);
-  assert.match(html, /Повторить \/ 重试/);
+  assert.match(html, /加载时间比平时更长/);
 });
 
 test('engine and runApp rejections display retry without exposing error contents', async () => {
@@ -63,28 +101,42 @@ test('engine and runApp rejections display retry without exposing error contents
   }
 });
 
-test('loader sync/promise errors and script resources show the same retry', async () => {
-  for (const mode of ['sync', 'promise', 'script', 'rejection']) {
+test('loader and required script errors show retry and clear the loading status', async () => {
+  for (const mode of ['sync', 'promise', 'script', 'execution']) {
     const f = fixture();
     if (mode === 'sync') f.boot(() => { throw new Error('synthetic'); });
     if (mode === 'promise') { f.boot(() => Promise.reject(new Error('synthetic'))); await Promise.resolve(); }
-    if (mode === 'script') f.event('error');
-    if (mode === 'rejection') f.event('unhandledrejection');
-    assert.equal(f.nodes['flutter-startup-error'].hidden, false, mode); assert.equal(f.reloads, 0);
+    if (mode === 'script') f.event('error', { target: { src: 'flutter_bootstrap.js' } });
+    if (mode === 'execution') f.event('error', { filename: 'https://cabinet.synthetic.test/main.dart.js?v=86' });
+    f.tick(15000);
+    assert.equal(f.nodes['flutter-startup-error'].hidden, false, mode);
+    assert.equal(f.nodes['flutter-startup-spinner'].hidden, true, mode);
+    assert.equal(f.nodes['flutter-startup-slow'].hidden, true, mode);
+    assert.equal(f.nodes['flutter-startup-retry'].hidden, false, mode);
+    assert.equal(f.reloads, 0);
   }
 });
 
-test('late first frame removes a timed-out error and later errors cannot cover app', () => {
-  const f = fixture(); f.tick(45000); assert.equal(f.nodes['flutter-startup-error'].hidden, false);
+test('unrelated resource failures leave startup running', () => {
+  const f = fixture();
+  f.event('error', { target: { src: 'https://example.invalid/optional.js' } });
+  f.event('unhandledrejection');
+  assert.equal(f.nodes['flutter-startup-error'].hidden, true);
+  assert.equal(f.nodes['flutter-startup-spinner'].hidden, false);
+});
+
+test('a late first frame removes the loading status and later errors cannot cover app', () => {
+  const f = fixture(); f.tick(59000); assert.equal(f.nodes['flutter-startup-slow'].hidden, false);
   f.event('flutter-first-frame'); assert.deepEqual(f.nodes['flutter-splash'].classes, ['hidden']);
   f.tick(380); assert.equal(f.nodes['flutter-splash'].removed, true);
   f.window.twoaWebStartup.fail(); f.event('error'); f.tick(90000);
   assert.equal(f.reloads, 0); assert.deepEqual(f.nodes['flutter-splash'].classes, ['hidden']);
 });
 
-test('successful first frame clears deadline and never displays an error', async () => {
+test('successful first frame clears the status timer', async () => {
   const f = fixture(); f.boot();
   await f.config.onEntrypointLoaded({ initializeEngine: async () => ({ runApp: async () => f.event('flutter-first-frame') }) });
   f.tick(45000); assert.equal(f.nodes['flutter-startup-error'].hidden, true);
+  assert.equal(f.nodes['flutter-startup-slow'].hidden, true);
   assert.equal(f.nodes['flutter-splash'].removed, true); assert.equal(f.reloads, 0);
 });

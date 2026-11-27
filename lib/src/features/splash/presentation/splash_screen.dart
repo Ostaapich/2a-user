@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../auth/presentation/auth_pixso.dart';
 
@@ -56,7 +58,10 @@ class SplashScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 34),
-                  const AuthGlyph('splash', size: 35),
+                  if (kIsWeb)
+                    const ExcludeSemantics(child: AppParcelLoadingIndicator())
+                  else
+                    const AuthGlyph('splash', size: 35),
                   const SizedBox(height: 11),
                   Semantics(
                     liveRegion: true,
