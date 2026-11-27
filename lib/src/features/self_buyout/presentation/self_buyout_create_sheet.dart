@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../../core/services/analytics_service.dart';
 import 'package:twoalogisticcabineuser/src/features/training/presentation/training_target.dart';
 import 'package:dio/dio.dart';
@@ -37,7 +39,15 @@ String _mimeForExt(String ext) {
   }
 }
 
-double _floorWhole(double x) => x.floorToDouble();
+// Money follows computeSelfBuyoutAmounts on the server.
+double _roundingTolerance(double value) =>
+    2.220446049250313e-16 * math.max(1, value.abs()) * 4;
+
+double _floorWhole(double value) =>
+    (value + _roundingTolerance(value)).floorToDouble();
+
+double _roundRublesUp(double rubles) =>
+    (rubles - _roundingTolerance(rubles)).ceilToDouble();
 
 String _formatAmount(double value) => value
     .toStringAsFixed(2)
@@ -119,8 +129,8 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
     _enteredIn = 'cny';
     final cny = double.tryParse(v.replaceAll(',', '.')) ?? 0;
     _syncing = true;
-    _rubCtrl.text = cny > 0 && _rate > 0
-        ? _floorWhole(_floorWhole(cny) * _rate).toStringAsFixed(0)
+    _rubCtrl.text = cny.isFinite && cny > 0 && _rate > 0
+        ? _roundRublesUp(_floorWhole(cny) * _rate).toStringAsFixed(0)
         : '';
     _syncing = false;
     setState(() {});
@@ -131,8 +141,8 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
     _enteredIn = 'rub';
     final rub = double.tryParse(v.replaceAll(',', '.')) ?? 0;
     _syncing = true;
-    _cnyCtrl.text = rub > 0 && _rate > 0
-        ? _floorWhole(_floorWhole(rub) / _rate).toStringAsFixed(0)
+    _cnyCtrl.text = rub.isFinite && rub > 0 && _rate > 0
+        ? _floorWhole(_roundRublesUp(rub) / _rate).toStringAsFixed(0)
         : '';
     _syncing = false;
     setState(() {});

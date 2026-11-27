@@ -7,6 +7,32 @@ import 'package:twoalogisticcabineuser/src/features/self_buyout/presentation/sel
 import '../../helpers/pump_app.dart';
 
 void main() {
+  testWidgets('самовыкуп округляет рубли вверх, а юани вниз', (tester) async {
+    await tester.pumpApp(
+      const Scaffold(
+        body: SelfBuyoutCreateSheet(
+          availability: SelfBuyoutAvailability(
+            available: true,
+            clientCnyRubRate: 12.90002,
+          ),
+        ),
+      ),
+      overrides: [
+        activeClientCodeProvider.overrideWithValue('A-001'),
+        activeClientCodeIdProvider.overrideWithValue(1),
+      ],
+    );
+
+    final cny = find.byType(TextField).first;
+    final rub = find.byType(TextField).last;
+    await tester.enterText(cny, '500');
+    await tester.pump();
+    expect(tester.widget<TextField>(rub).controller!.text, '6451');
+    await tester.enterText(rub, '6451');
+    await tester.pump();
+    expect(tester.widget<TextField>(cny).controller!.text, '500');
+  });
+
   testWidgets('форма создания заметно сообщает об ограничении для ИП', (
     tester,
   ) async {
