@@ -9,6 +9,7 @@ import '../core/cache/stale_data_cache.dart';
 import '../core/logging/client_log_service.dart';
 import '../core/network/api_client.dart';
 import '../core/network/api_config.dart';
+import '../core/services/app_activity_reporter.dart';
 import '../core/services/app_language_service.dart';
 import '../core/services/app_theme_mode_provider.dart';
 import '../core/services/push_notification_service.dart';
@@ -39,6 +40,7 @@ class App extends ConsumerStatefulWidget {
 }
 
 class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
+  late final AppActivityReporter _activityReporter;
   DateTime? _pausedAt;
   String? _pendingNotificationRoute;
   bool _problemReportFlushScheduled = false;
@@ -46,6 +48,18 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _activityReporter = AppActivityReporter(
+      getToken: ref.read(apiClientProvider).getToken,
+    );
+    _activityReporter.lifecycleChanged(WidgetsBinding.instance.lifecycleState);
+    var initialAuthResolved = false;
+    ref.listenManual(authProvider, (_, auth) {
+      _activityReporter.setClient(
+        auth.isLoggedIn ? auth.clientId : null,
+        restoredAtLaunch: !initialAuthResolved,
+      );
+      if (!auth.isLoading) initialAuthResolved = true;
+    }, fireImmediately: true);
     WidgetsBinding.instance.addObserver(this);
     AppPerformanceMonitor.instance.start();
     _setupAppUpdateRequiredHandler();
@@ -124,6 +138,7 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _activityReporter.dispose();
     AppPerformanceMonitor.instance.stop();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -132,6 +147,7 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
+    _activityReporter.lifecycleChanged(state);
     ClientLogService.instance.add(
       type: 'app_lifecycle',
       level: 'info',
