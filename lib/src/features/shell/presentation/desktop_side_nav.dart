@@ -672,9 +672,10 @@ class _WideClientSwitcher extends ConsumerWidget {
 }
 
 class WideNavigationHeader extends ConsumerWidget {
-  const WideNavigationHeader({super.key, required this.title});
+  const WideNavigationHeader({super.key, required this.title, this.actions});
 
   final String title;
+  final Widget? actions;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -747,6 +748,7 @@ class WideNavigationHeader extends ConsumerWidget {
                       ),
                     ),
                   ),
+                  if (actions != null) actions!,
                   const SizedBox(
                     width: 194,
                     child: TrainingTarget(

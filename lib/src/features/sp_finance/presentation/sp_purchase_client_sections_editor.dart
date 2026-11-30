@@ -112,40 +112,43 @@ class _SectionSwitch extends StatelessWidget {
     return Semantics(
       toggled: value,
       label: '$title. $subtitle',
-      child: SwitchListTile.adaptive(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 2),
-        secondary: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: context.brandPrimary.withValues(alpha: 0.09),
-            borderRadius: BorderRadius.circular(14),
+      child: Material(
+        type: MaterialType.transparency,
+        child: SwitchListTile.adaptive(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 2),
+          secondary: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: context.brandPrimary.withValues(alpha: 0.09),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, color: context.brandInk, size: 20),
           ),
-          child: Icon(icon, color: context.brandInk, size: 20),
-        ),
-        title: Text(
-          title,
-          style: TextStyle(
-            color: context.appInk,
-            fontFamily: 'Gilroy',
-            fontSize: 14,
-            fontWeight: FontWeight.w900,
+          title: Text(
+            title,
+            style: TextStyle(
+              color: context.appInk,
+              fontFamily: 'Gilroy',
+              fontSize: 14,
+              fontWeight: FontWeight.w900,
+            ),
           ),
-        ),
-        subtitle: Text(
-          subtitle,
-          style: TextStyle(
-            color: context.appSecondaryInk,
-            fontFamily: 'Gilroy',
-            fontSize: 12,
-            height: 1.2,
-            fontWeight: FontWeight.w600,
+          subtitle: Text(
+            subtitle,
+            style: TextStyle(
+              color: context.appSecondaryInk,
+              fontFamily: 'Gilroy',
+              fontSize: 12,
+              height: 1.2,
+              fontWeight: FontWeight.w600,
+            ),
           ),
+          value: value,
+          activeTrackColor: context.brandPrimary.withValues(alpha: 0.55),
+          activeThumbColor: context.brandPrimary,
+          onChanged: onChanged,
         ),
-        value: value,
-        activeTrackColor: context.brandPrimary.withValues(alpha: 0.55),
-        activeThumbColor: context.brandPrimary,
-        onChanged: onChanged,
       ),
     );
   }

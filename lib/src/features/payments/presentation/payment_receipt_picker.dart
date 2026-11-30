@@ -271,40 +271,43 @@ class _ReceiptSourceTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
-      leading: Container(
-        width: 44,
-        height: 44,
-        decoration: BoxDecoration(
-          color: context.brandPrimary.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(14),
+    return Material(
+      type: MaterialType.transparency,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
+        leading: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: context.brandPrimary.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Icon(icon, color: context.brandInk),
         ),
-        child: Icon(icon, color: context.brandInk),
-      ),
-      title: Text(
-        title,
-        style: TextStyle(
-          color: context.appInk,
-          fontFamily: 'Gilroy',
-          fontSize: 15,
-          fontWeight: FontWeight.w800,
+        title: Text(
+          title,
+          style: TextStyle(
+            color: context.appInk,
+            fontFamily: 'Gilroy',
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
+          ),
         ),
-      ),
-      subtitle: Text(
-        subtitle,
-        style: TextStyle(
+        subtitle: Text(
+          subtitle,
+          style: TextStyle(
+            color: context.appSecondaryInk,
+            fontFamily: 'Gilroy',
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        trailing: Icon(
+          Icons.chevron_right_rounded,
           color: context.appSecondaryInk,
-          fontFamily: 'Gilroy',
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
         ),
+        onTap: onTap,
       ),
-      trailing: Icon(
-        Icons.chevron_right_rounded,
-        color: context.appSecondaryInk,
-      ),
-      onTap: onTap,
     );
   }
 }

@@ -129,7 +129,7 @@ void main() {
   );
 
   testWidgets(
-    'photo models use three columns and selection returns the matching image',
+    'photo models use rows and selection returns the matching image',
     (tester) async {
       tester.view.physicalSize = const Size(440, 956);
       tester.view.devicePixelRatio = 1;
@@ -187,12 +187,14 @@ void main() {
       await tester.pumpAndSettle();
       Finder choice(int index) =>
           find.byKey(ValueKey('variant-choice-color-$index'));
-      expect(tester.getTopLeft(choice(0)).dy, tester.getTopLeft(choice(2)).dy);
+      expect(tester.getTopLeft(choice(0)).dx, tester.getTopLeft(choice(2)).dx);
       expect(
         tester.getTopLeft(choice(3)).dy,
         greaterThan(tester.getTopLeft(choice(0)).dy),
       );
-      expect(tester.getSize(choice(0)).width, closeTo(128, 1));
+      expect(tester.getSize(choice(0)).width, closeTo(408, 1));
+      await tester.ensureVisible(choice(2));
+      await tester.pumpAndSettle();
       await tester.tap(choice(2));
       await tester.pump();
       await tester.tap(find.text('Готово'));

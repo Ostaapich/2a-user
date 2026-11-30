@@ -91,7 +91,7 @@ void main() {
   testWidgets('help entries open their destinations directly from More', (
     tester,
   ) async {
-    if (!kIsWeb) await loadPixsoFonts();
+    if (!kIsWeb) await tester.runAsync(loadPixsoFonts);
     tester.view.physicalSize = const Size(440, 956);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);

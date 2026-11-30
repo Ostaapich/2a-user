@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/otcommerce_catalog.dart';
 import '../data/otcommerce_store_api.dart';
 import '../domain/otcommerce_product.dart';
 import 'otcommerce_product_media.dart';
+import 'otcommerce_store_design.dart';
 import 'otcommerce_cached_image.dart';
 
 /// Slivers share the detail page's vertical scroll; seller goods stay horizontal.
@@ -341,51 +343,45 @@ class _DiscoveryCard extends StatelessWidget {
   final ValueChanged<OtcommerceProduct> onOpen;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: context.appSurface(Colors.white),
-    borderRadius: BorderRadius.circular(18),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    return StoreTicket(
       key: ValueKey('discovery-$kind-${item.identity}'),
       onTap: () => onOpen(item),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: SizedBox(
-              width: double.infinity,
-              child: OtcommerceProductImage(
-                url: item.imageUrls.firstOrNull,
-                fit: BoxFit.cover,
-                cacheWidth: (width * MediaQuery.devicePixelRatioOf(context))
-                    .round()
-                    .clamp(160, 768),
-              ),
+      top: Expanded(
+        child: OtcommerceProductImage(
+          url: item.imageUrls.firstOrNull,
+          fit: BoxFit.cover,
+          cacheWidth: (width * MediaQuery.devicePixelRatioOf(context))
+              .round()
+              .clamp(160, 768),
+        ),
+      ),
+      bottom: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 9),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 3,
+          children: [
+            Text(
+              item.provider.label,
+              style: design.text(11, FontWeight.w800, color: design.secondary),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-            child: Text(
-              otcommercePrice(context, item.priceCny),
-              maxLines: 1,
-              style: TextStyle(
-                color: context.brandInk,
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
-            child: Text(
+            Text(
               item.title.isEmpty ? item.originalTitle : item.title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              style: design.text(13, FontWeight.w800),
             ),
-          ),
-        ],
+            Text(
+              otcommercePrice(context, item.priceCny),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: design.text(17, FontWeight.w900),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

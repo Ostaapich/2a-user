@@ -12,6 +12,7 @@ Future<bool> confirmCargoDestructiveAction(
   required String action,
   required String cancelLabel,
   required String icon,
+  bool stackActions = false,
 }) async =>
     await showDialog<bool>(
       context: context,
@@ -22,18 +23,18 @@ Future<bool> confirmCargoDestructiveAction(
         return BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
           child: Dialog(
-            insetPadding: const EdgeInsets.symmetric(
-              horizontal: 24,
+            insetPadding: EdgeInsets.symmetric(
+              horizontal: stackActions ? 16 : 24,
               vertical: 20,
             ),
-            constraints: const BoxConstraints(maxWidth: 392),
+            constraints: BoxConstraints(maxWidth: stackActions ? 408 : 392),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(stackActions ? 21 : 20),
               side: BorderSide(color: design.border),
             ),
             backgroundColor: design.surface,
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
+              padding: EdgeInsets.all(stackActions ? 16 : 20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
@@ -80,9 +81,46 @@ Future<bool> confirmCargoDestructiveAction(
                   ),
                   LayoutBuilder(
                     builder: (context, constraints) {
+                      final actionHeight = stackActions ? 46.0 : 52.0;
                       final actionText = WidgetStatePropertyAll(
-                        design.text(15, FontWeight.w800, lineHeight: 20),
+                        design.text(
+                          stackActions ? 14 : 15,
+                          FontWeight.w800,
+                          lineHeight: stackActions ? 19 : 20,
+                        ),
                       );
+                      final cancel = OutlinedButton(
+                        style: design
+                            .outline(radius: 12, height: actionHeight)
+                            .copyWith(textStyle: actionText),
+                        onPressed: () => Navigator.of(dialogContext).pop(false),
+                        child: stackActions
+                            ? FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(cancelLabel),
+                              )
+                            : Text(cancelLabel, textAlign: TextAlign.center),
+                      );
+                      final confirm = FilledButton(
+                        style: design
+                            .filled(height: actionHeight)
+                            .copyWith(
+                              backgroundColor: WidgetStatePropertyAll(
+                                design.dangerFill,
+                              ),
+                              foregroundColor: WidgetStatePropertyAll(danger),
+                              textStyle: actionText,
+                            ),
+                        onPressed: () => Navigator.of(dialogContext).pop(true),
+                        child: Text(action, textAlign: TextAlign.center),
+                      );
+                      if (stackActions) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 8,
+                          children: [cancel, confirm],
+                        );
+                      }
                       return Row(
                         spacing: 8,
                         children: [
@@ -91,36 +129,9 @@ Future<bool> confirmCargoDestructiveAction(
                               112,
                               (constraints.maxWidth - 8) * .4,
                             ),
-                            child: OutlinedButton(
-                              style: design
-                                  .outline(radius: 12, height: 52)
-                                  .copyWith(textStyle: actionText),
-                              onPressed: () =>
-                                  Navigator.of(dialogContext).pop(false),
-                              child: Text(
-                                cancelLabel,
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
+                            child: cancel,
                           ),
-                          Expanded(
-                            child: FilledButton(
-                              style: design
-                                  .filled(height: 52)
-                                  .copyWith(
-                                    backgroundColor: WidgetStatePropertyAll(
-                                      design.dangerFill,
-                                    ),
-                                    foregroundColor: WidgetStatePropertyAll(
-                                      danger,
-                                    ),
-                                    textStyle: actionText,
-                                  ),
-                              onPressed: () =>
-                                  Navigator.of(dialogContext).pop(true),
-                              child: Text(action, textAlign: TextAlign.center),
-                            ),
-                          ),
+                          Expanded(child: confirm),
                         ],
                       );
                     },

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/app_input_decoration.dart';
 import '../domain/otcommerce_product.dart';
+import 'otcommerce_store_design.dart';
 
 class OtcommercePriceFilter extends StatefulWidget {
   const OtcommercePriceFilter({
@@ -36,6 +38,7 @@ class _OtcommercePriceFilterState extends State<OtcommercePriceFilter> {
       double.tryParse(c.text.replaceAll(',', '.'));
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     final low = _number(_min), high = _number(_max);
     String? invalid(TextEditingController field, double? value) =>
         field.text.isEmpty ||
@@ -57,20 +60,18 @@ class _OtcommercePriceFilterState extends State<OtcommercePriceFilter> {
             : null);
     final valid = minError == null && maxError == null;
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const CargoSheetHandle(),
           Row(
             children: [
               Expanded(
                 child: Text(
                   tr(context, ru: 'Фильтры', zh: '筛选'),
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                  ),
+                  style: design.text(24, FontWeight.w800),
                 ),
               ),
             ],
@@ -81,42 +82,14 @@ class _OtcommercePriceFilterState extends State<OtcommercePriceFilter> {
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final provider in <OtcommerceMarketplace?>[
-                null,
-                ...OtcommerceMarketplace.values,
-              ])
-                ChoiceChip(
-                  key: ValueKey('filter-provider-${provider?.name ?? 'all'}'),
-                  label: Text(
-                    provider?.label ??
-                        tr(context, ru: 'Все площадки', zh: '全部平台'),
-                  ),
-                  selected: _provider == provider,
-                  selectedColor: context.brandPrimary.withValues(alpha: .10),
-                  backgroundColor: context.appInset(const Color(0xFFF0F0F3)),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  side: BorderSide(
-                    color: _provider == provider
-                        ? context.brandPrimary
-                        : context.appBorder(const Color(0xFFE7E7EC)),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 10,
-                  ),
-                  onSelected: (_) => setState(() => _provider = provider),
-                ),
-            ],
+          StoreMarketplaceSelector(
+            selected: _provider,
+            onSelect: (provider) => setState(() => _provider = provider),
+            keyPrefix: 'filter-provider',
           ),
           const SizedBox(height: 20),
           Text(
-            tr(context, ru: 'Цена товара · ₽', zh: '商品价格 · ₽'),
+            tr(context, ru: 'Цена товара, ₽', zh: '商品价格 · ₽'),
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 18),
@@ -133,8 +106,8 @@ class _OtcommercePriceFilterState extends State<OtcommercePriceFilter> {
                     context,
                     labelText: tr(context, ru: 'От', zh: '最低'),
                     suffixText: '₽',
-                    fillColor: context.appBackground(const Color(0xFFF5F5F7)),
-                    borderColor: context.appBorder(const Color(0xFFE7E7EC)),
+                    fillColor: design.surface,
+                    borderColor: design.border,
                     radius: 12,
                   ).copyWith(errorText: minError, errorMaxLines: 3),
                 ),
@@ -151,8 +124,8 @@ class _OtcommercePriceFilterState extends State<OtcommercePriceFilter> {
                     context,
                     labelText: tr(context, ru: 'До', zh: '最高'),
                     suffixText: '₽',
-                    fillColor: context.appBackground(const Color(0xFFF5F5F7)),
-                    borderColor: context.appBorder(const Color(0xFFE7E7EC)),
+                    fillColor: design.surface,
+                    borderColor: design.border,
                     radius: 12,
                   ).copyWith(errorText: maxError, errorMaxLines: 3),
                 ),
@@ -165,29 +138,34 @@ class _OtcommercePriceFilterState extends State<OtcommercePriceFilter> {
             style: TextStyle(fontSize: 12, color: context.appSecondaryInk),
           ),
           const SizedBox(height: 20),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(48),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+          Row(
+            spacing: 8,
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  style: design.outline(height: 48),
+                  onPressed: () => setState(() {
+                    _min.clear();
+                    _max.clear();
+                    _provider = null;
+                  }),
+                  child: Text(tr(context, ru: 'Сбросить', zh: '重置')),
+                ),
               ),
-            ),
-            onPressed: valid
-                ? () => Navigator.pop(context, (
-                    min: low,
-                    max: high,
-                    provider: _provider,
-                  ))
-                : null,
-            child: Text(tr(context, ru: 'Показать товары', zh: '查看商品')),
-          ),
-          TextButton(
-            onPressed: () => setState(() {
-              _min.clear();
-              _max.clear();
-              _provider = null;
-            }),
-            child: Text(tr(context, ru: 'Сбросить', zh: '重置')),
+              Expanded(
+                child: FilledButton(
+                  style: design.filled(),
+                  onPressed: valid
+                      ? () => Navigator.pop(context, (
+                          min: low,
+                          max: high,
+                          provider: _provider,
+                        ))
+                      : null,
+                  child: Text(tr(context, ru: 'Показать', zh: '查看商品')),
+                ),
+              ),
+            ],
           ),
         ],
       ),

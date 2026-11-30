@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/otcommerce_product_content_api.dart';
 import '../domain/otcommerce_product.dart';
@@ -139,120 +140,107 @@ class OtcommerceVendorCard extends StatelessWidget {
   final VoidCallback onOpen;
   @override
   Widget build(BuildContext context) => Material(
-    color: context.appSurface(Colors.white),
-    borderRadius: BorderRadius.circular(16),
+    color: CargoDesign(context).surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(color: CargoDesign(context).border),
+    ),
     clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onOpen,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              SizedBox(
+                width: 42,
+                height: 42,
+                child: vendor.logoUrl == null
+                    ? Icon(Icons.storefront_outlined, color: context.brandInk)
+                    : ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: OtcommerceCachedImage(
+                          url: vendor.logoUrl!,
+                          fit: BoxFit.cover,
+                          cacheWidth: 160,
+                        ),
+                      ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr(context, ru: 'Продавец', zh: '商家'),
+                      style: TextStyle(
+                        color: context.appSecondaryInk,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      vendor.shopName.isEmpty ? vendor.name : vendor.shopName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                        color: context.appForeground(const Color(0xFF202024)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: context.appSecondaryInk),
+            ],
+          ),
+          if (vendor.location.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                vendor.location.join(', '),
+                style: TextStyle(color: context.appSecondaryInk, fontSize: 12),
+              ),
+            ),
+          if (vendor.itemScore != null ||
+              vendor.serviceScore != null ||
+              vendor.deliveryScore != null) ...[
+            const SizedBox(height: 14),
+            Column(
+              spacing: 6,
               children: [
-                SizedBox(
-                  width: 42,
-                  height: 42,
-                  child: vendor.logoUrl == null
-                      ? Icon(Icons.storefront_outlined, color: context.brandInk)
-                      : ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: OtcommerceCachedImage(
-                            url: vendor.logoUrl!,
-                            fit: BoxFit.cover,
-                            cacheWidth: 160,
-                          ),
-                        ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        tr(context, ru: 'Продавец', zh: '商家'),
-                        style: TextStyle(
-                          color: context.appSecondaryInk,
-                          fontSize: 12,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        vendor.shopName.isEmpty ? vendor.name : vendor.shopName,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 16,
-                          color: context.appForeground(const Color(0xFF202024)),
-                        ),
-                      ),
-                    ],
+                if (vendor.itemScore != null)
+                  _score(
+                    context,
+                    tr(context, ru: 'Качество товаров', zh: '商品质量'),
+                    vendor.itemScore!,
                   ),
-                ),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  color: context.appSecondaryInk,
-                ),
+                if (vendor.serviceScore != null)
+                  _score(
+                    context,
+                    tr(context, ru: 'Сервис', zh: '服务'),
+                    vendor.serviceScore!,
+                  ),
+                if (vendor.deliveryScore != null)
+                  _score(
+                    context,
+                    tr(context, ru: 'Отправка', zh: '发货'),
+                    vendor.deliveryScore!,
+                  ),
               ],
             ),
-            if (vendor.location.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  vendor.location.join(', '),
-                  style: TextStyle(
-                    color: context.appSecondaryInk,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            if (vendor.itemScore != null ||
-                vendor.serviceScore != null ||
-                vendor.deliveryScore != null) ...[
-              const SizedBox(height: 14),
-              Text(
-                tr(context, ru: 'Оценки продавца', zh: '商家评分'),
-                style: TextStyle(fontSize: 12, color: context.appSecondaryInk),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 16,
-                runSpacing: 8,
-                children: [
-                  if (vendor.itemScore != null)
-                    _score(
-                      context,
-                      tr(context, ru: 'Качество товаров', zh: '商品质量'),
-                      vendor.itemScore!,
-                    ),
-                  if (vendor.serviceScore != null)
-                    _score(
-                      context,
-                      tr(context, ru: 'Сервис', zh: '服务'),
-                      vendor.serviceScore!,
-                    ),
-                  if (vendor.deliveryScore != null)
-                    _score(
-                      context,
-                      tr(context, ru: 'Отправка', zh: '发货'),
-                      vendor.deliveryScore!,
-                    ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 12),
-            Text(
-              tr(context, ru: 'Смотреть товары продавца', zh: '查看商家的商品'),
-              style: TextStyle(
-                color: context.brandInk,
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-              ),
-            ),
           ],
-        ),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            style: CargoDesign(context).outline(height: 40),
+            onPressed: onOpen,
+            child: Text(
+              tr(context, ru: 'Смотреть товары продавца', zh: '查看商家的商品'),
+            ),
+          ),
+        ],
       ),
     ),
   );

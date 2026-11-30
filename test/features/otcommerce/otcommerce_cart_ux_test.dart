@@ -237,7 +237,7 @@ void main() {
       await tester.tap(find.text('Оформить заказ'));
       await tester.pumpAndSettle();
       expect(api.quotes, 1);
-      expect(find.text('Оформление заказа'), findsOneWidget);
+      expect(find.text('Проверка заказа'), findsOneWidget);
       expect(
         find.textContaining('Оформление заказа пока недоступно.'),
         findsOneWidget,

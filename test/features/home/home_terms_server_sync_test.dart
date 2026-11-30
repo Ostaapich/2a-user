@@ -34,12 +34,15 @@ class _Server extends ApiClient {
   bool accepted = false;
   int gets = 0, posts = 0;
   bool failNextAccept = false;
+  bool loseNextAcceptanceResponse = false;
+  bool legacyResponse = false;
   Completer<void>? acceptBarrier;
   int currentClientId = 17;
   final bodies = <Map<String, dynamic>>[];
   Map<String, dynamic> bundle() => {
     'clientId': currentClientId,
     'agentId': 9,
+    if (!legacyResponse) 'acceptanceVersion': 2,
     'available': true,
     'revision': revision,
     'accepted': accepted,
@@ -53,6 +56,14 @@ class _Server extends ApiClient {
         'sortOrder': 1,
         'updatedAt': '2026-11-10T00:00:00.000Z',
       },
+      {
+        'id': 2,
+        'agentId': 9,
+        'title': 'Публичная оферта',
+        'content': 'Published offer',
+        'sortOrder': 2,
+        'updatedAt': '2026-11-10T00:00:00.000Z',
+      },
     ],
   };
   @override
@@ -62,6 +73,7 @@ class _Server extends ApiClient {
     Options? options,
   }) async {
     if (path != '/client/terms') throw StateError('Unexpected $path');
+    expect(queryParameters, {'acceptanceVersion': 2});
     gets++;
     return Response<T>(
       data: bundle() as T,
@@ -109,11 +121,19 @@ class _Server extends ApiClient {
       );
     }
     accepted = true;
+    if (loseNextAcceptanceResponse) {
+      loseNextAcceptanceResponse = false;
+      throw DioException(
+        requestOptions: request,
+        type: DioExceptionType.receiveTimeout,
+      );
+    }
     return Response<T>(
       data:
           {
-                'clientId': 17,
+                'clientId': currentClientId,
                 'agentId': 9,
+                'acceptanceVersion': 2,
                 'revision': revision,
                 'accepted': true,
                 'acceptedAt': '2026-11-10T01:00:00.000Z',
@@ -162,30 +182,45 @@ void main() {
   testWidgets(
     'reads exact server bundle, conflicts refresh explicitly, offline never accepts, next device sees server audit',
     (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.reset);
       final server = _Server();
       var container = await _pump(tester, server);
       expect(
-        find.text('Принять правила'),
+        find.text('Принять'),
         findsOneWidget,
       ); // Legacy local true is ignored.
+      expect(find.text('Правила и оферта'), findsOneWidget);
+      expect(
+        find.text('Перед началом работы ознакомьтесь с офертой и правилами.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Нажимая «Принять», вы подтверждаете, что ознакомились и согласны с правилами оказания услуг и офертой.',
+        ),
+        findsOneWidget,
+      );
       await _tapText(tester, 'Открыть правила');
       await tester.pumpAndSettle();
       server.revision = List.filled(64, 'b').join();
       server.content = 'New published source text';
       expect(find.text('Exact original published text'), findsOneWidget);
+      expect(find.text('Published offer'), findsOneWidget);
       expect(find.text('New published source text'), findsNothing);
       expect(server.gets, 1);
       await tester.tap(find.byTooltip('Закрыть правила'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Принять правила'));
-      await _tapText(tester, 'Принять правила');
+      await tester.ensureVisible(find.text('Принять'));
+      await _tapText(tester, 'Принять');
       await tester.pumpAndSettle();
       expect(server.accepted, false);
-      expect(find.text('Обновить правила'), findsOneWidget);
-      await _tapText(tester, 'Обновить правила');
+      expect(find.text('Обновить документы'), findsOneWidget);
+      await _tapText(tester, 'Обновить документы');
       await tester.pumpAndSettle();
       expect(server.gets, 2);
-      expect(find.text('Принять правила'), findsOneWidget);
+      expect(find.text('Принять'), findsOneWidget);
       await _tapText(tester, 'Открыть правила');
       expect(find.text('New published source text'), findsOneWidget);
       expect(find.text('Exact original published text'), findsNothing);
@@ -193,21 +228,22 @@ void main() {
       await tester.pumpAndSettle();
 
       server.failNextAccept = true;
-      await _tapText(tester, 'Принять правила');
+      await _tapText(tester, 'Принять');
       await tester.pumpAndSettle();
       expect(
         find.textContaining('на сервере. Проверьте соединение'),
         findsOneWidget,
       );
       expect(server.accepted, false);
-      await _tapText(tester, 'Принять правила');
+      await _tapText(tester, 'Принять');
       await tester.pumpAndSettle();
       expect(server.accepted, true);
-      expect(find.text('Принять правила'), findsNothing);
+      expect(find.text('Принять'), findsNothing);
       expect(server.bodies.last, {
         'revision': server.revision,
         'expectedClientId': 17,
         'expectedAgentId': 9,
+        'acceptanceVersion': 2,
       });
       await tester.pumpWidget(const SizedBox.shrink());
       container.dispose();
@@ -215,18 +251,42 @@ void main() {
         {},
       ); // A different device has no local audit.
       container = await _pump(tester, server);
-      expect(find.text('Принять правила'), findsNothing);
+      expect(find.text('Принять'), findsNothing);
       expect(find.text('Повторить проверку правил'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       container.dispose();
     },
   );
+  testWidgets('checks the saved date if the acceptance response is lost', (
+    tester,
+  ) async {
+    final server = _Server()..loseNextAcceptanceResponse = true;
+    final container = await _pump(tester, server);
+    await _tapText(tester, 'Принять');
+    expect(server.posts, 1);
+    expect(server.gets, 2);
+    expect(server.accepted, isTrue);
+    expect(find.text('Принять'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    container.dispose();
+  });
+
+  test('a legacy server response cannot count as offer acceptance', () async {
+    final server = _Server()
+      ..legacyResponse = true
+      ..accepted = true;
+    await expectLater(
+      ClientTermsService(server).fetch(clientId: 17, agentId: 9),
+      throwsFormatException,
+    );
+    expect(server.posts, 0);
+  });
   testWidgets(
     'account switch while acceptance is in flight cannot accept for the new owner',
     (tester) async {
       final server = _Server()..acceptBarrier = Completer<void>();
       final container = await _pump(tester, server);
-      await _tapText(tester, 'Принять правила');
+      await _tapText(tester, 'Принять');
       await tester.pump();
       server.currentClientId = 18;
       (container.read(authProvider.notifier) as _Auth).switchClient(18);
@@ -235,7 +295,7 @@ void main() {
       expect(server.posts, 1);
       expect(server.bodies.single['expectedClientId'], 17);
       expect(server.accepted, false);
-      expect(find.text('Принять правила'), findsOneWidget);
+      expect(find.text('Принять'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       container.dispose();

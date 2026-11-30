@@ -3,11 +3,15 @@ import 'package:flutter/material.dart';
 import '../data/otcommerce_category_cache.dart';
 
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/app_search_field.dart';
+import '../../../core/ui/app_layout.dart';
 import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
 import '../domain/otcommerce_product.dart';
 import '../domain/otcommerce_store.dart';
+import 'otcommerce_store_design.dart';
+import 'otcommerce_store_widgets.dart';
 
 /// Category navigation stays in the sheet; only a product category is returned.
 class OtcommerceCategorySheet extends StatefulWidget {
@@ -167,86 +171,57 @@ class _CategorySheetState extends State<OtcommerceCategorySheet> {
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     final rows = _roots == null ? <List<OtcommerceCategory>>[] : _matches();
     final searching = _search.text.trim().isNotEmpty;
+    final wide = AppLayout.useSideNavigation(context);
+    final maxHeight = MediaQuery.sizeOf(context).height * .84;
+    final rowRoom = switch ((_error != null, _roots == null, rows.isEmpty)) {
+      (true, _, _) => 132.0,
+      (_, true, _) => 194.0,
+      (_, _, true) => 152.0,
+      _ => (rows.length * 45 + 32).clamp(146.0, 480.0).toDouble(),
+    };
     return SizedBox(
-      height: MediaQuery.sizeOf(context).height * .84,
+      height: (226 + rowRoom + (_path.isNotEmpty && !searching ? 78 : 0)).clamp(
+        0.0,
+        maxHeight,
+      ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+        padding: EdgeInsets.fromLTRB(
+          wide ? 24 : 16,
+          wide ? 24 : 0,
+          wide ? 24 : 16,
+          12 + MediaQuery.paddingOf(context).bottom,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: context.appBorder(const Color(0xFFE3E7EE)),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
+            if (!wide) const CargoSheetHandle(),
             Row(
               children: [
                 Expanded(
                   child: Text(
                     tr(context, ru: 'Каталог', zh: '商品分类'),
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                    ),
+                    style: design.text(24, FontWeight.w800),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 12),
-            Container(
-              height: 48,
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: context.appInset(const Color(0xFFF0F0F3)),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  for (final provider in OtcommerceMarketplace.values)
-                    Expanded(
-                      child: Semantics(
-                        selected: provider == _provider,
-                        button: true,
-                        child: InkWell(
-                          key: ValueKey('category-provider-${provider.name}'),
-                          onTap: () => _changeProvider(provider),
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: provider == _provider
-                                  ? context.brandPrimary.withValues(alpha: .10)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(9),
-                            ),
-                            child: Text(
-                              provider.label,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: provider == _provider
-                                    ? context.brandPrimary
-                                    : context.appSecondaryInk,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+            StoreMarketplaceSelector(
+              selected: _provider,
+              onSelect: (provider) => _changeProvider(provider!),
+              keyPrefix: 'category-provider',
+              includeAll: false,
             ),
             const SizedBox(height: 12),
             AppSearchField(
               controller: _search,
+              cargo: true,
+              cargoIcon: 'procurementSearch',
+              height: 44,
+              radius: 12,
               hintText: tr(context, ru: 'Найти категорию', zh: '搜索分类'),
               onChanged: (_) => setState(() {}),
             ),
@@ -271,21 +246,6 @@ class _CategorySheetState extends State<OtcommerceCategorySheet> {
                     ),
                   ),
                 ],
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  tr(
-                    context,
-                    ru: searching ? 'Результаты поиска' : 'Все разделы',
-                    zh: searching ? '搜索结果' : '全部分类',
-                  ),
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
               ),
             if (_path.isNotEmpty && !searching) ...[
               const SizedBox(height: 8),
@@ -296,128 +256,135 @@ class _CategorySheetState extends State<OtcommerceCategorySheet> {
                 label: Text(
                   tr(context, ru: 'Все товары раздела', zh: '查看本分类全部商品'),
                 ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: context.brandPrimary,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size.fromHeight(48),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
+                style: design.filled(),
               ),
               const SizedBox(height: 12),
             ],
             Expanded(
               child: _error != null
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            ErrorUtils.getErrorInfo(_error).getMessage(context),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 12),
-                          OutlinedButton(
-                            onPressed: _load,
-                            child: Text(tr(context, ru: 'Повторить', zh: '重试')),
-                          ),
-                        ],
+                  ? SingleChildScrollView(
+                      child: OtcommerceStoreNotice(
+                        title: tr(
+                          context,
+                          ru: 'Не удалось загрузить категории',
+                          zh: '分类加载失败',
+                        ),
+                        message: ErrorUtils.getErrorInfo(
+                          _error,
+                        ).getMessage(context),
+                        tone: OtcommerceNoticeTone.error,
+                        onRetry: _load,
                       ),
                     )
                   : _roots == null
                   ? const Center(child: CircularProgressIndicator())
                   : rows.isEmpty
-                  ? Center(
-                      child: Text(
-                        tr(
+                  ? SingleChildScrollView(
+                      child: OtcommerceStoreNotice(
+                        icon: Icons.search_rounded,
+                        title: tr(
                           context,
-                          ru: searching
-                              ? 'Категории не найдены'
-                              : 'Категории пока недоступны',
-                          zh: searching ? '未找到分类' : '分类暂时不可用',
+                          ru: 'Категории не найдены',
+                          zh: '未找到分类',
+                        ),
+                        message: tr(
+                          context,
+                          ru: 'Уточните запрос или выберите другую площадку.',
+                          zh: '请修改搜索词或更换平台。',
                         ),
                       ),
                     )
-                  : ListView.separated(
-                      key: ValueKey(
-                        '${_provider.name}:${_path.lastOrNull?.id}:$searching:${_search.text}',
-                      ),
-                      padding: const EdgeInsets.only(top: 4, bottom: 16),
-                      itemCount: rows.length,
-                      separatorBuilder: (_, _) => Divider(
-                        height: 1,
-                        color: context.appMuted(const Color(0xFFEDEDF0)),
-                      ),
-                      itemBuilder: (context, index) {
-                        final path = rows[index], node = path.last;
-                        final branch = node.children.isNotEmpty;
-                        return Material(
-                          color: context.appSurface(Colors.white),
+                  : Align(
+                      alignment: Alignment.topCenter,
+                      child: Material(
+                        color: design.inset,
+                        shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            key: ValueKey(
-                              'category-${node.provider.name}-${node.id}',
-                            ),
-                            onTap: () => _select(path),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 14,
+                          side: BorderSide(color: design.border),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          key: ValueKey(
+                            '${_provider.name}:${_path.lastOrNull?.id}:$searching:${_search.text}',
+                          ),
+                          padding: EdgeInsets.zero,
+                          itemCount:
+                              rows.length +
+                              (_path.isEmpty && !searching ? 1 : 0),
+                          separatorBuilder: (_, _) =>
+                              Divider(height: 1, color: design.border),
+                          itemBuilder: (context, index) {
+                            final root = _path.isEmpty && !searching;
+                            if (root && index == 0) {
+                              return Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  12,
+                                  10,
+                                  12,
+                                  10,
+                                ),
+                                child: Text(
+                                  tr(context, ru: 'Все разделы', zh: '全部分类'),
+                                  style: design.text(15, FontWeight.w800),
+                                ),
+                              );
+                            }
+                            final path = rows[root ? index - 1 : index],
+                                node = path.last;
+                            return InkWell(
+                              key: ValueKey(
+                                'category-${node.provider.name}-${node.id}',
                               ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    branch
-                                        ? Icons.grid_view_rounded
-                                        : Icons.shopping_bag_outlined,
-                                    size: 20,
-                                    color: context.appSecondaryInk,
-                                  ),
-                                  const SizedBox(width: 14),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          node.name,
-                                          style: const TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                        if (searching && path.length > 1) ...[
-                                          const SizedBox(height: 4),
+                              onTap: () => _select(path),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 11,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
                                           Text(
-                                            path
-                                                .take(path.length - 1)
-                                                .map((n) => n.name)
-                                                .join(' · '),
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: context.appSecondaryInk,
+                                            node.name,
+                                            style: const TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w700,
                                             ),
                                           ),
+                                          if (searching && path.length > 1) ...[
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              path
+                                                  .take(path.length - 1)
+                                                  .map((n) => n.name)
+                                                  .join(' · '),
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: context.appSecondaryInk,
+                                              ),
+                                            ),
+                                          ],
                                         ],
-                                      ],
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Icon(
-                                    branch
-                                        ? Icons.chevron_right_rounded
-                                        : Icons.arrow_forward_rounded,
-                                    size: 20,
-                                    color: context.appSecondaryInk,
-                                  ),
-                                ],
+                                    const SizedBox(width: 8),
+                                    Icon(
+                                      Icons.chevron_right_rounded,
+                                      size: 20,
+                                      color: context.appSecondaryInk,
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ),
-                        );
-                      },
+                            );
+                          },
+                        ),
+                      ),
                     ),
             ),
           ],

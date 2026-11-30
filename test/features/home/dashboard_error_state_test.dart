@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/core/cache/stale_data_cache.dart';
@@ -16,7 +17,6 @@ import 'package:twoalogisticcabineuser/src/features/assemblies/domain/assembly_i
 import 'package:twoalogisticcabineuser/src/features/invoices/data/invoices_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/home/presentation/home_screen.dart';
 import 'package:twoalogisticcabineuser/src/features/home/presentation/cargo_home_widgets.dart';
-import 'package:twoalogisticcabineuser/src/features/home/presentation/home_payment_attention.dart';
 import 'package:twoalogisticcabineuser/src/features/home/data/current_cny_rate_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/home/data/home_counts_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
@@ -25,9 +25,11 @@ import 'package:twoalogisticcabineuser/src/features/profile/data/profile_provide
 import 'package:twoalogisticcabineuser/src/features/photos/data/photos_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/photos/domain/photo_item.dart';
 import 'package:twoalogisticcabineuser/src/features/referral/data/referral_provider.dart';
+import 'package:twoalogisticcabineuser/src/features/self_buyout/data/self_buyout_models.dart';
 import 'package:twoalogisticcabineuser/src/features/self_buyout/data/self_buyout_service.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/domain/track_item.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/presentation/widgets/track_sheet_surface.dart';
+import '../../helpers/pixso_render.dart';
 
 class _UnavailableApi extends ApiClient {
   _UnavailableApi({this.assemblyDetails});
@@ -76,7 +78,92 @@ Widget _dashboardWithSidebarBounds() => MaterialApp(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(() => initializeDateFormatting('ru'));
+  setUpAll(() async {
+    await initializeDateFormatting('ru');
+    await loadPixsoFonts();
+  });
+  for (final (width, scale) in [(320.0, 1.0), (360.0, 1.5), (390.0, 1.8)]) {
+    testWidgets('home cards and service shortcuts fit at $width × $scale', (
+      tester,
+    ) async {
+      const name = 'Анна Александрова';
+      const code = 'QA-756';
+      final openedServices = <String>[];
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 900);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  CargoHomeIdentity(name: name, onProfile: () {}),
+                  CargoHomeStages(
+                    title: 'Сборки',
+                    assembly: true,
+                    stages: [
+                      for (final label in [
+                        'На складе',
+                        'Отправлены',
+                        'Прибыли',
+                      ])
+                        (title: label, icon: 'truck', count: 1, onTap: () {}),
+                    ],
+                  ),
+                  const CargoWarehouseLabel(
+                    agent: AgentInfo(
+                      id: 1,
+                      name: 'Тест',
+                      warehouseAddress: '中国',
+                    ),
+                    clientCode: code,
+                    highlightCopy: false,
+                  ),
+                  CargoHomeServices(
+                    onSelfBuyout: () => openedServices.add('self-buyout'),
+                    onTariffs: () => openedServices.add('tariffs'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final surname = tester.renderObject<RenderParagraph>(find.text(name));
+      final span = surname.getBoxesForSelection(
+        const TextSelection(baseOffset: 5, extentOffset: name.length),
+      );
+      expect(span.map((box) => box.top).toSet(), hasLength(1));
+      for (final label in [code, 'Отправлены']) {
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.text(label),
+        );
+        final span = paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: 0, extentOffset: label.length),
+        );
+        expect(span.map((box) => box.top).toSet(), hasLength(1));
+        final box = tester.getRect(find.text(label));
+        expect(box.right, lessThanOrEqualTo(width));
+        expect(box.left, greaterThanOrEqualTo(0));
+      }
+      for (final subtitle in [
+        'Помощь с Alipay и WeChat',
+        'Цены и калькулятор',
+      ]) {
+        final label = find.text(subtitle);
+        await tester.ensureVisible(label);
+        await tester.tap(label);
+      }
+      expect(openedServices, ['self-buyout', 'tariffs']);
+      expect(tester.takeException(), isNull);
+    });
+  }
   testWidgets(
     'dashboard retries failed data without refetching successful cards',
     (tester) async {
@@ -93,7 +180,22 @@ void main() {
           sharedPreferencesProvider.overrideWithValue(prefs),
           authProvider.overrideWith(_LoggedIn.new),
           activeClientCodeProvider.overrideWithValue('TEST'),
-          clientProfileProvider.overrideWith((ref) async => null),
+          clientProfileProvider.overrideWith(
+            (ref) async => ClientProfile(
+              id: 1,
+              fullName: 'Анна',
+              email: 'fixture@example.test',
+              balance: 0,
+              isActive: true,
+              codes: const [],
+              createdAt: DateTime(2026),
+              agent: const AgentInfo(
+                id: 1,
+                name: '2A Test',
+                warehouseAddress: '浙江省义乌市',
+              ),
+            ),
+          ),
           homeTracksCountProvider('TEST').overrideWith((ref) async {
             if (++trackCalls == 1) throw StateError('offline');
             return 7;
@@ -116,7 +218,7 @@ void main() {
           photosRecentProvider.overrideWith((ref, arg) async => []),
           currentCnyRateProvider.overrideWith((ref) async => null),
           selfBuyoutAvailabilityProvider.overrideWithValue(
-            const AsyncLoading(),
+            const AsyncData(SelfBuyoutAvailability(available: true)),
           ),
           referralProvider.overrideWith(
             (ref) async => throw StateError('unused'),
@@ -139,6 +241,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('dashboard-load-error')), findsNothing);
       expect(container.read(homeTracksCountProvider('TEST')).requireValue, 7);
+      void expectServicesAboveWarehouse() {
+        final services = tester.getRect(find.byType(CargoHomeServices));
+        final warehouse = tester.getRect(find.byType(CargoWarehouseLabel));
+        expect(services.bottom, lessThan(warehouse.top));
+      }
+
+      expect(find.text('Помощь с Alipay и WeChat'), findsOneWidget);
+      expectServicesAboveWarehouse();
       for (final (width, left, right, cardWidth) in [
         (834.0, 90.0, 460.0, 352.0),
         (1440.0, 413.0, 839.0, 408.0),
@@ -146,21 +256,27 @@ void main() {
         tester.view.physicalSize = Size(width, 930);
         await tester.pumpAndSettle();
         final identity = tester.getRect(find.byType(CargoHomeIdentity));
-        final payment = tester.getRect(find.byType(HomePaymentAttentionCard));
+        final services = tester.getRect(find.byType(CargoHomeServices));
         final rates = tester.getRect(find.byType(CargoHomeRates));
+        final tracks = tester.getRect(find.byType(CargoHomeStages).first);
         expect(identity.left, left);
-        expect(identity.width, cardWidth);
-        expect(payment.left, right);
-        expect(payment.width, cardWidth);
-        expect(payment.top, identity.top);
-        expect(rates.top - payment.bottom, 13);
+        expect(identity.width, rates.width);
+        expect(services.left, right);
+        expect(services.width, cardWidth);
+        expect(services.top, tracks.top);
+        expect(rates.left, left);
+        expect(rates.width, 2 * cardWidth + 18);
+        expect(rates.top - identity.bottom, 14);
+        expect(tracks.top - rates.bottom, 16);
+        expectServicesAboveWarehouse();
       }
       tester.view.physicalSize = const Size(768, 930);
       await tester.pumpAndSettle();
       final identity = tester.getRect(find.byType(CargoHomeIdentity));
-      final payment = tester.getRect(find.byType(HomePaymentAttentionCard));
-      expect(payment.left, identity.left);
-      expect(payment.top, greaterThan(identity.bottom));
+      final services = tester.getRect(find.byType(CargoHomeServices));
+      expect(services.left, identity.left);
+      expect(services.top, greaterThan(identity.bottom));
+      expectServicesAboveWarehouse();
       expect(assemblyCalls, 1);
       expect(trackCalls, 2);
       expect(tester.takeException(), isNull);
@@ -244,17 +360,21 @@ void main() {
     final activity = find.byType(CargoHomeUpdates);
     final rates = find.byType(CargoHomeRates);
     final identity = find.byType(CargoHomeIdentity);
+    final tracks = find.byType(CargoHomeStages).first;
 
     tester.view.physicalSize = const Size(1440, 900);
     await tester.pumpAndSettle();
-    expect(tester.getRect(identity).left, 248);
-    expect(tester.getRect(activity).right, 1412);
-    expect(tester.getRect(activity).left - tester.getRect(rates).right, 18);
-    expect(tester.getRect(activity).top, tester.getRect(identity).top);
+    expect(tester.getRect(identity).left, 413);
+    expect(tester.getRect(activity).right, 1247);
+    expect(tester.getRect(activity).left - tester.getRect(tracks).right, 18);
+    expect(
+      tester.getRect(activity).top,
+      greaterThan(tester.getRect(identity).top),
+    );
 
     tester.view.physicalSize = const Size(834, 1112);
     await tester.pumpAndSettle();
-    expect(tester.getRect(activity).left, tester.getRect(rates).left);
+    expect(tester.getRect(activity).left, 460);
     expect(
       tester.getRect(activity).top,
       greaterThan(tester.getRect(rates).bottom),
@@ -267,7 +387,7 @@ void main() {
     expect(find.text('Фотоотчёт готов'), findsNWidgets(9));
     expect(find.text('PHOTO-9'), findsOneWidget);
     expect(find.text('PHOTO-10'), findsNothing);
-    expect(find.text('Все уведомления'), findsNothing);
+    expect(find.text('Все уведомления'), findsOneWidget);
 
     await tester.tap(assembly);
     await tester.pump();

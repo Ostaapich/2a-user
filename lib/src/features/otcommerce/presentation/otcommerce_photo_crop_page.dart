@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/image_compressor.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/otcommerce_store_api.dart';
@@ -258,9 +259,9 @@ class _PhotoCropState extends ConsumerState<OtcommercePhotoCropPage> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
-        backgroundColor: context.appForeground(const Color(0xFF151518)),
+        backgroundColor: const Color(0xFF1A1917),
         appBar: AppBar(
-          backgroundColor: context.appForeground(const Color(0xFF151518)),
+          backgroundColor: const Color(0xFF1A1917),
           foregroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
           leading: IconButton(
@@ -268,185 +269,219 @@ class _PhotoCropState extends ConsumerState<OtcommercePhotoCropPage> {
             onPressed: () => Navigator.pop(context),
             icon: const Icon(Icons.arrow_back_rounded),
           ),
-          title: Text(
-            tr(context, ru: 'Выберите товар', zh: '选择商品'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-          ),
-          actions: [
-            TextButton(
-              onPressed: image == null || _saving
-                  ? null
-                  : () =>
-                        setState(() => _crop = const Rect.fromLTWH(0, 0, 1, 1)),
-              child: Text(
-                tr(context, ru: 'Всё фото', zh: '整张照片'),
-                style: const TextStyle(color: Colors.white),
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tr(context, ru: 'Выберите товар', zh: '选择商品'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
-            ),
-          ],
+              Text(
+                tr(context, ru: 'Поиск по фото', zh: '以图搜图'),
+                style: const TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+            ],
+          ),
         ),
         body: SafeArea(
           top: false,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: Text(
-                  tr(
-                    context,
-                    ru: 'Оставьте в рамке только нужный предмет',
-                    zh: '将需要的商品放在框内',
-                  ),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white70),
-                ),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: image == null
-                      ? Center(
-                          child: _error == null
-                              ? CircularProgressIndicator(
-                                  color: context.brandPrimary,
-                                )
-                              : const Icon(
-                                  Icons.broken_image_outlined,
-                                  color: Colors.white54,
-                                  size: 48,
-                                ),
-                        )
-                      : LayoutBuilder(
-                          builder: (context, constraints) {
-                            final fitted = applyBoxFit(
-                              BoxFit.contain,
-                              Size(
-                                image.width.toDouble(),
-                                image.height.toDouble(),
-                              ),
-                              constraints.biggest,
-                            ).destination;
-                            return Center(
-                              child: SizedBox(
-                                width: fitted.width,
-                                height: fitted.height,
-                                child: Semantics(
-                                  label: tr(
-                                    context,
-                                    ru: 'Область поиска. Перемещайте рамку и её углы.',
-                                    zh: '搜索区域。拖动边框及四角调整。',
-                                  ),
-                                  onIncrease: () => _resizeAccessible(.05),
-                                  onDecrease: () => _resizeAccessible(-.05),
-                                  customSemanticsActions: {
-                                    CustomSemanticsAction(
-                                      label: tr(
-                                        context,
-                                        ru: 'Сдвинуть влево',
-                                        zh: '向左移动',
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 672),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: image == null
+                            ? Center(
+                                child: _error == null
+                                    ? CircularProgressIndicator(
+                                        color: context.brandPrimary,
+                                      )
+                                    : const Icon(
+                                        Icons.broken_image_outlined,
+                                        color: Colors.white54,
+                                        size: 48,
                                       ),
-                                    ): () =>
-                                        _moveAccessible(const Offset(-.05, 0)),
-                                    CustomSemanticsAction(
-                                      label: tr(
-                                        context,
-                                        ru: 'Сдвинуть вправо',
-                                        zh: '向右移动',
-                                      ),
-                                    ): () =>
-                                        _moveAccessible(const Offset(.05, 0)),
-                                    CustomSemanticsAction(
-                                      label: tr(
-                                        context,
-                                        ru: 'Сдвинуть вверх',
-                                        zh: '向上移动',
-                                      ),
-                                    ): () =>
-                                        _moveAccessible(const Offset(0, -.05)),
-                                    CustomSemanticsAction(
-                                      label: tr(
-                                        context,
-                                        ru: 'Сдвинуть вниз',
-                                        zh: '向下移动',
-                                      ),
-                                    ): () =>
-                                        _moveAccessible(const Offset(0, .05)),
-                                  },
-                                  child: GestureDetector(
-                                    key: const ValueKey('photo-crop-area'),
-                                    behavior: HitTestBehavior.opaque,
-                                    onPanStart: (d) => _start(d, fitted),
-                                    onPanUpdate: (d) => _update(d, fitted),
-                                    onPanEnd: (_) => _dragging = false,
-                                    onPanCancel: () => _dragging = false,
-                                    child: Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        RawImage(
-                                          image: image,
-                                          fit: BoxFit.fill,
-                                        ),
-                                        CustomPaint(
-                                          painter: _CropFramePainter(_crop),
-                                        ),
-                                      ],
+                              )
+                            : LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final fitted = applyBoxFit(
+                                    BoxFit.contain,
+                                    Size(
+                                      image.width.toDouble(),
+                                      image.height.toDouble(),
                                     ),
-                                  ),
-                                ),
+                                    constraints.biggest,
+                                  ).destination;
+                                  return Center(
+                                    child: SizedBox(
+                                      width: fitted.width,
+                                      height: fitted.height,
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Semantics(
+                                          label: tr(
+                                            context,
+                                            ru: 'Область поиска. Перемещайте рамку и её углы.',
+                                            zh: '搜索区域。拖动边框及四角调整。',
+                                          ),
+                                          onIncrease: () =>
+                                              _resizeAccessible(.05),
+                                          onDecrease: () =>
+                                              _resizeAccessible(-.05),
+                                          customSemanticsActions: {
+                                            CustomSemanticsAction(
+                                              label: tr(
+                                                context,
+                                                ru: 'Сдвинуть влево',
+                                                zh: '向左移动',
+                                              ),
+                                            ): () => _moveAccessible(
+                                              const Offset(-.05, 0),
+                                            ),
+                                            CustomSemanticsAction(
+                                              label: tr(
+                                                context,
+                                                ru: 'Сдвинуть вправо',
+                                                zh: '向右移动',
+                                              ),
+                                            ): () => _moveAccessible(
+                                              const Offset(.05, 0),
+                                            ),
+                                            CustomSemanticsAction(
+                                              label: tr(
+                                                context,
+                                                ru: 'Сдвинуть вверх',
+                                                zh: '向上移动',
+                                              ),
+                                            ): () => _moveAccessible(
+                                              const Offset(0, -.05),
+                                            ),
+                                            CustomSemanticsAction(
+                                              label: tr(
+                                                context,
+                                                ru: 'Сдвинуть вниз',
+                                                zh: '向下移动',
+                                              ),
+                                            ): () => _moveAccessible(
+                                              const Offset(0, .05),
+                                            ),
+                                          },
+                                          child: GestureDetector(
+                                            key: const ValueKey(
+                                              'photo-crop-area',
+                                            ),
+                                            behavior: HitTestBehavior.opaque,
+                                            onPanStart: (d) =>
+                                                _start(d, fitted),
+                                            onPanUpdate: (d) =>
+                                                _update(d, fitted),
+                                            onPanEnd: (_) => _dragging = false,
+                                            onPanCancel: () =>
+                                                _dragging = false,
+                                            child: Stack(
+                                              fit: StackFit.expand,
+                                              children: [
+                                                RawImage(
+                                                  image: image,
+                                                  fit: BoxFit.fill,
+                                                ),
+                                                CustomPaint(
+                                                  painter: _CropFramePainter(
+                                                    _crop,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
-                            );
-                          },
-                        ),
-                ),
-              ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 8,
-                  ),
-                  child: Text(
-                    _error!,
-                    style: const TextStyle(color: Colors.white),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    key: const ValueKey('photo-crop-confirm'),
-                    onPressed: image == null || _saving ? null : _confirm,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: context.brandPrimary,
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(0, 52),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
                       ),
                     ),
-                    child: _saving
-                        ? const SizedBox.square(
-                            dimension: 22,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2,
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        tr(
+                          context,
+                          ru: 'Оставьте в рамке только нужный предмет',
+                          zh: '将需要的商品放在框内',
+                        ),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 8,
+                        ),
+                        child: Text(
+                          _error!,
+                          style: const TextStyle(color: Colors.white),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 5),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          key: const ValueKey('photo-crop-confirm'),
+                          onPressed: image == null || _saving ? null : _confirm,
+                          style: CargoDesign(context).filled(height: 44),
+                          child: _saving
+                              ? const SizedBox.square(
+                                  dimension: 22,
+                                  child: CircularProgressIndicator(
+                                    color: Colors.white,
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Text(
+                                  tr(context, ru: 'Найти товары', zh: '搜索商品'),
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: image == null || _saving
+                          ? null
+                          : () => setState(
+                              () => _crop = const Rect.fromLTWH(0, 0, 1, 1),
                             ),
-                          )
-                        : Text(
-                            tr(context, ru: 'Найти товары', zh: '搜索商品'),
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                  ),
+                      child: Text(
+                        tr(context, ru: 'Всё фото', zh: '整张照片'),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),

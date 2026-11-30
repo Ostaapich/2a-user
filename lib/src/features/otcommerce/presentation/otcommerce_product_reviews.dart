@@ -2,6 +2,7 @@ import 'otcommerce_product_loading.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/otcommerce_product_content_api.dart';
@@ -16,9 +17,11 @@ class OtcommerceProductReviews extends ConsumerStatefulWidget {
     required this.request,
     this.compact = false,
     this.knownReviewCount,
+    this.sellerAction,
   });
   final OtcommerceContentRequest request;
   final bool compact;
+  final Widget? sellerAction;
   final int? knownReviewCount;
   @override
   ConsumerState<OtcommerceProductReviews> createState() => _ReviewsState();
@@ -162,94 +165,127 @@ class _ReviewsState extends ConsumerState<OtcommerceProductReviews> {
 
   Widget _summary(BuildContext context) {
     final page = _page;
+    final design = CargoDesign(context);
     final photos =
         page?.items.expand((review) => review.imageUrls).take(3).toList() ??
         <String>[];
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: Material(
-        color: context.appSurface(Colors.white),
-        borderRadius: BorderRadius.circular(16),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: page?.available == true && page!.items.isNotEmpty
-              ? () => showBlurredModalBottomSheet<void>(
-                  context: context,
-                  useRootNavigator: true,
-                  isScrollControlled: true,
-                  backgroundColor: context.appSurface(Colors.white),
-                  builder: (_) =>
-                      _ReviewsSheet(request: widget.request, initial: page),
-                )
-              : _error != null
-              ? () => _load(refresh: true)
-              : null,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                Icon(Icons.reviews_outlined, color: context.brandInk),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        tr(context, ru: 'Отзывы покупателей', zh: '买家评价'),
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: context.appForeground(const Color(0xFF202024)),
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      if (_loading)
-                        const OtcommerceProductLoading(compact: true)
-                      else
-                        Text(
-                          _error != null
-                              ? tr(
-                                  context,
-                                  ru: 'Повторить загрузку',
-                                  zh: '重新加载',
-                                )
-                              : page?.available != true
-                              ? tr(context, ru: 'Пока недоступны', zh: '暂不可用')
-                              : page!.total == 0
-                              ? tr(context, ru: 'Пока нет отзывов', zh: '暂无评价')
-                              : page.total != null
-                              ? '${page.total}'
-                              : tr(context, ru: 'Смотреть отзывы', zh: '查看评价'),
-                          style: TextStyle(
-                            color: context.appSecondaryInk,
-                            fontSize: 12,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                for (final url in photos)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: ClipRRect(
+    return Material(
+      color: design.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(15),
+        side: BorderSide(color: design.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          if (widget.sellerAction case final action?) ...[
+            action,
+            Divider(height: 1, indent: 10, endIndent: 10, color: design.border),
+          ],
+          InkWell(
+            onTap: page?.available == true && page!.items.isNotEmpty
+                ? () => showBlurredModalBottomSheet<void>(
+                    context: context,
+                    useRootNavigator: true,
+                    isScrollControlled: true,
+                    backgroundColor: design.surface,
+                    mobileBorderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(29),
+                    ),
+                    builder: (_) =>
+                        _ReviewsSheet(request: widget.request, initial: page),
+                  )
+                : _error != null
+                ? () => _load(refresh: true)
+                : null,
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Row(
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: design.inset,
                       borderRadius: BorderRadius.circular(9),
-                      child: SizedBox(
-                        width: 32,
-                        height: 42,
-                        child: OtcommerceCachedImage(
-                          url: url,
-                          fit: BoxFit.cover,
-                          cacheWidth: 128,
+                    ),
+                    child: SizedBox.square(
+                      dimension: 34,
+                      child: Center(
+                        child: CargoIcon(
+                          'procurementSupport',
+                          color: design.ink,
+                          width: 19,
+                          height: 19,
                         ),
                       ),
                     ),
                   ),
-                if (page?.items.isNotEmpty == true)
-                  const Icon(Icons.chevron_right_rounded),
-              ],
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tr(context, ru: 'Отзывы покупателей', zh: '买家评价'),
+                          style: design.text(15, FontWeight.w800),
+                        ),
+                        const SizedBox(height: 3),
+                        if (_loading)
+                          const OtcommerceProductLoading(compact: true)
+                        else
+                          Text(
+                            _error != null
+                                ? tr(
+                                    context,
+                                    ru: 'Повторить загрузку',
+                                    zh: '重新加载',
+                                  )
+                                : page?.available != true
+                                ? tr(context, ru: 'Пока недоступны', zh: '暂不可用')
+                                : page!.total == 0
+                                ? tr(
+                                    context,
+                                    ru: 'Пока нет отзывов',
+                                    zh: '暂无评价',
+                                  )
+                                : page.total != null
+                                ? '${page.total}'
+                                : tr(
+                                    context,
+                                    ru: 'Смотреть отзывы',
+                                    zh: '查看评价',
+                                  ),
+                            style: design.text(
+                              13,
+                              FontWeight.w600,
+                              color: design.secondary,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  for (final url in photos)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(9),
+                        child: SizedBox(
+                          width: 32,
+                          height: 42,
+                          child: OtcommerceCachedImage(
+                            url: url,
+                            fit: BoxFit.cover,
+                            cacheWidth: 128,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (page?.items.isNotEmpty == true)
+                    const Icon(Icons.chevron_right_rounded),
+                ],
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }

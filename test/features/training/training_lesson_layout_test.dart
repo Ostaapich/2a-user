@@ -59,19 +59,21 @@ void main() {
           status: TrainingLessonStatus.practiced,
         ),
       );
-      await (FontLoader(
-            'Gilroy',
-          )..addFont(rootBundle.load('assets/fonts/gilroy/Gilroy-Regular.ttf')))
-          .load();
-      await (FontLoader(
-        'MaterialIcons',
-      )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
-      await (FontLoader('packages/cupertino_icons/CupertinoIcons')..addFont(
-            rootBundle.load(
-              'packages/cupertino_icons/assets/CupertinoIcons.ttf',
-            ),
-          ))
-          .load();
+      await tester.runAsync(() async {
+        await (FontLoader('Gilroy')..addFont(
+              rootBundle.load('assets/fonts/gilroy/Gilroy-Regular.ttf'),
+            ))
+            .load();
+        await (FontLoader(
+          'MaterialIcons',
+        )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+        await (FontLoader('packages/cupertino_icons/CupertinoIcons')..addFont(
+              rootBundle.load(
+                'packages/cupertino_icons/assets/CupertinoIcons.ttf',
+              ),
+            ))
+            .load();
+      });
       tester.view.physicalSize = const Size(393, 852);
       tester.view.devicePixelRatio = 1;
       tester.view.padding = FakeViewPadding(top: 59, bottom: 34);

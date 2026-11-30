@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/ui/cargo_design.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/ui/app_toast.dart';
@@ -18,9 +19,7 @@ class _ProductTitleState extends State<OtcommerceProductTitle> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final style = DefaultTextStyle.of(
-        context,
-      ).style.merge(const TextStyle(fontSize: 18, fontWeight: FontWeight.w600));
+      final style = CargoDesign(context).text(25, FontWeight.w800);
       final measure = TextPainter(
         text: TextSpan(text: widget.title, style: style),
         maxLines: 3,

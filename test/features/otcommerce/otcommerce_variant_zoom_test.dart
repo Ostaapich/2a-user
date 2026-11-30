@@ -74,8 +74,14 @@ void main() {
       expect(find.text('Выберите значение в каждом разделе'), findsNothing);
       final zoom = find.byKey(const ValueKey('variant-zoom-color-Blue'));
       final choice = find.byKey(const ValueKey('variant-choice-color-Blue'));
-      expect(tester.getTopLeft(zoom).dx, lessThan(tester.getCenter(choice).dx));
-      expect(tester.getTopLeft(zoom).dy, lessThan(tester.getCenter(choice).dy));
+      expect(
+        tester.getCenter(zoom).dx,
+        greaterThan(tester.getCenter(choice).dx),
+      );
+      expect(
+        tester.getCenter(zoom).dy,
+        closeTo(tester.getCenter(choice).dy, 1),
+      );
       await tester.tap(zoom);
       await tester.pumpAndSettle();
       expect(find.byType(PhotoViewerScreen), findsOneWidget);
@@ -102,38 +108,33 @@ void main() {
     },
   );
 
-  testWidgets(
-    'purchase confirmation is an accessible cart icon with no visible cart wording',
-    (tester) async {
-      tester.view.physicalSize = const Size(440, 956);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: OtcommerceVariantPicker(
-              product: _product(),
-              initialSelection: const {'color': 'Red'},
-              initialQuantity: 1,
-              purchaseIntent: true,
-              imageBuilder: (_, _) => const ColoredBox(color: Colors.orange),
-            ),
+  testWidgets('purchase confirmation has the store cart label', (tester) async {
+    tester.view.physicalSize = const Size(440, 956);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: OtcommerceVariantPicker(
+            product: _product(),
+            initialSelection: const {'color': 'Red'},
+            initialQuantity: 1,
+            purchaseIntent: true,
+            imageBuilder: (_, _) => const ColoredBox(color: Colors.orange),
           ),
         ),
-      );
-      expect(find.byIcon(Icons.shopping_cart_outlined), findsOneWidget);
-      expect(find.byTooltip('В корзину'), findsOneWidget);
-      expect(find.text('В корзину'), findsNothing);
-      expect(find.byIcon(Icons.close_rounded), findsNothing);
-      expect(
-        tester
-            .widget<FilledButton>(find.byKey(const ValueKey('variant-confirm')))
-            .onPressed,
-        isNotNull,
-      );
-      expect(tester.takeException(), isNull);
-    },
-  );
+      ),
+    );
+    expect(find.text('В корзину'), findsOneWidget);
+    expect(find.byIcon(Icons.close_rounded), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('variant-confirm')))
+          .onPressed,
+      isNotNull,
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('catalog and filter sheets have no close crosses', (
     tester,

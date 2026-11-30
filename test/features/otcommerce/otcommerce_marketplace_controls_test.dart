@@ -182,18 +182,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<ChoiceChip>(
-              find.byKey(const ValueKey('filter-provider-all')),
+            .widget<Semantics>(
+              find
+                  .ancestor(
+                    of: find.byKey(const ValueKey('filter-provider-all')),
+                    matching: find.byType(Semantics),
+                  )
+                  .first,
             )
+            .properties
             .selected,
         true,
       );
-      expect(find.text('Цена товара · ₽'), findsOneWidget);
+      expect(find.text('Цена товара, ₽'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('filter-provider-taobao')));
       await tester.enterText(find.byType(TextField).first, '100,50');
       await tester.enterText(find.byType(TextField).last, '500');
       await tester.pump();
-      await tester.tap(find.text('Показать товары'));
+      await tester.tap(find.text('Показать'));
       await tester.pumpAndSettle();
       expect(result, (
         min: 100.5,
@@ -204,7 +210,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Сбросить'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Показать товары'));
+      await tester.tap(find.text('Показать'));
       await tester.pumpAndSettle();
       expect(result, (min: null, max: null, provider: null));
     },
@@ -271,7 +277,7 @@ void main() {
       );
       await tester.enterText(find.byType(TextField).last, '1000');
       await tester.pump();
-      await tester.ensureVisible(find.text('Показать товары'));
+      await tester.ensureVisible(find.text('Показать'));
       expect(
         tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNotNull,

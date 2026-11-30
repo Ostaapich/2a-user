@@ -1951,22 +1951,25 @@ class _BulkClientPriceSheetState extends ConsumerState<_BulkClientPriceSheet> {
               ),
             ],
             const SizedBox(height: 12),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              value: _onlyEmpty,
-              activeThumbColor: context.brandPrimary,
-              onChanged: (value) => setState(() => _onlyEmpty = value),
-              title: Text(
-                'Только пустые цены клиента',
-                style: TextStyle(
-                  color: context.appInk,
-                  fontFamily: 'Gilroy',
-                  fontWeight: FontWeight.w900,
+            Material(
+              type: MaterialType.transparency,
+              child: SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                value: _onlyEmpty,
+                activeThumbColor: context.brandPrimary,
+                onChanged: (value) => setState(() => _onlyEmpty = value),
+                title: Text(
+                  'Только пустые цены клиента',
+                  style: TextStyle(
+                    color: context.appInk,
+                    fontFamily: 'Gilroy',
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
-              ),
-              subtitle: Text(
-                'Если выключить — пересчитаем все товары с ценой выкупа.',
-                style: SpFinanceUi.labelStyle(context),
+                subtitle: Text(
+                  'Если выключить — пересчитаем все товары с ценой выкупа.',
+                  style: SpFinanceUi.labelStyle(context),
+                ),
               ),
             ),
             const SizedBox(height: 8),
@@ -2228,22 +2231,25 @@ class _BulkDeliverySheetState extends ConsumerState<_BulkDeliverySheet> {
               onTap: () => setState(() => _mode = _BulkDeliveryMode.customers),
             ),
             const SizedBox(height: 12),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              value: _onlyEmpty,
-              activeThumbColor: context.brandPrimary,
-              onChanged: (value) => setState(() => _onlyEmpty = value),
-              title: Text(
-                'Только пустые суммы доставки',
-                style: TextStyle(
-                  color: context.appInk,
-                  fontFamily: 'Gilroy',
-                  fontWeight: FontWeight.w900,
+            Material(
+              type: MaterialType.transparency,
+              child: SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                value: _onlyEmpty,
+                activeThumbColor: context.brandPrimary,
+                onChanged: (value) => setState(() => _onlyEmpty = value),
+                title: Text(
+                  'Только пустые суммы доставки',
+                  style: TextStyle(
+                    color: context.appInk,
+                    fontFamily: 'Gilroy',
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
-              ),
-              subtitle: Text(
-                'Если выключить — текущие суммы доставки будут пересчитаны.',
-                style: SpFinanceUi.labelStyle(context),
+                subtitle: Text(
+                  'Если выключить — текущие суммы доставки будут пересчитаны.',
+                  style: SpFinanceUi.labelStyle(context),
+                ),
               ),
             ),
             const SizedBox(height: 8),
@@ -5569,56 +5575,65 @@ class _AddItemSheetState extends ConsumerState<_AddItemSheet> {
                   ),
                 ),
                 if (hasImports) ...[
-                  ExpansionTile(
-                    title: Text(tr(context, ru: 'Импорт товара', zh: '导入商品')),
-                    children: [
-                      Column(
-                        children: [
-                          if (trackImportEnabled) ...[
-                            _ItemImportEntry(
-                              valueKey: 'track-import-entry',
-                              icon: Icons.qr_code_2_rounded,
-                              title: commerceText(context, 'Добавить из трека'),
-                              subtitle: commerceText(
-                                context,
-                                'Фото, название, количество и трек-номер перенесутся в СП.',
+                  Material(
+                    type: MaterialType.transparency,
+                    child: ExpansionTile(
+                      title: Text(tr(context, ru: 'Импорт товара', zh: '导入商品')),
+                      children: [
+                        Column(
+                          children: [
+                            if (trackImportEnabled) ...[
+                              _ItemImportEntry(
+                                valueKey: 'track-import-entry',
+                                icon: Icons.qr_code_2_rounded,
+                                title: commerceText(
+                                  context,
+                                  'Добавить из трека',
+                                ),
+                                subtitle: commerceText(
+                                  context,
+                                  'Фото, название, количество и трек-номер перенесутся в СП.',
+                                ),
+                                onTap: _openTrackImport,
                               ),
-                              onTap: _openTrackImport,
-                            ),
-                            const SizedBox(height: 9),
+                              const SizedBox(height: 9),
+                            ],
+                            if (previousPurchaseImportEnabled) ...[
+                              _ItemImportEntry(
+                                valueKey: 'previous-purchase-import-entry',
+                                icon: Icons.history_rounded,
+                                title: commerceText(
+                                  context,
+                                  'Из прошлой закупки',
+                                ),
+                                subtitle: commerceText(
+                                  context,
+                                  'Карточка, фото и цены за единицу заполнятся автоматически.',
+                                ),
+                                onTap: _openPreviousPurchaseImport,
+                              ),
+                              const SizedBox(height: 9),
+                            ],
+                            if (purchaseBlankImportEnabled) ...[
+                              _ItemImportEntry(
+                                valueKey: 'purchase-blank-import-entry',
+                                icon: Icons.receipt_long_outlined,
+                                title: commerceText(
+                                  context,
+                                  'Из бланка выкупа',
+                                ),
+                                subtitle: commerceText(
+                                  context,
+                                  'Фото, ссылка, параметры, количество и цена выкупа перенесутся автоматически.',
+                                ),
+                                onTap: _openPurchaseBlankImport,
+                              ),
+                              const SizedBox(height: 9),
+                            ],
                           ],
-                          if (previousPurchaseImportEnabled) ...[
-                            _ItemImportEntry(
-                              valueKey: 'previous-purchase-import-entry',
-                              icon: Icons.history_rounded,
-                              title: commerceText(
-                                context,
-                                'Из прошлой закупки',
-                              ),
-                              subtitle: commerceText(
-                                context,
-                                'Карточка, фото и цены за единицу заполнятся автоматически.',
-                              ),
-                              onTap: _openPreviousPurchaseImport,
-                            ),
-                            const SizedBox(height: 9),
-                          ],
-                          if (purchaseBlankImportEnabled) ...[
-                            _ItemImportEntry(
-                              valueKey: 'purchase-blank-import-entry',
-                              icon: Icons.receipt_long_outlined,
-                              title: commerceText(context, 'Из бланка выкупа'),
-                              subtitle: commerceText(
-                                context,
-                                'Фото, ссылка, параметры, количество и цена выкупа перенесутся автоматически.',
-                              ),
-                              onTap: _openPurchaseBlankImport,
-                            ),
-                            const SizedBox(height: 9),
-                          ],
-                        ],
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 12),
                 ],

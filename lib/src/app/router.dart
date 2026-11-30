@@ -638,9 +638,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _adaptivePage(
           context,
           state,
-          const AppScaffold(
-            title: 'Маркетплейсы',
-            child: TrainingTarget(
+          AppScaffold(
+            title: tr(context, ru: 'Магазин', zh: '商城'),
+            child: const TrainingTarget(
               id: 'route.shop',
               child: OtcommerceAccessGate(child: OtcommerceShopScreen()),
             ),
@@ -672,9 +672,8 @@ final routerProvider = Provider<GoRouter>((ref) {
               context,
               state,
               AppScaffold(
-                title: tr(context, ru: 'Корзина', zh: '购物车'),
+                title: tr(context, ru: 'Корзина магазина', zh: '购物车'),
                 child: const OtcommerceAccessGate(
-                  showPurchaseListLink: true,
                   child: OtcommerceShopScreen(section: OtcommerceStoreTab.cart),
                 ),
               ),
@@ -688,7 +687,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               context,
               state,
               AppScaffold(
-                title: 'Чат поддержки',
+                title: tr(context, ru: 'Поддержка магазина', zh: '商城客服'),
                 child: OtcommerceSupportScreen(
                   initialMessage: state.extra as String?,
                 ),
@@ -723,7 +722,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 context,
                 state,
                 AppScaffold(
-                  title: tr(context, ru: 'Товар', zh: '商品'),
+                  title: tr(context, ru: 'Товар магазина', zh: '商城商品'),
                   child: OtcommerceAccessGate(
                     provider: provider.code,
                     child: OtcommerceProductPage(
@@ -786,7 +785,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               context,
               state,
               AppScaffold(
-                title: tr(context, ru: 'Заказы', zh: '订单'),
+                title: tr(context, ru: 'Заказы магазина', zh: '商城订单'),
                 child: const OtcommerceOrdersScreen(),
               ),
             ),
@@ -801,7 +800,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     context,
                     state,
                     AppScaffold(
-                      title: tr(context, ru: 'Заказ', zh: '订单'),
+                      title: tr(context, ru: 'Заказы магазина', zh: '商城订单'),
                       child: id == null || id <= 0
                           ? const _InvalidLinkScreen(
                               reason: 'Некорректный номер заказа',

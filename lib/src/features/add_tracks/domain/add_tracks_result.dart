@@ -1,8 +1,15 @@
 class AddTracksResult {
   final int added;
   final List<SkippedTrack> skipped;
+  final int photoReportsCreated;
+  final List<String> photoReportsSkipped;
 
-  const AddTracksResult({required this.added, required this.skipped});
+  const AddTracksResult({
+    required this.added,
+    required this.skipped,
+    this.photoReportsCreated = 0,
+    this.photoReportsSkipped = const [],
+  });
 }
 
 class SkippedTrack {

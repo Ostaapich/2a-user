@@ -43,6 +43,7 @@ class TrackSheetSurface extends StatelessWidget {
   final bool useMaxHeight;
   final bool animateHeight;
   final bool showHandle;
+  final bool fullScreen;
   final bool cargo;
 
   const TrackSheetSurface({
@@ -63,6 +64,7 @@ class TrackSheetSurface extends StatelessWidget {
     this.useMaxHeight = false,
     this.animateHeight = false,
     this.showHandle = true,
+    this.fullScreen = false,
     this.cargo = false,
   });
 
@@ -72,7 +74,8 @@ class TrackSheetSurface extends StatelessWidget {
     final keyboardInset = keyboardAware
         ? MediaQuery.viewInsetsOf(context).bottom
         : 0.0;
-    final maxSheetHeight = MediaQuery.sizeOf(context).height * 0.9;
+    final maxSheetHeight =
+        MediaQuery.sizeOf(context).height * (fullScreen ? 1 : 0.9);
     final design = CargoDesign(context);
     final surface = cargo ? design.surface : Colors.white;
 
@@ -98,9 +101,11 @@ class TrackSheetSurface extends StatelessWidget {
               constraints: BoxConstraints(maxHeight: maxSheetHeight),
               decoration: BoxDecoration(
                 color: surface,
-                borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(cargo ? 29 : 30),
-                ),
+                borderRadius: fullScreen
+                    ? BorderRadius.zero
+                    : BorderRadius.vertical(
+                        top: Radius.circular(cargo ? 29 : 30),
+                      ),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,

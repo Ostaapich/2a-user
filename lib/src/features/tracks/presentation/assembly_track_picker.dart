@@ -1,5 +1,15 @@
 part of 'tracks_screen.dart';
 
+String? _assemblyTrackProductDescription(TrackItem track, {String? localName}) {
+  final names = track.allProductInfos
+      .map((product) => product.name?.trim() ?? '')
+      .where((name) => name.isNotEmpty)
+      .toSet();
+  if (names.isNotEmpty) return names.join(' · ');
+  final fallback = localName?.trim();
+  return fallback == '' ? null : fallback;
+}
+
 final _assemblyTrackChoices = Provider.autoDispose
     .family<PaginatedTracksNotifier, ({String code, String search})>((
       ref,
@@ -349,6 +359,7 @@ class _AssemblyTrackPickerState extends ConsumerState<_AssemblyTrackPicker> {
 
   Widget _tile(BuildContext context, CargoDesign design, TrackItem track) {
     final selected = _selection.containsKey(track.code);
+    final productName = _assemblyTrackProductDescription(track);
     return CheckboxListTile(
       dense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 11),
@@ -387,6 +398,19 @@ class _AssemblyTrackPickerState extends ConsumerState<_AssemblyTrackPicker> {
           color: design.ink,
         ),
       ),
+      subtitle: productName == null
+          ? null
+          : Text(
+              productName,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: design.text(
+                13,
+                FontWeight.w600,
+                lineHeight: 17,
+                color: design.secondary,
+              ),
+            ),
       onChanged: (value) => setState(() {
         if (value == true) {
           _selection[track.code] = track;

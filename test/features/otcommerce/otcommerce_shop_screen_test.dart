@@ -15,6 +15,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:twoalogisticcabineuser/src/app/widgets/app_scaffold.dart';
+import 'package:twoalogisticcabineuser/src/core/services/push_notification_service.dart';
+import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
+import 'package:twoalogisticcabineuser/src/features/clients/domain/client_codes_state.dart';
+import 'package:twoalogisticcabineuser/src/features/notifications/application/notifications_controller.dart';
+import 'package:twoalogisticcabineuser/src/features/notifications/domain/notification_item.dart';
+
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_background.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/data/otcommerce_store_api.dart';
@@ -311,16 +318,35 @@ class _Api implements ApiClient {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _PreviewCodes extends ClientCodesController {
+  @override
+  Future<ClientCodesState> build() async =>
+      const ClientCodesState(codes: ['2A-DEMO'], activeCode: '2A-DEMO');
+}
+
+class _PreviewNotifications extends NotificationsController {
+  @override
+  Future<List<NotificationItem>> build() async => [];
+}
+
+class _PreviewUnread extends UnreadNotificationsCountNotifier {
+  @override
+  int build() => 0;
+}
+
 Future<ProviderContainer> _mount(
   WidgetTester tester,
   _Api api, {
   double width = 320,
+  double height = 1050,
   GlobalKey? boundary,
   OtcommercePickImage? picker,
   OtcommerceEditImage? editor,
   bool realPhotoEditor = false,
+  bool fullShell = false,
+  Brightness brightness = Brightness.light,
 }) async {
-  tester.view.physicalSize = Size(width, 1050);
+  tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -329,14 +355,16 @@ Future<ProviderContainer> _mount(
     routes: [
       GoRoute(
         path: '/shop',
-        builder: (_, _) => const Scaffold(
-          body: Stack(
-            children: [
-              Positioned.fill(child: AppBackground()),
-              OtcommerceShopScreen(),
-            ],
-          ),
-        ),
+        builder: (_, _) => fullShell
+            ? const AppScaffold(title: 'Магазин', child: OtcommerceShopScreen())
+            : const Scaffold(
+                body: Stack(
+                  children: [
+                    Positioned.fill(child: AppBackground()),
+                    OtcommerceShopScreen(),
+                  ],
+                ),
+              ),
         routes: [
           GoRoute(
             path: 'products/:provider/:itemId',
@@ -360,6 +388,14 @@ Future<ProviderContainer> _mount(
     ProviderScope(
       overrides: [
         apiClientProvider.overrideWithValue(api),
+        if (fullShell) ...[
+          clientCodesControllerProvider.overrideWith(_PreviewCodes.new),
+          notificationsControllerProvider.overrideWith(
+            _PreviewNotifications.new,
+          ),
+          unreadNotificationsCountProvider.overrideWith(_PreviewUnread.new),
+          activeClientCodeProvider.overrideWithValue('2A-DEMO'),
+        ],
         otcommercePricingProvider.overrideWith(
           (ref) async => OtcommercePricingMetadata(
             policy: const OtcommerceCommissionPolicy(mode: 'none'),
@@ -393,6 +429,7 @@ Future<ProviderContainer> _mount(
             colorScheme:
                 ColorScheme.fromSeed(
                   seedColor: const Color(0xFFFA7139),
+                  brightness: brightness,
                 ).copyWith(
                   primary: const Color(0xFFFA7139),
                   secondary: const Color(0xFFFF9956),
@@ -544,7 +581,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('filter-provider-taobao')));
       await tester.pump();
-      await tester.tap(find.text('Показать товары'));
+      await tester.tap(find.text('Показать'));
       await tester.pump(const Duration(milliseconds: 400));
       expect(api.searches.last.query['provider'], 'taobao');
       expect(api.searches.last.query['categoryId'], isNull);
@@ -555,7 +592,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Сбросить'));
       await tester.pump();
-      await tester.tap(find.text('Показать товары'));
+      await tester.tap(find.text('Показать'));
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
       expect(find.text('All shoes'), findsOneWidget);
@@ -584,7 +621,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('filter-provider-taobao')));
       await tester.pump();
-      await tester.tap(find.text('Показать товары'));
+      await tester.tap(find.text('Показать'));
       await tester.pump(const Duration(milliseconds: 400));
       expect(api.searches.last.query['provider'], 'taobao');
       expect(api.searches.last.query['categoryId'], isNull);
@@ -595,7 +632,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('filter-provider-all')));
       await tester.pump();
-      await tester.tap(find.text('Показать товары'));
+      await tester.tap(find.text('Показать'));
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Поиск: все площадки'), findsNothing);
       expect(api.allFeedCalls.last.query['categoryId'], isNull);
@@ -766,7 +803,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(filter);
     await tester.pumpAndSettle();
-    expect(find.text('Цена товара · ₽'), findsOneWidget);
+    expect(find.text('Цена товара, ₽'), findsOneWidget);
     await finish(tester);
   });
   testWidgets(
@@ -854,7 +891,11 @@ void main() {
           .controller!;
       scroll.jumpTo(900);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Поиск по фото'));
+      expect(find.byTooltip('Поиск по фото').hitTestable(), findsNothing);
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 180));
+      await tester.pumpAndSettle();
+      expect(scroll.offset, greaterThan(0));
+      await tester.tap(find.byTooltip('Поиск по фото').hitTestable());
       await tester.pumpAndSettle();
       await tester.tap(find.text('Выбрать из галереи'));
       await tester.pump();
@@ -1196,7 +1237,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byKey(const ValueKey('filter-provider-taobao')));
     await tester.pump();
-    await tester.tap(find.text('Показать товары'));
+    await tester.tap(find.text('Показать'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(api.searches, hasLength(2));
@@ -1389,14 +1430,116 @@ void main() {
     expect(api.lastAdded?['quantity'], 1);
     await finish(tester);
   });
+  for (final (width, height, columns, brightness) in [
+    (320.0, 800.0, 2, Brightness.dark),
+    (440.0, 956.0, 2, Brightness.light),
+    (834.0, 1112.0, 4, Brightness.light),
+    (1440.0, 900.0, 4, Brightness.light),
+  ]) {
+    testWidgets('store shell navigation and controls at $width / $brightness', (
+      tester,
+    ) async {
+      final key = GlobalKey();
+      final api = _Api()..paginateAllFeed = true;
+      await _mount(
+        tester,
+        api,
+        width: width,
+        height: height,
+        boundary: key,
+        fullShell: true,
+        brightness: brightness,
+      );
+      api.allFeedCalls.single.result.complete({
+        'items': [
+          for (final (i, title) in [
+            'Портативный терминал',
+            'Терминал со сканером',
+            'Мобильный сканер',
+            'Терминал для склада',
+            'Сканер штрихкодов',
+            'Терминал учёта',
+          ].indexed)
+            {...product(title), 'id': '${9000 + i}'},
+        ],
+        'hasMore': false,
+        'partial': false,
+      });
+      await tester.pumpAndSettle();
+      final navigation = tester.getRect(
+        find.byKey(const ValueKey('store-bottom-navigation')),
+      );
+      final controls = tester.getRect(
+        find.byKey(const ValueKey('otcommerce-controls')),
+      );
+      Rect item(int index) =>
+          tester.getRect(find.byKey(ValueKey('1688:${9000 + index}')));
+      expect(item(0).height, 250);
+      expect(item(columns - 1).top, item(0).top);
+      expect(item(columns).top - item(0).bottom, 12);
+      expect(item(columns - 1).right, controls.right);
+      if (width >= 768) {
+        expect(find.byKey(const ValueKey('store-nav-1')), findsOne);
+        expect(find.byKey(const ValueKey('store-nav-3')), findsOne);
+        expect(navigation.center.dy, lessThan(79));
+        expect(navigation.bottom, lessThan(controls.top));
+        expect(controls.left, greaterThan(16));
+      } else {
+        expect(find.byKey(const ValueKey('store-nav-0')), findsOne);
+        expect(navigation.top, greaterThan(controls.bottom));
+        expect(find.text('2A-DEMO'), findsOne);
+      }
+      expect(tester.takeException(), isNull);
+      await _capture(
+        tester,
+        key,
+        'store-shell-${width.toInt()}-${brightness.name}',
+      );
+      await finish(tester);
+    });
+  }
+
+  testWidgets(
+    'focused catalog search stays on screen without losing its query',
+    (tester) async {
+      final api = _Api()..paginateAllFeed = true;
+      await _mount(tester, api, width: 440, fullShell: true);
+      api.allFeedCalls.single.result.complete({
+        'items': [
+          for (var index = 0; index < 20; index++)
+            {...product('Товар $index'), 'id': '${10000 + index}'},
+        ],
+        'hasMore': false,
+        'partial': false,
+      });
+      await tester.pumpAndSettle();
+      final field = find.byType(TextField);
+      await tester.enterText(field, 'Терминал');
+      await tester.pumpAndSettle();
+      final view = find.byType(CustomScrollView);
+      await tester.drag(view, const Offset(0, -350));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<CustomScrollView>(view).controller!.offset,
+        greaterThan(0),
+      );
+      expect(field.hitTestable(), findsOneWidget);
+      expect(tester.widget<TextField>(field).controller!.text, 'Терминал');
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    },
+  );
   testWidgets('store chrome clearance and mobile preview', (tester) async {
     for (final width in [320.0, 440.0]) {
       final key = GlobalKey();
       await _mount(tester, _Api(), width: width, boundary: key);
-      expect(
-        tester.getTopLeft(find.byKey(const ValueKey('otcommerce-controls'))).dy,
-        16,
+      final heading = tester.getRect(find.text('Магазин').first);
+      final controls = tester.getRect(
+        find.byKey(const ValueKey('otcommerce-controls')),
       );
+      expect(controls.top, greaterThan(heading.bottom));
+      expect(controls.left, 16);
+      expect(controls.right, width - 16);
       expect(tester.takeException(), isNull);
       await _capture(tester, key, 'store-home-${width.toInt()}');
       await finish(tester);
@@ -1455,7 +1598,7 @@ void main() {
   );
 
   testWidgets(
-    'All has a genuine merged cursor feed and pinned controls survive scroll and stale scope pages',
+    'All has a genuine merged cursor feed and floating controls return and stale scope pages stay hidden',
     (tester) async {
       final api = _Api()..paginateAllFeed = true;
       await _mount(tester, api, width: 440);
@@ -1464,7 +1607,6 @@ void main() {
       expect(api.allFeedCalls.single.query, containsPair('provider', 'all'));
       expect(api.allFeedCalls.single.query, containsPair('q', ''));
       final header = find.byKey(const ValueKey('otcommerce-controls'));
-      final top = tester.getTopLeft(header).dy;
       api.allFeedCalls.single.result.complete({
         'items': [
           for (var i = 0; i < 30; i++)
@@ -1488,10 +1630,15 @@ void main() {
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -10000));
       await tester.pump();
       await tester.pump();
-      expect(tester.getTopLeft(header).dy, top);
+      expect(header.hitTestable(), findsNothing);
       expect(api.allFeedCalls, hasLength(2));
       expect(api.allFeedCalls.last.query['cursor'], 'merged-next');
-      expect(find.byKey(const ValueKey('store-provider-all')), findsOneWidget);
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 180));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        find.byKey(const ValueKey('store-provider-all')).hitTestable(),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const ValueKey('store-provider-taobao')));
       await tester.pumpAndSettle();
       expect(api.storefrontProviders, ['taobao']);

@@ -16,8 +16,13 @@ class PhotoReportOption {
 class PhotoReportOptions {
   final PhotoReportOption standard;
   final PhotoReportOption custom;
+  final bool supportsTrackBatch;
 
-  const PhotoReportOptions({required this.standard, required this.custom});
+  const PhotoReportOptions({
+    required this.standard,
+    required this.custom,
+    this.supportsTrackBatch = false,
+  });
 
   factory PhotoReportOptions.fromJson(Map<String, dynamic> json) =>
       PhotoReportOptions(
@@ -27,6 +32,7 @@ class PhotoReportOptions {
         custom: PhotoReportOption.fromJson(
           Map<String, dynamic>.from(json['custom'] as Map? ?? {}),
         ),
+        supportsTrackBatch: json['supportsTrackBatch'] == true,
       );
 
   PhotoReportOption option(String type) => type == 'custom' ? custom : standard;

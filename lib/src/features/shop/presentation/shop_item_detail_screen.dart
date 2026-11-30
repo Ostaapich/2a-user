@@ -1,11 +1,17 @@
 import 'package:twoalogisticcabineuser/src/core/media/authenticated_media.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_layout.dart';
+import '../../../core/ui/cargo_design.dart';
+import '../../../core/utils/error_utils.dart';
+import '../../../core/utils/locale_text.dart';
+import '../../help/presentation/help_ui.dart';
+import '../../otcommerce/presentation/otcommerce_store_design.dart';
 import '../../../core/ui/tutorial_card.dart';
 import '../data/purchase_provider.dart';
 import '../data/shop_availability_provider.dart';
@@ -66,7 +72,15 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
     return detailAsync.when(
       data: (item) {
         if (item == null) {
-          return const Center(child: Text('Товар не найден'));
+          return _linkState(
+            context,
+            title: tr(context, ru: 'Товар не найден', zh: '未找到商品'),
+            message: tr(
+              context,
+              ru: 'Проверьте ссылку на товар.',
+              zh: '请检查商品链接。',
+            ),
+          );
         }
         _initDefaults(item);
         return TutorialScreenWrapper(
@@ -105,49 +119,80 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
           ),
         );
       },
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (error, _) => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.error_outline, size: 48, color: Colors.grey.shade400),
-            const SizedBox(height: 12),
-            Text(
-              'Ошибка загрузки',
-              style: TextStyle(fontSize: 16, color: Colors.grey.shade500),
-            ),
-            const SizedBox(height: 16),
-            TextButton(
-              onPressed: () =>
-                  ref.invalidate(shopItemDetailProvider(detailParams)),
-              child: const Text('Повторить'),
-            ),
-          ],
+      loading: () => _linkState(
+        context,
+        title: tr(context, ru: 'Загружаем товар…', zh: '正在加载商品…'),
+        loading: true,
+      ),
+      error: (error, _) => _linkState(
+        context,
+        title: tr(
+          context,
+          ru: 'Не удалось проверить доступность',
+          zh: '无法确认商品是否可用',
         ),
+        message: ErrorUtils.getErrorInfo(error).getMessage(context),
+        retry: () => ref.invalidate(shopItemDetailProvider(detailParams)),
       ),
     );
   }
+
+  Widget _linkState(
+    BuildContext context, {
+    required String title,
+    String? message,
+    bool loading = false,
+    VoidCallback? retry,
+  }) => ListView(
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    children: [
+      StorePageHeading(
+        title: tr(
+          context,
+          ru: 'Каталог ${widget.marketplace.displayName}',
+          zh: '${widget.marketplace.displayName} 商品目录',
+        ),
+        back: _back(context),
+      ),
+      const SizedBox(height: 14),
+      HelpStateCard(
+        title: title,
+        message: message,
+        loading: loading,
+        onRetry: retry,
+        icon: 'procurementCatalog',
+      ),
+    ],
+  );
+
+  Widget _back(BuildContext context) => StoreBackButton(
+    onPressed: () {
+      final router = GoRouter.maybeOf(context);
+      if (router == null) {
+        Navigator.of(context).maybePop();
+      } else if (router.canPop()) {
+        router.pop();
+      } else {
+        router.go('/shop');
+      }
+    },
+  );
 
   Widget _buildContent(BuildContext context, ShopItemDetail item) {
     final selectedSku = _getSelectedConfiguredItem(item);
     final displayPrice = selectedSku?.priceDisplay ?? item.priceDisplay;
     final strippedDescription = _stripHtml(item.description);
     final isPoizon = item.provider.toLowerCase() == 'poizon';
-    final topPad = AppLayout.topBarTotalHeight(context);
+
     final bottomPad = MediaQuery.paddingOf(context).bottom;
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(0, topPad * 0.7 + 16, 0, 100 + bottomPad),
+      padding: EdgeInsets.fromLTRB(0, 0, 0, 180 + bottomPad),
       children: [
         // Page title (like other screens)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Text(
-            item.title,
-            style: Theme.of(
-              context,
-            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
-          ),
+          child: StorePageHeading(title: item.title, back: _back(context)),
         ),
 
         // 1. Image carousel
@@ -283,24 +328,19 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
         purchaseListAvailable &&
         hasRequiredSku &&
         (availableQuantity == null || availableQuantity >= minimumQuantity);
-    final bottomPad = MediaQuery.paddingOf(context).bottom;
+    final bottomPad = WidePageHeaderScope.isVisible(context)
+        ? 12.0
+        : MediaQuery.paddingOf(context).bottom +
+              72 +
+              AppLayout.bottomBarBottomMarginFor(context);
 
     return Positioned(
-      left: 0,
-      right: 0,
-      bottom: 0,
+      left: 16,
+      right: 16,
+      bottom: bottomPad,
       child: Container(
-        padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + bottomPad),
-        decoration: BoxDecoration(
-          color: context.appSurface(Colors.white),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.08),
-              blurRadius: 16,
-              offset: const Offset(0, -4),
-            ),
-          ],
-        ),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: CargoDesign(context).box(radius: 15),
         child: Row(
           children: [
             // Price

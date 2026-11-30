@@ -9,6 +9,7 @@ import '../data/otcommerce_product_content_api.dart';
 import '../data/otcommerce_store_api.dart';
 import '../domain/otcommerce_product.dart';
 import 'otcommerce_store_widgets.dart';
+import 'otcommerce_store_design.dart';
 
 class OtcommerceSellerScreen extends ConsumerWidget {
   const OtcommerceSellerScreen({
@@ -159,31 +160,17 @@ class _SellerBodyState extends ConsumerState<_SellerBody> {
           controller: _scroll,
           cacheExtent: 160,
           slivers: [
-            const SliverToBoxAdapter(child: SizedBox(height: 12)),
             block(
-              Row(
-                children: [
-                  IconButton(
-                    tooltip: tr(context, ru: 'Назад', zh: '返回'),
-                    onPressed: () =>
-                        context.canPop() ? context.pop() : context.go('/shop'),
-                    icon: const Icon(Icons.arrow_back_rounded),
-                  ),
-                  Expanded(
-                    child: Text(
-                      overview?.vendor?.shopName.isNotEmpty == true
-                          ? overview!.vendor!.shopName
-                          : overview?.vendor?.name ??
-                                widget.preview?.vendorName ??
-                                tr(context, ru: 'Магазин продавца', zh: '商家店铺'),
-                      maxLines: 2,
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ],
+              StorePageHeading(
+                title: overview?.vendor?.shopName.isNotEmpty == true
+                    ? overview!.vendor!.shopName
+                    : overview?.vendor?.name ??
+                          widget.preview?.vendorName ??
+                          tr(context, ru: 'Магазин продавца', zh: '商家店铺'),
+                back: StoreBackButton(
+                  onPressed: () =>
+                      context.canPop() ? context.pop() : context.go('/shop'),
+                ),
               ),
             ),
             block(
@@ -201,13 +188,9 @@ class _SellerBodyState extends ConsumerState<_SellerBody> {
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               sliver: SliverGrid(
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: constraints.maxWidth < 360
-                      ? 1
-                      : (constraints.maxWidth / 190).floor().clamp(2, 5),
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  mainAxisExtent: constraints.maxWidth < 360 ? 350 : 305,
+                gridDelegate: storeProductGrid(
+                  context,
+                  constraints.maxWidth - 32,
                 ),
                 delegate: SliverChildBuilderDelegate((context, index) {
                   final item = _items[index];

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/cargo_design.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/presentation/widgets/client_track_compact_card.dart';
 
 void main() {
@@ -19,22 +20,130 @@ void main() {
         .load();
   });
 
+  for (final (complete, photoState) in [
+    (false, ClientTrackPhotoState.ready),
+    (true, ClientTrackPhotoState.ready),
+    (false, ClientTrackPhotoState.requested),
+  ]) {
+    testWidgets(
+      'warehouse, product and photo states, complete=$complete, photo=$photoState',
+      (tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            child: _testApp(
+              child: SizedBox(
+                width: 288,
+                child: ClientTrackCompactCard(
+                  cargoStyle: true,
+                  trackNumber: 'TRACK-STATE-01',
+                  status: 'На складе',
+                  statusColor: Colors.black,
+                  statusCode: 'in_warehouse',
+                  productName: '',
+                  productComplete: complete,
+                  selectable: false,
+                  selected: false,
+                  onToggleSelection: null,
+                  onCopyTrack: () {},
+                  onOpenDetails: (_) {},
+                  indicators: [
+                    const ClientTrackIndicator(
+                      icon: Icons.inventory_2,
+                      title: 'Товар',
+                      value: '',
+                      label: 'Товар',
+                      color: Colors.grey,
+                      tabIndex: 0,
+                    ),
+                    ClientTrackIndicator(
+                      icon: Icons.photo,
+                      title: 'Фото',
+                      value: '',
+                      label: 'Фото',
+                      color: Colors.grey,
+                      tabIndex: 2,
+                      photoState: photoState,
+                    ),
+                    const ClientTrackIndicator(
+                      icon: Icons.help,
+                      title: 'Вопрос',
+                      value: '',
+                      label: 'Вопрос',
+                      color: Colors.grey,
+                      tabIndex: 3,
+                    ),
+                  ],
+                  actions: const [],
+                ),
+              ),
+            ),
+          ),
+        );
+        final warehouse = tester.widget<Text>(find.text('На складе'));
+        final product = tester.widget<Text>(find.text('Товар'));
+        final photos = tester.widget<Text>(find.text('Фото'));
+        final questions = tester.widget<Text>(find.text('Вопрос'));
+        const green = Color(0xFF08733F);
+        expect(warehouse.style?.color, green);
+        expect(product.style?.color, questions.style?.color);
+        expect(photos.style?.color, questions.style?.color);
+        final greenDot = find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.decoration ==
+                  const BoxDecoration(color: green, shape: BoxShape.circle),
+        );
+        for (final (index, isReady) in [
+          (0, complete),
+          (2, photoState == ClientTrackPhotoState.ready),
+          (3, false),
+        ]) {
+          final indicator = find.byKey(
+            ValueKey('client-track-indicator-$index'),
+          );
+          final dot = find.descendant(of: indicator, matching: greenDot);
+          expect(dot, isReady ? findsOneWidget : findsNothing);
+          if (isReady) {
+            expect(tester.getSize(dot), const Size.square(8));
+            final icon = find.descendant(
+              of: indicator,
+              matching: find.byType(CargoIcon),
+            );
+            expect(
+              tester.getRect(dot).right,
+              lessThan(tester.getRect(icon).left),
+            );
+          }
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final assembly in [false, true]) {
     testWidgets('Pixso ticket geometry and actions, assembly=$assembly', (
       tester,
     ) async {
+      final width = assembly ? 288.0 : 408.0;
+      final statusLabel = assembly ? 'Доставлена' : 'На складе';
+      if (assembly) {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 844);
+        addTearDown(tester.view.reset);
+      }
       final opened = <int>[];
       var viewedHistory = false;
       await tester.pumpWidget(
         ProviderScope(
           child: _testApp(
             child: SizedBox(
-              width: 408,
+              width: width,
               child: ClientTrackCompactCard(
                 cargoStyle: true,
                 cargoAssembly: assembly,
                 trackNumber: 'DEMO8801002',
-                status: 'На складе',
+                status: statusLabel,
+                statusCode: assembly ? 'delivered' : null,
                 statusColor: const Color(0xFF206148),
                 productName: 'Кроссовки Nike Air Max 270',
                 selectable: !assembly,
@@ -85,10 +194,31 @@ void main() {
         ),
       );
       const code = ValueKey('client-track-card-DEMO8801002');
-      expect(tester.getSize(find.byKey(code)), Size(408, assembly ? 118 : 104));
+      expect(
+        tester.getSize(find.byKey(code)),
+        Size(width, assembly ? 118 : 104),
+      );
+      final status = find.text(statusLabel);
+      var statusBounds = tester.getRect(status);
       if (assembly) {
         final card = tester.getRect(find.byKey(code));
-        expect(tester.getRect(find.text('На складе')).right, card.right - 12);
+        final badge = find.ancestor(
+          of: status,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is DecoratedBox &&
+                widget.decoration ==
+                    BoxDecoration(
+                      color: const Color(0xFFD9F6E5),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+          ),
+        );
+        expect(badge, findsOneWidget);
+        final badgeBounds = tester.getRect(badge);
+        expect(badgeBounds.right, card.right - 12);
+        expect(statusBounds.right, badgeBounds.right - 8);
+        statusBounds = badgeBounds;
         for (final (index, label, value) in [
           (4, 'Треки', '2'),
           (3, 'Места', '1'),
@@ -107,10 +237,12 @@ void main() {
           );
         }
       }
-      final status = find.text('На складе');
-      final statusRect = tester.getRect(status);
-      await tester.tapAt(Offset(statusRect.left - 10, statusRect.center.dy));
-      await tester.tapAt(Offset(statusRect.center.dx, statusRect.bottom + 6));
+      await tester.tapAt(
+        Offset(statusBounds.left - 10, statusBounds.center.dy),
+      );
+      await tester.tapAt(
+        Offset(statusBounds.center.dx, statusBounds.bottom + 6),
+      );
       expect(opened, [0, 0]);
       expect(viewedHistory, isFalse);
       opened.clear();
@@ -452,6 +584,13 @@ void main() {
   testWidgets('compact card visual baseline matches the client app style', (
     tester,
   ) async {
+    final comparator = goldenFileComparator;
+    if (comparator is LocalFileComparator) {
+      goldenFileComparator = _TrackCardGoldenComparator(
+        comparator.basedir.resolve('client_track_compact_card_test.dart'),
+      );
+      addTearDown(() => goldenFileComparator = comparator);
+    }
     tester.view.physicalSize = const Size(390, 420);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -612,4 +751,41 @@ Widget _testApp({
       ),
     ),
   );
+}
+
+class _TrackCardGoldenComparator extends LocalFileComparator {
+  _TrackCardGoldenComparator(super.testFile);
+
+  @override
+  Future<bool> compare(Uint8List imageBytes, Uri golden) async {
+    final result = await GoldenFileComparator.compareLists(
+      imageBytes,
+      await getGoldenBytes(golden),
+    );
+    try {
+      if (result.passed) return true;
+
+      // The two supported Skia revisions round a few antialiased colors
+      // differently. Keep the dimensions and alpha exact and bound the RGB
+      // rounding difference as well as the number of pixels affected.
+      if (result.diffPercent <= 0.002) {
+        final expected = (await result.diffs!['masterImage']!.toByteData())!;
+        final actual = (await result.diffs!['testImage']!.toByteData())!;
+        var sameRendering = true;
+        for (var offset = 0; offset < actual.lengthInBytes; offset++) {
+          final delta = (actual.getUint8(offset) - expected.getUint8(offset))
+              .abs();
+          if (delta > (offset % 4 == 3 ? 0 : 2)) {
+            sameRendering = false;
+            break;
+          }
+        }
+        if (sameRendering) return true;
+      }
+
+      throw FlutterError(await generateFailureOutput(result, golden, basedir));
+    } finally {
+      result.dispose();
+    }
+  }
 }

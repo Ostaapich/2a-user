@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_layout.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
@@ -20,6 +22,7 @@ import 'otcommerce_product_identity.dart';
 import 'otcommerce_pricing_scope.dart';
 import 'otcommerce_product_variants.dart';
 import 'otcommerce_product_surface.dart';
+import 'otcommerce_store_widgets.dart';
 import 'otcommerce_product_media.dart';
 import 'otcommerce_quantity_editor.dart';
 import '../../clients/presentation/client_switcher_sheet.dart';
@@ -30,11 +33,12 @@ class OtcommerceProductSheet extends ConsumerStatefulWidget {
     super.key,
     required this.preview,
     this.pageMode = false,
+    this.wideLayout = false,
     this.afterDetailsBuilder,
     this.afterDetailsSliverBuilder,
   });
   final OtcommerceProduct preview;
-  final bool pageMode;
+  final bool pageMode, wideLayout;
   final Widget Function(OtcommerceProduct product)? afterDetailsBuilder;
   final Widget Function(OtcommerceProduct product)? afterDetailsSliverBuilder;
   @override
@@ -46,7 +50,7 @@ class _OtcommerceProductSheetState
     extends ConsumerState<OtcommerceProductSheet> {
   OtcommerceProduct? _product;
   Object? _error;
-  bool _loading = true, _busy = false, _added = false;
+  bool _loading = true, _busy = false;
   final Map<String, String> _selection = {};
   int _quantity = 1, _image = 0;
   String? _selectedImageUrl;
@@ -129,7 +133,6 @@ class _OtcommerceProductSheetState
       if (!mounted) return;
       if (scope != ref.read(otcommerceCartScopeProvider)) return;
       ref.invalidate(otcommerceCartProvider);
-      setState(() => _added = true);
     } catch (error) {
       if (!mounted) return;
       if (scope != ref.read(otcommerceCartScopeProvider)) return;
@@ -168,7 +171,13 @@ class _OtcommerceProductSheetState
           context: context,
           useRootNavigator: true,
           isScrollControlled: true,
-          backgroundColor: context.appSurface(Colors.white),
+          backgroundColor: CargoDesign(context).surface,
+          constraints: AppLayout.useSideNavigation(context)
+              ? const BoxConstraints(maxWidth: 500)
+              : null,
+          mobileBorderRadius: const BorderRadius.vertical(
+            top: Radius.circular(29),
+          ),
           builder: (_) => OtcommercePricingScope(
             child: OtcommerceVariantPicker(
               product: product,
@@ -194,7 +203,6 @@ class _OtcommerceProductSheetState
         ..addAll(selection.options);
       _quantity = selection.quantity;
       _selectedImageUrl = selection.imageUrl;
-      _added = false;
     });
     if (purchaseIntent && scope != null) {
       await _add(
@@ -205,21 +213,18 @@ class _OtcommerceProductSheetState
     }
   }
 
-  Widget _pageSurface({
-    required Widget child,
-    double padding = 16,
-    bool elevated = false,
-  }) => OtcommerceProductSurface(
-    enabled: widget.pageMode,
-    padding: padding,
-    elevated: elevated,
-    child: child,
-  );
+  Widget _pageSurface({required Widget child, double padding = 16}) =>
+      OtcommerceProductSurface(
+        enabled: widget.pageMode,
+        padding: padding,
+        child: child,
+      );
 
-  double get _storeFooterExtent =>
-      MediaQuery.paddingOf(context).bottom +
-      68 * AppLayout.compactScale(context) +
-      AppLayout.bottomBarBottomMarginFor(context);
+  double get _storeFooterExtent => WidePageHeaderScope.isVisible(context)
+      ? 0
+      : MediaQuery.paddingOf(context).bottom +
+            62 +
+            AppLayout.bottomBarBottomMarginFor(context);
 
   Widget _detailsScroll(Widget details, OtcommerceProduct item) {
     if (!widget.pageMode) {
@@ -269,6 +274,32 @@ class _OtcommerceProductSheetState
     final item = _product ?? widget.preview;
     final sku = resolveOtcommerceSku(item.configuredItems, _selection);
     final scope = ref.watch(otcommerceCartScopeProvider);
+    if (widget.pageMode &&
+        _product == null &&
+        _error != null &&
+        widget.preview.title.isEmpty &&
+        widget.preview.originalTitle.isEmpty) {
+      return ListView(
+        padding: const EdgeInsets.only(bottom: 96),
+        children: [
+          OtcommerceGalleryActions(
+            product: item,
+            favorite: false,
+            onFavorite: null,
+          ),
+          const SizedBox(height: 14),
+          OtcommerceStoreNotice(
+            title: tr(
+              context,
+              ru: 'Не удалось проверить доступность',
+              zh: '无法确认商品是否可用',
+            ),
+            message: ErrorUtils.getErrorInfo(_error).getMessage(context),
+            onRetry: _load,
+          ),
+        ],
+      );
+    }
     final favoritesState = ref.watch(otcommerceFavoritesProvider);
     final favorite =
         !favoritesState.isLoading &&
@@ -284,16 +315,6 @@ class _OtcommerceProductSheetState
       if (tiers.isNotEmpty) price = tiers.last.priceCny;
     }
     final stock = item.configuredItems.isEmpty ? item.quantity : sku?.quantity;
-    final cart = ref.watch(otcommerceCartProvider);
-    final added =
-        _added &&
-        (cart.isLoading ||
-            (cart.asData?.value.any(
-                  (line) =>
-                      line.product.identity == item.identity &&
-                      line.configurationId == sku?.id,
-                ) ??
-                false));
     final startingPrice = item.configuredItems.isNotEmpty && sku == null
         ? item.priceCny
         : null;
@@ -306,11 +327,7 @@ class _OtcommerceProductSheetState
               ru: 'От ${otcommercePrice(context, startingPrice)}',
               zh: '${otcommercePrice(context, startingPrice)}起',
             ),
-      style: TextStyle(
-        fontSize: 26,
-        fontWeight: FontWeight.w800,
-        color: context.brandInk,
-      ),
+      style: CargoDesign(context).text(24, FontWeight.w900),
     );
     final groups = <String, Map<String, OtcommerceOption>>{};
     for (final variant in item.configuredItems) {
@@ -319,22 +336,167 @@ class _OtcommerceProductSheetState
             option;
       }
     }
+    final label = scope == null
+        ? tr(context, ru: 'Выбрать код клиента', zh: '选择客户代码')
+        : !item.configurationsAvailable
+        ? tr(context, ru: 'Варианты пока недоступны', zh: '规格暂不可用')
+        : item.isSellAllowed == false
+        ? tr(context, ru: 'Товар не продаётся', zh: '商品已停售')
+        : tr(context, ru: 'Выбрать вариант', zh: '选择规格');
+    final purchaseBar = OtcommerceProductPurchaseBar(
+      pageMode: widget.pageMode,
+      busy: _busy,
+      label: label,
+      actionLabel:
+          scope != null &&
+              item.configurationsAvailable &&
+              item.isSellAllowed != false
+          ? tr(
+              context,
+              ru: 'Выбрать вариант и добавить в корзину',
+              zh: '选择规格并加入购物车',
+            )
+          : label,
+      onPressed: scope == null
+          ? () => showBlurredModalBottomSheet<void>(
+              context: context,
+              useRootNavigator: true,
+              isScrollControlled: true,
+              builder: (_) => const ClientSwitcherSheet(),
+            )
+          : !_loading &&
+                !_busy &&
+                _error == null &&
+                item.configurationsAvailable &&
+                item.isSellAllowed != false
+          ? () => _chooseVariants(item, null, purchaseIntent: true)
+          : null,
+    );
+    final gallery = OtcommerceProductGallery(
+      imageUrls: item.imageUrls,
+      videoUrls: item.videoUrls,
+      selectedImageUrl: _selectedImageUrl,
+      aspectRatio: widget.wideLayout ? 594 / 430 : 408 / 294,
+      showThumbnails: false,
+    );
+    final galleryActions = OtcommerceGalleryActions(
+      product: item,
+      favorite: favorite,
+      onFavorite: _busy ? null : () => _favorite(item, favorite),
+    );
+    final sellerAction = Material(
+      color: CargoDesign(context).surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: CargoDesign(context).border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: GoRouter.maybeOf(context) == null
+            ? null
+            : () => context.pushNamed(
+                'otcommerce-seller',
+                pathParameters: {
+                  'provider': item.provider.code,
+                  'itemId': item.id,
+                },
+                extra: item,
+              ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
+          child: Row(
+            spacing: 10,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: CargoDesign(context).inset,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: SizedBox.square(
+                  dimension: 34,
+                  child: Center(
+                    child: CargoIcon(
+                      'procurementCatalog',
+                      width: 19,
+                      height: 19,
+                      color: CargoDesign(context).ink,
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  tr(context, ru: 'Товары продавца', zh: '商家商品'),
+                  style: CargoDesign(context).text(15, FontWeight.w800),
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: CargoDesign(context).secondary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final reviews = OtcommerceDeferredMedia(
+      key: ValueKey('${item.identity}:compact-reviews:${item.reviewCount}'),
+      placeholder: const SizedBox(width: double.infinity, height: 24),
+      preloadExtent: 0,
+      builder: (_) => _loading || _error != null
+          ? const SizedBox.shrink()
+          : OtcommerceProductReviews(
+              request: (
+                provider: item.provider,
+                itemId: item.id,
+                language: isZh(context) ? 'zh' : 'ru',
+              ),
+              compact: true,
+              knownReviewCount: item.reviewCount,
+            ),
+    );
+    final supplement = OtcommerceDeferredMedia(
+      placeholder: const SizedBox(width: double.infinity, height: 24),
+      preloadExtent: 0,
+      builder: (_) => OtcommerceProductSupplement(product: item),
+    );
+    final facts = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [
+        OtcommerceProductTitle(
+          title: item.title.isEmpty ? item.originalTitle : item.title,
+        ),
+        OtcommerceProductPriceBlock(
+          product: item,
+          priceWidget: priceWidget,
+          priceCny: price ?? startingPrice,
+          quantity: _quantity,
+          stock: stock,
+          showOriginal: sku == null,
+        ),
+        if (widget.wideLayout) sellerAction,
+        reviews,
+        if (!widget.wideLayout) sellerAction,
+        if (widget.wideLayout && _product != null) supplement,
+      ],
+    );
     final details = _detailsScroll(
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.pageMode)
-            LayoutBuilder(
-              builder: (context, constraints) => OtcommerceProductGallery(
-                imageUrls: item.imageUrls,
-                videoUrls: item.videoUrls,
-                selectedImageUrl: _selectedImageUrl,
-                aspectRatio:
-                    constraints.maxWidth /
-                    (MediaQuery.sizeOf(context).height * .43).clamp(240, 480),
-                showThumbnails: false,
-              ),
-            )
+            if (widget.wideLayout)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 24,
+                children: [
+                  Expanded(flex: 52, child: gallery),
+                  Expanded(flex: 48, child: facts),
+                ],
+              )
+            else
+              gallery
           else
             _pageSurface(
               padding: 8,
@@ -364,17 +526,9 @@ class _OtcommerceProductSheetState
               ),
             ),
           const SizedBox(height: 14),
-          if (widget.pageMode) ...[
-            _pageSurface(
-              child: OtcommerceProductPriceBlock(
-                product: item,
-                priceWidget: priceWidget,
-                priceCny: price ?? startingPrice,
-                quantity: _quantity,
-                showOriginal: sku == null,
-              ),
-            ),
-          ] else ...[
+          if (widget.pageMode)
+            if (!widget.wideLayout) facts else const SizedBox.shrink()
+          else ...[
             Text(
               item.title.isEmpty ? item.originalTitle : item.title,
               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
@@ -403,33 +557,6 @@ class _OtcommerceProductSheetState
                 ),
               ],
             ),
-          if (widget.pageMode) ...[
-            const SizedBox(height: 12),
-            OtcommerceProductTitle(
-              title: item.title.isEmpty ? item.originalTitle : item.title,
-            ),
-          ],
-          if (widget.pageMode) ...[
-            OtcommerceDeferredMedia(
-              key: ValueKey(
-                '${item.identity}:compact-reviews:${item.reviewCount}',
-              ),
-              placeholder: const SizedBox(width: double.infinity, height: 24),
-              preloadExtent: 0,
-              builder: (_) => _loading || _error != null
-                  ? const SizedBox.shrink()
-                  : OtcommerceProductReviews(
-                      request: (
-                        provider: item.provider,
-                        itemId: item.id,
-                        language: isZh(context) ? 'zh' : 'ru',
-                      ),
-                      compact: true,
-                      knownReviewCount: item.reviewCount,
-                    ),
-            ),
-            const SizedBox(height: 14),
-          ],
           if (!widget.pageMode)
             for (final group in groups.entries) ...[
               const SizedBox(height: 18),
@@ -485,7 +612,6 @@ class _OtcommerceProductSheetState
                                 );
                               }
                             }
-                            _added = false;
                           }),
                         );
                       }).toList(),
@@ -518,7 +644,6 @@ class _OtcommerceProductSheetState
                                           item.minOrderQuantity ?? 1,
                                           1000000,
                                         );
-                                _added = false;
                               })
                             : null,
                         icon: const Icon(Icons.remove_circle_outline),
@@ -536,7 +661,6 @@ class _OtcommerceProductSheetState
                           if (!mounted || value == null) return;
                           setState(() {
                             _quantity = value;
-                            _added = false;
                           });
                         },
                         child: Text(
@@ -552,7 +676,6 @@ class _OtcommerceProductSheetState
                             ? null
                             : () => setState(() {
                                 _quantity += item.orderQuantityStep ?? 1;
-                                _added = false;
                               }),
                         icon: const Icon(Icons.add_circle_outline),
                       ),
@@ -599,13 +722,9 @@ class _OtcommerceProductSheetState
               ),
             ),
           ],
-          if (widget.pageMode)
-            OtcommerceDeferredMedia(
-              placeholder: const SizedBox(width: double.infinity, height: 24),
-              preloadExtent: 0,
-              builder: (_) => OtcommerceProductSupplement(product: item),
-            )
-          else
+          if (widget.pageMode) ...[
+            if (!widget.wideLayout && _product != null) supplement,
+          ] else
             OtcommerceProductContent(product: item),
           if (!_loading &&
               _error == null &&
@@ -616,63 +735,41 @@ class _OtcommerceProductSheetState
       ),
       item,
     );
-    final purchaseBar = OtcommerceProductPurchaseBar(
-      pageMode: widget.pageMode,
-      priceCny: price,
-      startingPriceCny: startingPrice,
-      quantity: _quantity,
-      busy: _busy,
-      added: added,
-      hasCartScope: scope != null,
-      stock: stock,
-      minimum: item.minOrderQuantity,
-      selectionLabel: [
-        for (final option in sku?.options ?? <OtcommerceOption>[])
-          if (option.value.isNotEmpty) option.value,
-      ].join(' · '),
-      label: scope == null
-          ? tr(context, ru: 'Выбрать код клиента', zh: '选择客户代码')
-          : !item.configurationsAvailable
-          ? tr(context, ru: 'Варианты пока недоступны', zh: '规格暂不可用')
-          : item.isSellAllowed == false
-          ? tr(context, ru: 'Товар не продаётся', zh: '商品已停售')
-          : tr(
-              context,
-              ru: 'Выбрать вариант и добавить в корзину',
-              zh: '选择规格并加入购物车',
-            ),
-      onPressed: scope == null
-          ? () => showBlurredModalBottomSheet<void>(
-              context: context,
-              useRootNavigator: true,
-              isScrollControlled: true,
-              builder: (_) => const ClientSwitcherSheet(),
-            )
-          : !_loading &&
-                !_busy &&
-                _error == null &&
-                item.configurationsAvailable &&
-                item.isSellAllowed != false
-          ? () => _chooseVariants(item, null, purchaseIntent: true)
-          : null,
-    );
     if (widget.pageMode) {
       final footer = _storeFooterExtent;
+      final buttonBottom = footer + (widget.wideLayout ? 19 : 12);
+      final buttonRoom =
+          MediaQuery.textScalerOf(context).scale(15.5) * 1.23 + 32;
       return Stack(
         clipBehavior: Clip.none,
         children: [
-          Positioned.fill(child: details),
+          Positioned.fill(bottom: buttonBottom + buttonRoom, child: details),
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            child: OtcommerceGalleryActions(
-              product: item,
-              favorite: favorite,
-              onFavorite: _busy ? null : () => _favorite(item, favorite),
+            child: ColoredBox(
+              color: CargoDesign(context).background,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: galleryActions,
+              ),
             ),
           ),
-          Positioned(left: 0, right: 0, bottom: footer + 4, child: purchaseBar),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: buttonBottom,
+            child: widget.wideLayout
+                ? Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: FractionallySizedBox(
+                      widthFactor: .373,
+                      child: purchaseBar,
+                    ),
+                  )
+                : purchaseBar,
+          ),
         ],
       );
     }

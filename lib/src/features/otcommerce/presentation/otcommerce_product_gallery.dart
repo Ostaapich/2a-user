@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../photos/domain/photo_item.dart';
@@ -110,6 +111,7 @@ class _ProductGalleryState extends State<OtcommerceProductGallery> {
   @override
   Widget build(BuildContext context) {
     final images = _images;
+    final design = CargoDesign(context);
     return Column(
       children: [
         Stack(
@@ -120,7 +122,7 @@ class _ProductGalleryState extends State<OtcommerceProductGallery> {
                 aspectRatio: widget.aspectRatio,
                 child: images.isEmpty
                     ? ColoredBox(
-                        color: context.appInset(const Color(0xFFF2F2F7)),
+                        color: CargoDesign(context).inset,
                         child: Center(
                           child: Icon(
                             Icons.image_outlined,
@@ -164,16 +166,10 @@ class _ProductGalleryState extends State<OtcommerceProductGallery> {
                                   horizontal: 10,
                                   vertical: 5,
                                 ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: .45),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
+                                decoration: design.box(radius: 12),
                                 child: Text(
                                   '${_index + 1} / ${images.length}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                  ),
+                                  style: design.text(12, FontWeight.w700),
                                 ),
                               ),
                             ),
@@ -186,9 +182,22 @@ class _ProductGalleryState extends State<OtcommerceProductGallery> {
               Positioned(
                 left: 10,
                 bottom: 10,
-                child: FilledButton.tonalIcon(
+                child: FilledButton.icon(
                   key: const ValueKey('product-gallery-video'),
-                  icon: const Icon(Icons.play_circle_outline_rounded),
+                  style: design
+                      .filled(height: 40)
+                      .copyWith(
+                        backgroundColor: const WidgetStatePropertyAll(
+                          Color(0xFF1A1917),
+                        ),
+                        foregroundColor: const WidgetStatePropertyAll(
+                          Colors.white,
+                        ),
+                        textStyle: WidgetStatePropertyAll(
+                          design.text(13, FontWeight.w800),
+                        ),
+                      ),
+                  icon: const Icon(Icons.play_arrow_outlined, size: 20),
                   label: Text(tr(context, ru: 'Видео', zh: '视频')),
                   onPressed: () async {
                     var selected = widget.videoUrls.first;

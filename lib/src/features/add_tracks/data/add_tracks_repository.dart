@@ -2,6 +2,7 @@ import '../../../core/services/analytics_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../tracks/domain/photo_report_options.dart';
 import '../domain/add_tracks_result.dart';
 
 abstract class AddTracksRepository {
@@ -11,11 +12,22 @@ abstract class AddTracksRepository {
   });
 }
 
+abstract interface class AddTracksWithPhotosRepository
+    implements AddTracksRepository {
+  Future<PhotoReportOptions> loadPhotoOptions(String clientCode);
+  Future<AddTracksResult> addWithPhotos({
+    required String clientCode,
+    required List<String> trackCodes,
+    required String requestId,
+    required Map<String, PhotoReportSelection> reports,
+  });
+}
+
 final addTracksRepositoryProvider = Provider<AddTracksRepository>((ref) {
   return RealAddTracksRepository(ref);
 });
 
-class RealAddTracksRepository implements AddTracksRepository {
+class RealAddTracksRepository implements AddTracksWithPhotosRepository {
   final Ref _ref;
 
   RealAddTracksRepository(this._ref);
@@ -26,14 +38,54 @@ class RealAddTracksRepository implements AddTracksRepository {
   Future<AddTracksResult> addTracks({
     required String clientCode,
     required List<String> trackCodes,
-  }) async {
+  }) => _submit({'clientCode': clientCode, 'trackNumbers': trackCodes});
+
+  @override
+  Future<PhotoReportOptions> loadPhotoOptions(String clientCode) async {
+    final response = await _api.get(
+      '/client/photo-report-options',
+      queryParameters: {'clientCode': clientCode},
+    );
+    final body = response.data;
+    if (response.statusCode != 200 || body is! Map || body['data'] is! Map) {
+      throw const FormatException('Invalid track photo options');
+    }
+    return PhotoReportOptions.fromJson(
+      Map<String, dynamic>.from(body['data'] as Map),
+    );
+  }
+
+  @override
+  Future<AddTracksResult> addWithPhotos({
+    required String clientCode,
+    required List<String> trackCodes,
+    required String requestId,
+    required Map<String, PhotoReportSelection> reports,
+  }) => _submit({
+    'clientCode': clientCode,
+    'trackNumbers': trackCodes,
+    'batch': {
+      'requestId': requestId,
+      'reports': [
+        for (final entry in reports.entries)
+          {
+            'trackNumber': entry.key,
+            'reportType': entry.value.reportType,
+            'expectedPriceUsd': entry.value.expectedPriceUsd,
+            if (entry.value.wish case final wish?) 'wish': wish,
+          },
+      ],
+    },
+  }, requiresPhotoReceipt: true);
+
+  Future<AddTracksResult> _submit(
+    Map<String, dynamic> payload, {
+    bool requiresPhotoReceipt = false,
+  }) {
     return AnalyticsService.traceOperation(
       WorkflowAction.trackAdd,
       () async {
-        final response = await _api.post(
-          '/client/tracks',
-          data: {'clientCode': clientCode, 'trackNumbers': trackCodes},
-        );
+        final response = await _api.post('/client/tracks', data: payload);
 
         if (response.statusCode == 200 || response.statusCode == 201) {
           final data = response.data as Map<String, dynamic>;
@@ -54,7 +106,24 @@ class RealAddTracksRepository implements AddTracksRepository {
             );
           }).toList();
 
-          return AddTracksResult(added: added, skipped: skipped);
+          final photoReportsCreated = data['photoReportsCreated'];
+          final photoReportsSkipped = data['photoReportsSkipped'];
+          if (requiresPhotoReceipt &&
+              (photoReportsCreated is! int || photoReportsSkipped is! List)) {
+            throw const FormatException('Missing track batch receipt');
+          }
+          return AddTracksResult(
+            added: added,
+            skipped: skipped,
+            photoReportsCreated: photoReportsCreated is int
+                ? photoReportsCreated
+                : 0,
+            photoReportsSkipped: photoReportsSkipped is List
+                ? photoReportsSkipped.whereType<String>().toList(
+                    growable: false,
+                  )
+                : const [],
+          );
         }
 
         throw const FormatException('Invalid track submission response');

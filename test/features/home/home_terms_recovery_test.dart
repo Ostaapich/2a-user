@@ -90,7 +90,7 @@ void main() {
           .setIndex(ShellBranchIndex.home);
       await tester.pumpAndSettle();
       expect(find.text('User form'), findsOneWidget);
-      expect(find.text('Принять правила'), findsNothing);
+      expect(find.text('Принять'), findsNothing);
       expect(calls, 1);
       await tester.tap(find.text('Close form'));
       await tester.pumpAndSettle();
@@ -98,11 +98,11 @@ void main() {
       await tester.tap(find.text('Повторить проверку правил'));
       await tester.pumpAndSettle();
       expect(calls, 2);
-      expect(find.text('Принять правила'), findsOneWidget);
-      await tester.ensureVisible(find.text('Принять правила'));
-      await tester.tap(find.text('Принять правила'));
+      expect(find.text('Принять'), findsOneWidget);
+      await tester.ensureVisible(find.text('Принять'));
+      await tester.tap(find.text('Принять'));
       await tester.pumpAndSettle();
-      expect(find.text('Принять правила'), findsNothing);
+      expect(find.text('Принять'), findsNothing);
       container
           .read(activeShellBranchIndexProvider.notifier)
           .setIndex(ShellBranchIndex.tracks);
@@ -110,7 +110,7 @@ void main() {
           .read(activeShellBranchIndexProvider.notifier)
           .setIndex(ShellBranchIndex.home);
       await tester.pumpAndSettle();
-      expect(find.text('Принять правила'), findsNothing);
+      expect(find.text('Принять'), findsNothing);
       expect(calls, 3);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -134,6 +134,7 @@ class _TermsService extends ClientTermsService {
       agentId: agentId,
       available: true,
       accepted: accepted,
+      acceptedAt: accepted ? DateTime.utc(2026, 11, 10) : null,
       revision: List.filled(64, 'a').join(),
       rules: const [
         RuleItem(

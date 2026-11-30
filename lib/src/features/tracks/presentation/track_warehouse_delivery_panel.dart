@@ -198,9 +198,11 @@ class _TrackWarehouseDeliveryPanelState
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
     if (_loading) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 48),
-        child: Center(child: CircularProgressIndicator(color: design.accent)),
+      return _MessageCard(
+        icon: Icons.local_shipping_outlined,
+        color: design.accentInk,
+        text: tr(context, ru: 'Загружаем историю доставки…', zh: '正在加载物流记录…'),
+        loading: true,
       );
     }
 
@@ -208,6 +210,10 @@ class _TrackWarehouseDeliveryPanelState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (delivery != null && delivery.hasTracking) ...[
+          _DeliverySummary(delivery: delivery),
+          const SizedBox(height: 12),
+        ],
         _DeliveryNotice(isPending: _isPending),
         const SizedBox(height: 12),
         if (delivery == null) ...[
@@ -270,10 +276,6 @@ class _TrackWarehouseDeliveryPanelState
                   : tr(context, ru: 'Проверить обновления', zh: '检查更新'),
               onPressed: () => _request(automatic: false),
             ),
-          ],
-          if (delivery.hasTracking) ...[
-            const SizedBox(height: 16),
-            _DeliverySummary(delivery: delivery),
           ],
           if (delivery.isDelivered && _isPending) ...[
             const SizedBox(height: 12),
@@ -460,11 +462,13 @@ class _MessageCard extends StatelessWidget {
     required this.icon,
     required this.color,
     required this.text,
+    this.loading = false,
   });
 
   final IconData icon;
   final Color color;
   final String text;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -481,7 +485,17 @@ class _MessageCard extends StatelessWidget {
               color: design.muted,
               borderRadius: BorderRadius.circular(9),
             ),
-            child: Icon(icon, color: color, size: 18),
+            child: loading
+                ? Center(
+                    child: SizedBox.square(
+                      dimension: 17,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: color,
+                      ),
+                    ),
+                  )
+                : Icon(icon, color: color, size: 18),
           ),
           Expanded(
             child: Text(

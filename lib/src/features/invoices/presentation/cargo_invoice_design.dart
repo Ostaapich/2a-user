@@ -1,7 +1,47 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
+import '../domain/invoice_item.dart';
+
+String formatCargoInvoiceAmount(num value) => NumberFormat.decimalPatternDigits(
+  locale: 'ru',
+  decimalDigits: 2,
+).format(value);
+
+String cargoInvoiceUsdAmount(num value) =>
+    '\$${formatCargoInvoiceAmount(value)}';
+
+String cargoInvoiceListDate(BuildContext context, InvoiceItem item) {
+  final date = item.createdAt ?? item.updatedAt;
+  return date == null
+      ? '—'
+      : DateFormat('dd MMM yyyy', isZh(context) ? 'zh' : 'ru').format(date);
+}
+
+(String, Color, Color) cargoInvoiceListStatus(
+  BuildContext context,
+  InvoiceItem item,
+) {
+  if (item.paymentSummary?.isPartial == true) {
+    final (_, ink, fill) = cargoInvoiceStatus(context, 'unpaid');
+    return (tr(context, ru: 'Частично оплачено', zh: '部分付款'), ink, fill);
+  }
+  return cargoInvoiceStatus(
+    context,
+    item.status,
+    fallback: item.statusName,
+    fallbackColor: parseCargoInvoiceStatusColor(item.statusColor),
+  );
+}
+
+Color? parseCargoInvoiceStatusColor(String? value) {
+  if (value == null || value.isEmpty) return null;
+  final hex = value.replaceAll('#', '');
+  final color = int.tryParse(hex.length == 6 ? 'FF$hex' : hex, radix: 16);
+  return color == null ? null : Color(color);
+}
 
 Color cargoInvoiceInset(BuildContext context) {
   final design = CargoDesign(context);

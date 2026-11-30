@@ -189,7 +189,7 @@ void main() {
         initial: '/shop/basket',
       );
       expect(find.text('В корзине пока пусто'), findsOneWidget);
-      await tester.tap(find.text('Мои заказы'));
+      await tester.tap(find.byKey(const ValueKey('store-orders')));
       await tester.pumpAndSettle();
       expect(find.text('Order history'), findsOneWidget);
       mounted.router.pop();
@@ -256,11 +256,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('select-blue')));
       await tester.pumpAndSettle();
       expect(find.text('Selected SKU: Blue'), findsOneWidget);
-      Finder footerAction(String label) => find.descendant(
-        of: find.byKey(const ValueKey('store-bottom-navigation')),
-        matching: find.byTooltip(label),
-      );
-      await tester.tap(footerAction('Избранное'));
+      Finder footerAction(int index) =>
+          find.byKey(ValueKey('store-nav-$index'));
+      await tester.tap(footerAction(2));
       await tester.pumpAndSettle();
       expect(mounted.router.state.uri.path, '/shop/favorites');
       final back = find.byKey(const ValueKey('store-section-back'));
@@ -273,7 +271,7 @@ void main() {
         tester.getRect(favoritesTitle).left,
         greaterThan(tester.getRect(back).right),
       );
-      await tester.tap(footerAction('Корзина'));
+      await tester.tap(footerAction(3));
       await tester.pumpAndSettle();
       expect(mounted.router.state.uri.path, '/shop/basket');
       await tester.tap(find.byKey(const ValueKey('store-section-back')));
@@ -317,7 +315,7 @@ void main() {
         mounted.container.read(otcommerceStoreTabProvider),
         OtcommerceStoreTab.home,
       );
-      await tester.tap(find.byTooltip('Карго'));
+      await tester.tap(find.byKey(const ValueKey('store-nav-5')));
       await tester.pumpAndSettle();
       expect(mounted.router.state.uri.path, '/');
       expect(find.text('Cargo home'), findsOneWidget);

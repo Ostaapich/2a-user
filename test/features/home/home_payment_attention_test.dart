@@ -14,11 +14,13 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/persistence/shared_preferences_provider.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/agent_palette.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/home/data/current_cny_rate_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/home/data/home_counts_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/home/presentation/home_payment_attention.dart';
+import 'package:twoalogisticcabineuser/src/features/home/presentation/cargo_home_widgets.dart';
 import 'package:twoalogisticcabineuser/src/features/home/presentation/home_screen.dart';
 import 'package:twoalogisticcabineuser/src/features/invoices/data/invoices_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/invoices/domain/invoice_item.dart';
@@ -33,13 +35,14 @@ import 'package:twoalogisticcabineuser/src/features/profile/data/profile_provide
 import 'package:twoalogisticcabineuser/src/features/referral/data/referral_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/data/tracks_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/assemblies/data/assemblies_provider.dart';
-import '../../helpers/keyboard_acceptance.dart';
+import '../../helpers/pixso_render.dart';
 
 Map<String, dynamic> _row(int id) => {
   'id': '$id',
   'invoiceNumber': 'INV-$id',
   'status': 'unpaid',
   'statusName': 'Требует оплаты',
+  'createdAt': '2026-11-20T12:00:00.000Z',
   'placesCount': 1,
   'totalCostUSD': 10.25,
   'totalCostRUB': 925.50,
@@ -53,6 +56,7 @@ class _Api extends ApiClient {
   int failFirst = 0;
   int failNextPage = 0;
   Completer<Response<dynamic>>? pending;
+  Map<String, dynamic> Function(int) listRow = _row;
 
   @override
   Future<Response<T>> get<T>(
@@ -93,7 +97,7 @@ class _Api extends ApiClient {
           ? []
           : List.generate(
               rows,
-              (index) => _row(skip == 0 ? index + 1 : rows + index + 1),
+              (index) => listRow(skip == 0 ? index + 1 : rows + index + 1),
             ),
       'total': empty
           ? 0
@@ -272,15 +276,23 @@ Future<({GoRouter router, ProviderContainer container})> _host(
   WidgetTester tester,
   _Api api, {
   double width = 390,
+  double height = 844,
   bool realHome = false,
   bool realInvoices = false,
+  int warehouseCount = 0,
+  int pendingCount = 0,
+  CurrentCnyRate? rates,
+  Map<HomeAssemblyStage, int> assemblyCounts = const {},
   _PaymentApi? paymentApi,
   BankQrPaymentService? bankPayments,
   ClientProfile? profile,
   TargetPlatform? platform,
+  Brightness brightness = Brightness.light,
+  Locale locale = const Locale('ru'),
+  GlobalKey? renderKey,
 }) async {
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = Size(width, 844);
+  tester.view.physicalSize = Size(width, height);
   addTearDown(tester.view.reset);
   SharedPreferences.setMockInitialValues({
     'terms_accepted': true,
@@ -303,16 +315,20 @@ Future<({GoRouter router, ProviderContainer container})> _host(
       authProvider.overrideWith(_LoggedIn.new),
       activeClientCodeProvider.overrideWith((ref) => ref.watch(_code)),
       clientProfileProvider.overrideWith((ref) async => profile),
-      homeTracksCountProvider.overrideWith((ref, code) async => 0),
-      homePendingTracksCountProvider.overrideWith((ref, code) async => 0),
-      homeAssembliesCountProvider.overrideWith((ref, code) async => 0),
+      homeTracksCountProvider.overrideWith((ref, code) async => warehouseCount),
+      homePendingTracksCountProvider.overrideWith(
+        (ref, code) async => pendingCount,
+      ),
+      homeAssemblyStageCountProvider.overrideWith(
+        (ref, args) async => assemblyCounts[args.$2] ?? 0,
+      ),
       invoicesCountProvider.overrideWith((ref, code) async => 7),
       tracksWeeklyCountProvider.overrideWith((ref, code) async => 0),
       tracksDigestProvider.overrideWith((ref, code) async => []),
       assembliesDigestProvider.overrideWith((ref, code) async => []),
       invoicesDigestProvider.overrideWith((ref, code) async => []),
       photosRecentProvider.overrideWith((ref, arg) async => []),
-      currentCnyRateProvider.overrideWith((ref) async => null),
+      currentCnyRateProvider.overrideWith((ref) async => rates),
       referralProvider.overrideWith(
         (ref) async => const ReferralData(
           referralKgBalance: 0,
@@ -348,23 +364,41 @@ Future<({GoRouter router, ProviderContainer container})> _host(
         ),
       ),
       GoRoute(
+        path: '/tracks',
+        builder: (_, state) => Scaffold(body: Text('TRACKS ${state.extra}')),
+      ),
+      GoRoute(
         path: '/invoices',
         builder: (_, _) => const Scaffold(body: Text('INVOICE_ROUTE')),
+      ),
+      GoRoute(
+        path: '/shop',
+        builder: (_, _) => const Scaffold(body: Text('SHOP_ROUTE')),
       ),
     ],
   );
   addTearDown(router.dispose);
-  await tester.pumpWidget(
-    UncontrolledProviderScope(
-      container: container,
-      child: MaterialApp.router(
-        routerConfig: router,
-        theme: ThemeData(fontFamily: 'Gilroy', platform: platform),
-        locale: const Locale('ru'),
-        supportedLocales: const [Locale('ru')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+  final app = UncontrolledProviderScope(
+    container: container,
+    child: MaterialApp.router(
+      routerConfig: router,
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        fontFamily: 'Gilroy',
+        platform: platform,
+        brightness: brightness,
+        extensions: [
+          if (renderKey != null)
+            AgentPalette.forPreset(AgentPalette.defaultPreset, brightness)!,
+        ],
       ),
+      locale: locale,
+      supportedLocales: const [Locale('ru'), Locale('zh')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
     ),
+  );
+  await tester.pumpWidget(
+    renderKey == null ? app : RepaintBoundary(key: renderKey, child: app),
   );
   await _frames(tester);
   return (router: router, container: container);
@@ -379,24 +413,156 @@ Future<void> _open(WidgetTester tester) async {
 
 void main() {
   setUpAll(() async {
-    await loadKeyboardAcceptanceFonts();
+    await loadPixsoFonts();
     await initializeDateFormatting('ru');
+    await initializeDateFormatting('zh');
   });
-  for (final entry in ['home', 'invoices']) {
+  for (final (width, brightness, warehouseCount) in [
+    (320.0, Brightness.dark, 5),
+    (440.0, Brightness.light, 5),
+    (440.0, Brightness.light, 0),
+  ]) {
     testWidgets(
-      'actual $entry invoice prepared QR closes and resumes without selecting again',
+      'Home follows Pixso order and actions at $width $brightness $warehouseCount',
+      (tester) async {
+        final renderKey = GlobalKey();
+        final host = await _host(
+          tester,
+          _Api(),
+          realHome: true,
+          profile: ClientProfile(
+            id: 1,
+            fullName: 'Анна',
+            email: 'fixture@example.test',
+            balance: 0,
+            isActive: true,
+            codes: const [ClientCodeInfo(id: 1, code: 'TEST')],
+            createdAt: DateTime(2026),
+            agent: const AgentInfo(
+              id: 1,
+              name: '2A Test',
+              warehouseAddress: '浙江省义乌市 XX路 XX号',
+              warehousePhone: '+86 000 0000 0000',
+            ),
+          ),
+          width: width,
+          height: width == 320 ? 780 : 1100,
+          brightness: brightness,
+          warehouseCount: warehouseCount,
+          pendingCount: warehouseCount == 0 ? 0 : 3,
+          assemblyCounts: warehouseCount == 0
+              ? const {}
+              : const {
+                  HomeAssemblyStage.warehouse: 1,
+                  HomeAssemblyStage.shipped: 2,
+                  HomeAssemblyStage.arrived: 1,
+                },
+          rates: CurrentCnyRate(
+            date: DateTime(2026, 11, 30),
+            rubPerCny: 12.4,
+            rubPerUsd: 92.4,
+          ),
+          renderKey: renderKey,
+        );
+        final rates = tester.getRect(find.byType(CargoHomeRates));
+        final identity = tester.getRect(find.byType(CargoHomeIdentity));
+        final tracks = tester.getRect(find.byType(CargoHomeStages).first);
+        final buttons = tester.getRect(find.byType(CargoHomeTrackActions));
+        final catalog = find.byType(CargoHomeCatalog);
+        final catalogBounds = tester.getRect(catalog);
+        final services = tester.getRect(find.byType(CargoHomeServices));
+        expect(rates.height, closeTo(50, 1));
+        expect(identity.height, closeTo(58, 1));
+        expect(identity.bottom, lessThan(rates.top));
+        expect(rates.bottom, lessThan(tracks.top));
+        final identityMaterial = tester.widget<Material>(
+          find.descendant(
+            of: find.byType(CargoHomeIdentity),
+            matching: find.byType(Material),
+          ),
+        );
+        expect(identityMaterial.type, MaterialType.transparency);
+        expect(identityMaterial.shape, isNull);
+        expect(tracks.bottom, lessThan(buttons.top));
+        expect(buttons.bottom, lessThan(catalogBounds.top));
+        expect(catalogBounds.bottom, lessThan(services.top));
+        expect(catalogBounds.height, closeTo(60, 1));
+        expect(find.text('1688, Таобао, Пойзон'), findsOneWidget);
+        if (warehouseCount > 0) {
+          expect(
+            catalogBounds.bottom,
+            lessThan(tester.getRect(find.text('Сборки')).top),
+          );
+        }
+        expect(find.byType(HomePaymentAttentionCard), findsNothing);
+        expect(find.text('1 ¥ = 12,40 ₽'), findsOneWidget);
+        expect(find.text(r'1 $ = 92,40 ₽'), findsOneWidget);
+        expect(find.text('Юань'), findsNothing);
+        expect(find.text('Доллар'), findsNothing);
+        expect(find.text('Бонусные кг'), findsNothing);
+        final create = find.widgetWithText(FilledButton, 'Создать сборку');
+        final add = find.widgetWithText(OutlinedButton, 'Добавить трек');
+        expect(
+          tester.getRect(create).center.dy,
+          closeTo(tester.getRect(add).center.dy, 1),
+        );
+        expect(
+          tester.widget<FilledButton>(create).onPressed == null,
+          warehouseCount == 0,
+        );
+        await savePixsoRender(
+          tester,
+          renderKey,
+          'home-${width.toInt()}-${brightness.name}-$warehouseCount',
+          environmentKey: 'PIXSO_HOME_RENDER_DIR',
+        );
+        await tester.tap(catalog);
+        await _frames(tester);
+        expect(find.text('SHOP_ROUTE'), findsOneWidget);
+        host.router.pop();
+        await _frames(tester);
+        if (warehouseCount > 0) {
+          await tester.tap(create);
+          await _frames(tester);
+          final route = host.router.routeInformationProvider.value.uri;
+          expect(route.path, '/tracks');
+          expect(route.queryParameters, {
+            'view': 'singles',
+            'status': 'in_warehouse',
+          });
+          expect(find.textContaining('assemblyPicker:'), findsOneWidget);
+          host.router.go('/');
+          await _frames(tester);
+          await tester.tap(find.text('В ожидании'));
+          await _frames(tester);
+          expect(
+            host.router.routeInformationProvider.value.uri.queryParameters,
+            {'view': 'singles', 'status': 'pending'},
+          );
+        } else {
+          await tester.tap(add);
+          await _frames(tester);
+          expect(find.byType(TextField), findsOneWidget);
+          expect(find.text('Проверить треки'), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+  for (final entry in ['payment card', 'invoices']) {
+    testWidgets(
+      '$entry invoice prepared QR closes and resumes without selecting again',
       (tester) async {
         final paymentApi = _PaymentApi();
         final bank = _NeverStartPayment(paymentApi);
         final host = await _host(
           tester,
           _Api(),
-          realHome: entry == 'home',
           realInvoices: entry == 'invoices',
           paymentApi: paymentApi,
           bankPayments: bank,
         );
-        if (entry == 'home') {
+        if (entry == 'payment card') {
           await _open(tester);
           await tester.tap(find.text('INV-1'));
           await _frames(tester);
@@ -462,13 +628,7 @@ void main() {
         ..prepared = true
         ..resumeDecision = false;
       final bank = _NeverStartPayment(api);
-      await _host(
-        tester,
-        _Api(),
-        realHome: true,
-        paymentApi: api,
-        bankPayments: bank,
-      );
+      await _host(tester, _Api(), paymentApi: api, bankPayments: bank);
       await _open(tester);
       await tester.tap(find.text('INV-1'));
       await _frames(tester);
@@ -503,13 +663,7 @@ void main() {
         ..preparedMethod = method
         ..omitActivePayment = (method == 'bank_qr');
       final bank = BankQrPaymentService(api);
-      await _host(
-        tester,
-        _Api(),
-        realHome: true,
-        paymentApi: api,
-        bankPayments: bank,
-      );
+      await _host(tester, _Api(), paymentApi: api, bankPayments: bank);
       await _open(tester);
       await tester.tap(find.text('INV-1'));
       await _frames(tester);
@@ -552,7 +706,6 @@ void main() {
       await _host(
         tester,
         _Api(),
-        realHome: true,
         paymentApi: api,
         bankPayments: BankQrPaymentService(api),
       );
@@ -660,30 +813,46 @@ void main() {
   }
   for (final width in [320.0, 390.0, 440.0, 768.0]) {
     testWidgets(
-      'actual Home payment card opens list then existing invoice detail without route change $width',
+      'payment card opens list then existing invoice detail without route change $width',
       (tester) async {
         final api = _Api();
-        final host = await _host(tester, api, width: width, realHome: true);
+        final renderKey = GlobalKey();
+        final host = await _host(
+          tester,
+          api,
+          width: width,
+          height: width == 320 ? 780 : 956,
+          renderKey: renderKey,
+        );
         expect(find.text('7 счетов к оплате'), findsOneWidget);
         await _open(tester);
         expect(
           find.byKey(const ValueKey('home-payment-invoices-sheet')),
           findsOneWidget,
         );
-        expect(find.text('Всего: 1'), findsOneWidget);
+        expect(find.text('1 счёт'), findsOneWidget);
         final header = find.byKey(
           const ValueKey('home-payment-invoices-header'),
         );
-        expect(
-          (tester.widget<Container>(header).decoration as BoxDecoration)
-              .gradient,
-          isA<LinearGradient>(),
-        );
+        expect(tester.getSize(header).height, 48);
         expect(
           tester.widget<Text>(find.text('Счета к оплате')).style?.color,
-          Colors.white,
+          const Color(0xFF292822),
         );
-        expect(tester.getSize(find.byTooltip('Закрыть')), const Size(44, 44));
+        final row = find.byKey(const ValueKey('home-payable-invoice-1'));
+        expect(tester.widget<Material>(row).color, Colors.white);
+        expect(tester.getSize(row).height, closeTo(105, 1));
+        expect(find.text('20 нояб. 2026'), findsOneWidget);
+        expect(find.text('Ожидает оплаты'), findsOneWidget);
+        expect(find.text(r'$10,25'), findsOneWidget);
+        if (width == 320 || width == 440) {
+          await savePixsoRender(
+            tester,
+            renderKey,
+            width == 320 ? '20:83936' : '20:80796',
+            environmentKey: 'PIXSO_PAYABLE_RENDER_DIR',
+          );
+        }
 
         expect(find.byType(ClientInvoiceTile), findsOneWidget);
         expect(api.queries.single, {
@@ -703,6 +872,89 @@ void main() {
       },
     );
   }
+  for (final (width, height) in [
+    (440.0, 956.0),
+    (834.0, 1112.0),
+    (1440.0, 900.0),
+  ]) {
+    testWidgets('Pixso payable invoice layout in dark mode at $width', (
+      tester,
+    ) async {
+      final api = _Api()
+        ..rows = 3
+        ..listRow = (id) => {
+          ..._row(id),
+          if (id == 2) 'totalCostUSD': 86.20,
+          if (id == 2)
+            'paymentSummary': {
+              'requiredRub': '925.50',
+              'creditedRub': '500.00',
+              'remainingRub': '425.50',
+              'overpaidRub': '0.00',
+              'state': 'partial',
+            },
+        };
+      final renderKey = GlobalKey();
+      await _host(
+        tester,
+        api,
+        width: width,
+        height: height,
+        brightness: Brightness.dark,
+        renderKey: renderKey,
+      );
+      await _open(tester);
+
+      final sheet = find.byKey(const ValueKey('home-payment-invoices-sheet'));
+      final row = find.byKey(const ValueKey('home-payable-invoice-2'));
+      final panel = tester.getRect(sheet);
+      expect(tester.widget<ColoredBox>(sheet).color, const Color(0xFF262420));
+      expect(tester.widget<Material>(row).color, const Color(0xFF332F29));
+      expect(find.text('3 счёта'), findsOneWidget);
+      expect(find.text('Частично оплачено'), findsOneWidget);
+      expect(find.text(r'$86,20'), findsOneWidget);
+      expect(panel.right, closeTo(width, 1));
+      expect(panel.bottom, closeTo(height, 1));
+      if (width >= 834) {
+        expect(panel.top, 0);
+        expect(panel.width, closeTo(width * .6, 1));
+        expect(tester.getTopLeft(row).dx, closeTo(panel.left + 24, 1));
+        expect(
+          tester.getSize(row).width,
+          closeTo(width == 1440 ? 612 : 452, 1),
+        );
+      } else {
+        expect(panel.height, closeTo(449, 2));
+        expect(tester.getTopLeft(row).dx, 16);
+      }
+      await savePixsoRender(tester, renderKey, switch (width) {
+        834 => '20:85001',
+        1440 => '20:84722',
+        _ => '20:81391',
+      }, environmentKey: 'PIXSO_PAYABLE_RENDER_DIR');
+
+      await tester.tap(row);
+      await _frames(tester);
+      expect(find.text('Счёт INV-2'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+  testWidgets('payable invoice wraps long values at 320 px in Chinese', (
+    tester,
+  ) async {
+    const invoiceNumber = '2A-01-LONG-INVOICE-2026-111234';
+    final api = _Api()
+      ..listRow = (id) => {..._row(id), 'invoiceNumber': invoiceNumber};
+    await _host(tester, api, width: 320, locale: const Locale('zh'));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _open(tester);
+    expect(find.text('待付款账单'), findsOneWidget);
+    expect(find.text('共 1 笔账单'), findsOneWidget);
+    expect(find.text('等待付款'), findsOneWidget);
+    expect(find.text(invoiceNumber), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   for (final width in [320.0, 390.0, 440.0, 768.0]) {
     testWidgets(
       'actual Home warehouse label keeps both copy actions usable $width',
@@ -746,7 +998,7 @@ void main() {
           profile: profile,
         );
         final address = find.text('Скопировать адрес');
-        final check = find.text('Проверить адрес');
+        final check = find.text('Проверить');
         final phone = find.text('Скопировать');
         await tester.scrollUntilVisible(
           address,
@@ -777,22 +1029,16 @@ void main() {
           OutlinedButton,
           'Скопировать адрес',
         );
-        final phoneButton = find.widgetWithText(TextButton, 'Скопировать');
-        if (width == 320) {
-          expect(
-            tester.getCenter(check).dy,
-            greaterThan(tester.getCenter(address).dy),
-          );
-        } else {
-          expect(
-            tester.getCenter(check).dx,
-            greaterThan(tester.getCenter(address).dx),
-          );
-          expect(
-            tester.getCenter(check).dy,
-            closeTo(tester.getCenter(address).dy, 1),
-          );
-        }
+        final checkButton = find.widgetWithText(OutlinedButton, 'Проверить');
+        final phoneButton = find.widgetWithText(
+          width == 320 ? OutlinedButton : TextButton,
+          'Скопировать',
+        );
+        final addressBounds = tester.getRect(addressButton);
+        final checkBounds = tester.getRect(checkButton);
+        expect(checkBounds.left, greaterThan(addressBounds.right));
+        expect(checkBounds.top, closeTo(addressBounds.top, 1));
+        expect(checkBounds.bottom, closeTo(addressBounds.bottom, 1));
         expect(
           tester.getCenter(phoneButton).dy,
           greaterThan(tester.getCenter(addressButton).dy),
@@ -860,9 +1106,23 @@ void main() {
   );
   testWidgets('initial invoice error has explicit retry', (tester) async {
     final api = _Api()..failFirst = 1;
-    await _host(tester, api);
+    final renderKey = GlobalKey();
+    await _host(
+      tester,
+      api,
+      width: 440,
+      height: 956,
+      brightness: Brightness.dark,
+      renderKey: renderKey,
+    );
     await _open(tester);
     expect(find.text('Не удалось загрузить счета'), findsOneWidget);
+    await savePixsoRender(
+      tester,
+      renderKey,
+      '20:82171',
+      environmentKey: 'PIXSO_PAYABLE_RENDER_DIR',
+    );
     await tester.tap(find.byKey(const ValueKey('home-payment-invoices-retry')));
     await _frames(tester);
     expect(find.text('INV-1'), findsOneWidget);
@@ -873,7 +1133,6 @@ void main() {
     (tester) async {
       await _host(tester, _Api()..empty = true);
       await _open(tester);
-      expect(find.text('Всего: 0'), findsOneWidget);
       expect(find.text('Нет счетов, требующих оплаты'), findsOneWidget);
       expect(find.byType(ClientInvoiceTile), findsNothing);
     },
@@ -908,8 +1167,9 @@ void main() {
     final api = _Api()..pending = Completer<Response<dynamic>>();
     await _host(tester, api);
     await _open(tester);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    await tester.tap(find.byTooltip('Закрыть'));
+    expect(find.text('Загружаем список'), findsOneWidget);
+    expect(find.byType(ClientInvoiceTile), findsNothing);
+    await tester.tapAt(const Offset(8, 8));
     await _frames(tester);
     expect(
       find.byKey(const ValueKey('home-payment-invoices-sheet')),

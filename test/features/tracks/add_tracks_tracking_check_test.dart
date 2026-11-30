@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import '../../helpers/keyboard_draft_acceptance.dart';
 import '../../helpers/keyboard_acceptance.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_keyboard_dismiss.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,6 +16,7 @@ import 'package:twoalogisticcabineuser/src/features/add_tracks/data/track_tracki
 import 'package:twoalogisticcabineuser/src/features/add_tracks/domain/add_tracks_result.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/presentation/add_tracks_dialog.dart';
+import 'package:twoalogisticcabineuser/src/features/tracks/domain/photo_report_options.dart';
 
 void main() {
   setUpAll(() async {
@@ -41,9 +43,7 @@ void main() {
         await tester.enterText(find.byType(TextField).first, draft);
         await tester.pump();
         await tester.tap(
-          find.text(
-            locale.languageCode == 'zh' ? '检查并添加' : 'Проверить и добавить',
-          ),
+          find.text(locale.languageCode == 'zh' ? '检查运单' : 'Проверить треки'),
         );
         await tester.pumpAndSettle();
         expect(find.textContaining('QA temporary outage'), findsNothing);
@@ -70,7 +70,7 @@ void main() {
   }
 
   testWidgets(
-    'отслеживаемые треки добавляются сразу, остальные можно исправить',
+    'проверка не записывает треки до явного выбора способа добавления',
     (tester) async {
       final checkRepository = _FakeCheckRepository([
         const TrackTrackingCheckResult(
@@ -110,15 +110,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'TRACKABLE\nNOTYET');
       await tester.pump();
-      await tester.tap(find.text('Проверить и добавить'));
+      await tester.tap(find.text('Проверить треки'));
       await tester.pumpAndSettle();
 
-      expect(addRepository.calls, [
-        ['TRACKABLE'],
-      ]);
+      expect(addRepository.calls, isEmpty);
       expect(find.text('Проверьте трек-номер'), findsOneWidget);
       expect(find.text('История доставки пока не найдена'), findsOneWidget);
-      expect(find.text('1 трек добавлен'), findsOneWidget);
 
       final reviewField = find.descendant(
         of: find.byKey(const ValueKey('unconfirmed-track-0')),
@@ -133,11 +130,14 @@ void main() {
         ['TRACKABLE', 'NOTYET'],
         ['FIXED'],
       ]);
+      expect(addRepository.calls, isEmpty);
+      expect(find.text('Треки готовы'), findsOneWidget);
+      await _tapText(tester, 'Просто добавить');
       expect(addRepository.calls, [
-        ['TRACKABLE'],
-        ['FIXED'],
+        ['TRACKABLE', 'FIXED'],
       ]);
-      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
     },
   );
 
@@ -168,26 +168,160 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'NEWTRACK');
     await tester.pump();
-    await tester.tap(find.text('Проверить и добавить'));
+    await tester.tap(find.text('Проверить треки'));
     await tester.pumpAndSettle();
 
     expect(find.text('Служба доставки не определена'), findsOneWidget);
     expect(find.text('Ничего не добавлено'), findsNothing);
-    final confirmButton = find.text('Добавить без проверки');
+    final confirmButton = find.text('Продолжить без проверки');
     await tester.ensureVisible(confirmButton);
     await tester.pumpAndSettle();
     await tester.tap(confirmButton);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
+    expect(addRepository.calls, isEmpty);
+    final status = find.text('Без проверки');
+    final track = find.text('NEWTRACK');
+    expect(status, findsOneWidget);
+    expect(tester.getTopLeft(status).dx - tester.getTopRight(track).dx, 8);
+    await _tapText(tester, 'Просто добавить');
     expect(addRepository.calls, [
       ['NEWTRACK'],
     ]);
-    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
   });
+  testWidgets(
+    'photo picker captures each paid task and retries the quoted batch',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 844);
+      addTearDown(tester.view.reset);
+      final add = _FakeAddWithPhotos();
+      final check = _FakeCheckRepository([
+        const TrackTrackingCheckResult(
+          configured: true,
+          checkAvailable: true,
+          items: [
+            TrackTrackingCheckItem(
+              code: 'TRACK-A',
+              status: TrackTrackingStatus.trackable,
+            ),
+            TrackTrackingCheckItem(
+              code: 'TRACK-B',
+              status: TrackTrackingStatus.trackable,
+            ),
+            TrackTrackingCheckItem(
+              code: 'TRACK-C',
+              status: TrackTrackingStatus.trackable,
+            ),
+            TrackTrackingCheckItem(
+              code: 'DUPLICATE',
+              status: TrackTrackingStatus.existing,
+            ),
+          ],
+        ),
+      ]);
+      await _pumpLauncher(tester, checkRepository: check, addRepository: add);
+      await _tapText(tester, 'Добавить треки');
+      await tester.enterText(
+        find.byType(TextField),
+        'TRACK-A\nTRACK-B\nTRACK-C\nDUPLICATE\nTRACK-A',
+      );
+      await tester.pump();
+      await _tapText(tester, 'Проверить треки');
+      expect(check.calls.single, [
+        'TRACK-A',
+        'TRACK-B',
+        'TRACK-C',
+        'DUPLICATE',
+      ]);
+      expect(add.calls, isEmpty);
+      await _tapText(tester, 'Добавить с фотоотчётом');
+      await _tapText(tester, 'Бесплатный для всех');
+      for (final (number, wish) in [
+        ('TRACK-A', 'Сфотографируйте бирку'),
+        ('TRACK-C', 'Проверьте комплектность'),
+      ]) {
+        await _tapText(tester, number);
+        final field = find.byKey(ValueKey('add-tracks-wish-$number'));
+        expect(field, findsNothing);
+        await _tapText(tester, 'Проверка по заданию');
+        expect(field, findsOneWidget);
+        final title = find.text('Что нужно проверить? *');
+        expect(
+          tester.getBottomLeft(title).dy,
+          lessThan(tester.getTopLeft(field).dy),
+        );
+        final input = tester.widget<TextField>(
+          find.descendant(of: field, matching: find.byType(TextField)),
+        );
+        expect(input.decoration?.labelText, isNull);
+        expect(input.minLines, 3);
+        expect(input.maxLines, 6);
+        final choose = find.widgetWithText(FilledButton, 'Выбрать');
+        expect(tester.widget<FilledButton>(choose).onPressed, isNull);
+        await tester.ensureVisible(field);
+        await tester.enterText(field, '   ');
+        await tester.pump();
+        expect(tester.widget<FilledButton>(choose).onPressed, isNull);
+        await tester.enterText(field, wish);
+        await tester.pump();
+        expect(tester.widget<FilledButton>(choose).onPressed, isNotNull);
+        if (number == 'TRACK-C') {
+          tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(field);
+          await tester.pumpAndSettle();
+          expect(field.hitTestable(), findsOneWidget);
+          expect(choose.hitTestable(), findsOneWidget);
+        }
+        await _tapText(tester, 'Выбрать');
+        expect(field, findsNothing);
+        tester.view.viewInsets = const FakeViewPadding();
+        await tester.pumpAndSettle();
+      }
+      await _tapText(tester, 'Проверить стоимость');
+      expect(find.text(r'Общая стоимость · $6,50'), findsOneWidget);
+      await _tapText(tester, 'Назад');
+      await _tapText(tester, 'TRACK-A');
+      final savedTask = find.descendant(
+        of: find.byKey(const ValueKey('add-tracks-wish-TRACK-A')),
+        matching: find.byType(EditableText),
+      );
+      expect(
+        tester.widget<EditableText>(savedTask).controller.text,
+        'Сфотографируйте бирку',
+      );
+      await _tapText(tester, 'Выбрать');
+      await _tapText(tester, 'Проверить стоимость');
+      expect(add.requests, isEmpty);
+      await _tapText(tester, 'Добавить треки и запросы');
+      expect(add.requests, hasLength(1));
+      await _tapText(tester, 'Повторить запрос');
+      expect(add.requests, hasLength(2));
+      expect(add.requests.map((request) => request.id).toSet(), hasLength(1));
+      final sent = add.requests.first;
+      expect(sent.numbers, ['TRACK-A', 'TRACK-B', 'TRACK-C']);
+      expect(sent.reports['TRACK-A']?.wish, 'Сфотографируйте бирку');
+      expect(sent.reports['TRACK-C']?.wish, 'Проверьте комплектность');
+      expect(sent.reports['TRACK-A']?.expectedPriceUsd, '3.25');
+      expect(sent.reports['TRACK-C']?.expectedPriceUsd, '3.25');
+      expect(sent.reports['TRACK-B']?.reportType, 'standard');
+      expect(sent.reports['TRACK-B']?.expectedPriceUsd, '0.00');
+      expect(add.calls, isEmpty);
+      expect(find.text('Запрошено фотоотчётов: 3.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'track draft survives interrupted screen and stays scoped to account',
     (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 844);
+      addTearDown(tester.view.reset);
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       Future<void> launch({int clientId = 7}) => _pumpLauncher(
@@ -219,6 +353,21 @@ void main() {
       expect(find.text('DRAFT-123'), findsOneWidget);
       await tester.tap(find.byTooltip('Закрыть'));
       await tester.pumpAndSettle();
+      const keepEditing = 'Продолжить редактирование';
+      final keep = find.widgetWithText(OutlinedButton, keepEditing);
+      final discard = find.widgetWithText(FilledButton, 'Не сохранять');
+      expect(
+        tester.getRect(keep).bottom,
+        lessThan(tester.getRect(discard).top),
+      );
+      expect(tester.getSize(keep).width, tester.getSize(discard).width);
+      final caption = tester.renderObject<RenderParagraph>(
+        find.text(keepEditing),
+      );
+      final boxes = caption.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: keepEditing.length),
+      );
+      expect(boxes.map((box) => box.top).toSet(), hasLength(1));
       await tester.tap(find.text('Не сохранять'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Добавить треки'));
@@ -305,7 +454,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField).first, 'NOTYET');
         await tester.pump();
-        await tester.tap(find.text('Проверить и добавить'));
+        await tester.tap(find.text('Проверить треки'));
         await tester.pumpAndSettle();
         final correction = find.descendant(
           of: find.byKey(const ValueKey('unconfirmed-track-0')),
@@ -433,5 +582,57 @@ class _FakeAddRepository implements AddTracksRepository {
   }) async {
     calls.add(List.of(trackCodes));
     return AddTracksResult(added: trackCodes.length, skipped: const []);
+  }
+}
+
+Future<void> _tapText(WidgetTester tester, String label) async {
+  final control = find.text(label);
+  final visibleControl = control.hitTestable();
+  if (visibleControl.evaluate().isEmpty) {
+    await tester.ensureVisible(control.last);
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(visibleControl.last);
+  await tester.pumpAndSettle();
+}
+
+class _FakeAddWithPhotos extends _FakeAddRepository
+    implements AddTracksWithPhotosRepository {
+  final requests =
+      <
+        ({
+          String id,
+          List<String> numbers,
+          Map<String, PhotoReportSelection> reports,
+        })
+      >[];
+
+  @override
+  Future<PhotoReportOptions> loadPhotoOptions(String clientCode) async =>
+      const PhotoReportOptions(
+        supportsTrackBatch: true,
+        standard: PhotoReportOption(enabled: true, priceUsd: '0.00'),
+        custom: PhotoReportOption(enabled: true, priceUsd: '3.25'),
+      );
+
+  @override
+  Future<AddTracksResult> addWithPhotos({
+    required String clientCode,
+    required List<String> trackCodes,
+    required String requestId,
+    required Map<String, PhotoReportSelection> reports,
+  }) async {
+    requests.add((id: requestId, numbers: trackCodes, reports: reports));
+    if (requests.length == 1) {
+      throw DioException(
+        requestOptions: RequestOptions(path: '/client/tracks'),
+        type: DioExceptionType.receiveTimeout,
+      );
+    }
+    return AddTracksResult(
+      added: trackCodes.length,
+      skipped: const [],
+      photoReportsCreated: reports.length,
+    );
   }
 }

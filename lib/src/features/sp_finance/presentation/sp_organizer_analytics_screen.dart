@@ -791,29 +791,32 @@ class _AnalyticsFilters extends StatelessWidget {
           ),
           if (filter.audience != 'all') ...[
             const SizedBox(height: 10),
-            SwitchListTile.adaptive(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 2),
-              value: filter.selfItemsAsPersonal,
-              activeThumbColor: context.brandPrimary,
-              title: Text(
-                tr(context, ru: 'Мои товары — как личные', zh: '我的商品计入个人采购'),
-                style: SpFinanceUi.bodyStyle(
-                  context,
-                ).copyWith(fontWeight: FontWeight.w800),
-              ),
-              subtitle: Text(
-                tr(
-                  context,
-                  ru: filter.audience == 'client'
-                      ? 'Исключать ваши товары внутри клиентской СП из клиентских показателей'
-                      : 'Добавлять ваши товары из клиентских СП в личные показатели',
-                  zh: filter.audience == 'client'
-                      ? '客户拼团中的自购商品不计入客户指标'
-                      : '客户拼团中的自购商品计入个人指标',
+            Material(
+              type: MaterialType.transparency,
+              child: SwitchListTile.adaptive(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 2),
+                value: filter.selfItemsAsPersonal,
+                activeThumbColor: context.brandPrimary,
+                title: Text(
+                  tr(context, ru: 'Мои товары — как личные', zh: '我的商品计入个人采购'),
+                  style: SpFinanceUi.bodyStyle(
+                    context,
+                  ).copyWith(fontWeight: FontWeight.w800),
                 ),
-                style: SpFinanceUi.labelStyle(context),
+                subtitle: Text(
+                  tr(
+                    context,
+                    ru: filter.audience == 'client'
+                        ? 'Исключать ваши товары внутри клиентской СП из клиентских показателей'
+                        : 'Добавлять ваши товары из клиентских СП в личные показатели',
+                    zh: filter.audience == 'client'
+                        ? '客户拼团中的自购商品不计入客户指标'
+                        : '客户拼团中的自购商品计入个人指标',
+                  ),
+                  style: SpFinanceUi.labelStyle(context),
+                ),
+                onChanged: onSelfItemsAsPersonalChanged,
               ),
-              onChanged: onSelfItemsAsPersonalChanged,
             ),
           ],
         ],
@@ -922,14 +925,17 @@ class _AnalyticsFilters extends StatelessWidget {
             ),
             if (filter.audience != 'all') ...[
               const CargoProfileDivider(),
-              SwitchListTile.adaptive(
-                value: filter.selfItemsAsPersonal,
-                activeTrackColor: design.accent,
-                title: Text(
-                  label('Мои товары — как личные', '我的商品计入个人采购'),
-                  style: design.text(14, FontWeight.w700),
+              Material(
+                type: MaterialType.transparency,
+                child: SwitchListTile.adaptive(
+                  value: filter.selfItemsAsPersonal,
+                  activeTrackColor: design.accent,
+                  title: Text(
+                    label('Мои товары — как личные', '我的商品计入个人采购'),
+                    style: design.text(14, FontWeight.w700),
+                  ),
+                  onChanged: onSelfItemsAsPersonalChanged,
                 ),
-                onChanged: onSelfItemsAsPersonalChanged,
               ),
             ],
           ],

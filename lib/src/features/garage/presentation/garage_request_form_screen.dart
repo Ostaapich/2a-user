@@ -702,23 +702,28 @@ class _PartCardState extends State<_PartCard> {
               labelText: tr(context, ru: 'Комментарий', zh: '备注'),
             ),
           ),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: Text(tr(context, ru: 'Позиция необязательная', zh: '可选配件')),
-            subtitle: Text(
-              tr(
-                context,
-                ru: 'Можно исключить из итогового заказа',
-                zh: '可以不包含在最终订单中',
+          Material(
+            type: MaterialType.transparency,
+            child: SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                tr(context, ru: 'Позиция необязательная', zh: '可选配件'),
               ),
+              subtitle: Text(
+                tr(
+                  context,
+                  ru: 'Можно исключить из итогового заказа',
+                  zh: '可以不包含在最终订单中',
+                ),
+              ),
+              value: draft.optional,
+              onChanged: widget.enabled
+                  ? (value) {
+                      setState(() => draft.optional = value);
+                      widget.onDraftChanged();
+                    }
+                  : null,
             ),
-            value: draft.optional,
-            onChanged: widget.enabled
-                ? (value) {
-                    setState(() => draft.optional = value);
-                    widget.onDraftChanged();
-                  }
-                : null,
           ),
         ],
       ),

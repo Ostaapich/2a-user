@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import 'otcommerce_cached_image.dart';
 import 'otcommerce_pricing_scope.dart';
@@ -30,9 +30,12 @@ class OtcommerceProductImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => url == null
       ? ColoredBox(
-          color: context.appInset(const Color(0xFFF2F2F7)),
+          color: CargoDesign(context).inset,
           child: Center(
-            child: Icon(Icons.image_outlined, color: context.appSecondaryInk),
+            child: Icon(
+              Icons.image_outlined,
+              color: CargoDesign(context).secondary,
+            ),
           ),
         )
       : OtcommerceCachedImage(url: url!, fit: fit, cacheWidth: cacheWidth);

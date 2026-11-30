@@ -14,9 +14,14 @@ import '../domain/otcommerce_store.dart';
 
 /// The store uses the ordinary application's bottom-menu surfaces and buttons.
 class OtcommerceBottomNavigation extends ConsumerWidget {
-  const OtcommerceBottomNavigation({super.key, this.cargo = false});
+  const OtcommerceBottomNavigation({
+    super.key,
+    this.cargo = false,
+    this.inHeader = false,
+  });
 
   final bool cargo;
+  final bool inHeader;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,7 +40,10 @@ class OtcommerceBottomNavigation extends ConsumerWidget {
       '/shop/support' => 4,
       '/shop/favorites' => 2,
       '/shop/basket' || '/shop/cart' => 3,
-      _ when cargo => 3,
+      _
+          when path.startsWith('/shop/orders') ||
+              path.startsWith('/shop/purchases') =>
+        3,
       _ => tab == OtcommerceStoreTab.catalog ? 1 : 0,
     };
     final items = [
@@ -112,16 +120,47 @@ class OtcommerceBottomNavigation extends ConsumerWidget {
       }
     }
 
+    final design = CargoDesign(context);
+    const assets = [
+      'Home',
+      'Catalog',
+      'Favorites',
+      'Basket',
+      'Support',
+      'Cargo',
+    ];
+    if (inHeader) {
+      return Row(
+        key: const ValueKey('store-bottom-navigation'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final index in [1, 2, 3, 4])
+            IconButton(
+              key: ValueKey('store-nav-$index'),
+              tooltip: items[index].count > 0
+                  ? '${items[index].label}, ${items[index].count}'
+                  : items[index].label,
+              isSelected: selected == index,
+              onPressed: () => open(index),
+              icon: Badge(
+                isLabelVisible: items[index].count > 0,
+                backgroundColor: design.accent,
+                textColor: design.onAccent,
+                label: Text(
+                  items[index].count > 99 ? '99+' : '${items[index].count}',
+                ),
+                child: CargoIcon(
+                  'procurement${assets[index]}',
+                  width: 20,
+                  height: 20,
+                  color: design.ink,
+                ),
+              ),
+            ),
+        ],
+      );
+    }
     if (cargo) {
-      final design = CargoDesign(context);
-      const assets = [
-        'Home',
-        'Catalog',
-        'Favorites',
-        'Basket',
-        'Support',
-        'Cargo',
-      ];
       return Material(
         key: const ValueKey('store-bottom-navigation'),
         color: design.surface,
@@ -139,7 +178,10 @@ class OtcommerceBottomNavigation extends ConsumerWidget {
                 for (final (index, item) in items.indexed)
                   Expanded(
                     child: Semantics(
-                      label: item.label,
+                      key: ValueKey('store-nav-$index'),
+                      label: item.count > 0
+                          ? '${item.label}, ${item.count}'
+                          : item.label,
                       selected: selected == index,
                       button: true,
                       child: InkWell(
@@ -149,24 +191,60 @@ class OtcommerceBottomNavigation extends ConsumerWidget {
                             mainAxisSize: MainAxisSize.min,
                             spacing: 2,
                             children: [
-                              Container(
-                                width: 36,
-                                height: 34,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: selected == index
-                                      ? design.accent
-                                      : null,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: CargoIcon(
-                                  'procurement${assets[index]}',
-                                  width: 20,
-                                  height: 20,
-                                  color: selected == index
-                                      ? design.onAccent
-                                      : design.ink,
-                                ),
+                              Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  Container(
+                                    width: 36,
+                                    height: 34,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: selected == index
+                                          ? design.accent
+                                          : null,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: CargoIcon(
+                                      'procurement${assets[index]}',
+                                      width: 20,
+                                      height: 20,
+                                      color: selected == index
+                                          ? design.onAccent
+                                          : design.ink,
+                                    ),
+                                  ),
+                                  if (item.count > 0)
+                                    Positioned(
+                                      right: -6,
+                                      top: -2,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: design.accent,
+                                          border: Border.all(
+                                            color: design.surface,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            9,
+                                          ),
+                                        ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 4,
+                                          ),
+                                          child: Text(
+                                            item.count > 99
+                                                ? '99+'
+                                                : '${item.count}',
+                                            style: design.text(
+                                              9,
+                                              FontWeight.w800,
+                                              color: design.onAccent,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                               SizedBox(
                                 height: 14,

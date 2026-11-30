@@ -102,7 +102,7 @@ class AppActivityReporter {
         final clientId = _clientId;
         if (clientId == null) break;
         await _writes;
-        await _sendLatest(clientId);
+        await _sendLatestDay(clientId);
       }
     } catch (_) {
       // Telemetry must not interrupt navigation or invalidate the session.
@@ -114,7 +114,7 @@ class AppActivityReporter {
     }
   }
 
-  Future<void> _sendLatest(int clientId) async {
+  Future<void> _sendLatestDay(int clientId) async {
     final prefix = _prefix(clientId);
     final keys = await _preferences.getKeys();
     final pending = <String, int>{};
@@ -149,13 +149,25 @@ class AppActivityReporter {
     );
 
     if (result.statusCode == 204) {
-      await _preferences.clear(allowList: pending.keys.toSet());
+      final openedDay = _chinaDay(latest);
+      final acknowledged = {
+        for (final entry in pending.entries)
+          if (_chinaDay(entry.value) == openedDay) entry.key,
+      };
+      await _preferences.clear(allowList: acknowledged);
+      if (pending.length > acknowledged.length && _canSend(clientId)) {
+        _flushRequested = true;
+      }
     } else {
       // An invalid device timestamp must not block an older valid event.
       await _preferences.remove('$prefix$latest');
       if (pending.length > 1 && _canSend(clientId)) _flushRequested = true;
     }
   }
+
+  int _chinaDay(int stamp) =>
+      (stamp + const Duration(hours: 8).inMilliseconds) ~/
+      Duration.millisecondsPerDay;
 
   bool _canSend(int clientId) =>
       !_disposed && _visible && _clientId == clientId;

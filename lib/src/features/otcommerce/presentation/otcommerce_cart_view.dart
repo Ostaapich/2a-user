@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../clients/presentation/client_switcher_sheet.dart';
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/app_layout.dart';
+import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/error_utils.dart';
@@ -17,10 +19,12 @@ import 'otcommerce_quantity_editor.dart';
 import 'otcommerce_pricing_scope.dart';
 import '../domain/otcommerce_pricing.dart';
 import 'otcommerce_store_widgets.dart';
+import 'otcommerce_store_design.dart';
 
 class OtcommerceCartView extends ConsumerStatefulWidget {
-  const OtcommerceCartView({super.key, this.showTitle = true});
-  final bool showTitle;
+  const OtcommerceCartView({super.key, this.pageMode = false, this.onBack});
+  final bool pageMode;
+  final VoidCallback? onBack;
   @override
   ConsumerState<OtcommerceCartView> createState() => _OtcommerceCartViewState();
 }
@@ -130,38 +134,128 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
     }
   }
 
+  Widget _page(Widget content, {Widget? checkout, Widget? breakdown}) {
+    if (!widget.pageMode) return content;
+    final wide = WidePageHeaderScope.isVisible(context);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final footer = wide || keyboard
+        ? 0.0
+        : MediaQuery.paddingOf(context).bottom +
+              62 +
+              AppLayout.bottomBarBottomMarginFor(context) +
+              10;
+    final heading = StorePageHeading(
+      title: tr(context, ru: 'Корзина', zh: '购物车'),
+      back: wide
+          ? null
+          : widget.onBack != null
+          ? StoreBackButton(
+              key: const ValueKey('store-return-home'),
+              onPressed: widget.onBack!,
+            )
+          : GoRouter.maybeOf(context)?.canPop() == true
+          ? StoreBackButton(
+              key: const ValueKey('store-section-back'),
+              onPressed: () => context.pop(),
+            )
+          : null,
+      action: const StoreOrdersButton(key: ValueKey('store-orders')),
+    );
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1060),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16, 0, 16, footer),
+          child: AppRefreshIndicator(
+            onRefresh: () => ref.refresh(otcommerceCartProvider.future),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: 12),
+              children: [
+                if (wide && breakdown != null)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 16,
+                    children: [
+                      Expanded(
+                        flex: 11,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 12,
+                          children: [heading, content],
+                        ),
+                      ),
+                      Expanded(
+                        flex: 10,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 12,
+                          children: [breakdown, if (checkout != null) checkout],
+                        ),
+                      ),
+                    ],
+                  )
+                else ...[
+                  heading,
+                  const SizedBox(height: 12),
+                  content,
+                  if (checkout != null) ...[
+                    const SizedBox(height: 12),
+                    checkout,
+                  ],
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final iconStyle = IconButton.styleFrom(
+      backgroundColor: design.surface,
+      foregroundColor: design.ink,
+      side: BorderSide(color: design.border),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      minimumSize: const Size.square(44),
+    );
     final scope = ref.watch(otcommerceCartScopeProvider);
     if (scope == null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          OtcommerceStoreNotice(
-            title: tr(context, ru: 'Выберите код клиента', zh: '选择客户代码'),
-            message: tr(
-              context,
-              ru: 'Корзина сохраняется отдельно для каждого кода.',
-              zh: '购物车按客户代码分别保存。',
+      return _page(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OtcommerceStoreNotice(
+              title: tr(context, ru: 'Выберите код клиента', zh: '选择客户代码'),
+              message: tr(
+                context,
+                ru: 'Корзина сохраняется отдельно для каждого кода.',
+                zh: '购物车按客户代码分别保存。',
+              ),
             ),
-          ),
-          OutlinedButton.icon(
-            key: const ValueKey('cart-select-client'),
-            onPressed: () => showBlurredModalBottomSheet<void>(
-              context: context,
-              backgroundColor: Colors.transparent,
-              barrierColor: Colors.black.withValues(alpha: .22),
-              useSafeArea: true,
-              isScrollControlled: true,
-              builder: (_) => const ClientSwitcherSheet(),
+            OutlinedButton.icon(
+              key: const ValueKey('cart-select-client'),
+              onPressed: () => showBlurredModalBottomSheet<void>(
+                context: context,
+                backgroundColor: Colors.transparent,
+                barrierColor: Colors.black.withValues(alpha: .22),
+                useSafeArea: true,
+                isScrollControlled: true,
+                builder: (_) => const ClientSwitcherSheet(),
+              ),
+              icon: const Icon(Icons.person_outline_rounded),
+              label: Text(tr(context, ru: 'Выбрать код клиента', zh: '选择客户代码')),
             ),
-            icon: const Icon(Icons.person_outline_rounded),
-            label: Text(tr(context, ru: 'Выбрать код клиента', zh: '选择客户代码')),
-          ),
-        ],
+          ],
+        ),
       );
     }
     final cart = ref.watch(otcommerceCartProvider);
+    Widget? checkout, breakdown;
+    final wide = widget.pageMode && WidePageHeaderScope.isVisible(context);
     final content = cart.when(
       skipLoadingOnRefresh: true,
       skipLoadingOnReload: false,
@@ -172,6 +266,7 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
         ),
       ),
       error: (error, _) => OtcommerceStoreNotice(
+        tone: OtcommerceNoticeTone.error,
         title: tr(context, ru: 'Не удалось загрузить корзину', zh: '购物车加载失败'),
         message: ErrorUtils.getErrorInfo(error).getMessage(context),
         onRetry: () => ref.invalidate(otcommerceCartProvider),
@@ -186,6 +281,10 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
               ru: 'Выберите товары в каталоге и добавьте нужные варианты.',
               zh: '请在商品详情中选择规格并加入购物车。',
             ),
+            actionLabel: tr(context, ru: 'Перейти в магазин', zh: '前往商城'),
+            onRetry: GoRouter.maybeOf(context) == null
+                ? widget.onBack
+                : () => context.go('/shop'),
           );
         }
         final selected = lines.where((line) => line.selected).toList();
@@ -195,10 +294,83 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
           pricing,
           OtcommercePricingScope.policyKnown(context),
         );
+        checkout = FilledButton(
+          style: design.filled(),
+          onPressed: selected.isEmpty || _busy.isNotEmpty || cart.isLoading
+              ? null
+              : () => showBlurredModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  useRootNavigator: true,
+                  backgroundColor: design.surface,
+                  mobileBorderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(29),
+                  ),
+                  builder: (_) => const OtcommerceCheckoutReview(),
+                ),
+          child: Text(tr(context, ru: 'Оформить заказ', zh: '提交订单')),
+        );
+        breakdown = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              tr(context, ru: 'Расчёт заказа', zh: '订单费用'),
+              style: design.text(17, FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            if (wide || !widget.pageMode)
+              StoreTicket(
+                color: design.inset,
+                top: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  child: Column(
+                    children: [
+                      _MoneyLine(
+                        label: tr(context, ru: 'Товары', zh: '商品'),
+                        value: _previewMoney(context, preview.subtotal),
+                      ),
+                      Divider(height: 1, color: design.border),
+                      _MoneyLine(
+                        label: tr(context, ru: 'Комиссия', zh: '服务费'),
+                        value: _previewMoney(context, preview.fee),
+                      ),
+                    ],
+                  ),
+                ),
+                bottom: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 5,
+                  ),
+                  child: _MoneyLine(
+                    key: const ValueKey('cart-preview-total'),
+                    label: tr(context, ru: 'Итого', zh: '合计'),
+                    value: _previewMoney(context, preview.total),
+                    emphasis: true,
+                  ),
+                ),
+              )
+            else
+              _OrderTotals(
+                subtotal: _previewMoney(context, preview.subtotal),
+                commission: _previewMoney(context, preview.fee),
+                total: _previewMoney(context, preview.total),
+                totalKey: const ValueKey('cart-preview-total'),
+              ),
+            const SizedBox(height: 12),
+            Text(
+              tr(context, ru: 'Доставка оплачивается отдельно.', zh: '运费另付。'),
+              style: design.text(13, FontWeight.w600, color: design.secondary),
+            ),
+          ],
+        );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.showTitle) ...[
+            if (!widget.pageMode) ...[
               Text(
                 tr(
                   context,
@@ -229,19 +401,16 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                 ...lines
                     .where((line) => line.product.provider == provider)
                     .map(
-                      (line) => Container(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: context.appSurface(Colors.white),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Column(
-                          children: [
-                            Row(
+                      (line) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: StoreTicket(
+                          top: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                            child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Checkbox(
+                                  activeColor: design.accent,
                                   value: line.selected,
                                   onChanged: _busy.contains(line.id)
                                       ? null
@@ -256,8 +425,8 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(14),
                                     child: SizedBox(
-                                      width: 72,
-                                      height: 88,
+                                      width: 64,
+                                      height: 64,
                                       child: OtcommerceProductImage(
                                         url: line.product.imageUrls.firstOrNull,
                                       ),
@@ -279,13 +448,9 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                                           line.product.title,
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 14,
-                                            height: 1.25,
-                                            fontWeight: FontWeight.w500,
-                                            color: context.appForeground(
-                                              const Color(0xFF202024),
-                                            ),
+                                          style: design.text(
+                                            15,
+                                            FontWeight.w800,
                                           ),
                                         ),
                                       ),
@@ -343,10 +508,14 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                                 ),
                               ],
                             ),
-                            Row(
+                          ),
+                          bottom: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 7, 12, 9),
+                            child: Row(
                               mainAxisAlignment: MainAxisAlignment.end,
                               children: [
-                                IconButton(
+                                IconButton.outlined(
+                                  style: iconStyle,
                                   tooltip: tr(context, ru: 'Удалить', zh: '删除'),
                                   onPressed: _busy.contains(line.id)
                                       ? null
@@ -357,7 +526,8 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                                   ),
                                 ),
                                 const Spacer(),
-                                IconButton(
+                                IconButton.outlined(
+                                  style: iconStyle,
                                   tooltip: tr(
                                     context,
                                     ru: 'Уменьшить',
@@ -388,6 +558,12 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,
                                     ),
+                                    side: BorderSide(color: design.border),
+                                    backgroundColor: design.surface,
+                                    foregroundColor: design.ink,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
                                   ),
                                   child: Text(
                                     '${line.quantity}',
@@ -396,7 +572,8 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                                     ),
                                   ),
                                 ),
-                                IconButton(
+                                IconButton.outlined(
+                                  style: iconStyle,
                                   tooltip: tr(
                                     context,
                                     ru: 'Увеличить',
@@ -425,67 +602,14 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                                 ),
                               ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
                 const SizedBox(height: 6),
               ],
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: context.appSurface(Colors.white),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    tr(
-                      context,
-                      ru: 'Выбрано: ${selected.length}',
-                      zh: '已选：${selected.length}',
-                    ),
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 8),
-                  _MoneyLine(
-                    label: tr(context, ru: 'Товары', zh: '商品'),
-                    value: _previewMoney(context, preview.subtotal),
-                  ),
-                  _MoneyLine(
-                    label: tr(context, ru: 'Комиссия', zh: '服务费'),
-                    value: _previewMoney(context, preview.fee),
-                  ),
-                  _MoneyLine(
-                    key: const ValueKey('cart-preview-total'),
-                    label: tr(context, ru: 'Итого', zh: '合计'),
-                    value: _previewMoney(context, preview.total),
-                    emphasis: true,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    tr(context, ru: 'Доставка не включена.', zh: '不含运费。'),
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: context.appSecondaryInk,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  FilledButton(
-                    onPressed:
-                        selected.isEmpty || _busy.isNotEmpty || cart.isLoading
-                        ? null
-                        : () => showBlurredModalBottomSheet(
-                            context: context,
-                            isScrollControlled: true,
-                            builder: (_) => const OtcommerceCheckoutReview(),
-                          ),
-                    child: Text(tr(context, ru: 'Оформить заказ', zh: '提交订单')),
-                  ),
-                ],
-              ),
-            ),
+            if (!wide) breakdown!,
+            if (!widget.pageMode) ...[const SizedBox(height: 14), checkout!],
           ],
         );
       },
@@ -495,42 +619,46 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
         .asData
         ?.value;
     if (pending == null || !pending.pending && pending.confirmed.isEmpty) {
-      return content;
+      return _page(content, checkout: checkout, breakdown: breakdown);
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (pending.pending)
-          OtcommerceStoreNotice(
-            title: tr(context, ru: 'Проверяем статус заказа', zh: '正在确认订单状态'),
-            message: tr(
-              context,
-              ru: 'Ответ не получен. Проверьте, появился ли заказ.',
-              zh: '尚未收到结果，请查询订单是否已生成。',
+    return _page(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (pending.pending)
+            OtcommerceStoreNotice(
+              title: tr(context, ru: 'Проверяем статус заказа', zh: '正在确认订单状态'),
+              message: tr(
+                context,
+                ru: 'Ответ не получен. Проверьте, появился ли заказ.',
+                zh: '尚未收到结果，请查询订单是否已生成。',
+              ),
+              onRetry: () => ref.invalidate(otcommercePendingOrdersProvider),
             ),
-            onRetry: () => ref.invalidate(otcommercePendingOrdersProvider),
-          ),
-        for (final order in pending.confirmed.entries)
-          OutlinedButton.icon(
-            key: ValueKey('otcommerce-recovered-order-${order.value}'),
-            onPressed: () async {
-              await ref
-                  .read(otcommerceOrdersApiProvider)
-                  .acknowledgePending(order.key);
-              if (!context.mounted ||
-                  scope != ref.read(otcommerceCartScopeProvider)) {
-                return;
-              }
-              ref.invalidate(otcommercePendingOrdersProvider);
-              context.push('/shop/orders/${order.value}');
-            },
-            icon: const Icon(Icons.receipt_long_outlined),
-            label: Text(
-              tr(context, ru: 'Открыть оформленный заказ', zh: '查看已提交的订单'),
+          for (final order in pending.confirmed.entries)
+            OutlinedButton.icon(
+              key: ValueKey('otcommerce-recovered-order-${order.value}'),
+              onPressed: () async {
+                await ref
+                    .read(otcommerceOrdersApiProvider)
+                    .acknowledgePending(order.key);
+                if (!context.mounted ||
+                    scope != ref.read(otcommerceCartScopeProvider)) {
+                  return;
+                }
+                ref.invalidate(otcommercePendingOrdersProvider);
+                context.push('/shop/orders/${order.value}');
+              },
+              icon: const Icon(Icons.receipt_long_outlined),
+              label: Text(
+                tr(context, ru: 'Открыть оформленный заказ', zh: '查看已提交的订单'),
+              ),
             ),
-          ),
-        content,
-      ],
+          content,
+        ],
+      ),
+      checkout: checkout,
+      breakdown: breakdown,
     );
   }
 }
@@ -757,11 +885,13 @@ class _OtcommerceCheckoutReviewState
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     ref.listen(otcommerceCartScopeProvider, (previous, next) {
       if (previous != next && mounted) Navigator.pop(context);
     });
     final groups = (_quote?['groups'] as List? ?? [])
         .cast<Map<String, dynamic>>();
+    final ready = _quote?['canSubmit'] == true;
     final issues = (_quote?['issues'] as List? ?? []);
     final cartReady =
         ref
@@ -773,21 +903,19 @@ class _OtcommerceCheckoutReviewState
     return SafeArea(
       top: false,
       child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * .75,
+        height: MediaQuery.sizeOf(context).height * .68,
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              const CargoSheetHandle(),
               Row(
                 children: [
                   Expanded(
                     child: Text(
-                      tr(context, ru: 'Оформление заказа', zh: '提交订单'),
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      tr(context, ru: 'Проверка заказа', zh: '确认订单'),
+                      style: design.text(24, FontWeight.w800),
                     ),
                   ),
                 ],
@@ -826,16 +954,23 @@ class _OtcommerceCheckoutReviewState
                           message: otcommerceOrderError(context, _error!),
                           onRetry: _load,
                         ),
+                      if (groups.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            tr(
+                              context,
+                              ru: 'Товары по площадкам',
+                              zh: '按平台查看商品',
+                            ),
+                            style: design.text(16, FontWeight.w800),
+                          ),
+                        ),
                       for (final group in groups)
                         Container(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: context.appBackground(
-                              const Color(0xFFF5F5F7),
-                            ),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.all(12),
+                          decoration: design.box(radius: 12),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -854,33 +989,15 @@ class _OtcommerceCheckoutReviewState
                                     final line = OtcommerceCartLine.fromJson(
                                       value,
                                     );
-                                    return Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 4,
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            '${line.product.title} × ${line.quantity}',
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          const SizedBox(height: 3),
-                                          Text(
-                                            _serverMoney(
-                                              context,
-                                              value['pricing'] is Map
-                                                  ? (value['pricing']
-                                                        as Map)['totalRub']
-                                                  : null,
-                                            ),
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ],
+                                    return _MoneyLine(
+                                      label:
+                                          '${line.product.title} × ${line.quantity}',
+                                      value: _serverMoney(
+                                        context,
+                                        value['pricing'] is Map
+                                            ? (value['pricing']
+                                                  as Map)['totalRub']
+                                            : null,
                                       ),
                                     );
                                   }),
@@ -908,22 +1025,24 @@ class _OtcommerceCheckoutReviewState
                           ),
                         ),
                       if (_quote != null) ...[
-                        _MoneyLine(
-                          label: tr(context, ru: 'Товары', zh: '商品'),
-                          value: _serverMoney(context, _quote!['subtotalRub']),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text(
+                            tr(context, ru: 'Расчёт сервера', zh: '服务器计算'),
+                            style: design.text(16, FontWeight.w800),
+                          ),
                         ),
-                        _MoneyLine(
-                          label: tr(context, ru: 'Комиссия', zh: '服务费'),
-                          value: _serverMoney(
+                        _OrderTotals(
+                          subtotal: _serverMoney(
+                            context,
+                            _quote!['subtotalRub'],
+                          ),
+                          commission: _serverMoney(
                             context,
                             _quote!['commissionRub'],
                           ),
-                        ),
-                        _MoneyLine(
-                          key: const ValueKey('checkout-server-total'),
-                          label: tr(context, ru: 'Итого', zh: '合计'),
-                          value: _serverMoney(context, _quote!['totalRub']),
-                          emphasis: true,
+                          total: _serverMoney(context, _quote!['totalRub']),
+                          totalKey: const ValueKey('checkout-server-total'),
                         ),
                         const SizedBox(height: 8),
                         Text(
@@ -953,6 +1072,12 @@ class _OtcommerceCheckoutReviewState
                             ),
                           ),
                         OtcommerceStoreNotice(
+                          tone: ready && issues.isEmpty
+                              ? OtcommerceNoticeTone.success
+                              : OtcommerceNoticeTone.neutral,
+                          icon: ready && issues.isEmpty
+                              ? Icons.check_rounded
+                              : Icons.info_outline_rounded,
                           title: tr(
                             context,
                             ru: issues.isEmpty
@@ -983,6 +1108,7 @@ class _OtcommerceCheckoutReviewState
                   _quote?['quoteToken'] is String)
                 FilledButton(
                   key: const ValueKey('otcommerce-submit-order'),
+                  style: design.filled(),
                   onPressed:
                       _submitting || !cartReady && _pendingRevision == null
                       ? null
@@ -1003,7 +1129,9 @@ class _OtcommerceCheckoutReviewState
                     ),
                   ),
                 ),
+              const SizedBox(height: 8),
               OutlinedButton(
+                style: design.outline(height: 44),
                 onPressed: _submitting ? null : () => Navigator.pop(context),
                 child: Text(
                   tr(context, ru: 'Вернуться в корзину', zh: '返回购物车'),
@@ -1110,6 +1238,38 @@ String _serverMoney(BuildContext context, Object? amount) {
   return _previewMoney(context, cents);
 }
 
+class _OrderTotals extends StatelessWidget {
+  const _OrderTotals({
+    required this.subtotal,
+    required this.commission,
+    required this.total,
+    required this.totalKey,
+  });
+
+  final String subtotal, commission, total;
+  final Key totalKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    return Column(
+      spacing: 7,
+      children: [
+        for (final (label, value, key) in [
+          (tr(context, ru: 'Товары', zh: '商品'), subtotal, null),
+          (tr(context, ru: 'Комиссия', zh: '服务费'), commission, null),
+          (tr(context, ru: 'Итого', zh: '合计'), total, totalKey),
+        ])
+          Container(
+            decoration: design.box(radius: 11),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: _MoneyLine(key: key, label: label, value: value),
+          ),
+      ],
+    );
+  }
+}
+
 class _MoneyLine extends StatelessWidget {
   const _MoneyLine({
     super.key,
@@ -1120,31 +1280,28 @@ class _MoneyLine extends StatelessWidget {
   final String label, value;
   final bool emphasis;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.symmetric(vertical: emphasis ? 9 : 4),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontWeight: emphasis ? FontWeight.w700 : FontWeight.w400,
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: emphasis ? 7 : 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: design.text(13, FontWeight.w600, color: design.secondary),
             ),
           ),
-        ),
-        const SizedBox(width: 12),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.right,
-            style: TextStyle(
-              fontSize: emphasis ? 22 : 14,
-              fontWeight: emphasis ? FontWeight.w700 : FontWeight.w600,
-              color: emphasis ? context.brandPrimary : null,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: design.text(emphasis ? 21 : 14, FontWeight.w800),
             ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }

@@ -121,6 +121,32 @@ void main() {
     expect(preferences.keys, {'unrelated_preference'});
   });
 
+  testWidgets('keeps openings on both sides of China midnight while offline', (
+    tester,
+  ) async {
+    status = 503;
+    time = DateTime.utc(2026, 11, 30, 15, 59);
+    final beforeMidnight = time.millisecondsSinceEpoch;
+    final activity = reporter();
+    activity.setClient(12);
+    activity.lifecycleChanged(AppLifecycleState.resumed);
+    await tester.pump(Duration.zero);
+    expect(preferences.keys, hasLength(1));
+
+    activity.lifecycleChanged(AppLifecycleState.hidden);
+    time = time.add(const Duration(minutes: 2));
+    final afterMidnight = time.millisecondsSinceEpoch;
+    status = 204;
+    requests.clear();
+    activity.lifecycleChanged(AppLifecycleState.resumed);
+    await tester.pump(Duration.zero);
+    expect(requests.map((request) => request.data['openedAtMs']), [
+      afterMidnight,
+      beforeMidnight,
+    ]);
+    expect(preferences.keys, isEmpty);
+  });
+
   testWidgets(
     'web visibility and an account switch isolate the pending opening',
     (tester) async {

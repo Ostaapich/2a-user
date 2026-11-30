@@ -3,7 +3,6 @@ import '../../../core/services/analytics_service.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +21,8 @@ import '../../add_tracks/data/track_tracking_check_repository.dart';
 import '../../add_tracks/domain/add_tracks_result.dart';
 import '../data/tracks_provider.dart';
 import '../../training/presentation/training_target.dart';
+import '../domain/photo_report_options.dart';
+import 'widgets/add_tracks_photo_flow.dart';
 import 'widgets/track_sheet_surface.dart';
 
 /// Модальное окно для добавления треков
@@ -45,11 +46,16 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
   AddTracksResult? _result;
   String? _error;
   bool _submitting = false;
-  int _addedTotal = 0;
+  final _confirmed = <String>{};
+  final _unverified = <String>{};
+  bool _ready = false;
+  bool _choosingPhotos = false;
+  bool _checkFailed = false;
   SharedPreferences? _draftPrefs;
   String? _draftKey;
   String? _draftClientCode;
   int? _draftClientId;
+  String? _draftDomain;
   Timer? _draftTimer;
   bool _draftCompleted = false;
 
@@ -59,6 +65,7 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
     final auth = ref.read(authProvider);
     _draftClientCode = ref.read(activeClientCodeProvider);
     _draftClientId = auth.clientId;
+    _draftDomain = auth.userDomain;
     if (auth.clientId != null && _draftClientCode != null) {
       _draftKey =
           'track_input_draft:${Uri.encodeComponent(auth.userDomain ?? '')}:${auth.clientId}:${Uri.encodeComponent(_draftClientCode!)}';
@@ -81,8 +88,8 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
     final key = _draftKey;
     final prefs = _draftPrefs;
     if (key == null || prefs == null) return;
-    final text = _reviewDrafts.isNotEmpty
-        ? _reviewTrackNumbers().join('\n')
+    final text = _reviewDrafts.isNotEmpty || _ready
+        ? {..._confirmed, ..._unverified, ..._reviewTrackNumbers()}.join('\n')
         : _ctrl.text;
     final write = _draftCompleted || text.trim().isEmpty
         ? prefs.remove(key)
@@ -95,7 +102,7 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
     _persistDraft();
   }
 
-  final List<SkippedTrack> _skippedTotal = [];
+  final _skipped = <String, SkippedTrack>{};
 
   @override
   void dispose() {
@@ -109,46 +116,43 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (!mounted) return;
+  bool _sameAccount() {
+    final auth = ref.read(authProvider);
+    return auth.isLoggedIn &&
+        ref.read(activeClientCodeProvider) == _draftClientCode &&
+        auth.clientId == _draftClientId &&
+        auth.userDomain == _draftDomain;
+  }
 
-    final clientCode = ref.read(activeClientCodeProvider);
-    if (clientCode != _draftClientCode ||
-        ref.read(authProvider).clientId != _draftClientId) {
+  String _changedCodeMessage() => tr(
+    context,
+    ru: 'Аккаунт или код клиента изменился. Закройте форму и откройте её для нужного кода.',
+    zh: '账号或客户代码已变更，请关闭表单并为正确的客户代码重新打开。',
+  );
+
+  Future<void> _submit() async {
+    final code = _draftClientCode;
+    if (!_sameAccount() || code == null) {
+      setState(() => _error = _changedCodeMessage());
+      return;
+    }
+    final trackNumbers = _parseTrackNumbers(_ctrl.text);
+    if (trackNumbers.isEmpty || trackNumbers.length > 50) {
       setState(
         () => _error = tr(
           context,
-          ru: 'Аккаунт или код клиента изменился. Закройте форму и откройте её для нужного кода.',
-          zh: '账号或客户代码已变更，请关闭表单并为正确的客户代码重新打开。',
+          ru: 'Введите от 1 до 50 трек-номеров.',
+          zh: '请输入 1 至 50 个运单号。',
         ),
       );
       return;
     }
-    if (clientCode == null) {
-      setState(() {
-        _error = 'Выберите код клиента';
-      });
-      return;
-    }
 
-    final txt = _ctrl.text.trim();
-    if (txt.isEmpty) {
-      setState(() {
-        _error = 'Введите трек-номера';
-      });
-      return;
-    }
-
-    final trackNumbers = _parseTrackNumbers(txt);
-    if (trackNumbers.isEmpty) {
-      setState(() => _error = 'Введите хотя бы один трек-номер');
-      return;
-    }
-
-    _addedTotal = 0;
-    _skippedTotal.clear();
+    _confirmed.clear();
+    _unverified.clear();
+    _skipped.clear();
     _result = null;
-    await _checkAndAdd(clientCode, trackNumbers);
+    await _checkTracks(code, trackNumbers);
   }
 
   List<String> _parseTrackNumbers(String text) {
@@ -168,135 +172,195 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
         .toList();
   }
 
-  Future<void> _checkAndAdd(
-    String clientCode,
-    List<String> trackNumbers,
-  ) async {
+  Future<void> _checkTracks(String clientCode, List<String> numbers) async {
+    if (_submitting) return;
     setState(() {
       _submitting = true;
+      _checkFailed = false;
       _error = null;
     });
-
     try {
-      final checkResult = await ref
+      final result = await ref
           .read(trackTrackingCheckRepositoryProvider)
-          .check(clientCode: clientCode, trackCodes: trackNumbers);
+          .check(clientCode: clientCode, trackCodes: numbers);
       if (!mounted) return;
-
-      final trackable = checkResult.items
-          .where((item) => item.status == TrackTrackingStatus.trackable)
-          .map((item) => item.code)
-          .toList();
-      final existing = checkResult.items.where(
-        (item) => item.status == TrackTrackingStatus.existing,
-      );
-      final unconfirmed = checkResult.items.where(
-        (item) => item.status == TrackTrackingStatus.unconfirmed,
-      );
-
-      for (final item in existing) {
-        _skippedTotal.add(
-          SkippedTrack(
-            code: item.code,
-            reason: tr(context, ru: 'Уже существует в базе', zh: '已存在于系统中'),
-          ),
-        );
+      if (!_sameAccount()) {
+        setState(() {
+          _submitting = false;
+          _error = _changedCodeMessage();
+        });
+        return;
       }
-
-      if (trackable.isNotEmpty) {
-        await _addTracks(clientCode, trackable);
-        if (!mounted) return;
-      }
-
-      _replaceReviewDrafts(
-        unconfirmed
-            .map(
-              (item) => _UnconfirmedTrackDraft(
-                code: item.code,
-                reason: item.reason ?? TrackTrackingReason.checkUnavailable,
+      final byNumber = {for (final item in result.items) item.code: item};
+      final unresolved = <_UnconfirmedTrackDraft>[];
+      for (final number in numbers) {
+        final item = byNumber[number];
+        switch (item?.status) {
+          case TrackTrackingStatus.trackable:
+            _confirmed.add(number);
+          case TrackTrackingStatus.existing:
+            _skipped[number] = SkippedTrack(
+              code: number,
+              reason: '',
+              reasonCode: 'already_added',
+            );
+          case TrackTrackingStatus.unconfirmed:
+          case null:
+            unresolved.add(
+              _UnconfirmedTrackDraft(
+                code: number,
+                reason: item?.reason ?? TrackTrackingReason.checkUnavailable,
               ),
-            )
-            .toList(),
-      );
-
+            );
+        }
+      }
+      _replaceReviewDrafts(unresolved);
       setState(() {
         _submitting = false;
-        _result = AddTracksResult(
-          added: _addedTotal,
-          skipped: List.unmodifiable(_skippedTotal),
-        );
-        if (_addedTotal > 0) _ctrl.clear();
+        _ready = unresolved.isEmpty;
       });
-
-      if (_reviewDrafts.isEmpty) {
-        await _closeAfterSuccess();
-      }
-    } catch (error, stackTrace) {
-      _handleError(error, stackTrace);
-    }
-  }
-
-  Future<void> _addTracks(String clientCode, List<String> trackNumbers) async {
-    final result = await ref
-        .read(addTracksRepositoryProvider)
-        .addTracks(clientCode: clientCode, trackCodes: trackNumbers);
-    _addedTotal += result.added;
-    _skippedTotal.addAll(result.skipped);
-    if (result.added > 0) {
-      ref.invalidate(paginatedTracksProvider(clientCode));
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _checkFailed = true;
+        _error = trackErrorMessage(context, error);
+      });
     }
   }
 
   Future<void> _recheckReview() async {
-    final clientCode = ref.read(activeClientCodeProvider);
-    if (clientCode == null) return;
-    final trackNumbers = _reviewTrackNumbers();
-    if (trackNumbers.isEmpty) {
-      setState(
-        () => _error = tr(
-          context,
-          ru: 'Оставьте хотя бы один трек-номер или закройте окно',
-          zh: '请至少保留一个运单号，或关闭窗口',
-        ),
-      );
+    final code = _draftClientCode;
+    if (!_sameAccount() || code == null) {
+      setState(() => _error = _changedCodeMessage());
       return;
     }
-    await _checkAndAdd(clientCode, trackNumbers);
+    final numbers = _reviewTrackNumbers()
+        .where(
+          (number) =>
+              !_confirmed.contains(number) && !_skipped.containsKey(number),
+        )
+        .toList(growable: false);
+    if (numbers.isEmpty) {
+      _continueUnchecked();
+      return;
+    }
+    await _checkTracks(code, numbers);
   }
 
-  Future<void> _confirmReview() async {
-    final clientCode = ref.read(activeClientCodeProvider);
-    if (clientCode == null) return;
-    final trackNumbers = _reviewTrackNumbers();
-    if (trackNumbers.isEmpty) {
-      setState(
-        () => _error = tr(
-          context,
-          ru: 'Нет трек-номеров для добавления',
-          zh: '没有可添加的运单号',
-        ),
-      );
+  void _continueUnchecked() {
+    if (!_sameAccount()) {
+      setState(() => _error = _changedCodeMessage());
       return;
     }
+    final numbers = _reviewDrafts.isEmpty
+        ? _parseTrackNumbers(_ctrl.text)
+        : _reviewTrackNumbers();
+    setState(() {
+      _unverified.addAll(
+        numbers.where(
+          (number) =>
+              !_confirmed.contains(number) && !_skipped.containsKey(number),
+        ),
+      );
+      _checkFailed = false;
+      _error = null;
+      _ready = true;
+    });
+    _replaceReviewDrafts(const []);
+  }
 
+  List<String> get _readyNumbers => [..._confirmed, ..._unverified];
+
+  void _backToInput() {
+    _ctrl.text = {
+      ..._readyNumbers,
+      ..._reviewTrackNumbers(),
+      ..._skipped.keys,
+    }.join('\n');
+    _replaceReviewDrafts(const []);
+    setState(() {
+      _ready = false;
+      _checkFailed = false;
+      _error = null;
+    });
+  }
+
+  Future<void> _sendTracks({
+    String? requestId,
+    Map<String, PhotoReportSelection> reports = const {},
+  }) async {
+    if (_submitting) return;
+    final code = _draftClientCode;
+    if (!_sameAccount() || code == null) {
+      if (requestId != null) throw StateError('Track owner changed');
+      setState(() => _error = _changedCodeMessage());
+      return;
+    }
+    final numbers = _readyNumbers;
+    if (numbers.isEmpty) return;
+    final repo = ref.read(addTracksRepositoryProvider);
+    FocusScope.of(context).unfocus();
     setState(() {
       _submitting = true;
       _error = null;
     });
     try {
-      await _addTracks(clientCode, trackNumbers);
+      final result = requestId == null
+          ? await repo.addTracks(clientCode: code, trackCodes: numbers)
+          : await (repo as AddTracksWithPhotosRepository).addWithPhotos(
+              clientCode: code,
+              trackCodes: numbers,
+              requestId: requestId,
+              reports: reports,
+            );
       if (!mounted) return;
-      _replaceReviewDrafts(const []);
-      setState(() {
-        _submitting = false;
-        _result = AddTracksResult(
-          added: _addedTotal,
-          skipped: List.unmodifiable(_skippedTotal),
+      if (!_sameAccount()) {
+        setState(() => _error = _changedCodeMessage());
+        return;
+      }
+      ref.invalidate(paginatedTracksProvider(code));
+      ref.invalidate(tracksListProvider(TracksListParams(clientCode: code)));
+      final skipped = {
+        ..._skipped,
+        for (final item in result.skipped) item.code: item,
+      };
+      final receipt = AddTracksResult(
+        added: result.added,
+        skipped: skipped.values.toList(growable: false),
+        photoReportsCreated: result.photoReportsCreated,
+        photoReportsSkipped: result.photoReportsSkipped,
+      );
+      if (requestId == null && receipt.added > 0) {
+        _discardDraft();
+        AppToast.showCargo(
+          context,
+          tr(
+            context,
+            ru: 'Добавлено треков: ${receipt.added}',
+            zh: '已添加 ${receipt.added} 条运单',
+          ),
+          message: receipt.skipped.isEmpty
+              ? null
+              : tr(
+                  context,
+                  ru: 'Пропущено повторов: ${receipt.skipped.length}.',
+                  zh: '已跳过 ${receipt.skipped.length} 条重复运单。',
+                ),
         );
-      });
-      await _closeAfterSuccess();
-    } catch (error, stackTrace) {
-      _handleError(error, stackTrace);
+        Navigator.of(context).pop();
+      } else {
+        _discardDraft();
+        setState(() {
+          _choosingPhotos = false;
+          _result = receipt;
+        });
+      }
+    } catch (error) {
+      if (requestId != null) rethrow;
+      if (mounted) setState(() => _error = trackErrorMessage(context, error));
+    } finally {
+      if (mounted) setState(() => _submitting = false);
     }
   }
 
@@ -317,111 +381,37 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
     setState(() {
       _reviewDrafts.removeAt(index).controller.dispose();
       _error = null;
+      _ready = _reviewDrafts.isEmpty;
     });
-  }
-
-  Future<void> _closeAfterSuccess() async {
-    if (_addedTotal <= 0 || !mounted) return;
-    _draftCompleted = true;
-    _persistDraft();
-    final route = ModalRoute.of(context);
-    await Future.delayed(const Duration(milliseconds: 1500));
-    if (mounted && route != null && route.isCurrent) {
-      Navigator.of(context).pop();
-    }
-  }
-
-  void _handleError(Object error, StackTrace stackTrace) {
-    debugPrint('❌ Error adding tracks from dialog: $error');
-    debugPrint('Stack trace: $stackTrace');
-    if (!mounted) return;
-
-    final errorMessage = trackErrorMessage(context, error);
-    setState(() {
-      _submitting = false;
-      _error = errorMessage;
-    });
-    AppToast.showFromSnackBar(
-      context,
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(
-              Icons.error_outline_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                '${tr(context, ru: 'Ошибка', zh: '错误')}: $errorMessage',
-                style: const TextStyle(fontSize: 13),
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: Colors.red.shade700,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        duration: const Duration(seconds: 4),
-      ),
-    );
+    _scheduleDraft();
   }
 
   @override
-  Widget build(BuildContext context) {
-    try {
-      return ValueListenableBuilder<TextEditingValue>(
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<TextEditingValue>(
         valueListenable: _ctrl,
         builder: (_, value, _) => UnsavedChangesGuard(
-          hasChanges: value.text.trim().isNotEmpty || _reviewDrafts.isNotEmpty,
+          hasChanges:
+              !_draftCompleted &&
+              (value.text.trim().isNotEmpty || _reviewDrafts.isNotEmpty),
           isBusy: _submitting,
           onDiscard: _discardDraft,
           child: _buildContent(context),
         ),
       );
-    } catch (e, stackTrace) {
-      debugPrint('❌ Error building AddTracksDialog: $e');
-      debugPrint('Stack trace: $stackTrace');
-
-      return Container(
-        decoration: BoxDecoration(
-          color: context.appSurface(Colors.white),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.error_outline_rounded,
-              color: Colors.red,
-              size: 48,
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Ошибка загрузки',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Произошла ошибка при загрузке формы добавления треков.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Color(0xFF666666), fontSize: 14),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Закрыть'),
-            ),
-          ],
-        ),
-      );
-    }
-  }
 
   Widget _buildContent(BuildContext context) {
     final clientCode = ref.watch(activeClientCodeProvider);
+    final auth = ref.watch(
+      authProvider.select(
+        (state) => (state.isLoggedIn, state.clientId, state.userDomain),
+      ),
+    );
+    final changedAccount =
+        !auth.$1 ||
+        auth.$2 != _draftClientId ||
+        auth.$3 != _draftDomain ||
+        clientCode != _draftClientCode;
     final mediaQuery = MediaQuery.of(context);
     final bottomInset = mediaQuery.viewInsets.bottom;
     final bottomPadding = mediaQuery.padding.bottom;
@@ -456,6 +446,13 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
           ),
           Flexible(
             child: SingleChildScrollView(
+              key: ValueKey((
+                changedAccount,
+                _choosingPhotos,
+                _ready,
+                reviewing,
+                result != null,
+              )),
               padding: EdgeInsets.fromLTRB(
                 16,
                 0,
@@ -466,82 +463,136 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _AddTracksHeader(clientCode: clientCode),
-                  const SizedBox(height: 12),
-                  if (clientCode != null) ...[
-                    if (!reviewing)
-                      TrainingTarget(
-                        id: 'tracks.add.form',
-                        child: _AddTracksInputCard(
-                          controller: _ctrl,
-                          enabled: !_submitting,
-                          onChanged: () {
-                            if (_error != null || _result != null) {
-                              setState(() {
-                                _error = null;
-                                _result = null;
-                              });
-                            }
-                          },
-                        ),
-                      )
-                    else ...[
-                      if (_addedTotal > 0) ...[
-                        _AddTracksReviewSuccess(count: _addedTotal),
-                        const SizedBox(height: 12),
-                      ],
-                      _UnconfirmedTracksCard(
-                        drafts: _reviewDrafts,
-                        enabled: !_submitting,
-                        onRemove: _removeReviewDraft,
-                      ),
-                    ],
-                    if (result != null &&
-                        (!reviewing || result.skipped.isNotEmpty)) ...[
-                      const SizedBox(height: 12),
-                      _AddTracksResultCard(
-                        result: result,
-                        skippedOnly: reviewing,
-                      ),
-                    ],
-                    if (_error != null) ...[
-                      const SizedBox(height: 12),
-                      _AddTracksFeedbackCard(
-                        icon: Icons.error_outline_rounded,
-                        title: 'Не удалось добавить',
-                        message: _error!,
-                        color: Colors.redAccent,
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    _AddTracksPrimaryButton(
-                      loading: _submitting,
-                      onTap:
-                          _submitting ||
-                              (!reviewing && _ctrl.text.trim().isEmpty)
-                          ? null
-                          : !reviewing
-                          ? _submit
-                          : _recheckReview,
-                      label: !reviewing
-                          ? tr(context, ru: 'Проверить и добавить', zh: '检查并添加')
-                          : tr(context, ru: 'Проверить снова', zh: '重新检查'),
-                      showRefresh: reviewing,
-                    ),
-                    if (reviewing) ...[
-                      const SizedBox(height: 7),
-                      _AddTracksSecondaryButton(
-                        enabled: !_submitting,
-                        onTap: _confirmReview,
-                      ),
-                    ],
-                  ] else ...[
+                  if (changedAccount)
                     _AddTracksFeedbackCard(
                       icon: Icons.badge_outlined,
-                      title: 'Код клиента не выбран',
-                      message: 'Сначала выберите код клиента в верхнем меню.',
-                      color: context.appSecondaryInk,
+                      title: tr(
+                        context,
+                        ru: 'Код клиента изменился',
+                        zh: '客户代码已变更',
+                      ),
+                      message: _changedCodeMessage(),
+                      color: design.secondary,
+                    )
+                  else if (_choosingPhotos)
+                    AddTracksPhotoFlow(
+                      trackNumbers: _readyNumbers,
+                      loadOptions: () =>
+                          (ref.read(addTracksRepositoryProvider)
+                                  as AddTracksWithPhotosRepository)
+                              .loadPhotoOptions(_draftClientCode!),
+                      onBack: () => setState(() => _choosingPhotos = false),
+                      onAddWithoutPhotos: () {
+                        setState(() => _choosingPhotos = false);
+                        _sendTracks();
+                      },
+                      onSubmit: (requestId, reports) =>
+                          _sendTracks(requestId: requestId, reports: reports),
+                    )
+                  else ...[
+                    AddTracksStepHeader(
+                      title: result != null && result.added > 0
+                          ? tr(context, ru: 'Треки добавлены', zh: '运单已添加')
+                          : _ready && result == null && _readyNumbers.isNotEmpty
+                          ? tr(context, ru: 'Треки готовы', zh: '运单已就绪')
+                          : tr(context, ru: 'Добавить треки', zh: '添加运单号'),
+                      subtitle:
+                          _ready && result == null && _readyNumbers.isNotEmpty
+                          ? _readySubtitle(context)
+                          : tr(
+                              context,
+                              ru: 'Код клиента ${clientCode ?? '—'}',
+                              zh: '客户代码 ${clientCode ?? '—'}',
+                            ),
                     ),
+                    const SizedBox(height: 12),
+                    if (clientCode == null)
+                      _AddTracksFeedbackCard(
+                        icon: Icons.badge_outlined,
+                        title: tr(
+                          context,
+                          ru: 'Код клиента не выбран',
+                          zh: '尚未选择客户代码',
+                        ),
+                        message: tr(
+                          context,
+                          ru: 'Сначала выберите код клиента в верхнем меню.',
+                          zh: '请在顶部菜单选择客户代码。',
+                        ),
+                        color: context.appSecondaryInk,
+                      )
+                    else if (result != null)
+                      ..._buildResult(context, result)
+                    else if (_ready)
+                      ..._buildReady(context)
+                    else ...[
+                      if (reviewing)
+                        _UnconfirmedTracksCard(
+                          drafts: _reviewDrafts,
+                          enabled: !_submitting,
+                          onRemove: _removeReviewDraft,
+                        )
+                      else
+                        TrainingTarget(
+                          id: 'tracks.add.form',
+                          child: _AddTracksInputCard(
+                            controller: _ctrl,
+                            enabled: !_submitting,
+                            onChanged: () {
+                              if (_error != null) {
+                                setState(() {
+                                  _error = null;
+                                  _checkFailed = false;
+                                });
+                              }
+                            },
+                          ),
+                        ),
+                      if (_error case final description?) ...[
+                        const SizedBox(height: 12),
+                        _AddTracksFeedbackCard(
+                          icon: Icons.error_outline_rounded,
+                          title: tr(
+                            context,
+                            ru: 'Не удалось проверить треки',
+                            zh: '无法检查运单',
+                          ),
+                          message: description,
+                          color: design.dangerInk,
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      _AddTracksPrimaryButton(
+                        loading: _submitting,
+                        onTap:
+                            _submitting ||
+                                (!reviewing && _ctrl.text.trim().isEmpty)
+                            ? null
+                            : reviewing
+                            ? _recheckReview
+                            : _submit,
+                        label: _submitting
+                            ? tr(context, ru: 'Проверяем треки', zh: '正在检查运单')
+                            : reviewing
+                            ? tr(context, ru: 'Проверить снова', zh: '重新检查')
+                            : tr(context, ru: 'Проверить треки', zh: '检查运单'),
+                        showRefresh: reviewing,
+                      ),
+                      if (reviewing || _checkFailed) ...[
+                        const SizedBox(height: 7),
+                        OutlinedButton(
+                          style: design.outline(height: 46, radius: 12),
+                          onPressed: _submitting ? null : _continueUnchecked,
+                          child: Text(
+                            tr(
+                              context,
+                              ru: 'Продолжить без проверки',
+                              zh: '跳过检查继续',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ],
                 ],
               ),
@@ -551,60 +602,158 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
       ),
     );
   }
-}
 
-class _AddTracksHeader extends StatelessWidget {
-  const _AddTracksHeader({required this.clientCode});
-  final String? clientCode;
+  String _readySubtitle(BuildContext context) => _unverified.isEmpty
+      ? tr(
+          context,
+          ru: 'Новых треков: ${_confirmed.length}',
+          zh: '${_confirmed.length} 条新运单',
+        )
+      : tr(
+          context,
+          ru: '${_confirmed.length} подтверждены · ${_unverified.length} без проверки',
+          zh: '${_confirmed.length} 条已验证 · ${_unverified.length} 条未验证',
+        );
 
-  @override
-  Widget build(BuildContext context) {
+  List<Widget> _buildReady(BuildContext context) {
     final design = CargoDesign(context);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 45),
-      child: Row(
-        spacing: 8,
-        children: [
-          Expanded(
-            child: Text(
-              tr(context, ru: 'Добавить треки', zh: '添加运单号'),
-              style: design.text(24, FontWeight.w800, lineHeight: 29),
-            ),
-          ),
-          if (clientCode case final code?)
-            Container(
-              constraints: const BoxConstraints(
-                minWidth: 90,
-                maxWidth: 140,
-                minHeight: 43,
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-              decoration: design.box(color: design.inset, radius: 10),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+    final numbers = _readyNumbers;
+    final canChoosePhotos =
+        ref.watch(addTracksRepositoryProvider) is AddTracksWithPhotosRepository;
+    return [
+      if (numbers.isEmpty)
+        _AddTracksResultCard(
+          result: AddTracksResult(added: 0, skipped: _skipped.values.toList()),
+        )
+      else ...[
+        for (final number in numbers)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 40),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: design.box(color: design.inset, radius: 11),
+              child: Row(
+                spacing: 8,
                 children: [
-                  Text(
-                    tr(context, ru: 'Код клиента', zh: '客户代码'),
-                    style: design.text(
-                      11,
-                      FontWeight.w600,
-                      lineHeight: 14,
-                      color: design.secondary,
-                    ),
+                  CargoIcon(
+                    'trackReviewCheck',
+                    width: 18,
+                    height: 18,
+                    color: _unverified.contains(number)
+                        ? design.secondary
+                        : design.statusInk('delivered'),
                   ),
-                  Text(
-                    code,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: design.text(15, FontWeight.w800, lineHeight: 18),
+                  Expanded(
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(number, style: design.text(14, FontWeight.w800)),
+                        if (_unverified.contains(number))
+                          Text(
+                            tr(context, ru: 'Без проверки', zh: '未验证'),
+                            style: design.text(
+                              12,
+                              FontWeight.w600,
+                              color: design.secondary,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
+          ),
+        if (_skipped.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              tr(
+                context,
+                ru: 'Уже есть в списке и будут пропущены: ${_skipped.length}.',
+                zh: '${_skipped.length} 条已有运单将被跳过。',
+              ),
+              style: design.text(13, FontWeight.w600, color: design.secondary),
+            ),
+          ),
+        if (_error case final description?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              description,
+              style: design.text(13, FontWeight.w700, color: design.dangerInk),
+            ),
+          ),
+        _AddTracksPrimaryButton(
+          loading: _submitting,
+          onTap: _submitting ? null : () => _sendTracks(),
+          label: tr(context, ru: 'Просто добавить', zh: '仅添加运单'),
+        ),
+        if (canChoosePhotos) ...[
+          const SizedBox(height: 7),
+          OutlinedButton(
+            onPressed: _submitting
+                ? null
+                : () => setState(() => _choosingPhotos = true),
+            style: design.outline(height: 46, radius: 12),
+            child: Text(
+              tr(context, ru: 'Добавить с фотоотчётом', zh: '添加运单和拍照报告'),
+            ),
+          ),
         ],
+      ],
+      TextButton(
+        onPressed: _submitting ? null : _backToInput,
+        child: Text(
+          tr(context, ru: 'Назад', zh: '返回'),
+          style: design.text(14, FontWeight.w800),
+        ),
       ),
-    );
+    ];
+  }
+
+  List<Widget> _buildResult(BuildContext context, AddTracksResult result) {
+    final design = CargoDesign(context);
+    return [
+      _AddTracksResultCard(result: result),
+      if (result.photoReportsCreated > 0) ...[
+        const SizedBox(height: 10),
+        Text(
+          tr(
+            context,
+            ru: 'Запрошено фотоотчётов: ${result.photoReportsCreated}.',
+            zh: '已请求 ${result.photoReportsCreated} 份报告。',
+          ),
+          style: design.text(
+            14,
+            FontWeight.w800,
+            color: design.statusInk('delivered'),
+          ),
+        ),
+      ],
+      if (result.photoReportsSkipped.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        _AddTracksFeedbackCard(
+          icon: Icons.info_outline_rounded,
+          title: tr(context, ru: 'Часть запросов не создана', zh: '部分报告未创建'),
+          message: tr(
+            context,
+            ru: 'Эти треки или их активные запросы уже существуют: ${result.photoReportsSkipped.join(', ')}.',
+            zh: '以下运单或其有效报告请求已存在：${result.photoReportsSkipped.join('、')}。',
+          ),
+          color: design.dangerInk,
+        ),
+      ],
+      const SizedBox(height: 10),
+      OutlinedButton(
+        onPressed: () => Navigator.of(context).pop(),
+        style: design.outline(height: 46, radius: 12),
+        child: Text(tr(context, ru: 'Готово', zh: '完成')),
+      ),
+    ];
   }
 }
 
@@ -763,55 +912,6 @@ class _UnconfirmedTrackDraft {
 
   _UnconfirmedTrackDraft({required String code, required this.reason})
     : controller = TextEditingController(text: code);
-}
-
-class _AddTracksReviewSuccess extends StatelessWidget {
-  const _AddTracksReviewSuccess({required this.count});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final design = CargoDesign(context);
-    final ink = design.statusInk('delivered');
-    return Container(
-      constraints: const BoxConstraints(minHeight: 43),
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-      decoration: BoxDecoration(
-        color: design.dark
-            ? ink.withValues(alpha: 0.13)
-            : const Color(0xFFDEF1E5),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        spacing: 10,
-        children: [
-          CargoIcon('trackReviewCheck', width: 21, height: 21, color: ink),
-          Expanded(
-            child: Text(
-              tr(
-                context,
-                ru: Intl.plural(
-                  count,
-                  one: '$count трек добавлен',
-                  few: '$count трека добавлены',
-                  other: '$count треков добавлено',
-                  locale: 'ru',
-                ),
-                zh: '已添加 $count 个运单',
-              ),
-              style: design.text(
-                15,
-                FontWeight.w800,
-                lineHeight: 20,
-                color: ink,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _UnconfirmedTracksCard extends StatelessWidget {
@@ -1016,26 +1116,23 @@ class _UnconfirmedTrackField extends StatelessWidget {
 
 class _AddTracksResultCard extends StatelessWidget {
   final AddTracksResult result;
-  final bool skippedOnly;
 
-  const _AddTracksResultCard({required this.result, required this.skippedOnly});
+  const _AddTracksResultCard({required this.result});
 
   @override
   Widget build(BuildContext context) {
-    final success = !skippedOnly && result.added > 0;
+    final success = result.added > 0;
     final color = success ? const Color(0xFF27C47A) : Colors.orangeAccent;
 
     return _AddTracksFeedbackCard(
       icon: success ? Icons.check_circle_rounded : Icons.warning_rounded,
-      title: skippedOnly
-          ? tr(context, ru: 'Некоторые номера пропущены', zh: '已跳过部分运单')
-          : success
+      title: success
           ? tr(
               context,
               ru: 'Добавлено: ${result.added}',
               zh: '已添加：${result.added}',
             )
-          : tr(context, ru: 'Ничего не добавлено', zh: '未添加运单'),
+          : tr(context, ru: 'Все треки уже добавлены', zh: '运单均已存在'),
       message: _message(context),
       color: color,
     );
@@ -1150,7 +1247,7 @@ class _AddTracksPrimaryButton extends StatelessWidget {
     return FilledButton(
       onPressed: onTap,
       style: design
-          .filled(radius: 13, height: 50)
+          .filled(radius: 12, height: 46)
           .copyWith(
             backgroundColor: WidgetStateProperty.resolveWith(
               (states) => states.contains(WidgetState.disabled)
@@ -1189,29 +1286,6 @@ class _AddTracksPrimaryButton extends StatelessWidget {
               ],
             )
           : Text(label),
-    );
-  }
-}
-
-class _AddTracksSecondaryButton extends StatelessWidget {
-  final bool enabled;
-  final VoidCallback onTap;
-
-  const _AddTracksSecondaryButton({required this.enabled, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final design = CargoDesign(context);
-    return OutlinedButton(
-      onPressed: enabled ? onTap : null,
-      style: design
-          .outline(radius: 13, height: 50)
-          .copyWith(
-            textStyle: WidgetStatePropertyAll(
-              design.text(15, FontWeight.w800, lineHeight: 20),
-            ),
-          ),
-      child: Text(tr(context, ru: 'Добавить без проверки', zh: '跳过检查并添加')),
     );
   }
 }

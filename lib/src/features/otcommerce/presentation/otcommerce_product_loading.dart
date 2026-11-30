@@ -1,4 +1,4 @@
-import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/utils/locale_text.dart';
@@ -48,7 +48,7 @@ class _ProductLoadingState extends State<OtcommerceProductLoading>
     child: Container(
       height: height,
       decoration: BoxDecoration(
-        color: context.appBorder(const Color(0xFFE9E9ED)),
+        color: CargoDesign(context).muted,
         borderRadius: BorderRadius.circular(8),
       ),
     ),
@@ -84,7 +84,7 @@ class _ProductLoadingState extends State<OtcommerceProductLoading>
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w700,
-                color: context.appForeground(const Color(0xFF202024)),
+                color: CargoDesign(context).ink,
               ),
             ),
             const SizedBox(height: 12),
@@ -97,9 +97,9 @@ class _ProductLoadingState extends State<OtcommerceProductLoading>
                 begin: Alignment(-3 + _animation.value * 6, 0),
                 end: Alignment(-1 + _animation.value * 6, 0),
                 colors: [
-                  context.appBorder(const Color(0xFFE9E9ED)),
-                  context.appInset(const Color(0xFFF8F8FA)),
-                  context.appBorder(const Color(0xFFE9E9ED)),
+                  CargoDesign(context).muted,
+                  CargoDesign(context).inset,
+                  CargoDesign(context).muted,
                 ],
               ).createShader(bounds),
               child: child,

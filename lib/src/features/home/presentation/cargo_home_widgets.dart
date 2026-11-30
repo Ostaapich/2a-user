@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import '../../../core/ui/agent_palette.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/ui/cargo_design.dart';
+import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/utils/clipboard_helper.dart';
 import '../../../core/utils/locale_text.dart';
@@ -18,175 +17,52 @@ class CargoHomeIdentity extends StatelessWidget {
   const CargoHomeIdentity({
     super.key,
     required this.name,
-    required this.bonus,
     required this.onProfile,
-    required this.onBonus,
-    this.keepBonusOnOneLine = false,
   });
 
   final String name;
-  final String bonus;
   final VoidCallback onProfile;
-  final VoidCallback onBonus;
-  final bool keepBonusOnOneLine;
 
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
-    const bonusWidth = 132.0;
-    const gap = 10.0;
-    final caption = tr(context, ru: 'Доставка из Китая', zh: '中国发货');
-    final captionStyle = design.text(
-      15,
-      FontWeight.w600,
-      color: design.secondary,
-      lineHeight: 19,
-    );
-    final nameStyle = design.text(36, FontWeight.w900, lineHeight: 45);
-    final oneLineBonus =
-        keepBonusOnOneLine && MediaQuery.textScalerOf(context).scale(21) <= 21;
-    final bonusAmount = Text(
-      bonus,
-      maxLines: oneLineBonus ? 1 : null,
-      style: design.text(21, FontWeight.w900, lineHeight: 26),
-    );
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(0, 12, 0, 8),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final nameWidth = (constraints.maxWidth - gap - bonusWidth).clamp(
-            0.0,
-            double.infinity,
-          );
-          final namePainter = _measureText(context, name, nameStyle, nameWidth);
-          final stacked = namePainter.minIntrinsicWidth > nameWidth;
-          final singleLine = namePainter.computeLineMetrics().length == 1;
-          namePainter.dispose();
-
-          final profile = Semantics(
-            button: true,
-            label: tr(context, ru: 'Открыть профиль', zh: '打开个人资料'),
-            child: InkWell(
-              onTap: onProfile,
+    return Semantics(
+      button: true,
+      label: tr(context, ru: 'Открыть профиль', zh: '打开个人资料'),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onProfile,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 58),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 7),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
                 children: [
-                  Text(caption, style: captionStyle),
+                  Text(
+                    tr(context, ru: 'Доставка из Китая', zh: '中国发货'),
+                    style: design.text(
+                      11.5,
+                      FontWeight.w600,
+                      color: design.secondary,
+                      lineHeight: 14,
+                    ),
+                  ),
                   Text(
                     name,
-                    style: singleLine
-                        ? nameStyle
-                        : nameStyle.copyWith(height: 1),
+                    style: design.text(22, FontWeight.w800, lineHeight: 27),
                   ),
                 ],
               ),
             ),
-          );
-          final bonusCard = SizedBox(
-            width: bonusWidth,
-            child: Material(
-              color: design.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-                side: BorderSide(color: design.border),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: onBonus,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 60),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      children: [
-                        CargoIcon('bonus', width: 15, color: design.ink),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                tr(context, ru: 'Бонусные кг', zh: '奖励公斤'),
-                                style: design.text(
-                                  11.5,
-                                  FontWeight.w700,
-                                  color: design.secondary,
-                                  lineHeight: 14,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              if (oneLineBonus)
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: bonusAmount,
-                                )
-                              else
-                                bonusAmount,
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-
-          if (stacked) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                profile,
-                const SizedBox(height: gap),
-                Align(alignment: Alignment.centerRight, child: bonusCard),
-              ],
-            );
-          }
-
-          final captionPainter = _measureText(
-            context,
-            caption,
-            captionStyle,
-            nameWidth,
-          );
-          final captionHeight = captionPainter.height;
-          captionPainter.dispose();
-          return Row(
-            crossAxisAlignment: singleLine
-                ? CrossAxisAlignment.start
-                : CrossAxisAlignment.center,
-            children: [
-              Expanded(child: profile),
-              const SizedBox(width: gap),
-              Padding(
-                padding: EdgeInsets.only(top: singleLine ? 0 : captionHeight),
-                child: bonusCard,
-              ),
-            ],
-          );
-        },
+          ),
+        ),
       ),
     );
   }
-
-  TextPainter _measureText(
-    BuildContext context,
-    String value,
-    TextStyle style,
-    double width,
-  ) => TextPainter(
-    text: TextSpan(text: value, style: style),
-    textDirection: Directionality.of(context),
-    textScaler: MediaQuery.textScalerOf(context),
-    locale: Localizations.maybeLocaleOf(context),
-  )..layout(maxWidth: width);
 }
 
 class CargoHomeSectionError extends StatelessWidget {
@@ -239,206 +115,137 @@ typedef CargoStage = ({
   VoidCallback onTap,
 });
 
-const _assemblyFaceInset = EdgeInsets.only(top: 12, right: 24);
-const _assemblyMarkerCenter = Offset(20, 19);
-const _assemblyMarkerSize = 9.0;
-
 class CargoHomeStages extends StatelessWidget {
   const CargoHomeStages({
     super.key,
     required this.title,
     required this.stages,
-    this.container = false,
+    this.assembly = false,
   });
 
   final String title;
   final List<CargoStage> stages;
-  final bool container;
+  final bool assembly;
 
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: assembly ? 6 : 5,
       children: [
-        Text(title, style: design.text(21, FontWeight.w800, lineHeight: 26)),
-        const SizedBox(height: 5),
+        Text(title, style: design.text(19, FontWeight.w800, lineHeight: 24)),
         LayoutBuilder(
-          builder: (context, constraints) => Stack(
-            children: [
-              if (container)
-                Positioned.fill(
-                  child: switch (design.palette) {
-                    final palette? => CargoIcon(
-                      'container',
-                      fit: BoxFit.fill,
-                      colorMapper: _ContainerColors(palette),
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth <= (assembly ? 340 : 320);
+            return Container(
+              decoration: design.box(
+                color: assembly ? design.inset : design.muted,
+                radius: assembly ? 13 : 12,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                children: [
+                  if (assembly)
+                    Positioned(
+                      left: 19,
+                      right: 19,
+                      top: 16,
+                      height: 1,
+                      child: ColoredBox(color: design.border),
                     ),
-                    _ when design.dark => CustomPaint(
-                      painter: _ContainerPainter(design),
-                    ),
-                    _ => const CargoIcon('container', fit: BoxFit.fill),
-                  },
-                ),
-              if (container && stages.length > 1)
-                Positioned(
-                  left: _assemblyMarkerCenter.dx,
-                  top: _assemblyMarkerCenter.dy - 0.5,
-                  width:
-                      (constraints.maxWidth - _assemblyFaceInset.right) *
-                      (stages.length - 1) /
-                      stages.length,
-                  height: 1,
-                  child: ColoredBox(color: design.border),
-                ),
-              Padding(
-                padding: container ? _assemblyFaceInset : EdgeInsets.zero,
-                child: DecoratedBox(
-                  decoration: container
-                      ? const BoxDecoration()
-                      : design.box(color: design.muted, radius: 13),
-                  child: IntrinsicHeight(
+                  IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (var i = 0; i < stages.length; i++) ...[
-                          if (!container && i > 0)
-                            VerticalDivider(
-                              width: 1,
-                              thickness: 1,
-                              color: design.border,
-                              indent: 11,
-                              endIndent: 11,
-                            ),
+                        for (final (index, stage) in stages.indexed)
                           Expanded(
-                            child: _StageTile(
-                              stage: stages[i],
-                              container: container,
-                              separatorBefore: container && i > 0,
+                            child: Material(
+                              type: MaterialType.transparency,
+                              child: InkWell(
+                                onTap: stage.count == null ? null : stage.onTap,
+                                child: Stack(
+                                  fit: StackFit.passthrough,
+                                  children: [
+                                    if (index > 0)
+                                      Positioned(
+                                        left: 0,
+                                        top: assembly ? 24 : 10,
+                                        bottom: assembly ? 9 : 10,
+                                        width: 1,
+                                        child: ColoredBox(color: design.border),
+                                      ),
+                                    assembly
+                                        ? _AssemblySummary(
+                                            stage: stage,
+                                            compact: compact,
+                                          )
+                                        : _TrackSummary(
+                                            stage: stage,
+                                            compact: compact,
+                                          ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
-                        ],
                       ],
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         ),
       ],
     );
   }
 }
 
-class _StageTile extends StatelessWidget {
-  const _StageTile({
-    required this.stage,
-    required this.container,
-    required this.separatorBefore,
-  });
+class _TrackSummary extends StatelessWidget {
+  const _TrackSummary({required this.stage, required this.compact});
+
   final CargoStage stage;
-  final bool container;
-  final bool separatorBefore;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
     final count = stage.count;
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        onTap: count == null ? null : stage.onTap,
-        child: Stack(
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 64),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(compact ? 10 : 13, 10, 11, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 3,
           children: [
-            if (separatorBefore)
-              Positioned(
-                left: 0,
-                top: 19,
-                bottom: 11,
-                width: 1,
-                child: ColoredBox(color: design.border),
-              ),
-            if (container)
-              Positioned(
-                left: _assemblyMarkerCenter.dx - _assemblyMarkerSize / 2,
-                top:
-                    _assemblyMarkerCenter.dy -
-                    _assemblyFaceInset.top -
-                    _assemblyMarkerSize / 2,
-                width: _assemblyMarkerSize,
-                height: _assemblyMarkerSize,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: count == null ? design.border : design.strongAccent,
-                    border: Border.all(color: design.border, width: 1.5),
+            Row(
+              spacing: 9,
+              children: [
+                CargoIcon(stage.icon, width: 15, height: 15, color: design.ink),
+                Flexible(
+                  child: Text(
+                    stage.title,
+                    style: design.text(
+                      13.5,
+                      FontWeight.w700,
+                      color: design.secondary,
+                      lineHeight: 17,
+                    ),
                   ),
                 ),
-              ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                container ? 11 : 14,
-                container ? 15 : 10,
-                container ? 6 : 11,
-                5,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      CargoIcon(stage.icon, width: 15, color: design.ink),
-                      SizedBox(width: container ? 4 : 8),
-                      Flexible(
-                        child: Text(
-                          stage.title,
-                          style: design.text(
-                            container ? 12.5 : 13.5,
-                            FontWeight.w700,
-                            color: design.secondary,
-                            lineHeight: container ? 16 : 17,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Spacer(),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: count == null
-                            ? Align(
-                                alignment: Alignment.centerLeft,
-                                child: Container(
-                                  width: 35,
-                                  height: 12,
-                                  margin: const EdgeInsets.symmetric(
-                                    vertical: 9,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: design.border,
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                ),
-                              )
-                            : Text(
-                                NumberFormat.decimalPattern().format(count),
-                                style: design.text(
-                                  24,
-                                  FontWeight.w900,
-                                  lineHeight: 30,
-                                ),
-                              ),
-                      ),
-                      if (count != null)
-                        CargoIcon('chevron', width: 6, color: design.ink),
-                    ],
-                  ),
-                ],
-              ),
+              ],
             ),
-            SizedBox(height: container ? 71 : 66),
+            Row(
+              children: [
+                Expanded(
+                  child: _SummaryCount(count: count, color: design.ink),
+                ),
+                if (count != null)
+                  CargoIcon('chevron', width: 6, color: design.ink),
+              ],
+            ),
           ],
         ),
       ),
@@ -446,93 +253,216 @@ class _StageTile extends StatelessWidget {
   }
 }
 
-class _ContainerColors extends ColorMapper {
-  const _ContainerColors(this.palette);
+class _AssemblySummary extends StatelessWidget {
+  const _AssemblySummary({required this.stage, required this.compact});
 
-  final AgentPalette palette;
-
-  @override
-  Color substitute(
-    String? id,
-    String elementName,
-    String attributeName,
-    Color color,
-  ) => switch (id) {
-    'Верхняя плоскость' || 'Штанги и ручки двери' => palette.assemblyTop,
-    'Торцевая дверь' => palette.assemblyEnd,
-    'Лицевая панель' => palette.muted,
-    _ => switch (color.toARGB32()) {
-      0xFFCEC9BB => palette.border,
-      0xFFF5F2EB => palette.assemblyTop,
-      0xFFE7E4DA => palette.muted,
-      _ => color,
-    },
-  };
+  final CargoStage stage;
+  final bool compact;
 
   @override
-  bool operator ==(Object other) =>
-      other is _ContainerColors && other.palette == palette;
-
-  @override
-  int get hashCode => palette.hashCode;
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final marker = SizedBox.square(
+      dimension: 8,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: stage.count == null ? design.border : design.strongAccent,
+          shape: BoxShape.circle,
+          border: Border.all(color: design.border, width: 1.5),
+        ),
+      ),
+    );
+    final icon = CargoIcon(
+      stage.icon,
+      width: 15,
+      height: 15,
+      color: design.ink,
+    );
+    final title = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: compact ? Alignment.center : Alignment.centerLeft,
+      child: Text(
+        stage.title,
+        maxLines: 1,
+        softWrap: false,
+        style: design.text(
+          compact ? 13 : 14,
+          FontWeight.w800,
+          lineHeight: compact ? 16 : 17,
+        ),
+      ),
+    );
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: compact ? 107 : 87),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(compact ? 4 : 11, 12, compact ? 4 : 8, 8),
+        child: Column(
+          crossAxisAlignment: compact
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.start,
+          children: [
+            if (compact)
+              marker
+            else
+              Padding(padding: const EdgeInsets.only(left: 3), child: marker),
+            const SizedBox(height: 6),
+            if (compact) ...[
+              icon,
+              const SizedBox(height: 5),
+              title,
+            ] else
+              Row(
+                spacing: 6,
+                children: [
+                  icon,
+                  Flexible(child: title),
+                ],
+              ),
+            const SizedBox(height: 5),
+            _SummaryCount(
+              count: stage.count,
+              color: design.ink,
+              assembly: true,
+              compact: compact,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-class _ContainerPainter extends CustomPainter {
-  const _ContainerPainter(this.design);
-  final CargoDesign design;
+class _SummaryCount extends StatelessWidget {
+  const _SummaryCount({
+    required this.count,
+    required this.color,
+    this.assembly = false,
+    this.compact = false,
+  });
+
+  final int? count;
+  final Color color;
+  final bool assembly;
+  final bool compact;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final face = size.width - _assemblyFaceInset.right;
-    final bottom = size.height;
-    final paint = Paint();
-    void polygon(List<Offset> points, Color color) {
-      final path = Path()..addPolygon(points, true);
-      canvas.drawPath(path, paint..color = color);
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final value = count;
+    if (value == null) {
+      return Align(
+        alignment: compact ? Alignment.center : Alignment.centerLeft,
+        child: Container(
+          width: 35,
+          height: 12,
+          margin: const EdgeInsets.symmetric(vertical: 9),
+          decoration: BoxDecoration(
+            color: design.border,
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ),
+      );
     }
-
-    polygon([
-      Offset(0, 11),
-      Offset(22, 0),
-      Offset(size.width, 0),
-      Offset(size.width, bottom - 12),
-      Offset(face, bottom),
-      Offset(0, bottom),
-    ], design.border);
-    canvas.drawRect(
-      Rect.fromLTRB(1, 12, face - 1, bottom - 1),
-      paint..color = design.muted,
+    return Text(
+      NumberFormat.decimalPattern(
+        Localizations.localeOf(context).toLanguageTag(),
+      ).format(value),
+      textAlign: compact ? TextAlign.center : TextAlign.start,
+      style: design.text(
+        compact ? 23 : 24,
+        assembly ? FontWeight.w800 : FontWeight.w900,
+        color: color,
+        lineHeight: 30,
+      ),
     );
-    polygon([
-      const Offset(4, 10),
-      const Offset(23, 1),
-      Offset(size.width - 4, 1),
-      Offset(face, 10),
-    ], design.inset);
-    for (var x = 33.0; x < face - 10; x += 27) {
-      canvas.drawLine(
-        Offset(x, 8),
-        Offset(x + 9, 4),
-        paint..color = design.muted,
-      );
-    }
-    for (final x in [face + 8, face + 16]) {
-      canvas.drawLine(
-        Offset(x, 14),
-        Offset(x, bottom - 11),
-        paint..color = design.inset,
-      );
-      canvas.drawLine(
-        Offset(x - 1, bottom - 36),
-        Offset(x + 3, bottom - 39),
-        paint,
-      );
-    }
   }
+}
+
+class CargoHomeTrackActions extends StatelessWidget {
+  const CargoHomeTrackActions({
+    super.key,
+    required this.onAddTrack,
+    required this.onCreateAssembly,
+  });
+
+  final VoidCallback onAddTrack;
+  final VoidCallback? onCreateAssembly;
 
   @override
-  bool shouldRepaint(_ContainerPainter oldDelegate) =>
-      oldDelegate.design.muted != design.muted;
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth <= 320;
+        final heading = design.text(
+          compact ? 12.5 : 14,
+          FontWeight.w800,
+          lineHeight: compact ? 16 : 17,
+        );
+        Widget label(String icon, String title, Color color) => Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: compact ? 6 : 8,
+          children: [
+            CargoIcon(icon, width: 16, height: 16, color: color),
+            Flexible(child: Text(title, textAlign: TextAlign.center)),
+          ],
+        );
+        final padding = WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: compact ? 7 : 10, vertical: 8),
+        );
+        return Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: onAddTrack,
+                style: design
+                    .outline(height: 48, radius: 12)
+                    .copyWith(
+                      textStyle: WidgetStatePropertyAll(heading),
+                      padding: padding,
+                    ),
+                child: label(
+                  'homeAddTrack',
+                  tr(context, ru: 'Добавить трек', zh: '添加运单'),
+                  design.ink,
+                ),
+              ),
+            ),
+            Expanded(
+              child: FilledButton(
+                onPressed: onCreateAssembly,
+                style: design
+                    .filled(height: 48)
+                    .copyWith(
+                      textStyle: WidgetStatePropertyAll(heading),
+                      padding: padding,
+                      backgroundColor: WidgetStatePropertyAll(
+                        onCreateAssembly == null
+                            ? design.muted
+                            : design.dark
+                            ? design.strongAccent
+                            : design.accent,
+                      ),
+                      foregroundColor: WidgetStatePropertyAll(
+                        onCreateAssembly == null
+                            ? design.secondary
+                            : design.onAccent,
+                      ),
+                    ),
+                child: label(
+                  'homeCreateAssembly',
+                  tr(context, ru: 'Создать сборку', zh: '创建合箱'),
+                  onCreateAssembly == null ? design.secondary : design.onAccent,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
 }
 
 class CargoHomeAction extends StatelessWidget {
@@ -542,94 +472,129 @@ class CargoHomeAction extends StatelessWidget {
     required this.subtitle,
     required this.icon,
     required this.onTap,
-    this.fill,
-    this.iconFill,
-    this.plainIcon = false,
-    this.height = 56,
+    required this.fill,
+    required this.iconFill,
   });
 
   final String title;
   final String subtitle;
   final String icon;
   final VoidCallback onTap;
-  final Color? fill;
-  final Color? iconFill;
-  final bool plainIcon;
-  final double height;
+  final Color fill;
+  final Color iconFill;
 
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
-    final radius = BorderRadius.circular(plainIcon ? 12 : 13);
-    return Material(
-      color: fill ?? design.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: radius,
-        side: BorderSide(color: design.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        borderRadius: radius,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: height - 12),
-            child: Row(
-              children: [
-                Container(
-                  width: plainIcon ? 26 : 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: plainIcon
-                        ? Colors.transparent
-                        : iconFill ?? design.surface,
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  child: Center(
-                    child: CargoIcon(
-                      icon,
-                      width: 19,
-                      color: iconFill == null ? design.ink : design.onAccent,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth <= 320;
+        final tablet =
+            !compact &&
+            constraints.maxWidth <= 360 &&
+            AppLayout.useSideNavigation(context);
+        final height = compact
+            ? 54.0
+            : tablet
+            ? 45.0
+            : 52.0;
+        final badge = compact
+            ? 30.0
+            : tablet
+            ? 28.0
+            : 32.0;
+        final radius = BorderRadius.circular(13);
+        return Material(
+          color: fill,
+          shape: RoundedRectangleBorder(
+            borderRadius: radius,
+            side: BorderSide(color: design.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: height),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: tablet || compact ? 10 : 12,
+                  vertical: compact ? 6 : 7,
+                ),
+                child: Row(
+                  spacing: compact || tablet ? 9 : 11,
+                  children: [
+                    Container(
+                      width: badge,
+                      height: badge,
+                      decoration: BoxDecoration(
+                        color: iconFill,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      alignment: Alignment.center,
+                      child: CargoIcon(
+                        icon,
+                        width: tablet || compact ? 18 : 19,
+                        color: design.onAccent,
+                      ),
                     ),
-                  ),
-                ),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: design.text(
-                          15.5,
-                          FontWeight.w800,
-                          lineHeight: 19,
-                        ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: compact ? 0 : 1,
+                        children: [
+                          Text(
+                            title,
+                            style: design.text(
+                              compact
+                                  ? 14
+                                  : tablet
+                                  ? 13.5
+                                  : 15.5,
+                              FontWeight.w800,
+                              lineHeight: compact
+                                  ? 18
+                                  : tablet
+                                  ? 17
+                                  : 19,
+                            ),
+                          ),
+                          Text(
+                            subtitle,
+                            style: design.text(
+                              compact
+                                  ? 11
+                                  : tablet
+                                  ? 11
+                                  : 12.5,
+                              FontWeight.w600,
+                              color: design.secondary,
+                              lineHeight: compact
+                                  ? 12
+                                  : tablet
+                                  ? 14
+                                  : 16,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 1),
-                      Text(
-                        subtitle,
-                        style: design.text(
-                          12.5,
-                          FontWeight.w600,
-                          color: design.secondary,
-                          lineHeight: 16,
-                        ),
+                    ),
+                    Padding(
+                      padding: EdgeInsets.only(right: compact ? 0 : 6),
+                      child: CargoIcon(
+                        'homeServiceNext',
+                        width: compact ? 16 : 13,
+                        height: compact ? 16 : 13,
+                        color: design.ink,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 6),
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: CargoIcon('chevron', width: 6, color: design.ink),
-                ),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -654,6 +619,20 @@ class CargoWarehouseLabel extends StatelessWidget {
         .trim();
     final phone = agent.warehousePhone?.trim() ?? '';
     final marking = '(不要隐藏代码 $clientCode)';
+    return LayoutBuilder(
+      builder: (context, constraints) => constraints.maxWidth <= 320
+          ? _compactLabel(context, design, address, marking, phone)
+          : _receiptLabel(context, design, address, marking, phone),
+    );
+  }
+
+  Widget _receiptLabel(
+    BuildContext context,
+    CargoDesign design,
+    String address,
+    String marking,
+    String phone,
+  ) {
     final completeAddress = '$address$marking';
 
     return Container(
@@ -687,45 +666,19 @@ class CargoWarehouseLabel extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Text(
                       tr(context, ru: 'Адрес склада в Китае', zh: '中国仓库地址'),
-                      style: design.text(18, FontWeight.w900),
+                      style: design.text(
+                        constraints.maxWidth < 350 ? 15.5 : 18,
+                        constraints.maxWidth < 350
+                            ? FontWeight.w800
+                            : FontWeight.w900,
+                      ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 6),
-                Container(
+                SizedBox(
                   width: ((constraints.maxWidth + 2) / 3).clamp(94.0, 136.0),
-                  constraints: const BoxConstraints(minHeight: 66),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: design.accent,
-                    borderRadius: const BorderRadius.only(
-                      bottomLeft: Radius.circular(14),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        tr(context, ru: 'Код клиента', zh: '客户代码'),
-                        style: design.text(
-                          12,
-                          FontWeight.w700,
-                          color: design.onAccent,
-                        ),
-                      ),
-                      Text(
-                        clientCode,
-                        style: design.text(
-                          22,
-                          FontWeight.w900,
-                          color: design.onAccent,
-                        ),
-                      ),
-                    ],
-                  ),
+                  child: _codeBadge(context, design, compact: false),
                 ),
               ],
             ),
@@ -794,23 +747,7 @@ class CargoWarehouseLabel extends StatelessWidget {
                           ],
                         ),
                       ),
-                      TrainingTarget(
-                        id: 'warehouse.copy-phone',
-                        child: TextButton(
-                          style: TextButton.styleFrom(
-                            foregroundColor: design.ink,
-                            minimumSize: const Size(0, 44),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            textStyle: design.text(
-                              13.5,
-                              FontWeight.w800,
-                              lineHeight: 17,
-                            ),
-                          ),
-                          onPressed: () => _copy(context, phone),
-                          child: Text(tr(context, ru: 'Скопировать', zh: '复制')),
-                        ),
-                      ),
+                      _copyPhoneButton(context, design, phone, compact: false),
                     ],
                   ),
                 ],
@@ -822,50 +759,205 @@ class CargoWarehouseLabel extends StatelessWidget {
     );
   }
 
+  Widget _compactLabel(
+    BuildContext context,
+    CargoDesign design,
+    String address,
+    String marking,
+    String phone,
+  ) {
+    return Container(
+      decoration: design.box(color: design.inset, radius: 15),
+      padding: const EdgeInsets.fromLTRB(11, 10, 11, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            spacing: 8,
+            children: [
+              CargoIcon(
+                'homeAssemblyWarehouse',
+                width: 15,
+                height: 15,
+                color: design.ink,
+              ),
+              Expanded(
+                child: Text(
+                  tr(context, ru: 'Адрес склада в Китае', zh: '中国仓库地址'),
+                  style: design.text(15, FontWeight.w800, lineHeight: 19),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Divider(height: 1, color: design.border),
+          const SizedBox(height: 3),
+          Align(
+            alignment: Alignment.centerRight,
+            child: SizedBox(
+              width: 110,
+              child: _codeBadge(context, design, compact: true),
+            ),
+          ),
+          if (address.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              address,
+              style: design.text(13, FontWeight.w700, lineHeight: 17),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              marking,
+              style: design.text(
+                12,
+                FontWeight.w600,
+                lineHeight: 16,
+                color: design.secondary,
+              ),
+            ),
+            const SizedBox(height: 9),
+            _addressActions(
+              context,
+              design,
+              '$address$marking',
+              phone,
+              compact: true,
+            ),
+          ],
+          if (phone.isNotEmpty) ...[
+            const SizedBox(height: 9),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              runSpacing: 2,
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr(context, ru: 'Телефон склада', zh: '仓库电话'),
+                      style: design.text(
+                        11,
+                        FontWeight.w600,
+                        color: design.secondary,
+                      ),
+                    ),
+                    Text(phone, style: design.text(14, FontWeight.w700)),
+                  ],
+                ),
+                _copyPhoneButton(context, design, phone, compact: true),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _codeBadge(
+    BuildContext context,
+    CargoDesign design, {
+    required bool compact,
+  }) {
+    return Container(
+      constraints: BoxConstraints(minHeight: compact ? 47 : 66),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 9 : 12,
+        vertical: compact ? 5 : 10,
+      ),
+      decoration: BoxDecoration(
+        color: design.accent,
+        borderRadius: compact
+            ? BorderRadius.circular(9)
+            : const BorderRadius.only(bottomLeft: Radius.circular(14)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            tr(context, ru: 'Код клиента', zh: '客户代码'),
+            style: design.text(
+              compact ? 11 : 12,
+              FontWeight.w700,
+              color: design.onAccent,
+            ),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              clientCode,
+              maxLines: 1,
+              softWrap: false,
+              style: design.text(
+                compact ? 16 : 21,
+                FontWeight.w800,
+                color: design.onAccent,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _copyPhoneButton(
+    BuildContext context,
+    CargoDesign design,
+    String phone, {
+    required bool compact,
+  }) {
+    final label = Text(tr(context, ru: 'Скопировать', zh: '复制'));
+    return TrainingTarget(
+      id: 'warehouse.copy-phone',
+      child: compact
+          ? OutlinedButton(
+              style: design.outline(height: 44, fill: design.inset, radius: 10),
+              onPressed: () => _copy(context, phone),
+              child: label,
+            )
+          : TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: design.ink,
+                minimumSize: const Size(0, 44),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: design.text(13.5, FontWeight.w800, lineHeight: 17),
+              ),
+              onPressed: () => _copy(context, phone),
+              child: label,
+            ),
+    );
+  }
+
   Widget _addressActions(
     BuildContext context,
     CargoDesign design,
     String address,
-    String phone,
-  ) {
-    const gap = 8.0;
-    const iconWidth = 14.0;
-    const iconGap = 6.0;
+    String phone, {
+    bool compact = false,
+  }) {
     final copyLabel = tr(context, ru: 'Скопировать адрес', zh: '复制地址');
-    final checkLabel = tr(context, ru: 'Проверить адрес', zh: '核对地址');
+    final checkLabel = tr(context, ru: 'Проверить', zh: '核对');
+    final emphasis = compact || highlightCopy;
     final labelStyle = design.text(13.5, FontWeight.w800);
     final copyStyle =
-        (highlightCopy
+        (emphasis
                 ? design.filled(height: 44)
                 : design.outline(fill: design.muted, radius: 10))
             .copyWith(
               textStyle: WidgetStatePropertyAll(labelStyle),
               padding: WidgetStatePropertyAll(
-                EdgeInsets.symmetric(
-                  horizontal: highlightCopy ? 9 : 7,
-                  vertical: highlightCopy ? 8 : 6,
-                ),
+                EdgeInsets.symmetric(horizontal: 7, vertical: emphasis ? 8 : 6),
               ),
             );
     final checkStyle = design
         .outline(radius: 10)
         .copyWith(
-          padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+          padding: WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: compact ? 8 : 13, vertical: 6),
           ),
         );
-
-    double labelWidth(String label) {
-      final painter = TextPainter(
-        text: TextSpan(text: label, style: labelStyle),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-        locale: Localizations.maybeLocaleOf(context),
-      )..layout();
-      final width = painter.width.ceilToDouble();
-      painter.dispose();
-      return width;
-    }
 
     final copyButton = TrainingTarget(
       id: 'warehouse.copy-address',
@@ -877,10 +969,10 @@ class CargoWarehouseLabel extends StatelessWidget {
           children: [
             CargoIcon(
               'copy',
-              width: iconWidth,
-              color: highlightCopy ? design.onAccent : design.ink,
+              width: 14,
+              color: emphasis ? design.onAccent : design.ink,
             ),
-            const SizedBox(width: iconGap),
+            const SizedBox(width: 6),
             Flexible(child: Text(copyLabel, textAlign: TextAlign.center)),
           ],
         ),
@@ -902,40 +994,15 @@ class CargoWarehouseLabel extends StatelessWidget {
       ),
     );
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final copyMin =
-            labelWidth(copyLabel) +
-            iconWidth +
-            iconGap +
-            (copyStyle.padding?.resolve({})?.horizontal ?? 0);
-        final checkMin =
-            labelWidth(checkLabel) +
-            (checkStyle.padding?.resolve({})?.horizontal ?? 0);
-        final totalWidth = constraints.maxWidth - gap;
-        if (totalWidth < copyMin + checkMin) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              copyButton,
-              const SizedBox(height: gap),
-              checkButton,
-            ],
-          );
-        }
-
-        final checkWidth = (totalWidth * 10 / 27).clamp(
-          checkMin,
-          totalWidth - copyMin,
-        );
-        return Row(
-          children: [
-            Expanded(child: copyButton),
-            const SizedBox(width: gap),
-            SizedBox(width: checkWidth, child: checkButton),
-          ],
-        );
-      },
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          Expanded(flex: 2, child: copyButton),
+          Expanded(child: checkButton),
+        ],
+      ),
     );
   }
 
@@ -965,66 +1032,57 @@ class CargoWarehouseLabel extends StatelessWidget {
 }
 
 class CargoHomeRates extends StatelessWidget {
-  const CargoHomeRates({
-    super.key,
-    required this.rate,
-    required this.onRetry,
-    required this.onTariffs,
-    this.onSelfBuyout,
-  });
+  const CargoHomeRates({super.key, required this.rate, required this.onRetry});
   final AsyncValue<CurrentCnyRate?> rate;
   final VoidCallback onRetry;
-  final VoidCallback onTariffs;
-  final VoidCallback? onSelfBuyout;
 
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
     final data = rate.value;
     return Container(
-      decoration: design.box(radius: 17),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ColoredBox(
-            color: design.strongAccent,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(15, 11, 15, 6),
-              child: Text(
-                tr(context, ru: 'Курсы валют', zh: '汇率'),
-                style: design.text(
-                  18,
-                  FontWeight.w800,
-                  color: design.onAccent,
-                  lineHeight: 22,
+      decoration: design.box(radius: 15),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth <= 320;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _quote(
+                        context,
+                        tr(context, ru: 'Юань', zh: '人民币'),
+                        '¥',
+                        data?.rubPerCny,
+                        compact,
+                      ),
+                    ),
+                    VerticalDivider(
+                      width: 1,
+                      color: design.border,
+                      indent: 13,
+                      endIndent: 13,
+                    ),
+                    Expanded(
+                      child: _quote(
+                        context,
+                        tr(context, ru: 'Доллар', zh: '美元'),
+                        '\$',
+                        data?.rubPerUsd,
+                        compact,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(13, 7, 13, 0),
-            child: Column(
-              children: [
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: _quote(context, 'CNY', '¥', data?.rubPerCny),
-                      ),
-                      VerticalDivider(width: 1, color: design.border),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 17),
-                          child: _quote(context, 'USD', '\$', data?.rubPerUsd),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (rate.hasError)
-                  TextButton(
+              if (rate.hasError)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
+                  child: TextButton(
                     onPressed: onRetry,
                     child: Text(
                       tr(
@@ -1034,49 +1092,10 @@ class CargoHomeRates extends StatelessWidget {
                       ),
                     ),
                   ),
-                const SizedBox(height: 9),
-                Divider(height: 1, color: design.border),
-                IntrinsicHeight(
-                  child: Row(
-                    children: [
-                      if (onSelfBuyout != null) ...[
-                        Expanded(
-                          child: _service(
-                            context,
-                            'selfBuyout',
-                            tr(context, ru: 'Самовыкуп', zh: '自助采购'),
-                            tr(
-                              context,
-                              ru: 'Помощь с Alipay и WeChat',
-                              zh: '协助使用 Alipay 和微信',
-                            ),
-                            onSelfBuyout!,
-                          ),
-                        ),
-                        VerticalDivider(
-                          width: 1,
-                          indent: 10,
-                          endIndent: 10,
-                          color: design.border,
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                      Expanded(
-                        child: _service(
-                          context,
-                          'tariffs',
-                          tr(context, ru: 'Тарифы', zh: '运费'),
-                          tr(context, ru: 'Цены и калькулятор', zh: '价格与运费计算器'),
-                          onTariffs,
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
-              ],
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -1086,6 +1105,7 @@ class CargoHomeRates extends StatelessWidget {
     String currency,
     String symbol,
     double? value,
+    bool compact,
   ) {
     final design = CargoDesign(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
@@ -1096,79 +1116,218 @@ class CargoHomeRates extends StatelessWidget {
             decimalDigits: 2,
           ).format(value);
     final date = rate.value?.date;
-    final label = date == null || number == null
-        ? null
-        : DateFormat.yMd(locale).format(date);
-    return Tooltip(
-      message:
-          label ??
-          tr(
-            context,
-            ru: rate.isLoading ? 'Обновляем курс' : 'Курс недоступен',
-            zh: rate.isLoading ? '正在更新汇率' : '汇率不可用',
-          ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '$currency / RUB',
-            style: design.text(11.5, FontWeight.w700, color: design.secondary),
-          ),
-          const SizedBox(height: 4),
-          FittedBox(
+    return Semantics(
+      label: currency,
+      value: date != null && number != null
+          ? DateFormat.yMd(locale).format(date)
+          : tr(
+              context,
+              ru: rate.isLoading ? 'Обновляем курс' : 'Курс недоступен',
+              zh: rate.isLoading ? '正在更新汇率' : '汇率不可用',
+            ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(13, 10, 9, 10),
+          child: FittedBox(
             fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
             child: Text(
-              number == null ? '—' : '1 $symbol = $number ₽',
-              style: design.text(23, FontWeight.w900),
+              number == null ? '$symbol —' : '1 $symbol = $number ₽',
+              style: design.text(
+                compact ? 19 : 21,
+                FontWeight.w800,
+                lineHeight: compact ? 24 : 26,
+              ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
+}
 
-  Widget _service(
-    BuildContext context,
-    String icon,
-    String title,
-    String subtitle,
-    VoidCallback onTap,
-  ) {
+class CargoHomeCatalog extends StatelessWidget {
+  const CargoHomeCatalog({super.key, required this.onOpen});
+
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
     final design = CargoDesign(context);
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 68),
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                CargoIcon(icon, width: 15, color: design.ink),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: design.text(14.5, FontWeight.w800, lineHeight: 18),
+    return Material(
+      color: design.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: design.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 15, 12),
+          child: Row(
+            spacing: 12,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: design.accent,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: CargoIcon(
+                  'menuStore',
+                  width: 18.54,
+                  height: 16.69,
+                  color: design.onAccent,
+                ),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 1,
+                    children: [
+                      Text(
+                        tr(context, ru: 'Каталог', zh: '商品目录'),
+                        style: design.text(16, FontWeight.w800, lineHeight: 19),
+                      ),
+                      Text(
+                        tr(
+                          context,
+                          ru: '1688, Таобао, Пойзон',
+                          zh: '1688、淘宝、得物',
+                        ),
+                        style: design.text(
+                          13.5,
+                          FontWeight.w600,
+                          color: design.secondary,
+                          lineHeight: 16,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 5),
-                  child: CargoIcon('chevron', width: 6, color: design.ink),
+              ),
+              SizedBox(
+                width: 15,
+                height: 20,
+                child: Center(
+                  child: CargoIcon(
+                    'chevron',
+                    width: 6.32,
+                    height: 10.69,
+                    color: design.secondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class CargoHomeServices extends StatelessWidget {
+  const CargoHomeServices({
+    super.key,
+    required this.onSelfBuyout,
+    required this.onTariffs,
+  });
+
+  final VoidCallback? onSelfBuyout;
+  final VoidCallback onTariffs;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    Widget tile(
+      String icon,
+      String title,
+      String subtitle,
+      VoidCallback onTap,
+    ) => Expanded(
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 68),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 6,
+              children: [
+                Row(
+                  spacing: 7,
+                  children: [
+                    CargoIcon(icon, width: 15, color: design.ink),
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: design.text(
+                          14.5,
+                          FontWeight.w800,
+                          lineHeight: 18,
+                        ),
+                      ),
+                    ),
+                    CargoIcon('chevron', width: 6, color: design.ink),
+                  ],
+                ),
+                Text(
+                  subtitle,
+                  style: design.text(
+                    11.5,
+                    FontWeight.w600,
+                    color: design.secondary,
+                    lineHeight: 14,
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 6),
-            Text(
-              subtitle,
-              style: design.text(
-                11.5,
-                FontWeight.w600,
-                color: design.secondary,
-                lineHeight: 14,
+          ),
+        ),
+      ),
+    );
+    return Material(
+      color: design.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(13),
+        side: BorderSide(color: design.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (onSelfBuyout case final openSelfBuyout?) ...[
+              tile(
+                'selfBuyout',
+                tr(context, ru: 'Самовыкуп', zh: '自助采购'),
+                tr(
+                  context,
+                  ru: 'Помощь с Alipay и WeChat',
+                  zh: '协助使用 Alipay 和微信',
+                ),
+                openSelfBuyout,
               ),
+              VerticalDivider(
+                width: 1,
+                color: design.border,
+                indent: 10,
+                endIndent: 9,
+              ),
+            ],
+            tile(
+              'tariffs',
+              tr(context, ru: 'Тарифы', zh: '运费'),
+              tr(context, ru: 'Цены и калькулятор', zh: '价格与运费计算器'),
+              onTariffs,
             ),
           ],
         ),
@@ -1193,9 +1352,14 @@ class CargoHomeUpdate {
 }
 
 class CargoHomeUpdates extends StatelessWidget {
-  const CargoHomeUpdates({super.key, required this.updates});
+  const CargoHomeUpdates({
+    super.key,
+    required this.updates,
+    required this.onNotifications,
+  });
 
   final List<CargoHomeUpdate> updates;
+  final VoidCallback onNotifications;
 
   @override
   Widget build(BuildContext context) {
@@ -1314,6 +1478,12 @@ class CargoHomeUpdates extends StatelessWidget {
               ],
             ),
           ],
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton(
+          onPressed: onNotifications,
+          style: design.outline(height: 44, radius: 10),
+          child: Text(tr(context, ru: 'Все уведомления', zh: '所有通知')),
         ),
       ],
     );

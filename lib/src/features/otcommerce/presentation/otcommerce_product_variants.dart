@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/app_layout.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import '../domain/otcommerce_product.dart';
 import '../domain/otcommerce_store.dart';
@@ -287,6 +289,7 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     final product = widget.product, groups = _groups(widget.product);
     final sku = resolveOtcommerceSku(product.configuredItems, _selection);
     final minimum = product.minOrderQuantity ?? 1,
@@ -330,65 +333,48 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
         (stock == null || stock >= _quantity);
     final screen = MediaQuery.sizeOf(context);
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final wide = AppLayout.useSideNavigation(context);
+    final compactOptions = product.provider == OtcommerceMarketplace.poizon;
     final estimatedHeight =
-        330 * textScale +
+        335 * textScale +
         groups.values.fold<double>(0, (height, group) {
-          final photos = group.values.any(
-            (option) => _optionImage(product, option) != null,
-          );
-          final rows = (group.length / (photos ? 3 : 2)).ceil();
-          return height +
-              54 * textScale +
-              rows *
-                  (photos
-                      ? (screen.width - 56) / 3 + 48 * textScale
-                      : 52 * textScale);
+          final rows = compactOptions
+              ? (group.length / 4).ceil()
+              : group.length;
+          return height + (35 + rows * 48) * textScale;
         });
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
     return SizedBox(
-      height: estimatedHeight.clamp(
-        360,
-        (screen.height * .82).clamp(360, double.infinity),
-      ),
+      height: estimatedHeight.clamp(0.0, screen.height * .84),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+        padding: EdgeInsets.fromLTRB(
+          wide ? 24 : 16,
+          wide ? 24 : 0,
+          wide ? 24 : 16,
+          12 + safeBottom,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: context.appBorder(const Color(0xFFE3E7EE)),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
+            if (!wide) const CargoSheetHandle(bottom: 8),
+            Text(
+              groups.isEmpty
+                  ? tr(context, ru: 'Количество', zh: '数量')
+                  : tr(context, ru: 'Выберите вариант', zh: '选择商品规格'),
+              style: design.text(24, FontWeight.w800),
             ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    groups.isEmpty
-                        ? tr(context, ru: 'Количество', zh: '数量')
-                        : tr(context, ru: 'Выберите вариант', zh: '选择商品规格'),
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
+            Text(
+              product.provider.label,
+              style: design.text(13, FontWeight.w600, color: design.secondary),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 14),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  width: 76,
-                  height: 76,
+                SizedBox.square(
+                  dimension: 67,
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                     child: _image(context, _selectedImage()),
                   ),
                 ),
@@ -403,7 +389,7 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                             : product.title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        style: design.text(15, FontWeight.w800),
                       ),
                       const SizedBox(height: 8),
                       Text(
@@ -414,18 +400,14 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                                 zh: '${otcommercePrice(context, displayPrice)}起',
                               )
                             : otcommercePrice(context, displayPrice),
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: context.brandInk,
-                        ),
+                        style: design.text(17, FontWeight.w800),
                       ),
                     ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 8),
             Expanded(
               child: SingleChildScrollView(
                 child: Column(
@@ -458,197 +440,20 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final values = group.values.toList(growable: false);
-                          final photos = values.any(
-                            (option) => _optionImage(product, option) != null,
-                          );
-                          return Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (
-                                var index = 0;
-                                index < values.length;
-                                index++
-                              )
-                                SizedBox(
-                                  width: photos
-                                      ? (constraints.maxWidth - 16) / 3
-                                      : null,
-                                  child: Material(
-                                    color:
-                                        _selection[values[index].propertyId] ==
-                                            values[index].valueId
-                                        ? context.brandPrimary.withValues(
-                                            alpha: .08,
-                                          )
-                                        : context.appInset(
-                                            const Color(0xFFF8FAFC),
-                                          ),
-                                    borderRadius: BorderRadius.circular(12),
-                                    clipBehavior: Clip.antiAlias,
-                                    child: Semantics(
-                                      selected:
-                                          _selection[values[index]
-                                              .propertyId] ==
-                                          values[index].valueId,
-                                      button: true,
-                                      child: InkWell(
-                                        key: ValueKey(
-                                          'variant-choice-${values[index].propertyId}-${values[index].valueId}',
-                                        ),
-                                        onTap: () => _choose(values[index]),
-                                        child: Container(
-                                          constraints: const BoxConstraints(
-                                            minWidth: 44,
-                                            minHeight: 44,
-                                          ),
-                                          padding: const EdgeInsets.all(9),
-                                          decoration: BoxDecoration(
-                                            borderRadius: BorderRadius.circular(
-                                              14,
-                                            ),
-                                            border: Border.all(
-                                              color:
-                                                  _selection[values[index]
-                                                          .propertyId] ==
-                                                      values[index].valueId
-                                                  ? context.brandPrimary
-                                                  : context.appBorder(
-                                                      const Color(0xFFE3E7EE),
-                                                    ),
-                                            ),
-                                          ),
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              if (photos)
-                                                AspectRatio(
-                                                  aspectRatio: 1,
-                                                  child: Stack(
-                                                    fit: StackFit.expand,
-                                                    children: [
-                                                      _image(
-                                                        context,
-                                                        _optionImage(
-                                                          product,
-                                                          values[index],
-                                                        ),
-                                                      ),
-                                                      if (_optionImage(
-                                                            product,
-                                                            values[index],
-                                                          ) !=
-                                                          null)
-                                                        Positioned(
-                                                          top: 0,
-                                                          left: 0,
-                                                          child: Material(
-                                                            color: context
-                                                                .appSurface(
-                                                                  Colors.white,
-                                                                )
-                                                                .withValues(
-                                                                  alpha: .94,
-                                                                ),
-                                                            borderRadius:
-                                                                BorderRadius.circular(
-                                                                  10,
-                                                                ),
-                                                            child: IconButton(
-                                                              key: ValueKey(
-                                                                'variant-zoom-${values[index].propertyId}-${values[index].valueId}',
-                                                              ),
-                                                              tooltip: tr(
-                                                                context,
-                                                                ru: 'Увеличить фото ${values[index].value}',
-                                                                zh: '放大${values[index].value}图片',
-                                                              ),
-                                                              constraints:
-                                                                  const BoxConstraints(
-                                                                    minWidth:
-                                                                        40,
-                                                                    minHeight:
-                                                                        40,
-                                                                  ),
-                                                              padding:
-                                                                  const EdgeInsets.all(
-                                                                    8,
-                                                                  ),
-                                                              icon: const Icon(
-                                                                Icons
-                                                                    .open_in_full_rounded,
-                                                                size: 18,
-                                                              ),
-                                                              onPressed: () {
-                                                                final images = values
-                                                                    .map(
-                                                                      (
-                                                                        option,
-                                                                      ) => _optionImage(
-                                                                        product,
-                                                                        option,
-                                                                      ),
-                                                                    )
-                                                                    .whereType<
-                                                                      String
-                                                                    >()
-                                                                    .toSet()
-                                                                    .toList();
-                                                                showOtcommerceImageGallery(
-                                                                  context,
-                                                                  imageUrls:
-                                                                      images,
-                                                                  initialIndex: images.indexOf(
-                                                                    _optionImage(
-                                                                      product,
-                                                                      values[index],
-                                                                    )!,
-                                                                  ),
-                                                                  imageBuilder:
-                                                                      (
-                                                                        context,
-                                                                        url,
-                                                                      ) => _image(
-                                                                        context,
-                                                                        url,
-                                                                      ),
-                                                                );
-                                                              },
-                                                            ),
-                                                          ),
-                                                        ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              if (photos)
-                                                const SizedBox(height: 6),
-                                              Text(
-                                                values[index].value.isEmpty
-                                                    ? tr(
-                                                        context,
-                                                        ru: 'Вариант ${index + 1}',
-                                                        zh: '款式 ${index + 1}',
-                                                      )
-                                                    : values[index].value,
-                                                maxLines: 2,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          );
-                        },
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final (index, option) in group.values.indexed)
+                            _optionTile(
+                              context,
+                              product,
+                              option,
+                              group.values,
+                              index,
+                              compact: compactOptions,
+                            ),
+                        ],
                       ),
                     ],
                     const SizedBox(height: 20),
@@ -660,7 +465,15 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                             style: const TextStyle(fontWeight: FontWeight.w800),
                           ),
                         ),
-                        IconButton(
+                        IconButton.outlined(
+                          style: IconButton.styleFrom(
+                            foregroundColor: design.ink,
+                            backgroundColor: design.surface,
+                            side: BorderSide(color: design.border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
                           tooltip: tr(
                             context,
                             ru: 'Уменьшить количество',
@@ -674,7 +487,7 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                                   ),
                                 )
                               : null,
-                          icon: const Icon(Icons.remove_circle_outline),
+                          icon: const Icon(Icons.remove_rounded),
                         ),
                         TextButton(
                           key: const ValueKey('variant-quantity-edit'),
@@ -689,12 +502,21 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                             if (!mounted || value == null) return;
                             setState(() => _quantity = value);
                           },
+                          style: design.outline(height: 44),
                           child: Text(
                             '$_quantity',
                             style: const TextStyle(fontWeight: FontWeight.w800),
                           ),
                         ),
-                        IconButton(
+                        IconButton.outlined(
+                          style: IconButton.styleFrom(
+                            foregroundColor: design.ink,
+                            backgroundColor: design.surface,
+                            side: BorderSide(color: design.border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
                           tooltip: tr(
                             context,
                             ru: 'Увеличить количество',
@@ -705,10 +527,23 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                                   (stock ?? 1000000).clamp(0, 1000000)
                               ? null
                               : () => setState(() => _quantity += step),
-                          icon: const Icon(Icons.add_circle_outline),
+                          icon: const Icon(Icons.add_rounded),
                         ),
                       ],
                     ),
+                    if (minimum > 1)
+                      Text(
+                        tr(
+                          context,
+                          ru: 'Минимум $minimum шт.',
+                          zh: '起订量 $minimum 件',
+                        ),
+                        style: design.text(
+                          13,
+                          FontWeight.w600,
+                          color: design.secondary,
+                        ),
+                      ),
                     if (stock != null)
                       Text(
                         tr(
@@ -747,12 +582,16 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
               ),
             FilledButton(
               key: const ValueKey('variant-confirm'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                backgroundColor: context.brandPrimary,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+              style: design.filled().copyWith(
+                backgroundColor: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.disabled)
+                      ? design.muted
+                      : design.accent,
+                ),
+                foregroundColor: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.disabled)
+                      ? design.secondary
+                      : design.onAccent,
                 ),
               ),
               onPressed: valid
@@ -764,17 +603,113 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                       ),
                     )
                   : null,
-              child: widget.purchaseIntent
-                  ? Semantics(
-                      label: tr(context, ru: 'В корзину', zh: '加入购物车'),
-                      child: Tooltip(
-                        message: tr(context, ru: 'В корзину', zh: '加入购物车'),
-                        child: const Icon(Icons.shopping_cart_outlined),
-                      ),
-                    )
-                  : Text(tr(context, ru: 'Готово', zh: '完成')),
+              child: Text(
+                widget.purchaseIntent
+                    ? tr(context, ru: 'В корзину', zh: '加入购物车')
+                    : tr(context, ru: 'Готово', zh: '完成'),
+              ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _optionTile(
+    BuildContext context,
+    OtcommerceProduct product,
+    OtcommerceOption option,
+    Iterable<OtcommerceOption> group,
+    int index, {
+    required bool compact,
+  }) {
+    final design = CargoDesign(context);
+    final selected = _selection[option.propertyId] == option.valueId;
+    final photo = _optionImage(product, option);
+    final label = option.value.isEmpty
+        ? tr(context, ru: 'Вариант ${index + 1}', zh: '款式 ${index + 1}')
+        : option.value;
+    final title = Text(
+      label,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: design.text(13, FontWeight.w700),
+    );
+    return Material(
+      color: selected ? design.muted : design.surface,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: selected ? design.accent : design.border),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Semantics(
+        selected: selected,
+        button: true,
+        child: InkWell(
+          key: ValueKey(
+            'variant-choice-${option.propertyId}-${option.valueId}',
+          ),
+          onTap: () => _choose(option),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: 44,
+              minWidth: compact ? 44 : double.infinity,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 9),
+              child: compact && photo == null
+                  ? Center(widthFactor: 1, child: title)
+                  : Row(
+                      children: [
+                        if (photo != null) ...[
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(5),
+                            child: SizedBox.square(
+                              dimension: 30,
+                              child: _image(context, photo),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Expanded(child: title),
+                        if (photo != null)
+                          IconButton(
+                            key: ValueKey(
+                              'variant-zoom-${option.propertyId}-${option.valueId}',
+                            ),
+                            tooltip: tr(
+                              context,
+                              ru: 'Увеличить фото ${option.value}',
+                              zh: '放大${option.value}图片',
+                            ),
+                            icon: const Icon(
+                              Icons.chevron_right_rounded,
+                              size: 19,
+                            ),
+                            onPressed: () {
+                              final images = group
+                                  .map((value) => _optionImage(product, value))
+                                  .whereType<String>()
+                                  .toSet()
+                                  .toList();
+                              showOtcommerceImageGallery(
+                                context,
+                                imageUrls: images,
+                                initialIndex: images.indexOf(photo),
+                                imageBuilder: _image,
+                              );
+                            },
+                          )
+                        else if (selected)
+                          Icon(
+                            Icons.check_circle_rounded,
+                            size: 18,
+                            color: design.ink,
+                          ),
+                      ],
+                    ),
+            ),
+          ),
         ),
       ),
     );

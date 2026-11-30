@@ -126,6 +126,16 @@ class _ClientTrackCargoTicket extends StatelessWidget {
     final label = card.productName.trim();
     final subtabs = card.indicators.take(3).toList();
     final status = card.onOpenStatus;
+    final atWarehouse = card.statusCode == 'in_warehouse';
+    final statusInk = atWarehouse ? _successInk(design) : card.statusColor;
+    final statusFill = switch (card.statusCode) {
+      'in_warehouse' => _successFill(design),
+      'arrived_terminal' ||
+      'ready_for_pickup' ||
+      'delivered' when assembly => _successFill(design),
+      _ when assembly => statusInk.withValues(alpha: 0.13),
+      _ => Colors.transparent,
+    };
     Widget title = _trainingTarget(
       card.trainingOpenId,
       Column(
@@ -202,16 +212,27 @@ class _ClientTrackCargoTicket extends StatelessWidget {
             assembly ? 0 : 4,
             5,
           ),
-          child: Text(
-            card.status,
-            textAlign: assembly ? TextAlign.right : TextAlign.left,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: design.text(
-              13,
-              FontWeight.w700,
-              color: card.statusColor,
-              lineHeight: 17,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: statusFill,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Padding(
+              padding: assembly || atWarehouse
+                  ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
+                  : EdgeInsets.zero,
+              child: Text(
+                card.status,
+                textAlign: assembly ? TextAlign.right : TextAlign.left,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: design.text(
+                  13,
+                  FontWeight.w700,
+                  color: statusInk,
+                  lineHeight: 17,
+                ),
+              ),
             ),
           ),
         ),
@@ -379,16 +400,18 @@ class _ClientTrackCargoTicket extends StatelessWidget {
   ) {
     final photoReady = tab.photoState == ClientTrackPhotoState.ready;
     final photoRequested = tab.photoState == ClientTrackPhotoState.requested;
-    final label = photoReady
-        ? tr(context, ru: 'Фото готово', zh: '照片已就绪')
-        : _tabLabel(context, tab, assembly);
+    final label = _tabLabel(context, tab, assembly);
+    final product = !assembly && tab.tabIndex == 0;
+    final complete = card.productComplete ?? card.productName.trim().isNotEmpty;
+    final ready = (product && complete) || photoReady;
+    final onTap = tab.onTap ?? () => card.onOpenDetails(tab.tabIndex);
     return _trainingTarget(
       tab.trainingTargetId,
       Tooltip(
         message: tab.label,
         child: InkWell(
           key: ValueKey('client-track-indicator-${tab.tabIndex}'),
-          onTap: () => card.onOpenDetails(tab.tabIndex),
+          onTap: onTap,
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: assembly ? 58 : 44),
             child: assembly
@@ -434,17 +457,18 @@ class _ClientTrackCargoTicket extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       spacing: 4,
                       children: [
-                        if (!photoReady)
-                          CargoIcon(
-                            switch (tab.tabIndex) {
-                              0 => 'trackProduct',
-                              2 => 'trackPhoto',
-                              _ => 'trackQuestion',
-                            },
-                            width: 16,
-                            height: 16,
-                            color: design.ink,
-                          ),
+                        if (ready) _stateDot(_successInk(design)),
+                        CargoIcon(
+                          switch (tab.tabIndex) {
+                            0 when complete => 'trackProductCheck',
+                            0 => 'trackProductAdd',
+                            2 => 'trackPhoto',
+                            _ => 'trackQuestion',
+                          },
+                          width: product ? 18 : 16,
+                          height: 16,
+                          color: design.ink,
+                        ),
                         Flexible(
                           child: Text(
                             label,
@@ -454,29 +478,32 @@ class _ClientTrackCargoTicket extends StatelessWidget {
                               13,
                               FontWeight.w700,
                               lineHeight: 17,
-                              color: photoReady
-                                  ? design.statusInk('delivered')
-                                  : design.ink,
+                              color: design.ink,
                             ),
                           ),
                         ),
                         if (photoRequested)
-                          SizedBox.square(
-                            dimension: 6,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: design.statusInk('return_requested'),
-                              ),
-                            ),
-                          ),
+                          _stateDot(design.statusInk('return_requested')),
                       ],
                     ),
                   ),
           ),
         ),
       ),
-      onActivate: () => card.onOpenDetails(tab.tabIndex),
+      onActivate: onTap,
     );
   }
+
+  Color _successFill(CargoDesign design) =>
+      design.dark ? const Color(0xFF20382C) : const Color(0xFFD9F6E5);
+
+  Color _successInk(CargoDesign design) =>
+      design.dark ? design.statusInk('delivered') : const Color(0xFF08733F);
+
+  Widget _stateDot(Color color) => SizedBox.square(
+    dimension: 8,
+    child: DecoratedBox(
+      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+    ),
+  );
 }

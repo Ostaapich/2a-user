@@ -12,6 +12,9 @@ import 'app_keyboard_dismiss.dart';
 const _mobileSheetBorderRadius = BorderRadius.vertical(
   top: Radius.circular(30),
 );
+const _sideSheetBorderRadius = BorderRadius.horizontal(
+  left: Radius.circular(30),
+);
 
 /// Project-wide modal bottom sheet with a dimmed + softly blurred backdrop.
 ///
@@ -28,6 +31,7 @@ Future<T?> showBlurredModalBottomSheet<T>({
   Color? barrierColor,
   double backdropBlurSigma = 4,
   BorderRadiusGeometry mobileBorderRadius = _mobileSheetBorderRadius,
+  BorderRadiusGeometry sideBorderRadius = _sideSheetBorderRadius,
   double? mobileTopClearance,
   bool isScrollControlled = false,
   bool useRootNavigator = false,
@@ -69,6 +73,7 @@ Future<T?> showBlurredModalBottomSheet<T>({
       modalBarrierColor: barrierColor ?? Colors.black.withValues(alpha: 0.24),
       backdropBlurSigma: backdropBlurSigma,
       mobileBorderRadius: mobileBorderRadius,
+      sideBorderRadius: sideBorderRadius,
       mobileTopClearance: mobileTopClearance,
       isScrollControlled: isScrollControlled,
       useSafeArea: useSafeArea,
@@ -92,6 +97,7 @@ class _BlurredModalBottomSheetRoute<T> extends PopupRoute<T> {
   final Color modalBarrierColor;
   final double backdropBlurSigma;
   final BorderRadiusGeometry mobileBorderRadius;
+  final BorderRadiusGeometry sideBorderRadius;
   final double? mobileTopClearance;
   final bool isScrollControlled;
   final bool useSafeArea;
@@ -108,6 +114,7 @@ class _BlurredModalBottomSheetRoute<T> extends PopupRoute<T> {
     required this.modalBarrierColor,
     required this.backdropBlurSigma,
     required this.mobileBorderRadius,
+    required this.sideBorderRadius,
     required this.mobileTopClearance,
     required this.isScrollControlled,
     required this.useSafeArea,
@@ -164,6 +171,7 @@ class _BlurredModalBottomSheetRoute<T> extends PopupRoute<T> {
         backgroundColor: backgroundColor,
         backdropBlurSigma: backdropBlurSigma,
         mobileBorderRadius: mobileBorderRadius,
+        sideBorderRadius: sideBorderRadius,
         mobileTopClearance: mobileTopClearance,
         isScrollControlled: isScrollControlled,
         useSafeArea: useSafeArea,
@@ -182,6 +190,7 @@ class _BlurredModalBottomSheetPage<T> extends StatefulWidget {
   final Color? backgroundColor;
   final double backdropBlurSigma;
   final BorderRadiusGeometry mobileBorderRadius;
+  final BorderRadiusGeometry sideBorderRadius;
   final double? mobileTopClearance;
   final bool isScrollControlled;
   final bool useSafeArea;
@@ -196,6 +205,7 @@ class _BlurredModalBottomSheetPage<T> extends StatefulWidget {
     required this.backgroundColor,
     required this.backdropBlurSigma,
     required this.mobileBorderRadius,
+    required this.sideBorderRadius,
     required this.mobileTopClearance,
     required this.isScrollControlled,
     required this.useSafeArea,
@@ -679,7 +689,7 @@ class _BlurredModalBottomSheetPageState<T>
 
     if (useSideSheet) {
       sheet = ClipRRect(
-        borderRadius: const BorderRadius.horizontal(left: Radius.circular(30)),
+        borderRadius: widget.sideBorderRadius,
         child: ColoredBox(color: surfaceColor, child: sheet),
       );
     } else {

@@ -183,11 +183,13 @@ class CargoPerforation extends StatelessWidget {
     required this.height,
     this.lineInset = 14,
     this.strokeWidth = 0,
-  });
+    this.dashLength = 5,
+  }) : assert(dashLength > 0);
   final Color background;
   final double height;
   final double lineInset;
   final double strokeWidth;
+  final double dashLength;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -199,6 +201,7 @@ class CargoPerforation extends StatelessWidget {
         background,
         lineInset,
         strokeWidth,
+        dashLength,
       ),
     ),
   );
@@ -210,11 +213,13 @@ class _PerforationPainter extends CustomPainter {
     this.background,
     this.lineInset,
     this.strokeWidth,
+    this.dashLength,
   );
   final Color border;
   final Color background;
   final double lineInset;
   final double strokeWidth;
+  final double dashLength;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -223,10 +228,10 @@ class _PerforationPainter extends CustomPainter {
       ..color = border
       ..strokeWidth = strokeWidth;
     final end = size.width - lineInset;
-    for (var x = lineInset; x < end; x += 9) {
+    for (var x = lineInset; x < end; x += dashLength + 4) {
       canvas.drawLine(
         Offset(x, middle),
-        Offset((x + 5).clamp(x, end), middle),
+        Offset((x + dashLength).clamp(x, end), middle),
         paint,
       );
     }
@@ -240,5 +245,6 @@ class _PerforationPainter extends CustomPainter {
       previous.border != border ||
       previous.background != background ||
       previous.lineInset != lineInset ||
-      previous.strokeWidth != strokeWidth;
+      previous.strokeWidth != strokeWidth ||
+      previous.dashLength != dashLength;
 }

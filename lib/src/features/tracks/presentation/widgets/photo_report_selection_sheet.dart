@@ -2,9 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../../../../core/utils/locale_text.dart';
-import '../../../../core/ui/app_colors.dart';
+import '../../../../core/ui/cargo_design.dart';
 import '../../../../core/ui/app_input_decoration.dart';
 import 'track_sheet_surface.dart';
+import '../../../help/presentation/help_ui.dart';
 import '../../domain/photo_report_options.dart';
 import '../../../loyalty/domain/client_loyalty.dart';
 
@@ -115,7 +116,9 @@ class _PhotoReportSelectionSheetState extends State<PhotoReportSelectionSheet> {
   @override
   Widget build(BuildContext context) {
     final options = _options;
+    final design = CargoDesign(context);
     return TrackSheetSurface(
+      cargo: true,
       icon: Icons.photo_camera_rounded,
       title: tr(context, ru: 'Фотоотчёт', zh: '拍照报告'),
       subtitle: tr(
@@ -164,20 +167,25 @@ class _PhotoReportSelectionSheetState extends State<PhotoReportSelectionSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_failed) ...[
-            Text(
-              tr(
+          if (_failed)
+            HelpStateCard(
+              title: tr(
                 context,
                 ru: 'Не удалось загрузить виды фотоотчётов',
                 zh: '无法加载拍照报告类型',
               ),
-            ),
-            TextButton(
-              onPressed: _load,
-              child: Text(tr(context, ru: 'Повторить', zh: '重试')),
-            ),
-          ] else if (options == null)
-            const Center(child: CircularProgressIndicator())
+              onRetry: _load,
+            )
+          else if (options == null)
+            HelpStateCard(
+              title: tr(
+                context,
+                ru: 'Загружаем стоимость фотоотчётов…',
+                zh: '正在加载拍照报告费用…',
+              ),
+              icon: 'procurementPhoto',
+              loading: true,
+            )
           else ...[
             for (final type in ['standard', 'custom'])
               if (options.option(type).enabled || type == widget.initialType)
@@ -251,31 +259,26 @@ class _PhotoReportSelectionSheetState extends State<PhotoReportSelectionSheet> {
                   ),
             ],
             if (_type == null)
-              Text(
-                tr(
+              HelpStateCard(
+                title: tr(
                   context,
                   ru: 'Фотоотчёты сейчас недоступны',
                   zh: '目前无法申请拍照报告',
                 ),
+                icon: 'procurementPhoto',
               ),
             if (_type == 'standard') ...[
               const SizedBox(height: 4),
               Container(
                 padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: context.appInset(const Color(0xFFF8FAFC)),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: Colors.black.withValues(alpha: 0.035),
-                  ),
-                ),
+                decoration: design.box(color: design.inset, radius: 15),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       tr(context, ru: 'Регламент склада', zh: '仓库标准检查内容'),
                       style: TextStyle(
-                        color: context.appInk,
+                        color: design.ink,
                         fontFamily: 'Gilroy',
                         fontSize: 14.5,
                         fontWeight: FontWeight.w900,
@@ -300,14 +303,14 @@ class _PhotoReportSelectionSheetState extends State<PhotoReportSelectionSheet> {
                             Icon(
                               Icons.check_rounded,
                               size: 17,
-                              color: context.brandInk,
+                              color: design.accentInk,
                             ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 label,
                                 style: TextStyle(
-                                  color: context.appInk,
+                                  color: design.ink,
                                   fontFamily: 'Gilroy',
                                   fontSize: 13.5,
                                   height: 1.25,
@@ -326,7 +329,7 @@ class _PhotoReportSelectionSheetState extends State<PhotoReportSelectionSheet> {
                         zh: '不包含个人要求。',
                       ),
                       style: TextStyle(
-                        color: context.appSecondaryInk,
+                        color: design.secondary,
                         fontFamily: 'Gilroy',
                         fontSize: 12.5,
                         height: 1.25,
@@ -347,6 +350,9 @@ class _PhotoReportSelectionSheetState extends State<PhotoReportSelectionSheet> {
                 decoration:
                     appInputDecoration(
                       context,
+                      fillColor: design.inset,
+                      borderColor: design.border,
+                      radius: 11,
                       labelText: tr(
                         context,
                         ru: 'Что необходимо проверить?',
@@ -369,24 +375,34 @@ class _PhotoReportSelectionSheetState extends State<PhotoReportSelectionSheet> {
               ),
             ],
             if (_type != null && _price > 0)
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                value: _accepted,
-                onChanged: (value) =>
-                    setState(() => _accepted = value ?? false),
-                title: Text(
-                  tr(
-                    context,
-                    ru: 'Выполненный отчёт стоит \$${_price.toStringAsFixed(2)} и оплачивается также при возврате товара. Стоимость включат в ближайший счёт на доставку.',
-                    zh: '报告完成后收费 \$${_price.toStringAsFixed(2)}，退货也需支付。费用将计入下一张运输账单。',
-                  ),
-                  style: TextStyle(
-                    color: context.appSecondaryInk,
-                    fontFamily: 'Gilroy',
-                    fontSize: 13,
-                    height: 1.25,
-                    fontWeight: FontWeight.w600,
+              Material(
+                color: design.inset,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(15),
+                  side: BorderSide(color: design.border),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: CheckboxListTile(
+                  activeColor: design.accent,
+                  checkColor: design.onAccent,
+                  contentPadding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: _accepted,
+                  onChanged: (value) =>
+                      setState(() => _accepted = value ?? false),
+                  title: Text(
+                    tr(
+                      context,
+                      ru: 'Выполненный отчёт стоит \$${_price.toStringAsFixed(2)} и оплачивается также при возврате товара. Стоимость включат в ближайший счёт на доставку.',
+                      zh: '报告完成后收费 \$${_price.toStringAsFixed(2)}，退货也需支付。费用将计入下一张运输账单。',
+                    ),
+                    style: TextStyle(
+                      color: design.secondary,
+                      fontFamily: 'Gilroy',
+                      fontSize: 13,
+                      height: 1.25,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),

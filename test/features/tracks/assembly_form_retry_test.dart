@@ -221,6 +221,35 @@ void main() {
         await tapTarget('tracks.view.groups');
         await tapTarget('assembly.create');
         expect(find.text('Выбор треков'), findsOneWidget);
+        tester.view.physicalSize = const Size(320, 844);
+        await tester.pumpAndSettle();
+        Finder trackTile(String trackCode) => find.ancestor(
+          of: find.descendant(of: form, matching: find.text(trackCode)),
+          matching: find.byType(CheckboxListTile),
+        );
+        final namedTrack = trackTile(assemblyTrainingTrackCodes.first);
+        final name = find.descendant(
+          of: namedTrack,
+          matching: find.text('TRAINING — T-shirts'),
+        );
+        expect(name, findsOneWidget);
+        expect(
+          tester
+              .widget<CheckboxListTile>(
+                trackTile(assemblyTrainingTrackCodes[1]),
+              )
+              .subtitle,
+          isNull,
+        );
+        await tester.tap(name);
+        await tester.pumpAndSettle();
+        expect(tester.widget<CheckboxListTile>(namedTrack).value, isFalse);
+        await tester.tap(name);
+        await tester.pumpAndSettle();
+        expect(tester.widget<CheckboxListTile>(namedTrack).value, isTrue);
+        expect(tester.takeException(), isNull);
+        tester.view.physicalSize = const Size(390, 844);
+        await tester.pumpAndSettle();
         final route = ModalRoute.of(tester.element(form));
         await tester.tap(find.text('Далее'));
         await tester.pumpAndSettle();

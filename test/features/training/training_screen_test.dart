@@ -62,7 +62,7 @@ void main() {
   testWidgets(
     'Pixso first run, studied topics and warehouse instructions at 440 dp',
     (tester) async {
-      await loadPixsoFonts();
+      await tester.runAsync(loadPixsoFonts);
       tester.view.physicalSize = const Size(440, 1149);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);

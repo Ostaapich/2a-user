@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/otcommerce_catalog.dart';
 import '../data/otcommerce_store_api.dart';
@@ -196,6 +197,7 @@ class _ImageSearchState extends ConsumerState<OtcommerceImageSearchSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     ref.listen(otcommerceIdentityProvider, (previous, next) {
       if (previous != next && _active) {
         if (kDebugMode) debugPrint('[StorePhoto] identity-close');
@@ -212,14 +214,15 @@ class _ImageSearchState extends ConsumerState<OtcommerceImageSearchSheet> {
         }
       },
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const CargoSheetHandle(),
             Text(
               tr(context, ru: 'Поиск по фото', zh: '以图搜图'),
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+              style: design.text(24, FontWeight.w800),
             ),
             const SizedBox(height: 8),
             Text(
@@ -261,40 +264,50 @@ class _ImageSearchState extends ConsumerState<OtcommerceImageSearchSheet> {
                 ),
               )
             else ...[
-              ListTile(
-                tileColor: context.appBackground(const Color(0xFFF5F5F7)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+              Material(
+                type: MaterialType.transparency,
+                child: ListTile(
+                  tileColor: design.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: design.border),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  leading: Icon(
+                    Icons.camera_alt_outlined,
+                    color: context.brandInk,
+                  ),
+                  title: Text(tr(context, ru: 'Сделать фото', zh: '拍照')),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _choose(ImageSource.camera),
                 ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 4,
-                ),
-                leading: Icon(
-                  Icons.camera_alt_outlined,
-                  color: context.brandInk,
-                ),
-                title: Text(tr(context, ru: 'Сделать фото', zh: '拍照')),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => _choose(ImageSource.camera),
               ),
               const SizedBox(height: 8),
-              ListTile(
-                tileColor: context.appBackground(const Color(0xFFF5F5F7)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+              Material(
+                type: MaterialType.transparency,
+                child: ListTile(
+                  tileColor: design.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: design.border),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  leading: Icon(
+                    Icons.photo_library_outlined,
+                    color: context.brandInk,
+                  ),
+                  title: Text(
+                    tr(context, ru: 'Выбрать из галереи', zh: '从相册选择'),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _choose(ImageSource.gallery),
                 ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 4,
-                ),
-                leading: Icon(
-                  Icons.photo_library_outlined,
-                  color: context.brandInk,
-                ),
-                title: Text(tr(context, ru: 'Выбрать из галереи', zh: '从相册选择')),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => _choose(ImageSource.gallery),
               ),
             ],
             if (_error != null && !_busy) ...[

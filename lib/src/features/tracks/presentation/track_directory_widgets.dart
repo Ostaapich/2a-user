@@ -442,13 +442,14 @@ class _DirectoryState extends StatelessWidget {
     this.action,
     this.onAction,
     this.error = false,
+    this.loading = false,
   });
 
   final IconData icon;
   final String title;
   final String? message, action;
   final VoidCallback? onAction;
-  final bool error;
+  final bool error, loading;
 
   @override
   Widget build(BuildContext context) {
@@ -475,24 +476,33 @@ class _DirectoryState extends StatelessWidget {
               ),
               child: SizedBox.square(
                 dimension: 40,
-                child: Icon(
-                  icon,
-                  size: 20,
-                  color: error
-                      ? (design.dark
-                            ? const Color(0xFFFF9D99)
-                            : const Color(0xFFB32929))
-                      : design.ink,
-                ),
+                child: loading
+                    ? Center(
+                        child: SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: design.accentInk,
+                          ),
+                        ),
+                      )
+                    : Icon(
+                        icon,
+                        size: 20,
+                        color: error ? design.dangerInk : design.ink,
+                      ),
               ),
             ),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: design.text(17, FontWeight.w800, lineHeight: 22),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      title,
+                      style: design.text(17, FontWeight.w800, lineHeight: 22),
+                    ),
                   ),
                   if (message case final text?) ...[
                     const SizedBox(height: 3),

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../home/data/current_cny_rate_provider.dart';
 import '../data/otcommerce_pricing_api.dart';
@@ -74,7 +74,7 @@ class OtcommerceCommissionBreakdown extends StatelessWidget {
     if (pricing == null || !OtcommercePricingScope.policyKnown(context)) {
       return Text(
         tr(context, ru: 'Комиссия уточняется', zh: '服务费待确认'),
-        style: TextStyle(color: context.appSecondaryInk, fontSize: 11),
+        style: TextStyle(color: CargoDesign(context).secondary, fontSize: 11),
       );
     }
     final result = pricing.quote(priceCny, quantity: quantity);
@@ -98,7 +98,7 @@ class OtcommerceCommissionBreakdown extends StatelessWidget {
             );
       return Text(
         message,
-        style: TextStyle(color: context.appSecondaryInk, fontSize: 11),
+        style: TextStyle(color: CargoDesign(context).secondary, fontSize: 11),
       );
     }
     final percent = (result.percent / 100).toStringAsFixed(
@@ -116,7 +116,7 @@ class OtcommerceCommissionBreakdown extends StatelessWidget {
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 10, color: context.appSecondaryInk),
+        style: TextStyle(fontSize: 10, color: CargoDesign(context).secondary),
       );
     }
     return Column(
@@ -124,7 +124,7 @@ class OtcommerceCommissionBreakdown extends StatelessWidget {
       children: [
         Text(
           label,
-          style: TextStyle(fontSize: 13, color: context.appSecondaryInk),
+          style: TextStyle(fontSize: 13, color: CargoDesign(context).secondary),
         ),
         const SizedBox(height: 6),
         Text(

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/utils/error_utils.dart';
 import '../../auth/data/auth_provider.dart';
 import '../../news/data/news_provider.dart';
 import '../domain/client_terms_snapshot.dart';
@@ -11,14 +12,20 @@ class TermsAccountChanged implements Exception {}
 
 class ClientTermsService {
   ClientTermsService(this.api);
+
+  static const _acceptanceVersion = 2;
   final ApiClient api;
+
   Future<ClientTermsSnapshot> fetch({
     required int clientId,
     required int agentId,
   }) async {
-    final response = await api.get('/client/terms');
+    final response = await api.get(
+      '/client/terms',
+      queryParameters: {'acceptanceVersion': _acceptanceVersion},
+    );
     final snapshot = ClientTermsSnapshot.fromJson(
-      Map<String, dynamic>.from(response.data as Map),
+      _versionedData(response.data),
     );
     if (snapshot.clientId != clientId || snapshot.agentId != agentId) {
       throw TermsAccountChanged();
@@ -39,9 +46,10 @@ class ClientTermsService {
           'revision': snapshot.revision,
           'expectedClientId': snapshot.clientId,
           'expectedAgentId': snapshot.agentId,
+          'acceptanceVersion': _acceptanceVersion,
         },
       );
-      final data = Map<String, dynamic>.from(response.data as Map);
+      final data = _versionedData(response.data);
       if (data['accepted'] != true ||
           data['revision'] != snapshot.revision ||
           data['clientId'] != snapshot.clientId ||
@@ -56,7 +64,39 @@ class ClientTermsService {
         throw TermsVersionChanged();
       }
       if (code == 'ACCOUNT_CHANGED') throw TermsAccountChanged();
+      if ((ErrorUtils.isNetworkError(error) ||
+              (error.response?.statusCode ?? 0) >= 500) &&
+          await _hasSavedAcceptance(snapshot)) {
+        return;
+      }
       rethrow;
+    } on FormatException {
+      if (await _hasSavedAcceptance(snapshot)) return;
+      rethrow;
+    }
+  }
+
+  Map<String, dynamic> _versionedData(dynamic data) {
+    if (data is! Map || data['acceptanceVersion'] != _acceptanceVersion) {
+      throw const FormatException('Unexpected terms acceptance version');
+    }
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<bool> _hasSavedAcceptance(ClientTermsSnapshot snapshot) async {
+    try {
+      final current = await fetch(
+        clientId: snapshot.clientId,
+        agentId: snapshot.agentId,
+      );
+      if (current.revision != snapshot.revision) throw TermsVersionChanged();
+      return current.accepted && current.acceptedAt != null;
+    } on TermsAccountChanged {
+      rethrow;
+    } on TermsVersionChanged {
+      rethrow;
+    } catch (_) {
+      return false;
     }
   }
 }

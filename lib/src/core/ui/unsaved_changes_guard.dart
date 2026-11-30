@@ -15,6 +15,7 @@ Future<bool> confirmDiscardChanges(BuildContext context) =>
       action: tr(context, ru: 'Не сохранять', zh: '放弃更改'),
       cancelLabel: tr(context, ru: 'Продолжить редактирование', zh: '继续编辑'),
       icon: 'profileEdit',
+      stackActions: true,
     );
 
 /// Guards back/maybePop. Explicit cancel/X handlers must use maybePop or call

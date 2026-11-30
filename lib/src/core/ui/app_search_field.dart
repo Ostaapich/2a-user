@@ -18,6 +18,7 @@ class AppSearchField extends StatelessWidget {
     this.textInputAction = TextInputAction.done,
     this.autofocus = false,
     this.focusNode,
+    this.keepFocusOnScroll = false,
     this.hasError = false,
     this.trailingAction,
     this.cargo = false,
@@ -39,6 +40,7 @@ class AppSearchField extends StatelessWidget {
 
   /// Borrowed from the caller; its lifecycle remains caller-owned.
   final FocusNode? focusNode;
+  final bool keepFocusOnScroll;
   final bool hasError;
 
   /// Optional feature action inside the field, after the ordinary clear action.
@@ -107,8 +109,13 @@ class AppSearchField extends StatelessWidget {
             AppKeyboardDismissRegion.dismiss(scope: FocusScope.of(context));
             onSubmitted?.call(value);
           },
-          onTapOutside: (_) =>
-              AppKeyboardDismissRegion.dismiss(scope: FocusScope.of(context)),
+          onTapOutside: (_) {
+            // The enclosing page handles taps after gesture recognition.
+            // A pointer down outside the text field can begin a scroll.
+            if (!keepFocusOnScroll) {
+              AppKeyboardDismissRegion.dismiss(scope: FocusScope.of(context));
+            }
+          },
           style: TextStyle(
             fontFamily: 'Gilroy',
             fontSize: 14.5,

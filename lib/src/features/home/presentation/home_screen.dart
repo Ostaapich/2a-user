@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
-import '../../../core/branding/company_branding_provider.dart';
 import '../../../core/cache/stale_data_cache.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
@@ -32,7 +31,7 @@ import '../../photos/data/photos_provider.dart';
 import '../../photos/domain/photo_item.dart';
 import '../../photos/presentation/photo_viewer_screen.dart';
 import '../../profile/data/profile_provider.dart';
-import '../../referral/data/referral_provider.dart';
+import '../../notifications/presentation/notifications_bell_button.dart';
 import '../../self_buyout/data/self_buyout_service.dart';
 import '../../tracks/data/tracks_provider.dart';
 import '../../training/presentation/training_target.dart';
@@ -43,8 +42,6 @@ import '../../tracks/presentation/widgets/track_sheet_surface.dart';
 import '../data/current_cny_rate_provider.dart';
 import '../data/home_counts_provider.dart';
 import 'cargo_home_widgets.dart';
-import 'home_agent_contacts_card.dart';
-import 'home_payment_attention.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -127,7 +124,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           setState(() => _termsRetryAvailable = true);
           return;
         }
-        if (snapshot.accepted) {
+        if (snapshot.accepted && snapshot.acceptedAt != null) {
           setState(() => _termsRetryAvailable = false);
           return;
         }
@@ -189,10 +186,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             Expanded(child: child),
           ],
         );
-
-  void _openNoCodeSearch() {
-    context.push('/search-nocode');
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -291,12 +284,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ? ref.watch(entry.value)
             : countsLoading,
     };
-    final invoicesCount = shouldLoadDashboardData
-        ? ref.watch(invoicesCountProvider(clientCode))
-        : countsLoading;
-    final referral = shouldLoadDashboardData
-        ? ref.watch(referralProvider)
-        : const AsyncValue<ReferralData>.loading();
     final rate = shouldLoadDashboardData
         ? ref.watch(currentCnyRateProvider)
         : const AsyncValue<CurrentCnyRate?>.loading();
@@ -328,8 +315,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         () => ref.invalidate(
           photosRecentProvider((clientCode: clientCode, limit: 12)),
         ),
-      if (invoicesCount.hasError)
-        () => ref.invalidate(invoicesCountProvider(clientCode)),
     ];
 
     void openTracks(
@@ -363,8 +348,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         warehouse,
         pending,
         ...assemblyProviders.values,
-        invoicesCountProvider(clientCode),
-        referralProvider,
         currentCnyRateProvider,
         selfBuyoutAvailabilityProvider,
       ];
@@ -382,15 +365,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
 
     final hasWarehouseTracks = (warehouseCount.value ?? 0) > 0;
-    final bonus = referral.value?.referralKgBalance;
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final bonusLabel = bonus == null
-        ? '—'
-        : tr(
-            context,
-            ru: '${NumberFormat.decimalPattern(locale).format(bonus)} кг',
-            zh: '${NumberFormat.decimalPattern(locale).format(bonus)} 公斤',
-          );
     final updates = _buildHomeUpdates(
       clientCode: clientCode,
       tracks: tracksDigestAsync.value ?? const [],
@@ -399,50 +373,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       photos: recentPhotosAsync.value ?? const [],
     );
 
-    final addTrack = CargoHomeAction(
-      title: tr(context, ru: 'Добавить трек-номер', zh: '添加运单号'),
-      subtitle: tr(
-        context,
-        ru: 'Номер отправления из заказа у продавца',
-        zh: '填写卖家订单中的运单号',
-      ),
-      icon: 'add',
-      fill: design.muted,
-      onTap: () => showAddTracksDialog(context, ref),
-    );
-    final noCodeSearch = CargoHomeAction(
-      title: tr(context, ru: 'Товары без кода', zh: '无客户代码的货物'),
-      subtitle: tr(
-        context,
-        ru: 'Поиск по трек-номеру и сверка по фото',
-        zh: '按运单号搜索并核对照片',
-      ),
-      icon: 'nocode',
-      height: 59,
-      plainIcon: true,
-      onTap: _openNoCodeSearch,
-    );
     final rates = CargoHomeRates(
       rate: rate,
       onRetry: () => ref.invalidate(currentCnyRateProvider),
-      onTariffs: () => context.push('/tariffs'),
-      onSelfBuyout:
-          selfBuyout?.available == true ||
-              const {
-                'rate_stale',
-                'no_rate',
-                'rate_invalid',
-              }.contains(selfBuyout?.reason)
+    );
+    final canOpenSelfBuyout =
+        selfBuyout?.available == true ||
+        const {
+          'rate_stale',
+          'no_rate',
+          'rate_invalid',
+        }.contains(selfBuyout?.reason);
+    final services = CargoHomeServices(
+      onSelfBuyout: canOpenSelfBuyout
           ? () => context.push('/self-buyout')
           : null,
+      onTariffs: () => context.push('/tariffs'),
     );
-    final payableCount = invoicesCount.value ?? 0;
-    final payment = payableCount > 0
-        ? HomePaymentAttentionCard(clientCode: clientCode, count: payableCount)
-        : null;
-    final contacts = agent?.hasCompanyContacts == true
-        ? HomeAgentContactsCard(agent: agent!)
-        : null;
+    final identity = CargoHomeIdentity(
+      name: clientName,
+      onProfile: () => context.push('/profile'),
+    );
     final activityError = failedUpdates.isEmpty
         ? null
         : CargoHomeSectionError(
@@ -459,17 +410,141 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           );
     final recentUpdates = updates.isEmpty
         ? null
-        : CargoHomeUpdates(updates: updates);
+        : CargoHomeUpdates(
+            updates: updates,
+            onNotifications: () =>
+                showClientNotifications(context, clientCode: clientCode),
+          );
     final activity = [
       if (activityError != null) activityError,
       if (recentUpdates != null) recentUpdates,
     ];
-    final noParcels =
-        !showTracks &&
-        !showAssemblies &&
-        !tracksHaveError &&
-        !assembliesHaveError;
+
+    final tracks = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        if (tracksHaveError)
+          CargoHomeSectionError(
+            key: const ValueKey('dashboard-load-error'),
+            message: tr(
+              context,
+              ru: 'Не удалось загрузить трек-номера',
+              zh: '无法加载运单号',
+            ),
+            onRetry: () {
+              if (warehouseCount.hasError) ref.invalidate(warehouse);
+              if (pendingCount.hasError) ref.invalidate(pending);
+            },
+          ),
+        TrainingTarget(
+          id: 'home.tracks',
+          child: CargoHomeStages(
+            title: tr(context, ru: 'Трек-номера', zh: '运单号'),
+            stages: [
+              (
+                title: tr(context, ru: 'В ожидании', zh: '待入库'),
+                icon: 'truck',
+                count: pendingCount.value,
+                onTap: () => openTracks('pending'),
+              ),
+              (
+                title: tr(context, ru: 'На складе', zh: '已入库'),
+                icon: 'warehouse',
+                count: warehouseCount.value,
+                onTap: () => openTracks('in_warehouse'),
+              ),
+            ],
+          ),
+        ),
+        CargoHomeTrackActions(
+          onAddTrack: () => showAddTracksDialog(context, ref),
+          onCreateAssembly: hasWarehouseTracks
+              ? () => openTracks('in_warehouse', selectForAssembly: true)
+              : null,
+        ),
+      ],
+    );
+    final assemblies = <Widget>[
+      if (assembliesHaveError)
+        CargoHomeSectionError(
+          message: tr(
+            context,
+            ru: 'Не удалось загрузить сборки',
+            zh: '无法加载集运包裹',
+          ),
+          onRetry: () {
+            for (final entry in assemblyProviders.entries) {
+              if (assemblyCounts[entry.key]!.hasError) {
+                ref.invalidate(entry.value);
+              }
+            }
+          },
+        ),
+      if (showAssemblies &&
+          (!assembliesHaveError ||
+              assemblyCounts.values.any((count) => (count.value ?? 0) > 0)))
+        CargoHomeStages(
+          title: tr(context, ru: 'Сборки', zh: '集运包裹'),
+          assembly: true,
+          stages: [
+            for (final stage in HomeAssemblyStage.values)
+              (
+                title: switch (stage) {
+                  HomeAssemblyStage.warehouse => tr(
+                    context,
+                    ru: 'На складе',
+                    zh: '在仓库',
+                  ),
+                  HomeAssemblyStage.shipped => tr(
+                    context,
+                    ru: 'Отправлены',
+                    zh: '已发货',
+                  ),
+                  HomeAssemblyStage.arrived => tr(
+                    context,
+                    ru: 'Прибыли',
+                    zh: '已到达',
+                  ),
+                },
+                icon: switch (stage) {
+                  HomeAssemblyStage.warehouse => 'homeAssemblyWarehouse',
+                  HomeAssemblyStage.shipped => 'homeAssemblyTruck',
+                  HomeAssemblyStage.arrived => 'homeAssemblyArrived',
+                },
+                count: assemblyCounts[stage]?.value,
+                onTap: () => openTracks(stage.status, groups: true),
+              ),
+          ],
+        ),
+    ];
+    final warehouseLabel = agent?.hasWarehouseContacts == true
+        ? TrainingTarget(
+            id: 'warehouse.address',
+            child: CargoWarehouseLabel(
+              agent: agent!,
+              clientCode: clientCode,
+              highlightCopy:
+                  !showTracks &&
+                  !showAssemblies &&
+                  !tracksHaveError &&
+                  !assembliesHaveError,
+            ),
+          )
+        : null;
+    final catalog = CargoHomeCatalog(onOpen: () => context.push('/shop'));
+    final delivery = [
+      catalog,
+      ...assemblies,
+      if (warehouseLabel != null) warehouseLabel,
+    ];
     final wide = AppLayout.useSideNavigation(context);
+
+    Widget section(List<Widget> children, {double spacing = 13}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: spacing,
+      children: children,
+    );
 
     return ColoredBox(
       color: design.background,
@@ -483,188 +558,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ? 28.0
                 : 22.0;
             final available = constraints.maxWidth - 2 * gutter;
-            final columnCount = !wide || available < 700
-                ? 1
-                : available >= 1120 && recentUpdates != null
-                ? 3
-                : 2;
-            final grid = columnCount > 1;
-            final maxGridWidth =
-                408 * columnCount + columnGap * (columnCount - 1);
+            final grid = wide && available >= 700;
+            final compact = constraints.maxWidth <= 352;
             final sidePadding = grid
-                ? (constraints.maxWidth - math.min(available, maxGridWidth)) / 2
+                ? (constraints.maxWidth - math.min(available, 834)) / 2
                 : constraints.maxWidth > 680
                 ? (constraints.maxWidth - 648) / 2
                 : 16.0;
-            final primary = <Widget>[
-              CargoHomeIdentity(
-                keepBonusOnOneLine: grid,
-                name: clientName,
-                bonus: bonusLabel,
-                onProfile: () => context.push('/profile'),
-                onBonus: () => context.push('/referral'),
-              ),
-              if (tracksHaveError || showTracks) const SizedBox(height: 14),
-              if (tracksHaveError)
-                CargoHomeSectionError(
-                  key: const ValueKey('dashboard-load-error'),
-                  message: tr(
-                    context,
-                    ru: 'Не удалось загрузить трек-номера',
-                    zh: '无法加载运单号',
-                  ),
-                  onRetry: () {
-                    if (warehouseCount.hasError) ref.invalidate(warehouse);
-                    if (pendingCount.hasError) ref.invalidate(pending);
-                  },
-                ),
-              if (showTracks &&
-                  (!tracksHaveError ||
-                      hasWarehouseTracks ||
-                      (pendingCount.value ?? 0) > 0))
-                TrainingTarget(
-                  id: 'home.tracks',
-                  child: CargoHomeStages(
-                    title: tr(context, ru: 'Трек-номера', zh: '运单号'),
-                    stages: [
-                      (
-                        title: tr(context, ru: 'В ожидании', zh: '待入库'),
-                        icon: 'truck',
-                        count: pendingCount.value,
-                        onTap: () => openTracks('pending'),
-                      ),
-                      (
-                        title: tr(context, ru: 'На складе', zh: '已入库'),
-                        icon: 'warehouse',
-                        count: warehouseCount.value,
-                        onTap: () => openTracks('in_warehouse'),
-                      ),
-                    ],
-                  ),
-                ),
-              if (hasWarehouseTracks) ...[
-                const SizedBox(height: 7),
-                FilledButton(
-                  style: design.filled().copyWith(
-                    padding: const WidgetStatePropertyAll(
-                      EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    ),
-                    textStyle: WidgetStatePropertyAll(
-                      design.text(16, FontWeight.w800, lineHeight: 20),
-                    ),
-                  ),
-                  onPressed: () =>
-                      openTracks('in_warehouse', selectForAssembly: true),
-                  child: Row(
-                    children: [
-                      CargoIcon('assemble', color: design.onAccent, width: 16),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          tr(
-                            context,
-                            ru: 'Выбрать посылки для сборки',
-                            zh: '选择要合箱的包裹',
-                          ),
-                        ),
-                      ),
-                      CargoIcon(
-                        'assemblyActionArrow',
-                        width: 14,
-                        color: design.onAccent,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              if (assembliesHaveError || showAssemblies)
-                const SizedBox(height: 12),
-              if (assembliesHaveError)
-                CargoHomeSectionError(
-                  message: tr(
-                    context,
-                    ru: 'Не удалось загрузить сборки',
-                    zh: '无法加载集运包裹',
-                  ),
-                  onRetry: () {
-                    for (final entry in assemblyProviders.entries) {
-                      if (assemblyCounts[entry.key]!.hasError) {
-                        ref.invalidate(entry.value);
-                      }
-                    }
-                  },
-                ),
-              if (showAssemblies &&
-                  (!assembliesHaveError ||
-                      assemblyCounts.values.any(
-                        (count) => (count.value ?? 0) > 0,
-                      )))
-                CargoHomeStages(
-                  title: tr(context, ru: 'Сборки', zh: '集运包裹'),
-                  container: true,
-                  stages: [
-                    for (final stage in HomeAssemblyStage.values)
-                      (
-                        title: switch (stage) {
-                          HomeAssemblyStage.warehouse => tr(
-                            context,
-                            ru: 'На складе',
-                            zh: '在仓库',
-                          ),
-                          HomeAssemblyStage.shipped => tr(
-                            context,
-                            ru: 'Отправлены',
-                            zh: '已发货',
-                          ),
-                          HomeAssemblyStage.arrived => tr(
-                            context,
-                            ru: 'Прибыли',
-                            zh: '已到达',
-                          ),
-                        },
-                        icon: switch (stage) {
-                          HomeAssemblyStage.warehouse => 'warehouse',
-                          HomeAssemblyStage.shipped => 'truck',
-                          HomeAssemblyStage.arrived => 'arrived',
-                        },
-                        count: assemblyCounts[stage]?.value,
-                        onTap: () => openTracks(stage.status, groups: true),
-                      ),
-                  ],
-                ),
-              if (agent?.hasWarehouseContacts == true) ...[
-                SizedBox(
-                  height:
-                      showTracks ||
-                          showAssemblies ||
-                          tracksHaveError ||
-                          assembliesHaveError
-                      ? 12
-                      : 5,
-                ),
-                TrainingTarget(
-                  id: 'warehouse.address',
-                  child: CargoWarehouseLabel(
-                    agent: agent!,
-                    clientCode: clientCode,
-                    highlightCopy:
-                        !showTracks &&
-                        !showAssemblies &&
-                        !tracksHaveError &&
-                        !assembliesHaveError,
-                  ),
-                ),
-              ],
-            ];
-            final secondary = <Widget>[
-              if (payment != null) payment,
-              if (noParcels) addTrack,
-              rates,
-              if (!noParcels) ...[addTrack, noCodeSearch],
-              if (contacts != null) contacts,
-              if (noParcels) noCodeSearch,
-              if (columnCount == 2) ...activity,
-            ];
             return ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -676,55 +576,43 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               children: [
                 if (_termsRetryAvailable) _termsRetryCard(),
+                identity,
+                SizedBox(height: grid ? 14 : 10),
+                rates,
+                SizedBox(
+                  height: grid
+                      ? 16
+                      : compact
+                      ? 11
+                      : 10,
+                ),
                 if (grid)
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: columnGap,
                     children: [
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: primary,
-                        ),
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 13,
-                          children: secondary,
-                        ),
-                      ),
-                      if (columnCount == 3)
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: 13,
-                            children: activity,
+                        child: section([
+                          tracks,
+                          Padding(
+                            padding: const EdgeInsets.only(top: 11),
+                            child: section(delivery, spacing: 14),
                           ),
-                        ),
+                        ], spacing: 14),
+                      ),
+                      Expanded(child: section([services, ...activity])),
                     ],
                   )
                 else ...[
-                  ...primary,
-                  const SizedBox(height: 13),
-                  addTrack,
-                  if (payment != null) ...[const SizedBox(height: 8), payment],
-                  SizedBox(height: payment == null ? 11 : 13),
-                  rates,
-                  if (contacts != null) ...[
-                    const SizedBox(height: 18),
-                    contacts,
-                  ],
-                  const SizedBox(height: 12),
-                  noCodeSearch,
-                  if (activityError != null) ...[
-                    const SizedBox(height: 12),
-                    activityError,
-                  ],
-                  if (recentUpdates != null) ...[
-                    const SizedBox(height: 18),
-                    recentUpdates,
-                  ],
+                  tracks,
+                  SizedBox(height: compact ? 20 : 24),
+                  section([
+                    catalog,
+                    ...assemblies,
+                    services,
+                    if (warehouseLabel != null) warehouseLabel,
+                    ...activity,
+                  ]),
                 ],
               ],
             );
@@ -931,6 +819,7 @@ class _TermsAcceptanceDialogState
   String? _error;
   TermsIdentity get identity => widget.snapshot.identity;
   Future<void> _accept() async {
+    if (_submitting) return;
     if (_versionChanged) {
       Navigator.of(context).pop(true);
       return;
@@ -962,8 +851,8 @@ class _TermsAcceptanceDialogState
         _versionChanged = true;
         _error = tr(
           context,
-          ru: 'Правила обновились. Загрузите и прочитайте актуальную версию.',
-          zh: '规则已更新，请加载并阅读最新版本。',
+          ru: 'Документы обновились. Загрузите и прочитайте актуальную версию.',
+          zh: '文件已更新，请加载并阅读最新版本。',
         );
       });
     } on TermsAccountChanged {
@@ -975,8 +864,8 @@ class _TermsAcceptanceDialogState
       setState(
         () => _error = tr(
           context,
-          ru: 'Не удалось сохранить принятие правил на сервере. Проверьте соединение и повторите.',
-          zh: '无法将规则确认保存到服务器，请检查网络后重试。',
+          ru: 'Не удалось подтвердить принятие на сервере. Проверьте соединение и повторите.',
+          zh: '无法确认服务器是否已保存您的同意，请检查网络后重试。',
         ),
       );
     } finally {
@@ -988,7 +877,6 @@ class _TermsAcceptanceDialogState
 
   @override
   Widget build(BuildContext context) {
-    final companyName = ref.watch(companyNameProvider);
     final design = CargoDesign(context);
     return PopScope(
       canPop: false,
@@ -1029,15 +917,15 @@ class _TermsAcceptanceDialogState
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  tr(context, ru: 'Правила оказания услуг', zh: '服务规则'),
+                  tr(context, ru: 'Правила и оферта', zh: '服务规则与要约'),
                   style: design.text(24, FontWeight.w800, lineHeight: 28),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   tr(
                     context,
-                    ru: 'Перед началом работы ознакомьтесь с правилами $companyName.',
-                    zh: '请先阅读 $companyName 的服务规则。',
+                    ru: 'Перед началом работы ознакомьтесь с офертой и правилами.',
+                    zh: '开始使用前，请阅读服务要约与规则。',
                   ),
                   style: design.text(
                     14.5,
@@ -1093,13 +981,13 @@ class _TermsAcceptanceDialogState
                       ru: _submitting
                           ? 'Сохраняем…'
                           : _versionChanged
-                          ? 'Обновить правила'
-                          : 'Принять правила',
+                          ? 'Обновить документы'
+                          : 'Принять',
                       zh: _submitting
                           ? '正在保存…'
                           : _versionChanged
-                          ? '更新规则'
-                          : '接受规则',
+                          ? '更新文件'
+                          : '接受',
                     ),
                   ),
                 ),
@@ -1107,8 +995,8 @@ class _TermsAcceptanceDialogState
                 Text(
                   tr(
                     context,
-                    ru: 'Нажимая «Принять правила», вы подтверждаете, что ознакомились с правилами оказания услуг и обязуетесь их соблюдать.',
-                    zh: '点击「接受规则」即表示您已阅读并同意遵守服务规则。',
+                    ru: 'Нажимая «Принять», вы подтверждаете, что ознакомились и согласны с правилами оказания услуг и офертой.',
+                    zh: '点击「接受」即表示您已阅读并同意服务规则与要约。',
                   ),
                   style: design.text(
                     12,

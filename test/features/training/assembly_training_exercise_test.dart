@@ -44,13 +44,17 @@ void main() {
       });
       final prefs = await SharedPreferences.getInstance();
       await initializeDateFormatting('ru');
-      await (FontLoader('Gilroy')
-            ..addFont(rootBundle.load('assets/fonts/gilroy/Gilroy-Regular.ttf'))
-            ..addFont(rootBundle.load('assets/fonts/gilroy/Gilroy-Bold.ttf')))
-          .load();
-      await (FontLoader(
-        'MaterialIcons',
-      )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+      await tester.runAsync(() async {
+        await (FontLoader('Gilroy')
+              ..addFont(
+                rootBundle.load('assets/fonts/gilroy/Gilroy-Regular.ttf'),
+              )
+              ..addFont(rootBundle.load('assets/fonts/gilroy/Gilroy-Bold.ttf')))
+            .load();
+        await (FontLoader(
+          'MaterialIcons',
+        )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+      });
       tester.view.physicalSize = Size(width, 1000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);

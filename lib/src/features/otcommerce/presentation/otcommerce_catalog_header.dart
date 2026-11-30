@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
-import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/app_search_field.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/utils/locale_text.dart';
 import '../domain/otcommerce_product.dart';
+import 'otcommerce_store_design.dart';
 
 /// Compact store controls. The surrounding AppScaffold owns the global menu.
 class OtcommerceCatalogHeader extends StatelessWidget {
   const OtcommerceCatalogHeader({
     super.key,
     required this.controller,
+    this.focusNode,
     required this.provider,
     required this.sort,
     required this.imageSearch,
@@ -29,6 +31,7 @@ class OtcommerceCatalogHeader extends StatelessWidget {
     this.showProviderSelector = true,
   });
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final OtcommerceMarketplace? provider;
   final String sort;
   final bool imageSearch, partial, showControls, showSort;
@@ -43,11 +46,12 @@ class OtcommerceCatalogHeader extends StatelessWidget {
   String _sortLabel(BuildContext context, String value) => switch (value) {
     'price' => tr(context, ru: 'Сначала дешевле', zh: '价格从低到高'),
     '-price' => tr(context, ru: 'Сначала дороже', zh: '价格从高到低'),
-    _ => tr(context, ru: 'По умолчанию', zh: '默认排序'),
+    _ => tr(context, ru: 'По популярности', zh: '按热度'),
   };
   @override
   Widget build(BuildContext context) {
     if (!showControls) return const SizedBox.shrink();
+    final design = CargoDesign(context);
     return Container(
       key: const ValueKey('otcommerce-controls'),
       padding: EdgeInsets.zero,
@@ -59,9 +63,22 @@ class OtcommerceCatalogHeader extends StatelessWidget {
               Expanded(
                 child: AppSearchField(
                   controller: controller,
+                  focusNode: focusNode,
+                  keepFocusOnScroll: true,
                   hintText: imageSearch
                       ? tr(context, ru: 'Поиск по фото', zh: '以图搜图')
-                      : tr(context, ru: 'Поиск', zh: '搜索商品'),
+                      : tr(
+                          context,
+                          ru: MediaQuery.sizeOf(context).width < 360
+                              ? 'Поиск'
+                              : 'Поиск товаров',
+                          zh: '搜索商品',
+                        ),
+                  cargo: true,
+                  cargoIcon: 'storeSearch',
+                  radius: 12,
+                  height: 45,
+                  prefixWidth: 36,
                   textInputAction: TextInputAction.search,
                   onChanged: (_) {},
                   onSubmitted: (_) => onSearch(),
@@ -76,53 +93,100 @@ class OtcommerceCatalogHeader extends StatelessWidget {
                     onPressed: imageSearch && onClearPhotoSearch != null
                         ? onClearPhotoSearch
                         : onPhotoSearch,
-                    icon: Icon(
-                      imageSearch && onClearPhotoSearch != null
-                          ? Icons.close_rounded
-                          : Icons.camera_alt_outlined,
-                      color: imageSearch
-                          ? context.brandPrimary
-                          : context.appSecondaryInk,
-                      size: 22,
-                    ),
+                    icon: imageSearch && onClearPhotoSearch != null
+                        ? Icon(
+                            Icons.close_rounded,
+                            color: design.accentInk,
+                            size: 20,
+                          )
+                        : CargoIcon(
+                            'storePhoto',
+                            width: 17,
+                            height: 14,
+                            color: design.ink,
+                          ),
                   ),
                 ),
               ),
               if (showSort) const SizedBox(width: 6),
               if (showSort)
                 _ControlButton(
-                  icon: Icons.sort_rounded,
+                  icon: 'storeSort',
                   active: sort != 'default',
                   tooltip: tr(context, ru: 'Сортировка', zh: '排序'),
                   onTap: () async {
                     final value = await showBlurredModalBottomSheet<String>(
                       context: context,
-                      builder: (sheetContext) => Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              tr(context, ru: 'Сортировка', zh: '排序'),
-                              style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
+                      useRootNavigator: true,
+                      isScrollControlled: true,
+                      backgroundColor: design.surface,
+                      mobileBorderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(29),
+                      ),
+                      builder: (sheetContext) => SafeArea(
+                        top: false,
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const CargoSheetHandle(),
+                              Text(
+                                tr(context, ru: 'Сортировка', zh: '排序'),
+                                style: design.text(24, FontWeight.w800),
                               ),
-                            ),
-                            const SizedBox(height: 12),
-                            for (final value in ['default', 'price', '-price'])
-                              ListTile(
-                                title: Text(_sortLabel(context, value)),
-                                trailing: value == sort
-                                    ? Icon(
-                                        Icons.check_rounded,
-                                        color: context.brandInk,
-                                      )
-                                    : null,
-                                onTap: () => Navigator.pop(sheetContext, value),
+                              const SizedBox(height: 12),
+                              Material(
+                                color: design.inset,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(15),
+                                  side: BorderSide(color: design.border),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: Column(
+                                  children: [
+                                    for (final value in [
+                                      'default',
+                                      'price',
+                                      '-price',
+                                    ]) ...[
+                                      if (value != 'default')
+                                        Divider(
+                                          height: 1,
+                                          indent: 12,
+                                          endIndent: 12,
+                                          color: design.border,
+                                        ),
+                                      ListTile(
+                                        selected: value == sort,
+                                        selectedTileColor: design.muted,
+                                        title: Text(
+                                          _sortLabel(context, value),
+                                          style: design.text(
+                                            15,
+                                            FontWeight.w700,
+                                          ),
+                                        ),
+                                        trailing: Icon(
+                                          value == sort
+                                              ? Icons.check_circle_rounded
+                                              : Icons
+                                                    .radio_button_unchecked_rounded,
+                                          color: value == sort
+                                              ? design.ink
+                                              : design.border,
+                                          size: 19,
+                                        ),
+                                        onTap: () =>
+                                            Navigator.pop(sheetContext, value),
+                                      ),
+                                    ],
+                                  ],
+                                ),
                               ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     );
@@ -132,7 +196,7 @@ class OtcommerceCatalogHeader extends StatelessWidget {
                 ),
               const SizedBox(width: 6),
               _ControlButton(
-                icon: Icons.tune_rounded,
+                icon: 'storeFilter',
                 active: filtersActive,
                 tooltip: tr(context, ru: 'Фильтры', zh: '筛选'),
                 onTap: onFilters,
@@ -141,58 +205,10 @@ class OtcommerceCatalogHeader extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           if (showProviderSelector)
-            Container(
-              height: 44,
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: context.appInset(const Color(0xFFF0F0F3)),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children:
-                    <OtcommerceMarketplace?>[
-                          null,
-                          ...OtcommerceMarketplace.values,
-                        ]
-                        .map(
-                          (entry) => Expanded(
-                            child: Semantics(
-                              selected: entry == provider,
-                              button: true,
-                              child: InkWell(
-                                key: ValueKey(
-                                  'store-provider-${entry?.name ?? 'all'}',
-                                ),
-                                onTap: () => onProviderChanged(entry),
-                                borderRadius: BorderRadius.circular(12),
-                                child: Container(
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: entry == provider
-                                        ? context.brandPrimary.withValues(
-                                            alpha: .10,
-                                          )
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(9),
-                                  ),
-                                  child: Text(
-                                    entry?.label ??
-                                        tr(context, ru: 'Все', zh: '全部'),
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 13,
-                                      color: entry == provider
-                                          ? context.brandPrimary
-                                          : context.appSecondaryInk,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        )
-                        .toList(),
-              ),
+            StoreMarketplaceSelector(
+              selected: provider,
+              onSelect: onProviderChanged,
+              keyPrefix: 'store-provider',
             ),
           if (sort != 'default' || filterSummary != null)
             Padding(
@@ -202,7 +218,7 @@ class OtcommerceCatalogHeader extends StatelessWidget {
                   if (sort != 'default') _sortLabel(context, sort),
                   if (filterSummary != null) filterSummary!,
                 ].join(' · '),
-                style: TextStyle(fontSize: 12, color: context.appSecondaryInk),
+                style: TextStyle(fontSize: 12, color: design.secondary),
               ),
             ),
           if (partial)
@@ -214,7 +230,7 @@ class OtcommerceCatalogHeader extends StatelessWidget {
                   ru: 'Часть данных временно недоступна. Повторите поиск.',
                   zh: '部分数据暂时不可用，请重试。',
                 ),
-                style: TextStyle(fontSize: 12, color: context.appSecondaryInk),
+                style: TextStyle(fontSize: 12, color: design.secondary),
               ),
             ),
         ],
@@ -230,28 +246,27 @@ class _ControlButton extends StatelessWidget {
     this.onTap,
     this.active = false,
   });
-  final IconData icon;
+  final String icon;
   final String tooltip;
   final VoidCallback? onTap;
   final bool active;
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     final content = Container(
-      width: 48,
-      height: 48,
+      width: 44,
+      height: 44,
       decoration: BoxDecoration(
-        color: active ? context.brandPrimary : Colors.white,
-        border: Border.all(
-          color: active
-              ? context.brandPrimary
-              : context.appBorder(const Color(0xFFE3E7EE)),
-        ),
+        color: active ? design.accent : design.surface,
+        border: Border.all(color: active ? design.accent : design.border),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Icon(
+      alignment: Alignment.center,
+      child: CargoIcon(
         icon,
-        size: 22,
-        color: active ? Colors.white : context.appInk,
+        width: 18,
+        height: 18,
+        color: active ? design.onAccent : design.ink,
       ),
     );
     return onTap == null

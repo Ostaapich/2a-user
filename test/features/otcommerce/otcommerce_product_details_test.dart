@@ -92,7 +92,6 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Оценки продавца'), findsOneWidget);
     expect(find.text('Качество товаров'), findsOneWidget);
     expect(find.text('4,8/5'), findsOneWidget);
     expect(
@@ -108,7 +107,7 @@ void main() {
     expect(find.text('4,6/5'), findsOneWidget);
     expect(find.textContaining('Отправка'), findsNothing);
     expect(find.byType(InkWell), findsOneWidget);
-    await tester.tap(find.text('Проверяемый магазин'));
+    await tester.tap(find.text('Смотреть товары продавца'));
     expect(opened, 1);
     expect(tester.takeException(), isNull);
   });

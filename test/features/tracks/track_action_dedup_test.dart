@@ -277,7 +277,7 @@ void main() {
     ) async {
       await _pump(t, 'home', width);
       expect(find.byType(ClientTrackCompactCard), findsNothing);
-      await t.tap(find.text('Выбрать посылки для сборки'));
+      await t.tap(find.text('Создать сборку'));
       await t.pumpAndSettle();
       expect(
         find.text('/tracks?view=singles&status=in_warehouse'),
@@ -360,13 +360,17 @@ void main() {
               FilledButton,
               'Запросить возврат',
             );
+            expect(request, findsNothing);
+            final returnTab = find.byKey(
+              const ValueKey('client-track-detail-tab-4'),
+            );
+            expect(returnTab, findsOneWidget);
+            await t.tap(returnTab);
+            await t.pumpAndSettle();
+            await _reveal(t, request);
             expect(request.hitTestable(), findsOneWidget);
             await t.tap(request);
             await t.pumpAndSettle();
-            expect(
-              find.byKey(const ValueKey('client-track-detail-tab-4')),
-              findsOneWidget,
-            );
             expect(find.text('Введите код возврата…'), findsOneWidget);
           }
         }
@@ -388,10 +392,7 @@ void main() {
       await t.tap(upper);
       await t.pumpAndSettle();
       if (tab == 0) {
-        final edit = find.text('Заполнить');
-        await _reveal(t, edit);
-        await t.tap(edit);
-        await t.pumpAndSettle();
+        expect(find.text('Данные о товаре'), findsOneWidget);
         expect(find.byType(TextField), findsNWidgets(2));
       } else if (tab == 2) {
         final choose = find.text('Выбрать фотоотчёт');

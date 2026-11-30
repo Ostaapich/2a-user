@@ -1046,7 +1046,10 @@ class TracksApiService {
 
   ApiClient get _apiClient => _ref.read(apiClientProvider);
 
-  Future<TrackItem?> getTrackById(int trackId) async {
+  Future<TrackItem?> getTrackById(
+    int trackId, {
+    bool throwOnError = false,
+  }) async {
     try {
       final response = await _apiClient.get('/tracks/$trackId');
 
@@ -1058,6 +1061,7 @@ class TracksApiService {
       }
       return null;
     } on DioException catch (e) {
+      if (throwOnError && e.response?.statusCode != 404) rethrow;
       debugPrint('Error loading track by id: $e');
       return null;
     }
@@ -1068,6 +1072,7 @@ class TracksApiService {
     String? assemblyId,
     String? search,
     int take = 200,
+    bool throwOnError = false,
   }) async {
     try {
       final queryParams = <String, dynamic>{
@@ -1096,6 +1101,7 @@ class TracksApiService {
       }
       return [];
     } on DioException catch (e) {
+      if (throwOnError) rethrow;
       debugPrint('Error loading tracks for deep link: $e');
       return [];
     }

@@ -183,8 +183,9 @@ Future<GoRouter> _mount(
   double width = 440,
   ScrollController? catalogScroll,
   GlobalKey? boundary,
+  double height = 1000,
 }) async {
-  tester.view.physicalSize = Size(width, 1000);
+  tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -344,7 +345,7 @@ void main() {
           '/shop/products/1688/123',
         );
         expect(find.byTooltip('Закрыть'), findsNothing);
-        expect(find.text('От 10,00 ₽'), findsNWidgets(2));
+        expect(find.text('От 10,00 ₽'), findsOneWidget);
         await _capture(tester, boundary, 'store-product-page-${width.toInt()}');
         final fixedBackY = tester.getTopLeft(find.byTooltip('Назад')).dy;
         final viewport = tester.getRect(
@@ -352,13 +353,12 @@ void main() {
         );
         final page = tester.getRect(find.byType(OtcommerceProductPage));
         expect(viewport.top, page.top);
-        expect(viewport.bottom, page.bottom);
         expect(
           viewport.bottom,
-          greaterThan(
+          lessThan(
             tester
                 .getRect(find.byKey(const ValueKey('otcommerce-add-to-cart')))
-                .bottom,
+                .top,
           ),
         );
         expect(
@@ -391,7 +391,7 @@ void main() {
         expect(find.text('Комиссия 5% · 1,20 ₽ за 2 шт.'), findsOneWidget);
         expect(
           tester
-              .widget<Text>(find.byKey(const ValueKey('product-sticky-price')))
+              .widget<Text>(find.byKey(const ValueKey('product-total-price')))
               .data,
           '25,20 ₽',
         );
@@ -448,7 +448,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<Text>(find.byKey(const ValueKey('product-sticky-price')))
+          .widget<Text>(find.byKey(const ValueKey('product-total-price')))
           .data,
       '25,20 ₽',
     );
@@ -480,13 +480,55 @@ void main() {
     );
     expect(
       tester
-          .widget<Text>(find.byKey(const ValueKey('product-sticky-price')))
+          .widget<Text>(find.byKey(const ValueKey('product-total-price')))
           .data,
       '25,20 ₽',
     );
     expect(tester.widget<FilledButton>(action).onPressed, isNotNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final width in [834.0, 1440.0]) {
+    testWidgets(
+      'store product places facts next to the gallery and purchase below at $width',
+      (tester) async {
+        final boundary = GlobalKey();
+        final scroll = ScrollController();
+        addTearDown(scroll.dispose);
+        final router = await _mount(
+          tester,
+          _Api(),
+          catalogScroll: scroll,
+          width: width,
+          height: width == 834 ? 1112 : 900,
+          boundary: boundary,
+        );
+        router.pushNamed(
+          'otcommerce-product',
+          pathParameters: {'provider': '1688', 'itemId': '123'},
+        );
+        await tester.pumpAndSettle();
+        final back = tester.getRect(find.byTooltip('Назад'));
+        final price = tester.getRect(
+          find.byKey(const ValueKey('otcommerce-product-price')),
+        );
+        final purchase = tester.getRect(
+          find.byKey(const ValueKey('otcommerce-add-to-cart')),
+        );
+        expect(price.left, greaterThan(back.right + 100));
+        expect(purchase.left, closeTo(back.left, 2));
+        expect(purchase.top, greaterThan(price.bottom));
+        expect(
+          purchase.bottom,
+          closeTo(tester.view.physicalSize.height - 19, 1),
+        );
+        expect(purchase.width, inInclusiveRange(250, 440));
+        expect(tester.takeException(), isNull);
+        await _capture(tester, boundary, 'store-product-wide-${width.toInt()}');
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
 
   testWidgets('opening product does not spend calls on unseen lower sections', (
     tester,

@@ -12,13 +12,16 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/data/otcommerce_orders_api.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/data/otcommerce_store_api.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_access_gate.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_orders_screen.dart';
+import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_store_design.dart';
 import 'package:twoalogisticcabineuser/src/features/shop/data/shop_availability_provider.dart';
+import '../../helpers/pixso_render.dart';
 
 typedef _ScopeValue = ({String identity, int codeId});
 
@@ -68,6 +71,7 @@ class _Api implements ApiClient {
   String? failReason;
   bool submissionInHistory = false;
   String orderStatus = 'awaiting_payment';
+  Map<String, dynamic>? existingPayment;
   Completer<Map<String, dynamic>>? pendingFirst;
   @override
   Future<Response<T>> post<T>(
@@ -142,7 +146,12 @@ class _Api implements ApiClient {
               'hasMore': false,
             };
     } else {
-      body = {'order': order(7, status: orderStatus)};
+      body = {
+        'order': {
+          ...order(7, status: orderStatus),
+          if (existingPayment != null) 'payment': existingPayment,
+        },
+      };
     }
     return Response<T>(
       requestOptions: RequestOptions(path: path),
@@ -585,8 +594,80 @@ void main() {
     await tester.tap(find.text('Оплатить'));
     await tester.pumpAndSettle();
     expect(find.text('Выкуп товара Taobao 105 CNY'), findsOneWidget);
+    expect(find.text('Скопировать назначение'), findsNothing);
     expect(find.text('Прикрепить чек'), findsOneWidget);
+    final code = find.text('2A-01');
+    final amount = find.text('1\u00a0050,00 ₽').first;
+    expect(tester.widget<Text>(code).textAlign, TextAlign.end);
+    expect(tester.getRect(code).right, tester.getRect(amount).right);
     expect(api.calls.single['path'], '/shop/otcommerce/orders/7/payment');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('order status and amount end at the right inset of the ticket', (
+    tester,
+  ) async {
+    await _mount(tester, _Api(), const OtcommerceOrdersScreen());
+    await tester.pumpAndSettle();
+    final right = tester.getRect(find.byType(StoreTicket)).right - 12;
+    final status = find.text('• Ожидает оплаты');
+    final amount = find.text('1\u00a0050,00 ₽');
+    expect(tester.widget<Text>(status).textAlign, TextAlign.end);
+    expect(tester.getRect(status).right, right);
+    expect(tester.getRect(amount).right, right);
+  });
+
+  for (final (status, receiptStatus, heading, canUpload) in [
+    ('awaiting_payment', 'rejected', 'Чек отклонён', true),
+    ('payment_review', 'pending_review', 'Оплата на проверке', false),
+    ('paid', 'approved', 'Оплата подтверждена', false),
+    ('cancelled', 'rejected', 'Заказ отменён', false),
+  ]) {
+    testWidgets('order $status / $receiptStatus displays its payment state', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final boundary = GlobalKey();
+      final api = _Api()
+        ..orderStatus = status
+        ..existingPayment = {
+          'amountRub': '1050.00',
+          'purpose': 'Заказ IM-7 · 2A-01',
+          'qrPayload': 'ST00012|Name=Fixture|Sum=105000',
+          'receipt': {
+            'status': receiptStatus,
+            'fileUrl': 'https://example.com/receipt.pdf',
+          },
+        };
+      await _mount(
+        tester,
+        api,
+        RepaintBoundary(
+          key: boundary,
+          child: const OtcommerceOrdersScreen(orderId: 7),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(heading), findsOneWidget);
+      expect(find.text('Оплатить'), findsNothing);
+      expect(
+        find.byType(QrImageView),
+        canUpload ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text('Прикрепить чек'),
+        canUpload ? findsOneWidget : findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+      expect(api.calls, isEmpty);
+      await savePixsoRender(
+        tester,
+        boundary,
+        'order-$receiptStatus-$status',
+        environmentKey: 'STORE_ORDER_RENDER_DIR',
+      );
+    });
+  }
 }

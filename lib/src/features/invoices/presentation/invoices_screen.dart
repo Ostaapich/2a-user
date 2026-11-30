@@ -58,27 +58,6 @@ String _localizeMarket(String market) {
   }
 }
 
-/// Парсит HEX цвет из строки
-Color? _parseHexColor(String? hexString) {
-  if (hexString == null || hexString.isEmpty) return null;
-  try {
-    String hex = hexString.replaceAll('#', '');
-    if (hex.length == 6) {
-      hex = 'FF$hex';
-    }
-    return Color(int.parse(hex, radix: 16));
-  } catch (_) {
-    return null;
-  }
-}
-
-String _formatInvoiceAmount(num value) => NumberFormat.decimalPatternDigits(
-  locale: 'ru',
-  decimalDigits: 2,
-).format(value);
-
-String _formatUsdAmount(num value) => '\$${_formatInvoiceAmount(value)}';
-
 bool _isInvoiceUnpaid(InvoiceItem item) {
   final status = item.status.toLowerCase();
   return status == 'unpaid' || status == 'pending';
@@ -504,15 +483,15 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
     buffer.writeln('🔢 Номер: ${item.invoiceNumber}');
     buffer.writeln('📊 Статус: В обработке');
     buffer.writeln('');
-    buffer.writeln('💵 К оплате: ${_formatUsdAmount(item.totalCostUsd)}');
+    buffer.writeln('💵 К оплате: ${cargoInvoiceUsdAmount(item.totalCostUsd)}');
     if (item.totalCostCny > 0) {
       buffer.writeln(
-        '🇨🇳 К оплате: ¥${_formatInvoiceAmount(item.totalCostCny)}',
+        '🇨🇳 К оплате: ¥${formatCargoInvoiceAmount(item.totalCostCny)}',
       );
     }
     if (item.totalCostRub > 0) {
       buffer.writeln(
-        '🇷🇺 К оплате: ${_formatInvoiceAmount(item.totalCostRub)} ₽',
+        '🇷🇺 К оплате: ${formatCargoInvoiceAmount(item.totalCostRub)} ₽',
       );
     }
 
@@ -1354,7 +1333,7 @@ class _InvoiceDetailSummaryCard extends StatelessWidget {
                   TrainingTarget(
                     id: 'invoice.amount',
                     child: Text(
-                      _formatUsdAmount(item.totalCostUsd),
+                      cargoInvoiceUsdAmount(item.totalCostUsd),
                       style: design.text(39, FontWeight.w800, lineHeight: 43),
                     ),
                   ),
@@ -1380,7 +1359,7 @@ class _InvoiceDetailSummaryCard extends StatelessWidget {
                               zh: '卢布金额',
                             ),
                             value: item.totalCostRub > 0
-                                ? '${_formatInvoiceAmount(item.totalCostRub)} ₽'
+                                ? '${formatCargoInvoiceAmount(item.totalCostRub)} ₽'
                                 : '—',
                           ),
                         ),
@@ -1395,7 +1374,7 @@ class _InvoiceDetailSummaryCard extends StatelessWidget {
                               zh: '人民币金额',
                             ),
                             value:
-                                '${_formatInvoiceAmount(item.totalCostCny)} ¥',
+                                '${formatCargoInvoiceAmount(item.totalCostCny)} ¥',
                           ),
                         ),
                       ],
@@ -1596,15 +1575,15 @@ class ClientInvoiceTileState extends ConsumerState<ClientInvoiceTile> {
     buffer.writeln('🔢 Номер: ${item.invoiceNumber}');
     buffer.writeln('📊 Статус: В обработке');
     buffer.writeln('');
-    buffer.writeln('💵 К оплате: ${_formatUsdAmount(item.totalCostUsd)}');
+    buffer.writeln('💵 К оплате: ${cargoInvoiceUsdAmount(item.totalCostUsd)}');
     if (item.totalCostCny > 0) {
       buffer.writeln(
-        '🇨🇳 К оплате: ¥${_formatInvoiceAmount(item.totalCostCny)}',
+        '🇨🇳 К оплате: ¥${formatCargoInvoiceAmount(item.totalCostCny)}',
       );
     }
     if (item.totalCostRub > 0) {
       buffer.writeln(
-        '🇷🇺 К оплате: ${_formatInvoiceAmount(item.totalCostRub)} ₽',
+        '🇷🇺 К оплате: ${formatCargoInvoiceAmount(item.totalCostRub)} ₽',
       );
     }
     if (item.clientRubRate != null ||
@@ -1659,20 +1638,6 @@ class ClientInvoiceTileState extends ConsumerState<ClientInvoiceTile> {
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
-    final isPartial = item.paymentSummary?.isPartial == true;
-    final design = CargoDesign(context);
-    final status = isPartial
-        ? (
-            tr(context, ru: 'Частично оплачено', zh: '部分付款'),
-            cargoInvoiceStatus(context, 'unpaid').$2,
-            cargoInvoiceStatus(context, 'unpaid').$3,
-          )
-        : cargoInvoiceStatus(
-            context,
-            item.status,
-            fallback: item.statusName,
-            fallbackColor: _parseHexColor(item.statusColor),
-          );
     final referralAsync = ref.watch(referralProvider);
     final double bonusBalance =
         referralAsync.whenOrNull(data: (r) => r.referralKgBalance) ?? 0;
@@ -1684,10 +1649,9 @@ class ClientInvoiceTileState extends ConsumerState<ClientInvoiceTile> {
       return builder(openDetail);
     }
 
-    final date = item.createdAt ?? item.updatedAt;
-    final dateText = date == null
-        ? '—'
-        : DateFormat('dd MMM yyyy', isZh(context) ? 'zh' : 'ru').format(date);
+    final design = CargoDesign(context);
+    final status = cargoInvoiceListStatus(context, item);
+    final dateText = cargoInvoiceListDate(context, item);
 
     return Material(
       color: design.surface,
@@ -1774,7 +1738,7 @@ class ClientInvoiceTileState extends ConsumerState<ClientInvoiceTile> {
                           maxWidth: constraints.maxWidth * .60,
                         ),
                         child: Text(
-                          _formatUsdAmount(item.totalCostUsd),
+                          cargoInvoiceUsdAmount(item.totalCostUsd),
                           textAlign: TextAlign.right,
                           style: design.text(
                             27,
@@ -2730,7 +2694,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
             builder: (_) => InvoicePaymentMethodSheet(
               invoiceId: item.id,
               invoiceNumber: item.invoiceNumber,
-              amountUsd: _formatUsdAmount(item.totalCostUsd),
+              amountUsd: cargoInvoiceUsdAmount(item.totalCostUsd),
             ),
           );
       resume = null;
@@ -3142,7 +3106,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
       context,
       item.status,
       fallback: item.statusName,
-      fallbackColor: _parseHexColor(item.statusColor),
+      fallbackColor: parseCargoInvoiceStatusColor(item.statusColor),
     );
     final invoiceStatuses =
         ref.watch(invoiceStatusesProvider).asData?.value ??
@@ -3234,7 +3198,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
               ? TrainingTarget(
                   id: 'invoice.amount',
                   child: InvoiceBonusPayable(
-                    amount: _formatUsdAmount(item.totalCostUsd),
+                    amount: cargoInvoiceUsdAmount(item.totalCostUsd),
                   ),
                 )
               : _InvoiceDetailSummaryCard(item: item, payable: canOpenPayment),
@@ -3382,7 +3346,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                   _buildInfoRow(
                     context,
                     tr(context, ru: 'Доллар / рубль', zh: '美元 / 卢布'),
-                    '1 \$ = ${_formatInvoiceAmount(item.clientRubRate!)} ₽',
+                    '1 \$ = ${formatCargoInvoiceAmount(item.clientRubRate!)} ₽',
                   ),
                 if (item.clientCnyRubRate != null)
                   _buildInfoRow(
@@ -3423,7 +3387,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                     _buildInfoRow(
                       context,
                       tr(context, ru: 'Тариф за кг', zh: '每公斤费率'),
-                      '${_formatUsdAmount(item.clientPricePerKg!)} / ${tr(context, ru: 'кг', zh: '公斤')}',
+                      '${cargoInvoiceUsdAmount(item.clientPricePerKg!)} / ${tr(context, ru: 'кг', zh: '公斤')}',
                     ),
                   if (item.packagingSurchargePerKg > 0)
                     _buildPackagingSurchargeBlock(context, item),
@@ -3446,13 +3410,13 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                     _buildInfoRow(
                       context,
                       tr(context, ru: 'Доставка по тарифу', zh: '运费'),
-                      _formatUsdAmount(item.shippingCost!),
+                      cargoInvoiceUsdAmount(item.shippingCost!),
                     ),
                   if (item.photoReportCostUsd > 0)
                     _buildInfoRow(
                       context,
                       tr(context, ru: 'Фотоотчёты, итог', zh: '拍照报告合计'),
-                      _formatUsdAmount(item.photoReportCostUsd),
+                      cargoInvoiceUsdAmount(item.photoReportCostUsd),
                     ),
                   for (final charge in item.photoReportCharges)
                     _buildInfoRow(
@@ -3462,14 +3426,14 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                         ru: 'Фотоотчёт · ${charge.trackNumber}',
                         zh: '拍照报告 · ${charge.trackNumber}',
                       ),
-                      _formatUsdAmount(charge.amountUsd),
+                      cargoInvoiceUsdAmount(charge.amountUsd),
                     ),
                   if (item.transshipmentCost != null &&
                       item.transshipmentCost! > 0)
                     _buildInfoRow(
                       context,
                       tr(context, ru: 'Разгрузка', zh: '卸货'),
-                      _formatUsdAmount(item.transshipmentCost!),
+                      cargoInvoiceUsdAmount(item.transshipmentCost!),
                     ),
                   ..._buildInvoicePackagingRows(item, packagingBreakdown),
                   if (item.insuranceCostClient != null &&
@@ -3477,14 +3441,14 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                     _buildInfoRow(
                       context,
                       tr(context, ru: 'Страховка', zh: '保险'),
-                      _formatUsdAmount(item.insuranceCostClient!),
+                      cargoInvoiceUsdAmount(item.insuranceCostClient!),
                     )
                   else if (item.insuranceCost != null &&
                       item.insuranceCost! > 0)
                     _buildInfoRow(
                       context,
                       tr(context, ru: 'Страховка', zh: '保险'),
-                      _formatUsdAmount(item.insuranceCost!),
+                      cargoInvoiceUsdAmount(item.insuranceCost!),
                     ),
                   if (item.discountAmount != null && item.discountAmount! > 0)
                     _buildInfoRow(
@@ -3499,7 +3463,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                       '−${item.bonusKgApplied.toStringAsFixed(2)} кг',
                     ),
                 ],
-                total: _formatUsdAmount(item.totalCostUsd),
+                total: cargoInvoiceUsdAmount(item.totalCostUsd),
               ),
               if (item.tkWaybillPhotoUrl != null) ...[
                 const SizedBox(height: 12),
@@ -3579,7 +3543,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
       (tr(context, ru: 'Места', zh: '件数'), '${invoice.placesCount}'),
       (
         tr(context, ru: 'Общий вес', zh: '总重量'),
-        '${_formatInvoiceAmount(invoice.weight)} кг',
+        '${formatCargoInvoiceAmount(invoice.weight)} кг',
       ),
     ];
     final measurements = [
@@ -3591,7 +3555,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
       if (invoice.weight > 0 && invoice.volume > 0)
         (
           tr(context, ru: 'Плотность', zh: '密度'),
-          '${_formatInvoiceAmount(invoice.weight / invoice.volume)} кг/м³',
+          '${formatCargoInvoiceAmount(invoice.weight / invoice.volume)} кг/м³',
         ),
     ];
     Widget row(List<(String, String)> values) => IntrinsicHeight(
@@ -3683,7 +3647,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
         ? box.dimensionsDisplay.replaceAll('×', ' × ')
         : null;
     final weight = box.weight > 0
-        ? '${_formatInvoiceAmount(box.weight)} кг'
+        ? '${formatCargoInvoiceAmount(box.weight)} кг'
         : null;
     final subtitle = [
       if (weight != null) weight,
@@ -3761,7 +3725,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
         if (box.density > 0)
           (
             tr(context, ru: 'Плотность', zh: '密度'),
-            '${_formatInvoiceAmount(box.density)} кг/м³',
+            '${formatCargoInvoiceAmount(box.density)} кг/м³',
           ),
       ],
     ].where((row) => row.isNotEmpty).toList();
@@ -3819,8 +3783,8 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
         for (final item in usage)
           (
             item.displayName(chinese: chinese),
-            '${item.quantityDisplay(chinese: chinese)} × ${_formatUsdAmount(item.clientUnitCost)}',
-            _formatUsdAmount(item.effectiveClientTotalCost),
+            '${item.quantityDisplay(chinese: chinese)} × ${cargoInvoiceUsdAmount(item.clientUnitCost)}',
+            cargoInvoiceUsdAmount(item.effectiveClientTotalCost),
           )
       else if (box.packagingUsages.isNotEmpty)
         for (final item in box.packagingUsages) (item.displayValue, null, null)
@@ -4120,12 +4084,13 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
     final chinese = isZh(context);
 
     return [
-      if (total != null) _buildInfoRow(context, label, _formatUsdAmount(total)),
+      if (total != null)
+        _buildInfoRow(context, label, cargoInvoiceUsdAmount(total)),
       for (final usage in unassignedUsage)
         _buildInfoRow(
           context,
           '${usage.displayName(chinese: chinese)} × ${usage.quantityDisplay(chinese: chinese)}',
-          _formatUsdAmount(usage.effectiveClientTotalCost),
+          cargoInvoiceUsdAmount(usage.effectiveClientTotalCost),
         ),
       if (legacyNames.isNotEmpty)
         _buildInfoRow(

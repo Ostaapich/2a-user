@@ -144,7 +144,7 @@ void main() {
   testWidgets(
     'Pixso home excursion highlights the track summary and sits below it',
     (tester) async {
-      await loadPixsoFonts();
+      await tester.runAsync(loadPixsoFonts);
       tester.view.physicalSize = const Size(440, 956);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);

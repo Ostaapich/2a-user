@@ -57,19 +57,29 @@ class AppScaffold extends ConsumerWidget {
         path == '/shop/cart' ||
         path == '/shop/purchases' ||
         (path?.startsWith('/shop/purchases/') ?? false);
-    final storeSupport = path == '/shop/support';
     final partnerProgram = path == '/partner-program';
     final referral = path == '/referral';
     final selfBuyout = path == '/self-buyout';
     final organizer =
         path == '/sp-finance' || (path?.startsWith('/sp-finance/') ?? false);
+    final inStore = path == '/shop' || (path?.startsWith('/shop/') ?? false);
+    final wideStore = inStore && useSideNavigation;
+    final storeActionsInHeader =
+        wideStore && (path == '/shop' || path!.startsWith('/shop/products/'));
+    final storeOwnsMobileInset =
+        inStore && path != '/shop/support' && !storePurchase;
+    final storeMargin = storeActionsInHeader
+        ? AppLayout.useExpandedSideNavigation(context)
+              ? 24.0
+              : 20.0
+        : AppLayout.horizontalMargin(context);
     final cargo =
+        inStore ||
         path == '/search-nocode' ||
         path == '/payment-chat' ||
         partnerProgram ||
         selfBuyout ||
         referral ||
-        storeSupport ||
         help ||
         purchaseBlanks ||
         storePurchase ||
@@ -92,7 +102,6 @@ class AppScaffold extends ConsumerWidget {
             theme.brightness == Brightness.dark
         ? SystemUiOverlayStyle.light
         : SystemUiOverlayStyle.dark;
-    final inStore = path == '/shop' || (path?.startsWith('/shop/') ?? false);
     final sideNavWidth = AppLayout.sideNavWidth(
       context,
       expanded: ref.watch(sideNavigationExpandedProvider),
@@ -117,12 +126,6 @@ class AppScaffold extends ConsumerWidget {
               Positioned.fill(
                 child: cargo
                     ? ColoredBox(color: background)
-                    : inStore
-                    ? ColoredBox(
-                        color:
-                            design.palette?.background ??
-                            const Color(0xFFF5F5F7),
-                      )
                     : const AppBackground(),
               ),
               Padding(
@@ -140,20 +143,34 @@ class AppScaffold extends ConsumerWidget {
                     context: bodyContext,
                     removeTop: true,
                     child: AppRefreshViewport(
-                      top:
-                          (inStore && !storePurchase && !storeSupport) ||
-                              useSideNavigation
+                      top: useSideNavigation || storeOwnsMobileInset
                           ? 6
                           : AppLayout.topBarTotalHeight(bodyContext) -
                                 statusTop +
                                 1,
-                      child: WidePageHeaderScope(
-                        visible: useSideNavigation,
-                        child: AppLayout.constrainContent(
-                          bodyContext,
-                          inStore
-                              ? OtcommercePricingScope(child: child)
-                              : child,
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          wideStore ? storeMargin - 16 : 0,
+                          storeActionsInHeader
+                              ? 13
+                              : wideStore
+                              ? 92
+                              : storeOwnsMobileInset
+                              ? AppLayout.topBarTotalHeight(bodyContext) -
+                                    statusTop -
+                                    3
+                              : 0,
+                          wideStore ? storeMargin - 16 : 0,
+                          0,
+                        ),
+                        child: WidePageHeaderScope(
+                          visible: useSideNavigation,
+                          child: AppLayout.constrainContent(
+                            bodyContext,
+                            inStore
+                                ? OtcommercePricingScope(child: child)
+                                : child,
+                          ),
                         ),
                       ),
                     ),
@@ -174,10 +191,17 @@ class AppScaffold extends ConsumerWidget {
                   left: sideNavWidth,
                   right: 0,
                   height: AppLayout.wideTopBarHeight,
-                  child: WideNavigationHeader(title: title),
+                  child: WideNavigationHeader(
+                    title: title,
+                    actions: storeActionsInHeader
+                        ? const OtcommerceBottomNavigation(
+                            cargo: true,
+                            inHeader: true,
+                          )
+                        : null,
+                  ),
                 ),
-              if ((!inStore || storePurchase || storeSupport) &&
-                  !useSideNavigation)
+              if (!useSideNavigation)
                 Positioned(
                   top: partnerProgram || selfBuyout || referral ? 1 : 0,
                   left: useSideNavigation ? sideNavWidth : 0,
@@ -186,30 +210,39 @@ class AppScaffold extends ConsumerWidget {
                       ? ColoredBox(color: background, child: topBar)
                       : topBar,
                 ),
-              if (inStore && MediaQuery.viewInsetsOf(context).bottom == 0)
+              if (wideStore &&
+                  !storeActionsInHeader &&
+                  MediaQuery.viewInsetsOf(context).bottom == 0)
                 Positioned(
-                  left: useSideNavigation ? sideNavWidth : 0,
+                  left: sideNavWidth + storeMargin,
+                  top: statusTop + AppLayout.wideTopBarHeight + 16,
+                  width:
+                      (MediaQuery.sizeOf(context).width -
+                              sideNavWidth -
+                              storeMargin * 2)
+                          .clamp(0.0, 510.0),
+                  child: const OtcommerceBottomNavigation(cargo: true),
+                ),
+              if (inStore &&
+                  !wideStore &&
+                  MediaQuery.viewInsetsOf(context).bottom == 0)
+                Positioned(
+                  left: 0,
                   right: 0,
                   bottom: 0,
                   child: SafeArea(
                     top: false,
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(
-                        storePurchase
-                            ? 16
-                            : 14 * AppLayout.compactScale(context),
+                        16,
                         0,
-                        storePurchase
-                            ? 16
-                            : 14 * AppLayout.compactScale(context),
+                        16,
                         AppLayout.bottomBarBottomMarginFor(context),
                       ),
                       child: Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 560),
-                          child: OtcommerceBottomNavigation(
-                            cargo: storePurchase,
-                          ),
+                          child: const OtcommerceBottomNavigation(cargo: true),
                         ),
                       ),
                     ),

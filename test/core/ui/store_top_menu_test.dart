@@ -1,10 +1,8 @@
-import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_bottom_navigation.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/presentation/client_switcher_button.dart';
 import 'package:twoalogisticcabineuser/src/features/notifications/presentation/notifications_bell_button.dart';
 import 'package:flutter/rendering.dart';
@@ -159,144 +157,139 @@ void main() {
         .load();
   });
   for (final width in [320.0, 440.0]) {
-    testWidgets(
-      'actual store without global menu and category modal fits $width',
-      (tester) async {
-        tester.view.devicePixelRatio = 1;
-        tester.view.physicalSize = Size(width, 956);
-        addTearDown(tester.view.reset);
-        final boundary = GlobalKey();
-        final api = _PreviewApi()..homeGate = Completer<void>();
-        final router = GoRouter(
-          initialLocation: '/shop',
-          routes: [
-            GoRoute(
-              path: '/shop',
-              builder: (_, _) => const AppScaffold(
-                title: 'Магазин',
-                child: OtcommerceShopScreen(),
-              ),
-            ),
-          ],
-        );
-        addTearDown(router.dispose);
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              clientCodesControllerProvider.overrideWith(_Codes.new),
-              activeClientCodeProvider.overrideWithValue('2A-01'),
-              notificationsControllerProvider.overrideWith(_Notifications.new),
-              unreadNotificationsCountProvider.overrideWith(_Unread.new),
-              otcommerceIdentityProvider.overrideWithValue('test:1'),
-
-              otcommerceFavoritesProvider.overrideWith((ref) async => []),
-              otcommerceCartProvider.overrideWith((ref) async => []),
-              apiClientProvider.overrideWithValue(api),
-            ],
-            child: RepaintBoundary(
-              key: boundary,
-              child: MaterialApp.router(
-                debugShowCheckedModeBanner: false,
-                theme: ThemeData(
-                  fontFamily: 'Gilroy',
-                  colorScheme:
-                      ColorScheme.fromSeed(
-                        seedColor: const Color(0xFFFA7139),
-                      ).copyWith(
-                        primary: const Color(0xFFFA7139),
-                        secondary: const Color(0xFFFF9956),
-                      ),
-                ),
-                routerConfig: router,
-              ),
+    testWidgets('store header and category modal fit $width', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 956);
+      addTearDown(tester.view.reset);
+      final boundary = GlobalKey();
+      final api = _PreviewApi()..homeGate = Completer<void>();
+      final router = GoRouter(
+        initialLocation: '/shop',
+        routes: [
+          GoRoute(
+            path: '/shop',
+            builder: (_, _) => const AppScaffold(
+              title: 'Магазин',
+              child: OtcommerceShopScreen(),
             ),
           ),
-        );
-        await tester.pump();
-        await tester.pump();
-        expect(
-          find.byKey(const ValueKey('store-bottom-navigation')),
-          findsOneWidget,
-        );
-        api.homeGate!.complete();
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('store-bottom-navigation')),
-          findsOneWidget,
-        );
-        expect(
-          find.text('Магазин'),
-          findsOneWidget,
-        ); // Only the footer label; no hero.
-        expect(find.text('Хлопковая футболка'), findsOneWidget);
-        expect(find.text('Категории'), findsNothing);
-        expect(find.text('Одежда'), findsNothing);
-        final search = find.byType(TextField);
-        final photo = find.byTooltip('Поиск по фото').first;
-        final sort = find.byTooltip('Сортировка').first;
-        expect(
-          (tester.getCenter(search).dy - tester.getCenter(photo).dy).abs(),
-          lessThan(2),
-        );
-        expect(
-          (tester.getCenter(search).dy - tester.getCenter(sort).dy).abs(),
-          lessThan(2),
-        );
-        expect(tester.getTopLeft(search).dy, lessThan(50));
-        expect(find.byType(AppFloatingTopBar), findsNothing);
-        expect(find.byType(ClientSwitcherButton), findsNothing);
-        expect(find.byType(NotificationsBellButton), findsNothing);
-        expect(tester.takeException(), isNull);
-        final menu = find.byKey(const ValueKey('store-bottom-navigation'));
-        for (final label in [
-          'Магазин',
-          'Каталог',
-          'Избранное',
-          'Корзина',
-          'Чат поддержки',
-          'Карго',
-        ]) {
-          expect(
-            find.descendant(of: menu, matching: find.byTooltip(label)),
-            findsOneWidget,
-          );
-        }
-        Future<void> capture(String name) async {
-          const directory = String.fromEnvironment('OTCOMMERCE_PREVIEW_DIR');
-          if (directory.isEmpty) return;
-          final render =
-              boundary.currentContext!.findRenderObject()!
-                  as RenderRepaintBoundary;
-          await tester.runAsync(() async {
-            final image = await render.toImage(pixelRatio: 2);
-            final bytes = await image.toByteData(
-              format: ui.ImageByteFormat.png,
-            );
-            await Directory(directory).create(recursive: true);
-            await File(
-              '$directory/$name-${width.toInt()}.png',
-            ).writeAsBytes(bytes!.buffer.asUint8List());
-            image.dispose();
-          });
-        }
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clientCodesControllerProvider.overrideWith(_Codes.new),
+            activeClientCodeProvider.overrideWithValue('2A-01'),
+            notificationsControllerProvider.overrideWith(_Notifications.new),
+            unreadNotificationsCountProvider.overrideWith(_Unread.new),
+            otcommerceIdentityProvider.overrideWithValue('test:1'),
 
-        await capture('store-without-global-top-menu');
-        await tester.tap(
-          find.descendant(of: menu, matching: find.byTooltip('Каталог')),
-        );
-        await tester.pumpAndSettle();
-        expect(find.byType(OtcommerceCategorySheet), findsOneWidget);
+            otcommerceFavoritesProvider.overrideWith((ref) async => []),
+            otcommerceCartProvider.overrideWith((ref) async => []),
+            apiClientProvider.overrideWithValue(api),
+          ],
+          child: RepaintBoundary(
+            key: boundary,
+            child: MaterialApp.router(
+              debugShowCheckedModeBanner: false,
+              theme: ThemeData(
+                fontFamily: 'Gilroy',
+                colorScheme:
+                    ColorScheme.fromSeed(
+                      seedColor: const Color(0xFFFA7139),
+                    ).copyWith(
+                      primary: const Color(0xFFFA7139),
+                      secondary: const Color(0xFFFF9956),
+                    ),
+              ),
+              routerConfig: router,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('store-bottom-navigation')),
+        findsOneWidget,
+      );
+      api.homeGate!.complete();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('store-bottom-navigation')),
+        findsOneWidget,
+      );
+      expect(find.text('Магазин'), findsNWidgets(2));
+      expect(find.text('Хлопковая футболка'), findsOneWidget);
+      expect(find.text('Категории'), findsNothing);
+      expect(find.text('Одежда'), findsNothing);
+      final search = find.byType(TextField);
+      final photo = find.byTooltip('Поиск по фото').first;
+      final sort = find.byTooltip('Сортировка').first;
+      expect(
+        (tester.getCenter(search).dy - tester.getCenter(photo).dy).abs(),
+        lessThan(2),
+      );
+      expect(
+        (tester.getCenter(search).dy - tester.getCenter(sort).dy).abs(),
+        lessThan(2),
+      );
+      final topBar = find.byType(AppFloatingTopBar);
+      expect(topBar, findsOneWidget);
+      expect(
+        tester.getTopLeft(search).dy,
+        greaterThan(tester.getRect(topBar).bottom),
+      );
+      expect(find.byType(ClientSwitcherButton), findsOneWidget);
+      expect(find.byType(NotificationsBellButton), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      final menu = find.byKey(const ValueKey('store-bottom-navigation'));
+      for (var index = 0; index < 6; index++) {
         expect(
           find.descendant(
-            of: find.byType(OtcommerceCategorySheet),
-            matching: find.text('Одежда'),
+            of: menu,
+            matching: find.byKey(ValueKey('store-nav-$index')),
           ),
           findsOneWidget,
         );
-        expect(tester.takeException(), isNull);
-        await capture('store-modal-with-menu');
-      },
-    );
+      }
+      Future<void> capture(String name) async {
+        const directory = String.fromEnvironment('OTCOMMERCE_PREVIEW_DIR');
+        if (directory.isEmpty) return;
+        final render =
+            boundary.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+        await tester.runAsync(() async {
+          final image = await render.toImage(pixelRatio: 2);
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          await Directory(directory).create(recursive: true);
+          await File(
+            '$directory/$name-${width.toInt()}.png',
+          ).writeAsBytes(bytes!.buffer.asUint8List());
+          image.dispose();
+        });
+      }
+
+      await capture('store-with-global-top-menu');
+      await tester.tap(
+        find.descendant(
+          of: menu,
+          matching: find.byKey(const ValueKey('store-nav-1')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(OtcommerceCategorySheet), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(OtcommerceCategorySheet),
+          matching: find.text('Одежда'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await capture('store-modal-with-menu');
+    });
   }
   for (final width in [320.0, 440.0]) {
     testWidgets('six shop footer routes preserve history and fit $width', (
@@ -383,33 +376,21 @@ void main() {
       router.go('/shop');
       await tester.pumpAndSettle();
       final bottomMenu = find.byKey(const ValueKey('store-bottom-navigation'));
-      Finder action(String label) =>
-          find.descendant(of: bottomMenu, matching: find.byTooltip(label));
-      final labels = [
-        'Магазин',
-        'Каталог',
-        'Избранное',
-        'Корзина',
-        'Чат поддержки',
-        'Карго',
-      ];
+      Finder action(int index) => find.descendant(
+        of: bottomMenu,
+        matching: find.byKey(ValueKey('store-nav-$index')),
+      );
       double previousX = -1;
-      for (final label in labels) {
-        expect(action(label), findsOneWidget);
-        expect(tester.getSize(action(label)).width, greaterThanOrEqualTo(44));
-        expect(tester.getSize(action(label)).height, greaterThanOrEqualTo(44));
-        final x = tester.getCenter(action(label)).dx;
+      for (var index = 0; index < 6; index++) {
+        expect(action(index), findsOneWidget);
+        expect(tester.getSize(action(index)).width, greaterThanOrEqualTo(44));
+        expect(tester.getSize(action(index)).height, greaterThanOrEqualTo(44));
+        final x = tester.getCenter(action(index)).dx;
         expect(x, greaterThan(previousX));
         previousX = x;
       }
-      final shopButton = tester.widget<OtcommerceStoreNavButton>(
-        find.byKey(const ValueKey('store-nav-0')),
-      );
-      final cargoButton = tester.widget<OtcommerceStoreNavButton>(
-        find.byKey(const ValueKey('store-nav-5')),
-      );
-      expect(shopButton.icon, CupertinoIcons.house_fill);
-      expect(cargoButton.icon, Icons.local_shipping_outlined);
+      expect(tester.widget<Semantics>(action(0)).properties.selected, isTrue);
+      expect(tester.widget<Semantics>(action(5)).properties.selected, isFalse);
       final topMenu = find.byType(AppFloatingTopBar);
       expect(
         find.descendant(of: topMenu, matching: find.byTooltip('Избранное')),
@@ -419,23 +400,17 @@ void main() {
         find.descendant(of: topMenu, matching: find.byTooltip('Корзина')),
         findsNothing,
       );
-      await tester.tap(action('Каталог'));
+      await tester.tap(action(1));
       await tester.pumpAndSettle();
       expect(find.textContaining('catalog:1'), findsOneWidget);
-      await tester.tap(action('Избранное'));
+      await tester.tap(action(2));
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/shop/favorites');
-      await tester.tap(action('Корзина'));
+      await tester.tap(action(3));
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/shop/basket');
-      final procurement = find.text('Список выкупа');
-      await tester.ensureVisible(procurement);
-      await tester.tap(procurement);
-      await tester.pumpAndSettle();
-      expect(router.state.uri.path, '/shop/cart');
-      router.pop();
-      await tester.pumpAndSettle();
-      expect(router.state.uri.path, '/shop/basket');
+      expect(find.text('Список выкупа'), findsNothing);
+      expect(find.byKey(const ValueKey('store-orders')), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('store-section-back')));
       await tester.pumpAndSettle();
@@ -446,42 +421,35 @@ void main() {
       expect(find.textContaining('section:home'), findsOneWidget);
       router.go('/shop/item/123');
       await tester.pumpAndSettle();
-      await tester.tap(action('Избранное'));
+      await tester.tap(action(2));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('store-section-back')));
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/shop/item/123');
       router.pushNamed('pushed-store-item', pathParameters: {'id': '123'});
       await tester.pumpAndSettle();
-      await tester.tap(action('Избранное'));
+      await tester.tap(action(2));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('store-section-back')));
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/shop/product/123');
-      expect(find.byType(AppFloatingTopBar), findsNothing);
-      await tester.tap(action('Чат поддержки'));
+      expect(find.byType(AppFloatingTopBar), findsOneWidget);
+      await tester.tap(action(4));
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/shop/support');
       router.pop();
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/shop/product/123');
-      await tester.tap(action('Чат поддержки'));
+      await tester.tap(action(4));
       await tester.pumpAndSettle();
       final supportTopBar = find.byType(AppFloatingTopBar);
       expect(supportTopBar, findsOneWidget);
       expect(tester.widget<AppFloatingTopBar>(supportTopBar).cargo, isTrue);
-      expect(
-        tester
-            .widget<OtcommerceStoreNavButton>(
-              find.byKey(const ValueKey('store-nav-4')),
-            )
-            .isSelected,
-        true,
-      );
-      await tester.tap(action('Магазин'));
+      expect(tester.widget<Semantics>(action(4)).properties.selected, isTrue);
+      await tester.tap(action(0));
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/shop');
-      await tester.tap(action('Карго'));
+      await tester.tap(action(5));
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/');
       expect(bottomMenu, findsNothing);

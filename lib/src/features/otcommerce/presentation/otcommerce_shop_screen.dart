@@ -1,4 +1,3 @@
-import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:dio/dio.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -7,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_layout.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
@@ -17,9 +17,11 @@ import '../domain/otcommerce_product.dart';
 import '../domain/otcommerce_store.dart';
 import 'otcommerce_catalog_header.dart';
 import 'otcommerce_image_search_dialog.dart';
+import 'otcommerce_store_design.dart';
 import 'otcommerce_store_widgets.dart';
 import 'otcommerce_cart_view.dart';
 import 'otcommerce_price_filter.dart';
+import 'otcommerce_product_loading.dart';
 import 'otcommerce_category_sheet.dart';
 
 class OtcommerceShopScreen extends ConsumerWidget {
@@ -42,8 +44,8 @@ class _StoreBody extends ConsumerStatefulWidget {
 class _StoreBodyState extends ConsumerState<_StoreBody> {
   final _search = TextEditingController();
   final _scroll = ScrollController();
-  final _headerKey = GlobalKey();
-  double _headerHeight = 122;
+  final _searchFocus = FocusNode();
+  final _controlsKey = GlobalKey();
   OtcommerceMarketplace _provider = OtcommerceMarketplace.alibaba1688;
   OtcommerceStoreTab get _tab =>
       widget.section ?? ref.read(otcommerceStoreTabProvider);
@@ -99,6 +101,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       });
     }
     _scroll.dispose();
+    _searchFocus.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -415,6 +418,9 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     final result = await showBlurredModalBottomSheet<OtcommerceSearchPage>(
       context: context,
       isScrollControlled: true,
+      useRootNavigator: true,
+      backgroundColor: CargoDesign(context).surface,
+      mobileBorderRadius: const BorderRadius.vertical(top: Radius.circular(29)),
       builder: (_) => OtcommerceImageSearchSheet(
         provider: provider,
         sort: _sort,
@@ -489,6 +495,11 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
         >(
           context: context,
           isScrollControlled: true,
+          useRootNavigator: true,
+          backgroundColor: CargoDesign(context).surface,
+          mobileBorderRadius: const BorderRadius.vertical(
+            top: Radius.circular(29),
+          ),
           builder: (_) => OtcommercePriceFilter(
             minimum: _minPrice,
             maximum: _maxPrice,
@@ -528,7 +539,8 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      backgroundColor: context.appSurface(Colors.white),
+      backgroundColor: CargoDesign(context).surface,
+      mobileBorderRadius: const BorderRadius.vertical(top: Radius.circular(29)),
       builder: (sheetContext) {
         _catalogRoute = ModalRoute.of(sheetContext);
         return OtcommerceCategorySheet(
@@ -623,41 +635,34 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     }
   }
 
-  Widget _title(String value, {VoidCallback? onAll}) => Padding(
-    padding: const EdgeInsets.only(top: 4, bottom: 12),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+  Widget _title(String value, {VoidCallback? onAll}) {
+    final design = CargoDesign(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(value, style: design.text(18, FontWeight.w800)),
+            ),
           ),
-        ),
-        if (onAll != null)
-          TextButton(
-            onPressed: onAll,
-            child: Text(tr(context, ru: 'Все', zh: '全部')),
-          ),
-      ],
-    ),
-  );
+          if (onAll != null)
+            TextButton(
+              onPressed: onAll,
+              child: Text(tr(context, ru: 'Все', zh: '全部')),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _grid(
     List<OtcommerceProduct> products,
     Set<String> favorites,
     double width,
   ) => SliverGrid(
-    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount: MediaQuery.textScalerOf(context).scale(13) > 18
-          ? 1
-          : (width / 180).floor().clamp(2, 5),
-      mainAxisSpacing: 12,
-      crossAxisSpacing: 12,
-      mainAxisExtent: MediaQuery.textScalerOf(context).scale(13) > 18
-          ? 360
-          : width < 360
-          ? 285
-          : 310,
-    ),
+    gridDelegate: storeProductGrid(context, width),
     delegate: SliverChildBuilderDelegate((context, index) {
       final item = products[index];
       return OtcommerceProductCard(
@@ -691,9 +696,12 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
         (_, _) => _openCatalog(),
       );
     }
-    final cartCount = _tab == OtcommerceStoreTab.cart
-        ? ref.watch(otcommerceCartProvider).asData?.value.length
-        : null;
+    if (_tab == OtcommerceStoreTab.cart) {
+      return OtcommerceCartView(
+        pageMode: true,
+        onBack: widget.section == null ? _returnToStore : null,
+      );
+    }
     final favoriteState = ref.watch(otcommerceFavoritesProvider);
     final favorites = favoriteState.isLoading
         ? <OtcommerceProduct>[]
@@ -707,17 +715,16 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
         );
         Widget grid(List<OtcommerceProduct> products) => SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          sliver: _grid(products, favoriteIds, constraints.maxWidth),
+          sliver: _grid(products, favoriteIds, constraints.maxWidth - 32),
         );
-        final pinned =
+        final wideHeader = WidePageHeaderScope.isVisible(context);
+        final hasCatalogControls =
             _tab == OtcommerceStoreTab.home ||
             _tab == OtcommerceStoreTab.catalog;
         final header = OtcommerceCatalogHeader(
-          showControls:
-              _tab == OtcommerceStoreTab.home ||
-              _tab == OtcommerceStoreTab.catalog,
           showSort: true,
           controller: _search,
+          focusNode: _searchFocus,
           provider: _searchProvider,
           searchProvider: _searchProvider,
           searchAllProviders: _searchProvider == null,
@@ -725,22 +732,6 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
           sort: _sort,
           imageSearch: _photoToken != null,
           onFilters: _filters,
-          filterSummary: _minPrice == null && _maxPrice == null
-              ? null
-              : [
-                  if (_minPrice != null)
-                    tr(
-                      context,
-                      ru: 'от ${_minPrice!.toStringAsFixed(2)} ₽',
-                      zh: '${_minPrice!.toStringAsFixed(2)} ₽起',
-                    ),
-                  if (_maxPrice != null)
-                    tr(
-                      context,
-                      ru: 'до ${_maxPrice!.toStringAsFixed(2)} ₽',
-                      zh: '至${_maxPrice!.toStringAsFixed(2)} ₽',
-                    ),
-                ].join(' '),
           filtersActive:
               _minPrice != null || _maxPrice != null || _searchProvider != null,
           partial: _partial,
@@ -753,85 +744,55 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
             _load();
           },
         );
-        if (pinned) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted) return;
-            final box = _headerKey.currentContext?.findRenderObject();
-            if (box is RenderBox &&
-                box.hasSize &&
-                (box.size.height - _headerHeight).abs() > .5) {
-              setState(() => _headerHeight = box.size.height);
-            }
-          });
-        }
         final widgets = <Widget>[
-          if (pinned)
-            SliverToBoxAdapter(child: SizedBox(height: _headerHeight + 34))
-          else
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-              sliver: SliverToBoxAdapter(
-                child: Row(
-                  children: [
-                    Material(
-                      color: context.appSurface(Colors.white),
-                      borderRadius: BorderRadius.circular(14),
-                      clipBehavior: Clip.antiAlias,
-                      child: SizedBox(
-                        width: 44,
-                        height: 44,
-                        child: IconButton(
-                          key: ValueKey(
-                            widget.section == null
-                                ? 'store-return-home'
-                                : 'store-section-back',
-                          ),
-                          tooltip: tr(context, ru: 'Назад', zh: '返回'),
-                          onPressed: widget.section == null
-                              ? _returnToStore
-                              : _backFromSection,
-                          icon: const Icon(Icons.arrow_back_rounded),
-                        ),
-                      ),
+          if (hasCatalogControls) ...[
+            if (!wideHeader)
+              block(
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 9),
+                  child: _StoreHeading(),
+                ),
+              ),
+            ListenableBuilder(
+              listenable: _searchFocus,
+              child: ColoredBox(
+                key: _controlsKey,
+                color: CargoDesign(context).background,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 5, 16, 7),
+                  child: header,
+                ),
+              ),
+              builder: (_, child) => _searchFocus.hasFocus
+                  ? PinnedHeaderSliver(child: child)
+                  : SliverFloatingHeader(
+                      snapMode: FloatingHeaderSnapMode.scroll,
+                      animationStyle: MediaQuery.disableAnimationsOf(context)
+                          ? AnimationStyle.noAnimation
+                          : null,
+                      child: child!,
                     ),
-                    if (_tab == OtcommerceStoreTab.favorites ||
-                        _tab == OtcommerceStoreTab.cart) ...[
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          _tab == OtcommerceStoreTab.favorites
-                              ? tr(context, ru: 'Избранное', zh: '收藏')
-                              : tr(context, ru: 'Корзина', zh: '购物车') +
-                                    (cartCount != null ? ' · $cartCount' : ''),
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w700,
-                            color: context.appForeground(
-                              const Color(0xFF202024),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                    if (_tab == OtcommerceStoreTab.cart)
-                      TextButton.icon(
-                        key: const ValueKey('store-orders'),
-                        onPressed: () => context.push('/shop/orders'),
-                        icon: const Icon(Icons.receipt_long_rounded),
-                        label: Text(tr(context, ru: 'Мои заказы', zh: '我的订单')),
-                      ),
-                  ],
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 10)),
+          ] else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              sliver: SliverToBoxAdapter(
+                child: StorePageHeading(
+                  title: tr(context, ru: 'Избранное', zh: '收藏'),
+                  back: StoreBackButton(
+                    key: ValueKey(
+                      widget.section == null
+                          ? 'store-return-home'
+                          : 'store-section-back',
+                    ),
+                    onPressed: widget.section == null
+                        ? _returnToStore
+                        : _backFromSection,
+                  ),
                 ),
               ),
             ),
-          if (_tab == OtcommerceStoreTab.cart)
-            block(
-              const Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: StorePurchaseListLink(),
-              ),
-            ),
-          if (!pinned) const SliverToBoxAdapter(child: SizedBox(height: 18)),
         ];
         if (_tab == OtcommerceStoreTab.home) {
           if (_homeError != null) {
@@ -898,7 +859,9 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
           }
           widgets.add(block(_title(tr(context, ru: 'Товары', zh: '商品'))));
           widgets.add(grid(_homeItems));
-          if (_feedLoading) {
+          if (_feedLoading && _homeItems.isEmpty) {
+            widgets.add(block(const OtcommerceProductLoading(cards: true)));
+          } else if (_feedLoading) {
             widgets.add(
               block(
                 const Padding(
@@ -958,62 +921,66 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
         } else if (_tab == OtcommerceStoreTab.catalog) {
           widgets.add(
             block(
-              Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _path.lastOrNull?.name ??
-                            tr(
-                              context,
-                              ru: _photoToken != null
-                                  ? 'Поиск по фото'
-                                  : 'Результаты поиска',
-                              zh: _photoToken != null ? '图片搜索' : '搜索结果',
-                            ),
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ],
+              _title(
+                tr(
+                  context,
+                  ru: _photoToken != null
+                      ? 'Поиск по фото'
+                      : 'Результаты поиска',
+                  zh: _photoToken != null ? '图片搜索' : '搜索结果',
                 ),
               ),
             ),
           );
-          if (_minPrice != null || _maxPrice != null) {
+          final filters = [
+            if (_path.isNotEmpty) _path.last.name,
+            if (_minPrice != null || _maxPrice != null)
+              [
+                if (_searchProvider != null) _searchProvider!.label,
+                if (_minPrice != null)
+                  tr(context, ru: 'от ${_minPrice!} ₽', zh: '${_minPrice!} ₽起'),
+                if (_maxPrice != null)
+                  tr(context, ru: 'до ${_maxPrice!} ₽', zh: '至${_maxPrice!} ₽'),
+              ].join(' · '),
+          ];
+          if (filters.isNotEmpty) {
             widgets.add(
               block(
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    tr(
-                      context,
-                      ru: 'Цена: ${_minPrice ?? 0} — ${_maxPrice ?? '∞'} ₽',
-                      zh: '价格：${_minPrice ?? 0} — ${_maxPrice ?? '∞'} ₽',
-                    ),
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: filters.map((label) {
+                      final design = CargoDesign(context);
+                      return DecoratedBox(
+                        decoration: design.box(radius: 9),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          child: Text(
+                            label,
+                            style: design.text(13, FontWeight.w700),
+                          ),
+                        ),
+                      );
+                    }).toList(),
                   ),
                 ),
               ),
             );
           }
           if (_loading && _items.isEmpty) {
-            widgets.add(
-              block(
-                const Padding(
-                  padding: EdgeInsets.all(25),
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-              ),
-            );
+            widgets.add(block(const OtcommerceProductLoading(cards: true)));
           }
           if (_error != null) {
             widgets.add(
               block(
                 OtcommerceStoreNotice(
                   title: ErrorUtils.getErrorInfo(_error).getTitle(context),
+                  tone: OtcommerceNoticeTone.error,
                   message: ErrorUtils.getErrorInfo(_error).getMessage(context),
                   onRetry: () =>
                       _load(reset: _searchCursor == null, forceRefresh: true),
@@ -1029,11 +996,21 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
               block(
                 OtcommerceStoreNotice(
                   title: tr(context, ru: 'Товары не найдены', zh: '未找到商品'),
+                  icon: Icons.search_rounded,
+                  actionLabel: tr(context, ru: 'Сбросить', zh: '重置'),
+                  onRetry: () {
+                    if (_searchProvider != null) {
+                      _searchProvider = null;
+                      _homeGeneration++;
+                      _home = null;
+                    }
+                    _returnToStore();
+                  },
                   message: tr(
                     context,
                     ru: _photoToken != null
                         ? 'Попробуйте другое фото или выберите другую площадку.'
-                        : 'Попробуйте другую категорию или запрос.',
+                        : 'Уточните запрос или выберите другую площадку.',
                     zh: _photoToken != null
                         ? '请尝试其他照片或选择其他平台。'
                         : '请尝试其他分类或关键词。',
@@ -1042,7 +1019,6 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
               ),
             );
           }
-          widgets.add(const SliverToBoxAdapter(child: SizedBox(height: 14)));
           widgets.add(grid(_items));
           if (_loading && _items.isNotEmpty) {
             widgets.add(
@@ -1062,13 +1038,12 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
           }
         } else if (_tab == OtcommerceStoreTab.favorites) {
           if (favoriteState.isLoading) {
-            widgets.add(
-              block(const Center(child: CircularProgressIndicator())),
-            );
+            widgets.add(block(const OtcommerceProductLoading(cards: true)));
           } else if (favoriteState.hasError) {
             widgets.add(
               block(
                 OtcommerceStoreNotice(
+                  tone: OtcommerceNoticeTone.error,
                   title: tr(
                     context,
                     ru: 'Не удалось загрузить избранное',
@@ -1096,56 +1071,48 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
                     ru: 'Нажимайте на сердечко в карточках — товары останутся здесь.',
                     zh: '点击商品卡片上的爱心，收藏的商品将显示在这里。',
                   ),
+                  actionLabel: tr(context, ru: 'Перейти в магазин', zh: '前往商城'),
+                  onRetry: widget.section == null
+                      ? _returnToStore
+                      : _backFromSection,
                 ),
               ),
             );
           } else {
             widgets.add(grid(favorites));
           }
-        } else {
-          widgets.add(block(const OtcommerceCartView(showTitle: false)));
         }
-        widgets.add(
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height:
-                  MediaQuery.paddingOf(context).bottom +
-                  24 +
-                  (MediaQuery.viewInsetsOf(context).bottom > 0
-                      ? 0
-                      : 68 * AppLayout.compactScale(context) +
-                            AppLayout.bottomBarBottomMarginFor(context)),
+        widgets.add(const SliverToBoxAdapter(child: SizedBox(height: 8)));
+        final footer = wideHeader || MediaQuery.viewInsetsOf(context).bottom > 0
+            ? 0.0
+            : MediaQuery.paddingOf(context).bottom +
+                  62 +
+                  AppLayout.bottomBarBottomMarginFor(context) +
+                  12;
+        return Padding(
+          padding: EdgeInsets.only(bottom: footer),
+          child: AppRefreshIndicator(
+            onRefresh: _refresh,
+            child: CustomScrollView(
+              key: const PageStorageKey('otcommerce-store'),
+              controller: _scroll,
+              cacheExtent: 160,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: widgets,
             ),
           ),
-        );
-        return Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned.fill(
-              child: AppRefreshIndicator(
-                onRefresh: _refresh,
-                top: pinned ? _headerHeight + 22 : null,
-                child: CustomScrollView(
-                  key: const PageStorageKey('otcommerce-store'),
-                  controller: _scroll,
-                  cacheExtent: 160,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  slivers: widgets,
-                ),
-              ),
-            ),
-            if (pinned)
-              Positioned(
-                top: 16,
-                left: 16,
-                right: 16,
-                child: SizedBox(key: _headerKey, child: header),
-              ),
-          ],
         );
       },
     );
   }
+}
+
+class _StoreHeading extends StatelessWidget {
+  const _StoreHeading();
+
+  @override
+  Widget build(BuildContext context) => StorePageHeading(
+    title: tr(context, ru: 'Магазин', zh: '商城'),
+    action: const StoreOrdersButton(),
+  );
 }

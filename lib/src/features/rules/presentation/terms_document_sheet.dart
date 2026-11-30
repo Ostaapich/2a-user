@@ -21,8 +21,8 @@ class TermsDocumentSheet extends StatelessWidget {
           title: Text(
             tr(
               context,
-              ru: 'Правила: ${snapshot.identity.displayVersion}',
-              zh: '规则版本：${snapshot.identity.displayVersion}',
+              ru: 'Правила и оферта · ${snapshot.identity.displayVersion}',
+              zh: '服务规则与要约 · ${snapshot.identity.displayVersion}',
             ),
           ),
           trailing: IconButton(

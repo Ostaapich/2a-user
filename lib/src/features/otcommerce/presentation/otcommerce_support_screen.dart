@@ -13,39 +13,44 @@ class OtcommerceSupportScreen extends ConsumerWidget {
   final String? initialMessage;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Column(
-    children: [
-      Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          AppLayout.useSideNavigation(context)
-              ? 8
-              : AppLayout.topBarTotalHeight(context) - 3,
-          16,
-          13,
-        ),
-        child: CargoChatPageHeader(
-          backButtonKey: const ValueKey('store-section-back'),
-          title: tr(context, ru: 'Чат поддержки', zh: '客服聊天'),
-          spacing: 8,
-          onBack: () {
-            if (context.canPop()) {
-              context.pop();
-              return;
-            }
-            ref
-                .read(otcommerceStoreTabProvider.notifier)
-                .select(OtcommerceStoreTab.home);
-            context.go('/shop');
-          },
-        ),
+  Widget build(BuildContext context, WidgetRef ref) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 822),
+      child: Column(
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              AppLayout.useSideNavigation(context)
+                  ? 0
+                  : AppLayout.topBarTotalHeight(context) - 3,
+              16,
+              13,
+            ),
+            child: CargoChatPageHeader(
+              backButtonKey: const ValueKey('store-section-back'),
+              title: tr(context, ru: 'Поддержка магазина', zh: '商城客服'),
+              spacing: 8,
+              onBack: () {
+                if (context.canPop()) {
+                  context.pop();
+                  return;
+                }
+                ref
+                    .read(otcommerceStoreTabProvider.notifier)
+                    .select(OtcommerceStoreTab.home);
+                context.go('/shop');
+              },
+            ),
+          ),
+          Expanded(
+            child: SupportChatScreen(
+              initialMessage: initialMessage,
+              standalone: true,
+            ),
+          ),
+        ],
       ),
-      Expanded(
-        child: SupportChatScreen(
-          initialMessage: initialMessage,
-          standalone: true,
-        ),
-      ),
-    ],
+    ),
   );
 }

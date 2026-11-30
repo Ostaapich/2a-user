@@ -82,7 +82,7 @@ class _CargoTrackProductEditor extends StatefulWidget {
 class _CargoTrackProductEditorState extends State<_CargoTrackProductEditor> {
   late final _name = TextEditingController(text: widget.name);
   late final _quantity = TextEditingController(
-    text: widget.quantity?.toString(),
+    text: (widget.quantity ?? 1).toString(),
   );
   XFile? _selectedImage;
   bool _saving = false;
@@ -178,7 +178,10 @@ class _CargoTrackProductEditorState extends State<_CargoTrackProductEditor> {
               child: OutlinedButton(
                 onPressed: _saving ? null : () => Navigator.of(context).pop(),
                 style: design.outline(radius: 12, height: 48),
-                child: Text(tr(context, ru: 'Отмена', zh: '取消')),
+                child: Text(
+                  tr(context, ru: 'Отмена', zh: '取消'),
+                  style: design.text(14, FontWeight.w800, lineHeight: 18),
+                ),
               ),
             ),
             Expanded(
@@ -216,10 +219,14 @@ class _CargoTrackProductEditorState extends State<_CargoTrackProductEditor> {
                     controller: _name,
                     enabled: !_saving,
                     textInputAction: TextInputAction.next,
-                    style: design.text(14, FontWeight.w700, lineHeight: 18),
+                    style: design.text(15, FontWeight.w700, lineHeight: 19),
                     decoration: _cargoModalInputDecoration(design, nameLabel)
                         .copyWith(
                           constraints: const BoxConstraints(minHeight: 41),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 11,
+                          ),
                         ),
                   ),
                 ),
@@ -242,12 +249,19 @@ class _CargoTrackProductEditorState extends State<_CargoTrackProductEditor> {
                       controller: _quantity,
                       enabled: !_saving,
                       keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.done,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      style: design.text(14, FontWeight.w700, lineHeight: 18),
+                      style: design.text(15, FontWeight.w800, lineHeight: 19),
                       decoration: _cargoModalInputDecoration(design, '1')
                           .copyWith(
                             constraints: const BoxConstraints(minHeight: 44),
                             suffixText: tr(context, ru: 'шт.', zh: '件'),
+                            suffixStyle: design.text(
+                              13,
+                              FontWeight.w600,
+                              color: design.secondary,
+                              lineHeight: 17,
+                            ),
                           ),
                     ),
                   ),
@@ -329,6 +343,7 @@ class _CargoModalRow extends StatelessWidget {
     this.leading,
     this.trailing,
     this.selected = false,
+    this.searchMatch = false,
     this.onTap,
     this.height = 44,
     this.danger = false,
@@ -338,6 +353,7 @@ class _CargoModalRow extends StatelessWidget {
   final String? description;
   final Widget? leading, trailing;
   final bool selected;
+  final bool searchMatch;
   final VoidCallback? onTap;
   final double height;
   final bool danger;
@@ -345,8 +361,15 @@ class _CargoModalRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
-    return Ink(
-      color: selected ? design.muted : null,
+    final row = Ink(
+      color: searchMatch
+          ? Color.alphaBlend(
+              design.accent.withValues(alpha: design.dark ? 0.24 : 0.14),
+              design.surface,
+            )
+          : selected
+          ? design.muted
+          : null,
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
@@ -393,6 +416,12 @@ class _CargoModalRow extends StatelessWidget {
         ),
       ),
     );
+    return searchMatch
+        ? Semantics(
+            hint: tr(context, ru: 'Совпадение с поиском', zh: '匹配搜索'),
+            child: row,
+          )
+        : row;
   }
 }
 

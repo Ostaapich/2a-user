@@ -3,25 +3,39 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dio/dio.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:mocktail/mocktail.dart';
 import '../../helpers/keyboard_acceptance.dart';
+import 'package:twoalogisticcabineuser/src/core/cache/stale_data_cache.dart';
+import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/features/carriers/data/client_carrier_tracking.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/data/tracks_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/domain/track_item.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/presentation/tracks_screen.dart';
 
-Future<void> _pump(WidgetTester tester, TargetPlatform platform) async {
+class _AssemblySearchApi extends Mock implements ApiClient {}
+
+Future<void> _pump(
+  WidgetTester tester,
+  TargetPlatform platform, {
+  String? goodsDescription,
+  ProductInfo? productInfo,
+  List<ProductInfo> productInfos = const [],
+  double width = 390,
+}) async {
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(390, 844);
+  tester.view.physicalSize = Size(width, 844);
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
   final now = DateTime(2026, 11, 10);
-  const assembly = TrackAssembly(
+  final assembly = TrackAssembly(
     id: 43,
     number: 'ASM-NOTE',
     status: 'ready_for_pickup',
     comment: 'Исходная заметка',
+    goodsDescription: goodsDescription,
     trackCount: 1,
   );
   final track = TrackItem(
@@ -33,6 +47,8 @@ Future<void> _pump(WidgetTester tester, TargetPlatform platform) async {
     updatedAt: now,
     groupId: '43',
     assembly: assembly,
+    productInfo: productInfo,
+    productInfos: productInfos,
   );
   await tester.pumpWidget(
     ProviderScope(
@@ -89,6 +105,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Название'), findsOneWidget);
+        expect(find.text('Информация о товарах'), findsNothing);
         expect(find.text('Комментарий пользователя'), findsNothing);
         expect(find.text('Исходная заметка'), findsNothing);
         expect(find.text('Добавить комментарий'), findsNothing);
@@ -97,4 +114,196 @@ void main() {
       },
     );
   }
+
+  testWidgets('assembly main tab shows its complete goods description', (
+    tester,
+  ) async {
+    const description =
+        'Джинсы, 12 шт.\nКомплектующие для швейных машин, 3 коробки.';
+    await _pump(
+      tester,
+      TargetPlatform.iOS,
+      goodsDescription: '  $description  ',
+      width: 320,
+    );
+    expect(find.text(description), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('client-track-card-ASM-NOTE')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Основное'));
+    await tester.pumpAndSettle();
+
+    final title = find.text('Информация о товарах');
+    final text = find.text(description);
+    expect(title, findsOneWidget);
+    expect(text, findsOneWidget);
+    expect(tester.widget<Text>(text).maxLines, isNull);
+    expect(
+      tester.getTopLeft(title).dy,
+      greaterThan(tester.getTopLeft(find.text('Тариф')).dy),
+    );
+    expect(find.text('Исходная заметка'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (productInfo, productInfos, expected) in [
+    (
+      const ProductInfo(name: '  Переходник для швейной машины  '),
+      const <ProductInfo>[],
+      'Переходник для швейной машины',
+    ),
+    (
+      null,
+      const [
+        ProductInfo(name: ' '),
+        ProductInfo(name: 'Чехол для промышленной швейной машины'),
+        ProductInfo(name: 'Набор игл'),
+      ],
+      'Чехол для промышленной швейной машины · Набор игл',
+    ),
+    (const ProductInfo(name: '  '), const <ProductInfo>[], null),
+  ]) {
+    testWidgets('assembly track row shows product details for $expected', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        TargetPlatform.iOS,
+        productInfo: productInfo,
+        productInfos: productInfos,
+        width: 320,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('client-track-card-ASM-NOTE')),
+      );
+      await tester.pumpAndSettle();
+      final sheet = find.bySubtype<TrackSheetSurface>();
+      await tester.tap(
+        find.descendant(of: sheet, matching: find.text('Треки')),
+      );
+      await tester.pumpAndSettle();
+
+      final row = find.byKey(const ValueKey('client-track-card-NOTE-TRACK'));
+      expect(row, findsOneWidget);
+      expect(
+        find.descendant(of: row, matching: find.byType(Text)),
+        findsNWidgets(expected == null ? 1 : 2),
+      );
+      if (expected != null) {
+        final product = find.descendant(of: row, matching: find.text(expected));
+        expect(product, findsOneWidget);
+        expect(
+          tester.getTopLeft(product).dy,
+          greaterThan(tester.getTopLeft(row).dy),
+        );
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('assembly rows highlight only tracks matching the search', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 844);
+    addTearDown(tester.view.reset);
+    const assembly = {'id': 43, 'number': 'ASM-MATCH', 'status': 'delivered'};
+    final api = _AssemblySearchApi();
+    final requests = <Map<String, dynamic>>[];
+    when(
+      () => api.get('/tracks', queryParameters: any(named: 'queryParameters')),
+    ).thenAnswer((call) async {
+      requests.add(
+        call.namedArguments[#queryParameters] as Map<String, dynamic>,
+      );
+      return Response<dynamic>(
+        requestOptions: RequestOptions(path: '/tracks'),
+        statusCode: 200,
+        data: {
+          'data': [
+            for (final (id, code, products) in [
+              (1, 'YT-FIRST', ['Куртка', 'Чехол для швейной машины']),
+              (2, 'YT-SECOND', ['Ремень']),
+              (3, 'YT-THIRD', ['Чехол']),
+            ])
+              {
+                'id': id,
+                'trackNumber': code,
+                'status': 'in_assembly',
+                'statusName': 'В сборке',
+                'createdAt': '2026-11-10T00:00:00Z',
+                'updatedAt': '2026-11-10T00:00:00Z',
+                'assemblyId': 43,
+                'assembly': assembly,
+                'productInfo': [
+                  for (final name in products) {'name': name, 'quantity': 1},
+                ],
+              },
+          ],
+          'total': 3,
+        },
+      );
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          staleDataCacheEnabledProvider.overrideWithValue(false),
+          activeClientCodeProvider.overrideWithValue('2A-TEST'),
+          trackStatusesProvider.overrideWith((_) async => []),
+          assemblyStatusesProvider.overrideWith((_) async => []),
+          photoRequestStatusesProvider.overrideWith((_) async => []),
+          questionStatusesProvider.overrideWith((_) async => []),
+          clientCarrierTrackingProvider((
+            assemblyId: 43,
+            invoiceId: null,
+          )).overrideWith((_) async => const ClientCarrierTracking()),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: TracksScreen(initialViewMode: ViewMode.groups)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final (query, matchedCodes) in [
+      (' yt-second ', ['YT-SECOND']),
+      ('ЧЕХОЛ', ['YT-FIRST', 'YT-THIRD']),
+      ('ASM-MATCH', <String>[]),
+      ('', <String>[]),
+    ]) {
+      await tester.enterText(find.byType(TextField), query);
+      await tester.pump(const Duration(milliseconds: 550));
+      await tester.pumpAndSettle();
+      expect(requests.last['search'], query.isEmpty ? isNull : query);
+      await tester.tap(
+        find.byKey(const ValueKey('client-track-card-ASM-MATCH')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.bySubtype<TrackSheetSurface>(),
+          matching: find.text('Треки'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (final code in ['YT-FIRST', 'YT-SECOND', 'YT-THIRD']) {
+        final row = find.byKey(ValueKey('client-track-card-$code'));
+        expect(row, findsOneWidget);
+        final tint = find.descendant(
+          of: row,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is Ink && widget.decoration is BoxDecoration,
+          ),
+        );
+        expect(
+          tint,
+          matchedCodes.contains(code) ? findsOneWidget : findsNothing,
+        );
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+  });
 }

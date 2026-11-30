@@ -9,6 +9,7 @@ import '../../../core/ui/app_refresh_indicator.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:image_picker/image_picker.dart';
@@ -57,6 +58,7 @@ import 'widgets/client_track_compact_card.dart';
 import 'track_warehouse_delivery_panel.dart';
 
 part 'track_directory_widgets.dart';
+part 'track_direct_link.dart';
 part 'assembly_track_picker.dart';
 part 'cargo_modal_content.dart';
 part 'assembly_delivery_editor.dart';
@@ -4144,18 +4146,22 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
 
   _TrackGroupCard _buildTrackGroupCard(
     _GroupBucket group, {
+    String assemblyTrackSearch = '',
     GlobalKey? tutorialActionsKey,
     GlobalKey? tutorialAssemblyKey,
     Set<String> trainingTargets = const {},
     List<TrackStatus>? trackStatuses,
     List<TrackStatus>? assemblyStatuses,
+    Widget Function(VoidCallback openDetails)? directLink,
   }) {
     return _TrackGroupCard(
-      detailTriggerBuilder: widget.detailTriggerBuilder,
+      detailTriggerBuilder: directLink ?? widget.detailTriggerBuilder,
+      fullScreen: directLink != null,
       trackUsage: widget.trackUsage,
       trainingTargets: trainingTargets,
       assembly: group.assembly,
       tracks: group.tracks,
+      assemblyTrackSearch: assemblyTrackSearch,
       trackStatuses:
           trackStatuses ??
           ref.read(trackStatusesProvider).asData?.value ??
@@ -4459,6 +4465,12 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       return const Center(child: CircularProgressIndicator());
     }
 
+    if (widget.initialAssemblyId == null &&
+        (widget.initialTrackId != null ||
+            widget.initialTrackCode?.trim().isNotEmpty == true)) {
+      return _buildDirectTrackLink(clientCode);
+    }
+
     if (widget.openAssemblyPicker && !_openedInitialAssemblyPicker) {
       _openedInitialAssemblyPicker = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -4744,6 +4756,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     double bottomPad,
   ) {
     final assemblies = _viewMode == ViewMode.groups;
+    final assemblyTrackSearch = assemblies ? _query.trim().toLowerCase() : '';
     if (tracksState.tracks.isEmpty) {
       Widget state;
       if (tracksState.isLoading) {
@@ -4752,6 +4765,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
           title: assemblies
               ? tr(context, ru: 'Загружаем сборки…', zh: '正在加载集运单…')
               : tr(context, ru: 'Загружаем треки…', zh: '正在加载运单…'),
+          loading: true,
         );
       } else if (tracksState.error case final error?) {
         final info = ErrorUtils.getErrorInfo(error);
@@ -4939,6 +4953,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                 groups.sublist(0, index).every((gr) => gr.assembly == null);
             Widget trackCard = _buildTrackGroupCard(
               g,
+              assemblyTrackSearch: assemblyTrackSearch,
               tutorialActionsKey: index == trainingActionsIndex
                   ? _actionsRowKey
                   : null,
@@ -5298,6 +5313,9 @@ class _TrackSheetSurface extends TrackSheetSurface {
     super.sectionGap,
     super.footerBottom,
     super.animateHeight,
+    super.showHandle,
+    super.useMaxHeight,
+    super.fullScreen,
   }) : super(cargo: true);
 }
 
@@ -6206,6 +6224,7 @@ class _AssemblyCompactCard extends StatelessWidget {
   final Set<String> trainingTargets;
   final String? name;
   final String status;
+  final String statusCode;
   final Color? statusColor;
   final int trackCount;
   final int boxCount;
@@ -6222,6 +6241,7 @@ class _AssemblyCompactCard extends StatelessWidget {
     required this.number,
     required this.name,
     required this.status,
+    required this.statusCode,
     required this.statusColor,
     required this.trackCount,
     required this.boxCount,
@@ -6246,6 +6266,7 @@ class _AssemblyCompactCard extends StatelessWidget {
       trainingStatusId: target('assembly.status'),
       trackNumber: number,
       status: status,
+      statusCode: statusCode,
       statusColor: statusColor ?? accent,
       productName: name ?? '',
       selectable: false,
@@ -6596,9 +6617,11 @@ typedef _AssemblyDeliverySaver =
 
 class _TrackGroupCard extends StatefulWidget {
   final bool trackUsage;
+  final bool fullScreen;
   final Widget Function(VoidCallback openDetails)? detailTriggerBuilder;
   final TrackAssembly? assembly;
   final List<TrackItem> tracks;
+  final String assemblyTrackSearch;
   final List<TrackStatus> trackStatuses;
   final List<TrackStatus> assemblyStatuses;
   final Set<String> selectedTrackCodes;
@@ -6661,10 +6684,12 @@ class _TrackGroupCard extends StatefulWidget {
 
   const _TrackGroupCard({
     required this.trackUsage,
+    this.fullScreen = false,
     this.detailTriggerBuilder,
     this.trainingTargets = const {},
     required this.assembly,
     required this.tracks,
+    required this.assemblyTrackSearch,
     required this.trackStatuses,
     required this.assemblyStatuses,
     required this.selectedTrackCodes,
@@ -6791,7 +6816,9 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
             : () => _showTrackDetailSheet(
                 context,
                 track: widget.tracks.first,
-                embeddedInAssembly: false,
+                embeddedInAssembly:
+                    widget.fullScreen && widget.tracks.first.assembly != null,
+                fullScreen: widget.fullScreen,
               ),
       );
     }
@@ -7724,6 +7751,31 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     );
   }
 
+  bool _canEditTrackProduct(TrackItem track, {required bool embedded}) =>
+      embedded ||
+      track.status == 'В ожидании' ||
+      track.status == 'На складе' ||
+      track.status == 'На сборке' ||
+      track.status == 'Отправлен';
+
+  Future<_SavedCargoProduct?> _showCargoProductEditor(
+    BuildContext context,
+    TrackItem track, {
+    required String name,
+    required int? quantity,
+    required List<String> images,
+    required Future<List<String>?> Function(String, int, XFile?) onSave,
+  }) => showCargoTrackSheet<_SavedCargoProduct>(
+    context: context,
+    builder: (_) => _CargoTrackProductEditor(
+      trackCode: track.code,
+      name: name,
+      quantity: quantity,
+      imageUrl: images.firstOrNull,
+      onSave: onSave,
+    ),
+  );
+
   Widget _buildTrackCard(
     BuildContext context,
     DateFormat df,
@@ -7800,6 +7852,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     final indicatorMuted = context.appSecondaryInk;
     final successColor = const Color(0xFF168A5B);
     final warningColor = const Color(0xFFD97706);
+    final saveProduct = widget.onSaveProduct;
     String? target(String id) =>
         !embeddedInAssembly && widget.trainingTargets.contains(id) ? id : null;
     final indicators = <ClientTrackIndicator>[
@@ -7813,6 +7866,22 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
         label: hasProductInfo ? 'Товар заполнен' : 'Товар не заполнен',
         color: hasProductInfo ? successColor : warningColor,
         tabIndex: 0,
+        onTap: _canEditTrackProduct(track, embedded: embeddedInAssembly)
+            ? () => _showCargoProductEditor(
+                context,
+                track,
+                name: productInfoName,
+                quantity: productInfoQuantity,
+                images: productInfoImages,
+                onSave: (name, quantity, image) => saveProduct(
+                  track,
+                  name,
+                  quantity,
+                  productInfoImages,
+                  image,
+                ),
+              )
+            : null,
       ),
       ClientTrackIndicator(
         icon: photoDone
@@ -7915,12 +7984,14 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
       trainingSelectionId: target('tracks.selection'),
       trackNumber: track.code,
       status: track.status,
+      statusCode: track.statusCode,
       statusColor: widget.allowSelection && !embeddedInAssembly
           ? CargoDesign(
               context,
             ).statusInk(track.statusCode, fallback: statusColor)
           : statusColor,
       productName: productInfoName,
+      productComplete: hasProductInfo,
       selectable: canShowCheckbox,
       selected: isSelected,
       onToggleSelection: canShowCheckbox ? () => widget.onToggle(track) : null,
@@ -7944,6 +8015,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
       trainingTargets: widget.trainingTargets,
       number: assembly.number,
       name: assembly.name,
+      statusCode: assembly.status,
       status: assembly.statusName?.isNotEmpty == true
           ? assembly.statusName!
           : assembly.status,
@@ -7979,6 +8051,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     int initialTab = 0,
   }) async {
     var selectedTab = initialTab.clamp(0, 4);
+    final trackSearch = widget.assemblyTrackSearch;
     final createdAt = _assemblyCreatedAt();
     final updatedAt = _assemblyUpdatedAt();
     final dateFormat = DateFormat('dd.MM.yyyy', 'ru');
@@ -8090,13 +8163,27 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                     ),
                     _CargoPanel(
                       children: [
-                        for (var i = 0; i < widget.tracks.length; i++) ...[
+                        for (final (i, track) in widget.tracks.indexed) ...[
                           if (i > 0) const _CargoDivider(),
                           _CargoModalRow(
-                            key: ValueKey(
-                              'client-track-card-${widget.tracks[i].code}',
+                            key: ValueKey('client-track-card-${track.code}'),
+                            title: track.code,
+                            searchMatch:
+                                trackSearch.isNotEmpty &&
+                                (track.code.toLowerCase().contains(
+                                      trackSearch,
+                                    ) ||
+                                    track.allProductInfos.any(
+                                      (product) =>
+                                          product.name?.toLowerCase().contains(
+                                            trackSearch,
+                                          ) ??
+                                          false,
+                                    )),
+                            description: _assemblyTrackProductDescription(
+                              track,
+                              localName: widget.productInfos[track.code]?.name,
                             ),
-                            title: widget.tracks[i].code,
                             height: 47,
                             leading: CargoIcon(
                               'assemblyDetailBox',
@@ -8111,7 +8198,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                             ),
                             onTap: () => _showTrackDetailSheet(
                               context,
-                              track: widget.tracks[i],
+                              track: track,
                               embeddedInAssembly: true,
                             ),
                           ),
@@ -8192,6 +8279,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     BuildContext context,
     TrackAssembly assembly,
   ) {
+    final goodsDescription = assembly.goodsDescription?.trim() ?? '';
     final facts = [
       (
         tr(context, ru: 'Название', zh: '名称'),
@@ -8222,6 +8310,15 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
         for (var i = 0; i < facts.length; i++) ...[
           if (i > 0) const _CargoDivider(),
           _CargoFactRow(facts[i].$1, facts[i].$2),
+        ],
+        if (goodsDescription.isNotEmpty) ...[
+          const _CargoDivider(),
+          _CargoModalRow(
+            height: 58,
+            title: tr(context, ru: 'Информация о товарах', zh: '商品信息'),
+            description: goodsDescription,
+            leading: const CargoIcon('trackDetailNote', width: 34, height: 34),
+          ),
         ],
       ],
     );
@@ -8427,14 +8524,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     required TrackItem track,
     required bool embeddedInAssembly,
     int initialTab = 0,
+    bool fullScreen = false,
   }) async {
     final dateFormat = DateFormat('dd.MM.yyyy', 'ru');
     final showWarehouseDeliveryTab = canShowTrackWarehouseDelivery(track);
     var selectedTab = initialTab.clamp(0, 4);
     if (!showWarehouseDeliveryTab && selectedTab == 1) selectedTab = 0;
-    Future<TrackReturnInfo?>? returnFuture = track.id == null
-        ? null
-        : widget.onLoadReturn(track.id!);
+    Future<TrackReturnInfo?>? returnFuture;
 
     final activePhoto = track.activePhotoRequest;
     final photoMediaUrls = _collectPhotoMediaUrls(track, activePhoto);
@@ -8467,12 +8563,11 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
         : apiProductInfo?.imageUrl?.trim().isNotEmpty == true
         ? <String>[apiProductInfo!.imageUrl!]
         : const <String>[];
-    final canEditProductInfo =
-        embeddedInAssembly ||
-        track.status == 'В ожидании' ||
-        track.status == 'На складе' ||
-        track.status == 'На сборке' ||
-        track.status == 'Отправлен';
+    final canEditProductInfo = _canEditTrackProduct(
+      track,
+      embedded: embeddedInAssembly,
+    );
+    final saveProduct = widget.onSaveProduct;
 
     final visibleQuestions = track.questions
         .where((question) => question.status != 'cancelled')
@@ -8516,9 +8611,9 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     if (widget.trackUsage) {
       AnalyticsService.logTrackDetailsOpened(inAssembly: embeddedInAssembly);
     }
-    await showCargoTrackSheet<void>(
+    final present = fullScreen ? _showFullTrackPage : showCargoTrackSheet<void>;
+    await present(
       context: context,
-      isScrollControlled: true,
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (sheetContext, setSheetState) {
@@ -8656,28 +8751,21 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                               if (canEditProductInfo)
                                 OutlinedButton(
                                   onPressed: () async {
-                                    final saved =
-                                        await showCargoTrackSheet<
-                                          _SavedCargoProduct
-                                        >(
-                                          context: context,
-                                          builder: (_) =>
-                                              _CargoTrackProductEditor(
-                                                trackCode: track.code,
-                                                name: productName,
-                                                quantity: productQuantity,
-                                                imageUrl: thumbnail,
-                                                onSave:
-                                                    (name, quantity, image) =>
-                                                        widget.onSaveProduct(
-                                                          track,
-                                                          name,
-                                                          quantity,
-                                                          productImageUrls,
-                                                          image,
-                                                        ),
-                                              ),
-                                        );
+                                    final saved = await _showCargoProductEditor(
+                                      context,
+                                      track,
+                                      name: productName,
+                                      quantity: productQuantity,
+                                      images: productImageUrls,
+                                      onSave: (name, quantity, image) =>
+                                          saveProduct(
+                                            track,
+                                            name,
+                                            quantity,
+                                            productImageUrls,
+                                            image,
+                                          ),
+                                    );
                                     if (!sheetContext.mounted ||
                                         saved == null) {
                                       return;
@@ -9266,7 +9354,9 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                   text: 'Возврат недоступен в этом представлении',
                 );
               }
-              final future = returnFuture;
+              final future = returnFuture ??= track.id == null
+                  ? null
+                  : widget.onLoadReturn(track.id!);
               if (future == null) {
                 return const _TrackDetailEmptyState(
                   icon: Icons.assignment_return_outlined,
@@ -9617,34 +9707,22 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
               4 => buildReturnTab(),
               _ => buildMainTab(),
             };
-            final showReturnAction = selectedTab == 0 && canRequestReturn;
             return _TrackSheetSurface(
               icon: Icons.local_shipping_rounded,
               title: track.code,
               subtitle: '',
               sectionGap: 12,
-              animateHeight: true,
-              contentPadding: EdgeInsets.fromLTRB(
-                16,
-                0,
-                16,
-                showReturnAction ? 0 : 22,
-              ),
-              footerBottom: 22,
-              footer: showReturnAction
-                  ? _TrackSheetPrimaryButton(
-                      label: tr(context, ru: 'Запросить возврат', zh: '申请退货'),
-                      icon: Icons.assignment_return_outlined,
-                      onTap: () => setSheetState(() {
-                        selectedTab = 4;
-                        isEditingReturn = true;
-                      }),
-                    )
-                  : null,
+              animateHeight: !fullScreen,
+              showHandle: !fullScreen,
+              useMaxHeight: fullScreen,
+              fullScreen: fullScreen,
+              contentPadding: const EdgeInsets.fromLTRB(16, 0, 16, 22),
               header: Row(
                 spacing: 8,
                 children: [
-                  Flexible(
+                  if (fullScreen)
+                    BackButton(onPressed: () => Navigator.of(context).pop()),
+                  Expanded(
                     child: Text(
                       track.code,
                       style: CargoDesign(

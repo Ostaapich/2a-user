@@ -73,7 +73,7 @@ void main() {
                           ),
                           CargoHomeStages(
                             title: 'Сборки',
-                            container: true,
+                            assembly: true,
                             stages: [
                               (
                                 title: 'На складе',

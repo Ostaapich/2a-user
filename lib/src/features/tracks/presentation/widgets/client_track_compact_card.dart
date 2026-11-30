@@ -25,6 +25,7 @@ class ClientTrackIndicator {
   final int tabIndex;
   final String? trainingTargetId;
   final ClientTrackPhotoState? photoState;
+  final VoidCallback? onTap;
 
   const ClientTrackIndicator({
     required this.icon,
@@ -35,6 +36,7 @@ class ClientTrackIndicator {
     required this.tabIndex,
     this.trainingTargetId,
     this.photoState,
+    this.onTap,
   });
 }
 
@@ -57,8 +59,10 @@ class ClientTrackQuickAction {
 class ClientTrackCompactCard extends StatelessWidget {
   final String trackNumber;
   final String status;
+  final String? statusCode;
   final Color statusColor;
   final String productName;
+  final bool? productComplete;
   final bool selectable;
   final bool selected;
   final VoidCallback? onToggleSelection;
@@ -81,8 +85,10 @@ class ClientTrackCompactCard extends StatelessWidget {
     super.key,
     required this.trackNumber,
     required this.status,
+    this.statusCode,
     required this.statusColor,
     required this.productName,
+    this.productComplete,
     required this.selectable,
     required this.selected,
     required this.onToggleSelection,
@@ -492,8 +498,11 @@ class _IndicatorPanel extends StatelessWidget {
               indicators[index].trainingTargetId,
               _IndicatorCell(
                 indicator: indicators[index],
-                onTap: () => onOpenDetails(indicators[index].tabIndex),
+                onTap:
+                    indicators[index].onTap ??
+                    () => onOpenDetails(indicators[index].tabIndex),
               ),
+              onActivate: indicators[index].onTap,
             ),
           ),
         ],
