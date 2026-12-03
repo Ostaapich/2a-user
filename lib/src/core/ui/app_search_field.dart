@@ -24,6 +24,7 @@ class AppSearchField extends StatelessWidget {
     this.cargo = false,
     this.height = 48,
     this.radius,
+    this.bubbleRadius,
     this.cargoIcon = 'cargoSearch',
     this.trailingBeforeClear = false,
     this.prefixWidth = 44,
@@ -48,6 +49,7 @@ class AppSearchField extends StatelessWidget {
   final bool cargo;
   final double height;
   final double? radius;
+  final double? bubbleRadius;
   final String cargoIcon;
   final bool trailingBeforeClear;
   final double prefixWidth;
@@ -61,12 +63,17 @@ class AppSearchField extends StatelessWidget {
     builder: (context, value, _) => AppOutlinedInputFrame(
       height: height,
       radius: radius ?? (cargo ? 12 : 16),
+      bubbleRadius: bubbleRadius ?? height * .4,
       fillColor: cargo
-          ? CargoDesign(context).surface
+          ? CargoDesign(context).inputSurface
           : context.appInset(const Color(0xFFF8FAFC)),
       borderColor: hasError
           ? const Color(0xFFE53935)
-          : (cargo ? CargoDesign(context).border : const Color(0xFFE3E7EE)),
+          : cargo
+          ? CargoDesign(context).inputBorder
+          : CargoDesign(context).bubble
+          ? null
+          : const Color(0xFFE3E7EE),
       focusedBorderColor: hasError
           ? const Color(0xFFE53935)
           : cargo
@@ -123,6 +130,7 @@ class AppSearchField extends StatelessWidget {
             color: cargo ? design.ink : context.appInk,
           ),
           decoration: InputDecoration(
+            filled: design.bubble ? false : null,
             hintText: hintText,
             hintStyle: TextStyle(
               fontFamily: 'Gilroy',

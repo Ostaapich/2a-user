@@ -313,14 +313,18 @@ class _DeliveryCardState extends State<_DeliveryCard> {
         prohibited.isNotEmpty ||
         tariff.requiresProductInfo;
     final showDetails = _expanded && hasDetails;
+    final bubbleRadius = showDetails ? 24.0 : 16.9;
 
     return CargoProfileCard(
       radius: showDetails && ranges.isNotEmpty ? 16 : 15,
+      bubbleRadius: bubbleRadius,
       hasEdgeCutouts: showDetails && ranges.isNotEmpty,
       children: [
         Material(
           color: showDetails ? helpInset(design) : Colors.transparent,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+          borderRadius: BorderRadius.vertical(
+            top: design.corners(16, bubbleRadius).topLeft,
+          ),
           child: InkWell(
             onTap: hasDetails
                 ? () => setState(() => _expanded = !_expanded)

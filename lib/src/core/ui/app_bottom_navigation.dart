@@ -2,6 +2,173 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'app_colors.dart';
 import 'app_layout.dart';
+import 'cargo_design.dart';
+
+/// Visual content of a Bubble navigation destination. Its caller owns the tap
+/// target, selection semantics and any route-specific badge.
+class BubbleBottomNavItem extends StatefulWidget {
+  const BubbleBottomNavItem({
+    super.key,
+    required this.selected,
+    required this.label,
+    required this.icon,
+    this.labelSize = 10.5,
+    this.badge,
+  });
+
+  static const height = 62.0;
+
+  final bool selected;
+  final String label;
+  final Widget icon;
+  final double labelSize;
+  final Widget? badge;
+
+  @override
+  State<BubbleBottomNavItem> createState() => _BubbleBottomNavItemState();
+}
+
+class _BubbleBottomNavItemState extends State<BubbleBottomNavItem>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _selection;
+  bool _motionEnabled = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _motionEnabled =
+        TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context);
+    if (!_motionEnabled && _selection?.isAnimating == true) {
+      _selection!.value = 1;
+    }
+  }
+
+  @override
+  void didUpdateWidget(BubbleBottomNavItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selected == widget.selected) return;
+    if (widget.selected && _motionEnabled) {
+      final selection = _selection ??= AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 180),
+      );
+      selection.forward(from: 0);
+    } else if (_selection?.isAnimating == true) {
+      _selection!.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _selection?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final selected = widget.selected;
+    final diameter = selected ? 44.0 : 40.0;
+    final selection = _selection ?? kAlwaysCompleteAnimation;
+    return SizedBox(
+      height: BubbleBottomNavItem.height,
+      child: Stack(
+        alignment: Alignment.topCenter,
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            top: selected ? -1 : 5,
+            child: AnimatedBuilder(
+              animation: selection,
+              builder: (context, child) => Transform.translate(
+                offset: Offset(
+                  0,
+                  selected
+                      ? 4 * (1 - Curves.easeOutBack.transform(selection.value))
+                      : 0,
+                ),
+                transformHitTests: false,
+                child: child,
+              ),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: selected ? design.accent : design.surface,
+                      shape: BoxShape.circle,
+                      border: selected
+                          ? null
+                          : Border.all(color: design.border),
+                      boxShadow: [
+                        BoxShadow(
+                          color: design.bubbleShadowColor,
+                          blurRadius: selected ? 13 : 10,
+                          offset: Offset(0, selected ? 5 : 3),
+                        ),
+                      ],
+                    ),
+                    child: SizedBox.square(
+                      dimension: diameter,
+                      child: Center(child: widget.icon),
+                    ),
+                  ),
+                  if (widget.badge case final indicator?)
+                    Positioned(right: -4, top: -2, child: indicator),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            top: 47,
+            left: 2,
+            right: 2,
+            height: 14,
+            child: ExcludeSemantics(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  style: design.text(
+                    widget.labelSize,
+                    selected ? FontWeight.w800 : FontWeight.w700,
+                    color: selected ? design.accentInk : design.secondary,
+                    lineHeight: 13,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class BubbleBottomNavBackdrop extends StatelessWidget {
+  const BubbleBottomNavBackdrop({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    if (!design.bubble) return child;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [design.background.withValues(alpha: 0), design.background],
+          stops: const [0, .14],
+        ),
+      ),
+      child: child,
+    );
+  }
+}
 
 class AppBottomNavSurface extends StatelessWidget {
   final Widget child;

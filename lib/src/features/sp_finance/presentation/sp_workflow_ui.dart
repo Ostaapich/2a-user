@@ -23,7 +23,7 @@ class SpWorkflowSegments<T> extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: design.inset,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: design.corners(12, 22.5),
       ),
       child: Padding(
         padding: const EdgeInsets.all(4),
@@ -51,7 +51,7 @@ class SpWorkflowSegments<T> extends StatelessWidget {
       child: Material(
         color: value == selected ? design.surface : Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: design.corners(9, value == selected ? 18.5 : 9),
           side: value == selected
               ? BorderSide(color: design.border)
               : BorderSide.none,

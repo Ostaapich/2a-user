@@ -31,7 +31,7 @@ class SpFinanceHeaderActionButton extends StatelessWidget {
     final button = Material(
       color: design.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: design.corners(12, 22),
         side: BorderSide(color: design.border),
       ),
       clipBehavior: Clip.antiAlias,
@@ -226,7 +226,7 @@ class SpFinanceUi {
   static const mutedTextColor = Color(0xFF555348);
 
   static BoxDecoration cardDecoration(BuildContext context, {Color? color}) =>
-      CargoDesign(context).box(color: color, radius: 15);
+      CargoDesign(context).box(color: color, radius: 15, raised: true);
 
   static BoxDecoration softDecoration(BuildContext context) {
     final design = CargoDesign(context);
@@ -272,8 +272,8 @@ class SpFinanceUi {
         color: design.secondary,
         lineHeight: 19,
       ),
-      fillColor: design.surface,
-      borderColor: design.border,
+      fillColor: design.inputSurface,
+      borderColor: design.inputBorder,
       focusedBorderColor: design.accent,
       radius: 11,
       focusedWidth: 1.2,

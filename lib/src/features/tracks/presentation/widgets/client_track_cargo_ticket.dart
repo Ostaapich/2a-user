@@ -31,7 +31,7 @@ class _ClientTrackCargoTicket extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             color: design.surface,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(15),
+              borderRadius: design.corners(15, 24),
               side: BorderSide(color: design.border),
             ),
             child: Column(
@@ -127,15 +127,24 @@ class _ClientTrackCargoTicket extends StatelessWidget {
     final subtabs = card.indicators.take(3).toList();
     final status = card.onOpenStatus;
     final atWarehouse = card.statusCode == 'in_warehouse';
-    final statusInk = atWarehouse ? _successInk(design) : card.statusColor;
-    final statusFill = switch (card.statusCode) {
-      'in_warehouse' => _successFill(design),
-      'arrived_terminal' ||
-      'ready_for_pickup' ||
-      'delivered' when assembly => _successFill(design),
-      _ when assembly => statusInk.withValues(alpha: 0.13),
-      _ => Colors.transparent,
-    };
+    final bubbleStatus = design.bubble && !assembly
+        ? _bubbleStatusColors(design)
+        : null;
+    final statusInk =
+        bubbleStatus?.ink ??
+        (atWarehouse ? _successInk(design) : card.statusColor);
+    final statusFill =
+        bubbleStatus?.fill ??
+        switch (card.statusCode) {
+          'in_warehouse' => _successFill(design),
+          'arrived_terminal' ||
+          'ready_for_pickup' ||
+          'delivered' when assembly => _successFill(design),
+          _ when assembly => statusInk.withValues(alpha: 0.13),
+          _ => Colors.transparent,
+        };
+    final longBubbleStatus =
+        bubbleStatus != null && card.statusCode == 'arrived_terminal';
     Widget title = _trainingTarget(
       card.trainingOpenId,
       Column(
@@ -215,15 +224,17 @@ class _ClientTrackCargoTicket extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: statusFill,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(longBubbleStatus ? 21 : 8),
             ),
             child: Padding(
-              padding: assembly || atWarehouse
+              padding: assembly || atWarehouse || bubbleStatus != null
                   ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
                   : EdgeInsets.zero,
               child: Text(
                 card.status,
-                textAlign: assembly ? TextAlign.right : TextAlign.left,
+                textAlign: assembly || longBubbleStatus
+                    ? TextAlign.right
+                    : TextAlign.left,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: design.text(
@@ -248,7 +259,10 @@ class _ClientTrackCargoTicket extends StatelessWidget {
           onTap: () => _openActions(context),
           child: SizedBox.square(
             dimension: 44,
-            child: Center(
+            child: Align(
+              alignment: design.bubble
+                  ? Alignment.centerRight
+                  : Alignment.center,
               child: CargoIcon(
                 'more',
                 width: 18.06,
@@ -267,16 +281,16 @@ class _ClientTrackCargoTicket extends StatelessWidget {
         );
       }
     }
-    return Semantics(
+    final ticket = Semantics(
       button: true,
       selected: card.selected,
       label: '${card.entityLabel} $number, ${card.status}',
       child: Material(
         color: design.surface,
         clipBehavior: Clip.antiAlias,
-        borderOnForeground: false,
+        borderOnForeground: design.bubble,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: design.corners(16, 24),
           side: BorderSide(
             color: card.selected ? design.accent : design.border,
           ),
@@ -322,7 +336,9 @@ class _ClientTrackCargoTicket extends StatelessWidget {
                               const SizedBox(width: 8),
                               ConstrainedBox(
                                 constraints: BoxConstraints(
-                                  maxWidth: constraints.maxWidth * 0.37,
+                                  maxWidth:
+                                      constraints.maxWidth *
+                                      (longBubbleStatus ? 0.42 : 0.37),
                                 ),
                                 child: statusChip,
                               ),
@@ -368,6 +384,7 @@ class _ClientTrackCargoTicket extends StatelessWidget {
         ),
       ),
     );
+    return design.withCardShadow(ticket);
   }
 
   String _tabLabel(
@@ -448,6 +465,15 @@ class _ClientTrackCargoTicket extends StatelessWidget {
                       ],
                     ),
                   )
+                : design.bubble && (product || photoReady)
+                ? _bubbleActionChip(
+                    design,
+                    photoReady
+                        ? tr(context, ru: 'Фото готово', zh: '照片已就绪')
+                        : label,
+                    product: product,
+                    complete: complete,
+                  )
                 : Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 2,
@@ -491,6 +517,81 @@ class _ClientTrackCargoTicket extends StatelessWidget {
         ),
       ),
       onActivate: onTap,
+    );
+  }
+
+  Widget _bubbleActionChip(
+    CargoDesign design,
+    String label, {
+    required bool product,
+    required bool complete,
+  }) {
+    final ready = !product || complete;
+    final fill = ready
+        ? Color(design.dark ? 0xFF1B4633 : 0xFFD9F6E5)
+        : Color(design.dark ? 0xFF553521 : 0xFFFFE8D9);
+    final ink = ready
+        ? Color(design.dark ? 0xFF85ECB1 : 0xFF08733F)
+        : Color(design.dark ? 0xFFFFD0AD : 0xFFA6390A);
+    return Center(
+      child: Container(
+        constraints: BoxConstraints(minWidth: product ? 80 : 84, minHeight: 28),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          spacing: 4,
+          children: [
+            if (product)
+              CargoIcon(
+                complete ? 'trackProductCheck' : 'trackProductAdd',
+                width: 16,
+                height: 16,
+                color: ink,
+              ),
+            Flexible(
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: design.text(
+                  12.5,
+                  FontWeight.w800,
+                  color: ink,
+                  lineHeight: 16,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Track list status chips from the light and dark Bubble frames in Pixso.
+  ({Color fill, Color ink})? _bubbleStatusColors(CargoDesign design) {
+    final colors = switch (card.statusCode) {
+      'pending' ||
+      'in_assembly' => (0xFFD7E9FF, 0xFF174974, 0xFF233E5E, 0xFFA9D5FF),
+      'in_warehouse' => (0xFFD9F6E5, 0xFF08733F, 0xFF1B4633, 0xFF85ECB1),
+      'arrived_terminal' ||
+      'ready_for_pickup' ||
+      'delivered' => (0xFFCFECDC, 0xFF155A37, 0xFF234632, 0xFFA5E8BD),
+      'shipped' => (0xFFE5D9FA, 0xFF563488, 0xFF413358, 0xFFDCC2FF),
+      'return_requested' => (0xFFFBE2AF, 0xFF714300, 0xFF473416, 0xFFFFDA92),
+      'returned' => (0xFFF8D7DA, 0xFF852D39, 0xFF4B2C34, 0xFFFFADB5),
+      _ => null,
+    };
+    if (colors == null) return null;
+    final (lightFill, lightInk, darkFill, darkInk) = colors;
+    return (
+      fill: Color(design.dark ? darkFill : lightFill),
+      ink: Color(design.dark ? darkInk : lightInk),
     );
   }
 

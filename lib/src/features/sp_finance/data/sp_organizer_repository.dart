@@ -156,23 +156,37 @@ class SpOrganizerRepository {
     String sortDirection = 'asc',
   }) async {
     if (category == null) {
-      return getProducts(query: query, page: page, limit: limit, includeArchived: includeArchived,
-        sortBy: sortBy, sortDirection: sortDirection);
+      return getProducts(
+        query: query,
+        page: page,
+        limit: limit,
+        includeArchived: includeArchived,
+        sortBy: sortBy,
+        sortDirection: sortDirection,
+      );
     }
-    final response = await _apiClient.get('/client/sp-v2/products', queryParameters: {
-      'category': category,
-      if (query.trim().isNotEmpty) 'q': query.trim(),
-      'page': page,
-      'limit': limit,
-      if (includeArchived) 'includeArchived': true,
-      'sortBy': sortBy,
-      'sortDirection': sortDirection,
-    });
+    final response = await _apiClient.get(
+      '/client/sp-v2/products',
+      queryParameters: {
+        'category': category,
+        if (query.trim().isNotEmpty) 'q': query.trim(),
+        'page': page,
+        'limit': limit,
+        if (includeArchived) 'includeArchived': true,
+        'sortBy': sortBy,
+        'sortDirection': sortDirection,
+      },
+    );
     return SpOrganizerProductPage.fromJson(_mapValue(response.data));
   }
 
-  Future<List<({int id, String name})>> getProductCategories(String query) async {
-    final response = await _apiClient.get('/client/sp-v2/products/categories', queryParameters: {'q': query});
+  Future<List<({int id, String name})>> getProductCategories(
+    String query,
+  ) async {
+    final response = await _apiClient.get(
+      '/client/sp-v2/products/categories',
+      queryParameters: {'q': query},
+    );
     return [
       for (final row in _mapValue(response.data)['items'] as List? ?? const [])
         if (row is Map && row['id'] is int && row['name'] is String)
@@ -181,7 +195,10 @@ class SpOrganizerRepository {
   }
 
   Future<({int id, String name})> createProductCategory(String name) async {
-    final response = await _apiClient.post('/client/sp-v2/products/categories', data: {'name': name});
+    final response = await _apiClient.post(
+      '/client/sp-v2/products/categories',
+      data: {'name': name},
+    );
     final json = _mapValue(response.data);
     return (id: json['id'] as int, name: json['name'] as String);
   }
@@ -315,6 +332,7 @@ class SpOrganizerRepository {
     final response = await _apiClient.get(
       '/client/sp-v2/purchases/$purchaseId/items/import/track',
       queryParameters: {
+        'scope': 'purchase-code',
         if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
         'page': page,
         'limit': limit,
@@ -325,16 +343,30 @@ class SpOrganizerRepository {
     );
   }
 
-  Future<bool> importTrackItem({
+  Future<SpOrganizerTrackImportClientCode> setTrackImportClientCode({
     required int purchaseId,
-    required int trackId,
-    required int customerId,
+    required int clientCodeId,
   }) async {
-    final response = await _apiClient.post(
+    final response = await _apiClient.patch(
       '/client/sp-v2/purchases/$purchaseId/items/import/track',
-      data: {'trackId': trackId, 'spCustomerId': customerId},
+      data: {'clientCodeId': clientCodeId},
     );
-    return _mapValue(response.data)['imported'] == true;
+    final code = SpOrganizerTrackImportClientCode.fromJson(
+      _mapValue(response.data)['clientCode'],
+    );
+    if (code == null) throw const FormatException('Missing purchase code');
+    return code;
+  }
+
+  Future<void> importTrackItems({
+    required int purchaseId,
+    required List<int> trackIds,
+    required int? customerId,
+  }) async {
+    await _apiClient.post(
+      '/client/sp-v2/purchases/$purchaseId/items/import/track',
+      data: {'trackIds': trackIds, 'spCustomerId': customerId},
+    );
   }
 
   Future<SpOrganizerProduct> createProduct(

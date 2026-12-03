@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app_colors.dart';
 import 'app_layout.dart';
 import 'app_keyboard_dismiss.dart';
+import 'cargo_design.dart';
 
 const _mobileSheetBorderRadius = BorderRadius.vertical(
   top: Radius.circular(30),
@@ -687,9 +688,12 @@ class _BlurredModalBottomSheetPageState<T>
       ),
     );
 
+    final corners = useSideSheet
+        ? widget.sideBorderRadius
+        : widget.mobileBorderRadius;
     if (useSideSheet) {
       sheet = ClipRRect(
-        borderRadius: widget.sideBorderRadius,
+        borderRadius: corners,
         child: ColoredBox(color: surfaceColor, child: sheet),
       );
     } else {
@@ -700,7 +704,24 @@ class _BlurredModalBottomSheetPageState<T>
       // Clip the complete surface so every mobile sheet has the same rounded
       // top corners, including legacy sheets whose inner content is
       // rectangular.
-      sheet = ClipRRect(borderRadius: widget.mobileBorderRadius, child: sheet);
+      sheet = ClipRRect(borderRadius: corners, child: sheet);
+    }
+
+    final design = CargoDesign(context);
+    if (design.bubble) {
+      sheet = DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: corners,
+          boxShadow: [
+            BoxShadow(
+              color: design.bubbleShadowColor,
+              offset: useSideSheet ? const Offset(-7, 0) : const Offset(0, -7),
+              blurRadius: 24,
+            ),
+          ],
+        ),
+        child: sheet,
+      );
     }
 
     sheet = GestureDetector(

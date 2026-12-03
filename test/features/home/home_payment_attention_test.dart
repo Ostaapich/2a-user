@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/persistence/shared_preferences_provider.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/agent_palette.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/cargo_design.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/home/data/current_cny_rate_provider.dart';
@@ -280,6 +281,7 @@ Future<({GoRouter router, ProviderContainer container})> _host(
   bool realHome = false,
   bool realInvoices = false,
   int warehouseCount = 0,
+  Future<int>? delayedWarehouseCount,
   int pendingCount = 0,
   CurrentCnyRate? rates,
   Map<HomeAssemblyStage, int> assemblyCounts = const {},
@@ -315,7 +317,11 @@ Future<({GoRouter router, ProviderContainer container})> _host(
       authProvider.overrideWith(_LoggedIn.new),
       activeClientCodeProvider.overrideWith((ref) => ref.watch(_code)),
       clientProfileProvider.overrideWith((ref) async => profile),
-      homeTracksCountProvider.overrideWith((ref, code) async => warehouseCount),
+      homeTracksCountProvider.overrideWith(
+        (ref, code) async => delayedWarehouseCount == null
+            ? warehouseCount
+            : await delayedWarehouseCount,
+      ),
       homePendingTracksCountProvider.overrideWith(
         (ref, code) async => pendingCount,
       ),
@@ -448,6 +454,9 @@ void main() {
           width: width,
           height: width == 320 ? 780 : 1100,
           brightness: brightness,
+          platform: width == 440 && warehouseCount > 0
+              ? TargetPlatform.macOS
+              : null,
           warehouseCount: warehouseCount,
           pendingCount: warehouseCount == 0 ? 0 : 3,
           assemblyCounts: warehouseCount == 0
@@ -466,46 +475,74 @@ void main() {
         );
         final rates = tester.getRect(find.byType(CargoHomeRates));
         final identity = tester.getRect(find.byType(CargoHomeIdentity));
-        final tracks = tester.getRect(find.byType(CargoHomeStages).first);
-        final buttons = tester.getRect(find.byType(CargoHomeTrackActions));
-        final catalog = find.byType(CargoHomeCatalog);
-        final catalogBounds = tester.getRect(catalog);
-        final services = tester.getRect(find.byType(CargoHomeServices));
-        expect(rates.height, closeTo(50, 1));
-        expect(identity.height, closeTo(58, 1));
-        expect(identity.bottom, lessThan(rates.top));
-        expect(rates.bottom, lessThan(tracks.top));
-        final identityMaterial = tester.widget<Material>(
-          find.descendant(
-            of: find.byType(CargoHomeIdentity),
-            matching: find.byType(Material),
+        final trackStages = find.byType(CargoHomeStages).first;
+        final tracks = tester.getRect(trackStages);
+        final status = tester.getRect(
+          find.byWidgetPredicate(
+            (widget) => widget is TrainingTarget && widget.id == 'home.tracks',
           ),
         );
-        expect(identityMaterial.type, MaterialType.transparency);
-        expect(identityMaterial.shape, isNull);
-        expect(tracks.bottom, lessThan(buttons.top));
-        expect(buttons.bottom, lessThan(catalogBounds.top));
-        expect(catalogBounds.bottom, lessThan(services.top));
+        final trackPerforations = find.descendant(
+          of: trackStages,
+          matching: find.byType(CargoPerforation),
+        );
+        expect(trackPerforations, findsNWidgets(2));
+        final trackCards = [
+          for (var i = 0; i < 2; i++) tester.getRect(trackPerforations.at(i)),
+        ];
+        expect(status.height, 70);
+        expect(tracks.height, 167);
+        final pendingLabel = find.descendant(
+          of: trackStages,
+          matching: find.text('В ожидании'),
+        );
+        expect(tester.getTopLeft(pendingLabel).dx - tracks.left, 37);
+        for (final perforation in trackCards) {
+          expect(perforation.center.dy - status.top, 72);
+        }
+        final catalog = find.byType(CargoHomeCatalog);
+        final catalogBounds = tester.getRect(catalog);
+        expect(identity.height, closeTo(90, 1));
+        expect(rates.height, closeTo(108, 1));
+        expect(rates.top - identity.bottom, 12);
+        expect(tracks.top - rates.bottom, 15);
         expect(catalogBounds.height, closeTo(60, 1));
         expect(find.text('1688, Таобао, Пойзон'), findsOneWidget);
         if (warehouseCount > 0) {
-          expect(
-            catalogBounds.bottom,
-            lessThan(tester.getRect(find.text('Сборки')).top),
+          final assemblyStages = find.byType(CargoHomeStages).last;
+          final assemblies = tester.getRect(assemblyStages);
+          final perforation = tester.getRect(
+            find.descendant(
+              of: assemblyStages,
+              matching: find.byType(CargoPerforation),
+            ),
           );
+          expect(assemblies.height, 122);
+          expect(perforation.center.dy - assemblies.bottom, -50);
+          expect(assemblies.top - tracks.bottom, 18);
+          expect(catalogBounds.top - assemblies.bottom, 16);
+        } else {
+          expect(catalogBounds.top - tracks.bottom, 16);
         }
         expect(find.byType(HomePaymentAttentionCard), findsNothing);
+        expect(find.text('Добрый день'), findsOneWidget);
+        expect(find.text('Курс валют'), findsOneWidget);
         expect(find.text('1 ¥ = 12,40 ₽'), findsOneWidget);
         expect(find.text(r'1 $ = 92,40 ₽'), findsOneWidget);
-        expect(find.text('Юань'), findsNothing);
-        expect(find.text('Доллар'), findsNothing);
+        expect(find.text('Юань'), findsOneWidget);
+        expect(find.text('Доллар'), findsOneWidget);
         expect(find.text('Бонусные кг'), findsNothing);
         final create = find.widgetWithText(FilledButton, 'Создать сборку');
         final add = find.widgetWithText(OutlinedButton, 'Добавить трек');
-        expect(
-          tester.getRect(create).center.dy,
-          closeTo(tester.getRect(add).center.dy, 1),
-        );
+        for (final (i, button) in [add, create].indexed) {
+          final bounds = tester.getRect(button);
+          final perforation = trackCards[i];
+          expect(bounds.height, 44);
+          expect(bounds.top - status.bottom, 9);
+          expect(tracks.bottom - bounds.bottom, 9);
+          expect(bounds.left - perforation.left, 8);
+          expect(perforation.right - bounds.right, 8);
+        }
         expect(
           tester.widget<FilledButton>(create).onPressed == null,
           warehouseCount == 0,
@@ -516,6 +553,38 @@ void main() {
           'home-${width.toInt()}-${brightness.name}-$warehouseCount',
           environmentKey: 'PIXSO_HOME_RENDER_DIR',
         );
+        final scrollable = find.byType(Scrollable).first;
+        final warehouseLabel = find.byType(CargoWarehouseLabel);
+        if (warehouseLabel.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(
+            warehouseLabel,
+            120,
+            scrollable: scrollable,
+          );
+        }
+        final services = tester.getRect(find.byType(CargoHomeServices));
+        final warehouse = tester.getRect(warehouseLabel);
+        expect(services.top - tester.getRect(catalog).bottom, 13);
+        expect(warehouse.top - services.bottom, 16);
+        expect(services.height, 51);
+        if (width == 440) {
+          final copyAddress = tester.getRect(
+            find.widgetWithText(OutlinedButton, 'Скопировать адрес с кодом'),
+          );
+          final copyPhone = tester.getRect(
+            find.widgetWithText(TextButton, 'Скопировать'),
+          );
+          expect(warehouse.height, 258);
+          expect(copyAddress.top - warehouse.top, 148);
+          expect(copyAddress.height, 44);
+          expect(copyPhone.top - warehouse.top, 205);
+          expect(copyPhone.height, 44);
+        }
+        final position = tester.state<ScrollableState>(scrollable).position;
+        if (position.pixels != 0) {
+          position.jumpTo(0);
+          await _frames(tester);
+        }
         await tester.tap(catalog);
         await _frames(tester);
         expect(find.text('SHOP_ROUTE'), findsOneWidget);
@@ -549,6 +618,32 @@ void main() {
       },
     );
   }
+  testWidgets('Strict receipt enables actions when the track count arrives', (
+    tester,
+  ) async {
+    final warehouse = Completer<int>();
+    final host = await _host(
+      tester,
+      _Api(),
+      realHome: true,
+      delayedWarehouseCount: warehouse.future,
+    );
+    final create = find.widgetWithText(FilledButton, 'Создать сборку');
+    expect(tester.widget<FilledButton>(create).onPressed, isNull);
+    await tester.tap(create, warnIfMissed: false);
+    expect(host.router.routeInformationProvider.value.uri.path, '/');
+
+    warehouse.complete(5);
+    await _frames(tester);
+    expect(tester.widget<FilledButton>(create).onPressed, isNotNull);
+    await tester.tap(create);
+    await _frames(tester);
+    expect(host.router.routeInformationProvider.value.uri.queryParameters, {
+      'view': 'singles',
+      'status': 'in_warehouse',
+    });
+    expect(find.textContaining('assemblyPicker:'), findsOneWidget);
+  });
   for (final entry in ['payment card', 'invoices']) {
     testWidgets(
       '$entry invoice prepared QR closes and resumes without selecting again',
@@ -997,8 +1092,8 @@ void main() {
           realHome: true,
           profile: profile,
         );
-        final address = find.text('Скопировать адрес');
-        final check = find.text('Проверить');
+        final address = find.text('Скопировать адрес с кодом');
+        final check = find.text('Проверить адрес');
         final phone = find.text('Скопировать');
         await tester.scrollUntilVisible(
           address,
@@ -1023,22 +1118,36 @@ void main() {
               )
               .map((box) => box.top)
               .toSet();
-          expect(lines, hasLength(1), reason: text);
+          if (label != phone && (width == 390 || width == 768)) {
+            expect(lines.length, inInclusiveRange(1, 2), reason: text);
+          } else {
+            expect(lines, hasLength(1), reason: text);
+          }
         }
         final addressButton = find.widgetWithText(
           OutlinedButton,
-          'Скопировать адрес',
+          'Скопировать адрес с кодом',
         );
-        final checkButton = find.widgetWithText(OutlinedButton, 'Проверить');
+        final checkButton = find.widgetWithText(
+          OutlinedButton,
+          'Проверить адрес',
+        );
         final phoneButton = find.widgetWithText(
           width == 320 ? OutlinedButton : TextButton,
           'Скопировать',
         );
         final addressBounds = tester.getRect(addressButton);
         final checkBounds = tester.getRect(checkButton);
-        expect(checkBounds.left, greaterThan(addressBounds.right));
-        expect(checkBounds.top, closeTo(addressBounds.top, 1));
-        expect(checkBounds.bottom, closeTo(addressBounds.bottom, 1));
+        if (width == 320) {
+          final phoneBounds = tester.getRect(phoneButton);
+          expect(checkBounds.top, greaterThan(addressBounds.bottom));
+          expect(checkBounds.top, phoneBounds.top);
+          expect(checkBounds.right, lessThan(phoneBounds.left));
+        } else {
+          expect(checkBounds.left, greaterThan(addressBounds.right));
+          expect(checkBounds.top, closeTo(addressBounds.top, 1));
+          expect(checkBounds.bottom, closeTo(addressBounds.bottom, 1));
+        }
         expect(
           tester.getCenter(phoneButton).dy,
           greaterThan(tester.getCenter(addressButton).dy),

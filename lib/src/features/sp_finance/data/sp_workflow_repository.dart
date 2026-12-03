@@ -27,6 +27,7 @@ class SpWorkflow {
         () => {
           'customerId': customer.id,
           'name': customer.fullName,
+          'isOrganizerSelf': customer.isOrganizerSelf,
           'items': 0,
         },
       );

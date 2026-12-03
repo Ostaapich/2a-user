@@ -11,6 +11,7 @@ import '../core/network/api_client.dart';
 import '../core/network/api_config.dart';
 import '../core/services/app_activity_reporter.dart';
 import '../core/services/app_language_service.dart';
+import '../core/services/app_interface_style_provider.dart';
 import '../core/services/app_theme_mode_provider.dart';
 import '../core/services/push_notification_service.dart';
 import '../core/services/app_performance_monitor.dart';
@@ -273,6 +274,7 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
     final brandColors = ref.watch(brandColorsProvider);
     final language = ref.watch(appLanguageProvider);
     final themeMode = ref.watch(appThemeModeProvider);
+    final interfaceStyle = ref.watch(appInterfaceStyleProvider);
 
     // 2a-user всегда работает напрямую с основным backend.
     // HK-прокси используется только в 2a-admin для сотрудников из Китая.
@@ -288,10 +290,10 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
       ],
       supportedLocales: const [Locale('ru'), Locale('zh')],
       locale: language.locale,
-      theme: AppTheme.lightWithColors(brandColors),
-      darkTheme: AppTheme.darkWithColors(brandColors),
+      theme: AppTheme.lightWithColors(brandColors, style: interfaceStyle),
+      darkTheme: AppTheme.darkWithColors(brandColors, style: interfaceStyle),
       themeMode: themeMode,
-      routerConfig: router,
+      routerConfig: ref.watch(appRouterConfigProvider),
       builder: (context, child) {
         final content = _CompactTextScale(
           child: child ?? const SizedBox.shrink(),

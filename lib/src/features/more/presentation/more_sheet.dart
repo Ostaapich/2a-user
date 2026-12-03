@@ -104,7 +104,8 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
         _confirmed(ref.read(shopAvailabilityProvider))?.otcommerceAvailable ==
             true,
       MenuSearchEntry.selfBuyout =>
-        _confirmed(ref.read(selfBuyoutAvailabilityProvider))?.available == true,
+        _confirmed(ref.read(selfBuyoutAvailabilityProvider))?.canOpenSection ==
+            true,
       MenuSearchEntry.partner =>
         _confirmed(ref.read(clientPartnerProgramProvider))?.active == true,
       MenuSearchEntry.referral =>
@@ -390,7 +391,11 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
                                       constraints: const BoxConstraints(
                                         minHeight: 77,
                                       ),
-                                      decoration: design.box(radius: 14),
+                                      decoration: design.box(
+                                        radius: 14,
+                                        bubbleRadius: 20,
+                                        raised: true,
+                                      ),
                                       child: Column(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
@@ -424,7 +429,10 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
                                         ],
                                       ),
                                     )
-                                  : _MenuGroup(actions: matches),
+                                  : _MenuGroup(
+                                      actions: matches,
+                                      searchResults: true,
+                                    ),
                             ),
                           )
                         else ...[
@@ -432,6 +440,7 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
                             decoration: design.box(
                               color: design.muted,
                               radius: 12,
+                              bubbleRadius: 27,
                             ),
                             child: IntrinsicHeight(
                               child: Row(
@@ -507,17 +516,22 @@ class _MenuAction {
 }
 
 class _MenuGroup extends StatelessWidget {
-  const _MenuGroup({required this.actions});
+  const _MenuGroup({required this.actions, this.searchResults = false});
+
   final List<_MenuAction> actions;
+  final bool searchResults;
 
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
-    return Material(
-      color: design.surface,
+    final bubbleSearchResults = design.bubble && searchResults;
+    final group = Material(
+      color: bubbleSearchResults ? design.inputSurface : design.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: design.border),
+        borderRadius: design.corners(14, searchResults ? 20 : 24),
+        side: BorderSide(
+          color: bubbleSearchResults ? design.inputBorder : design.border,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -541,6 +555,7 @@ class _MenuGroup extends StatelessWidget {
         ],
       ),
     );
+    return bubbleSearchResults ? group : design.withCardShadow(group);
   }
 }
 

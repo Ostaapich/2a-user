@@ -34,6 +34,7 @@ import '../data/track_export_data.dart';
 import '../data/xlsx_image_embedder.dart';
 import '../data/profile_provider.dart';
 import 'cargo_profile_ui.dart';
+import 'profile_interface_style_selector.dart';
 import 'profile_theme_selector.dart';
 import 'verified_phone_change_sheet.dart';
 import '../../../core/utils/locale_text.dart';
@@ -46,64 +47,143 @@ void _showStyledSnackBar(
   bool isError = false,
 }) => AppToast.showCargo(context, message, isError: isError);
 
-class _ProfileIdentity extends StatelessWidget {
+class _ProfileIdentity extends ConsumerWidget {
   const _ProfileIdentity(this.profile);
   final ClientProfile profile;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final design = CargoDesign(context);
+    final clientCode = design.bubble
+        ? ref.watch(activeClientCodeProvider)?.trim()
+        : null;
     final status = profile.isActive
         ? (
             tr(context, ru: 'Активен', zh: '正常'),
             design.dark ? const Color(0xFF91D2AF) : const Color(0xFF206148),
           )
         : (tr(context, ru: 'Неактивен', zh: '未激活'), design.secondary);
+    final details = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 3,
+      children: [
+        Text(
+          profile.fullName.isEmpty
+              ? tr(context, ru: 'Личный кабинет', zh: '个人账户')
+              : profile.fullName,
+          style: design.text(22, FontWeight.w800, lineHeight: 27),
+        ),
+        Row(
+          spacing: 6,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: status.$2,
+                shape: BoxShape.circle,
+              ),
+              child: const SizedBox.square(dimension: 7),
+            ),
+            Flexible(
+              child: Text(
+                status.$1,
+                style: design.text(
+                  13,
+                  FontWeight.w700,
+                  color: status.$2,
+                  lineHeight: 17,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
     return CargoProfileCard(
+      bubbleRadius: 23.66,
       children: [
         ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 91),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 3,
-              children: [
-                Text(
-                  profile.fullName.isEmpty
-                      ? tr(context, ru: 'Личный кабинет', zh: '个人账户')
-                      : profile.fullName,
-                  style: design.text(22, FontWeight.w800, lineHeight: 27),
+          child: clientCode == null || clientCode.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: details,
+                )
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(15, 7, 9, 7),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final stack =
+                          constraints.maxWidth < 280 ||
+                          MediaQuery.textScalerOf(context).scale(22) > 30;
+                      final badge = _ProfileCodeBadge(
+                        code: clientCode,
+                        width: stack ? constraints.maxWidth : 130,
+                      );
+                      if (stack) {
+                        return Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 8,
+                          children: [details, badge],
+                        );
+                      }
+                      return Row(
+                        spacing: 12,
+                        children: [
+                          Expanded(child: details),
+                          badge,
+                        ],
+                      );
+                    },
+                  ),
                 ),
-                Row(
-                  spacing: 6,
-                  children: [
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: status.$2,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const SizedBox.square(dimension: 7),
-                    ),
-                    Flexible(
-                      child: Text(
-                        status.$1,
-                        style: design.text(
-                          13,
-                          FontWeight.w700,
-                          color: status.$2,
-                          lineHeight: 17,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
         ),
       ],
+    );
+  }
+}
+
+class _ProfileCodeBadge extends StatelessWidget {
+  const _ProfileCodeBadge({required this.code, required this.width});
+
+  final String code;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    return Container(
+      width: width,
+      constraints: const BoxConstraints(minHeight: 75),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: design.accent,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 1,
+        children: [
+          Text(
+            tr(context, ru: 'Код клиента', zh: '客户代码'),
+            style: design.text(12, FontWeight.w700, color: design.onAccent),
+          ),
+          Text(
+            code,
+            style: design.text(
+              20,
+              FontWeight.w800,
+              color: design.onAccent,
+              lineHeight: 25,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -309,12 +389,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           ),
                           const CargoProfileDivider(),
                           const ProfileThemeSelector(),
+                          const CargoProfileDivider(),
+                          const ProfileInterfaceStyleSelector(),
                         ],
                       ),
                     ),
                     if (ref.watch(clientLoyaltyProvider).value
                         case final loyalty?)
                       CargoProfileCard(
+                        bubbleRadius: 29,
+                        bubbleRaised: false,
                         children: [
                           CargoProfileRow(
                             icon: 'profileGift',
@@ -365,6 +449,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                     ),
                     CargoProfileCard(
+                      bubbleRadius: 27,
+                      bubbleRaised: false,
                       children: [
                         CargoProfileRow(
                           icon: 'profileExit',

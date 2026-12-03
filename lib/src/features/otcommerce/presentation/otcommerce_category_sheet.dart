@@ -296,93 +296,97 @@ class _CategorySheetState extends State<OtcommerceCategorySheet> {
                     )
                   : Align(
                       alignment: Alignment.topCenter,
-                      child: Material(
-                        color: design.inset,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          side: BorderSide(color: design.border),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: ListView.separated(
-                          shrinkWrap: true,
-                          key: ValueKey(
-                            '${_provider.name}:${_path.lastOrNull?.id}:$searching:${_search.text}',
+                      child: design.withCardShadow(
+                        Material(
+                          color: design.inset,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: design.corners(12, 24),
+                            side: BorderSide(color: design.border),
                           ),
-                          padding: EdgeInsets.zero,
-                          itemCount:
-                              rows.length +
-                              (_path.isEmpty && !searching ? 1 : 0),
-                          separatorBuilder: (_, _) =>
-                              Divider(height: 1, color: design.border),
-                          itemBuilder: (context, index) {
-                            final root = _path.isEmpty && !searching;
-                            if (root && index == 0) {
-                              return Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  12,
-                                  10,
-                                  12,
-                                  10,
+                          clipBehavior: Clip.antiAlias,
+                          child: ListView.separated(
+                            shrinkWrap: true,
+                            key: ValueKey(
+                              '${_provider.name}:${_path.lastOrNull?.id}:$searching:${_search.text}',
+                            ),
+                            padding: EdgeInsets.zero,
+                            itemCount:
+                                rows.length +
+                                (_path.isEmpty && !searching ? 1 : 0),
+                            separatorBuilder: (_, _) =>
+                                Divider(height: 1, color: design.border),
+                            itemBuilder: (context, index) {
+                              final root = _path.isEmpty && !searching;
+                              if (root && index == 0) {
+                                return Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    12,
+                                    10,
+                                    12,
+                                    10,
+                                  ),
+                                  child: Text(
+                                    tr(context, ru: 'Все разделы', zh: '全部分类'),
+                                    style: design.text(15, FontWeight.w800),
+                                  ),
+                                );
+                              }
+                              final path = rows[root ? index - 1 : index],
+                                  node = path.last;
+                              return InkWell(
+                                key: ValueKey(
+                                  'category-${node.provider.name}-${node.id}',
                                 ),
-                                child: Text(
-                                  tr(context, ru: 'Все разделы', zh: '全部分类'),
-                                  style: design.text(15, FontWeight.w800),
-                                ),
-                              );
-                            }
-                            final path = rows[root ? index - 1 : index],
-                                node = path.last;
-                            return InkWell(
-                              key: ValueKey(
-                                'category-${node.provider.name}-${node.id}',
-                              ),
-                              onTap: () => _select(path),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 11,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            node.name,
-                                            style: const TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                          if (searching && path.length > 1) ...[
-                                            const SizedBox(height: 4),
+                                onTap: () => _select(path),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 11,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
                                             Text(
-                                              path
-                                                  .take(path.length - 1)
-                                                  .map((n) => n.name)
-                                                  .join(' · '),
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                color: context.appSecondaryInk,
+                                              node.name,
+                                              style: const TextStyle(
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w700,
                                               ),
                                             ),
+                                            if (searching &&
+                                                path.length > 1) ...[
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                path
+                                                    .take(path.length - 1)
+                                                    .map((n) => n.name)
+                                                    .join(' · '),
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color:
+                                                      context.appSecondaryInk,
+                                                ),
+                                              ),
+                                            ],
                                           ],
-                                        ],
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Icon(
-                                      Icons.chevron_right_rounded,
-                                      size: 20,
-                                      color: context.appSecondaryInk,
-                                    ),
-                                  ],
+                                      const SizedBox(width: 8),
+                                      Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 20,
+                                        color: context.appSecondaryInk,
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            );
-                          },
+                              );
+                            },
+                          ),
                         ),
                       ),
                     ),

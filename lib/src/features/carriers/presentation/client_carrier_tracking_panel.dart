@@ -14,10 +14,12 @@ class ClientCarrierTrackingPanel extends ConsumerWidget {
     super.key,
     required this.target,
     this.boxes = const [],
+    this.margin = EdgeInsets.zero,
   });
 
   final ClientCarrierTarget target;
   final List<Box> boxes;
+  final EdgeInsetsGeometry margin;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -39,35 +41,41 @@ class ClientCarrierTrackingPanel extends ConsumerWidget {
     Widget heading() =>
         Text(title, style: design.text(17, FontWeight.w800, lineHeight: 22));
 
+    Widget section(Widget child) => Padding(padding: margin, child: child);
+
     return result.when(
       loading: () => const SizedBox.shrink(),
-      error: (error, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 7,
-        children: [
-          heading(),
-          _trackingError(
-            context,
-            error,
-            result.isLoading ? null : () => ref.invalidate(provider),
-          ),
-        ],
+      error: (error, _) => section(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 7,
+          children: [
+            heading(),
+            _trackingError(
+              context,
+              error,
+              result.isLoading ? null : () => ref.invalidate(provider),
+            ),
+          ],
+        ),
       ),
       data: (data) {
         if (data.shipments.isEmpty) return const SizedBox.shrink();
         final shipments = _orderedShipments(data, boxes);
         if (invoice) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 7,
-            children: [
-              heading(),
-              for (final shipment in shipments)
-                _InvoiceShipmentRow(
-                  shipment: shipment,
-                  onOpen: () => openHistory(shipment.id),
-                ),
-            ],
+          return section(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 7,
+              children: [
+                heading(),
+                for (final shipment in shipments)
+                  _InvoiceShipmentRow(
+                    shipment: shipment,
+                    onOpen: () => openHistory(shipment.id),
+                  ),
+              ],
+            ),
           );
         }
 
@@ -83,34 +91,29 @@ class ClientCarrierTrackingPanel extends ConsumerWidget {
           0,
           (total, shipment) => total + shipment.arrived,
         );
-        return _TrackingSurface(
-          radius: 15,
-          fill: design.surface,
-          onTap: openHistory,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                child: Text(
-                  title,
-                  style: design.text(15, FontWeight.w800, lineHeight: 20),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                child: Row(
-                  spacing: 8,
-                  children: [
-                    CargoIcon(
-                      'carrierAssemblyTruck',
-                      width: 20,
-                      height: 20,
-                      color: design.ink,
-                    ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
+        return section(
+          _TrackingSurface(
+            radius: 15,
+            bubbleRadius: 24,
+            raised: true,
+            fill: design.surface,
+            onTap: openHistory,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: [
+                  Text(
+                    title,
+                    style: design.text(15, FontWeight.w800, lineHeight: 20),
+                  ),
+                  Divider(height: 1, color: design.border),
+                  Row(
+                    spacing: 10,
+                    children: [
+                      const _TrackingBadge(),
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           spacing: 1,
@@ -134,17 +137,17 @@ class ClientCarrierTrackingPanel extends ConsumerWidget {
                           ],
                         ),
                       ),
-                    ),
-                    CargoIcon(
-                      'carrierAssemblyNext',
-                      width: 17,
-                      height: 17,
-                      color: design.secondary,
-                    ),
-                  ],
-                ),
+                      CargoIcon(
+                        'carrierAssemblyNext',
+                        width: 17,
+                        height: 17,
+                        color: design.secondary,
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         );
       },
@@ -165,6 +168,7 @@ class _InvoiceShipmentRow extends StatelessWidget {
     return _TrackingSurface(
       key: ValueKey('invoice.carrier.${shipment.id}'),
       radius: 12,
+      bubbleRadius: 20,
       fill: design.inset,
       onTap: onOpen,
       child: Padding(
@@ -172,6 +176,7 @@ class _InvoiceShipmentRow extends StatelessWidget {
         child: Row(
           spacing: 10,
           children: [
+            const _TrackingBadge(),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -216,33 +221,65 @@ class _InvoiceShipmentRow extends StatelessWidget {
   }
 }
 
+class _TrackingBadge extends StatelessWidget {
+  const _TrackingBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    return Container(
+      width: 34,
+      height: 34,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: design.muted,
+        borderRadius: design.corners(8, 17),
+      ),
+      child: CargoIcon(
+        'carrierAssemblyTruck',
+        width: 20,
+        height: 20,
+        color: design.ink,
+      ),
+    );
+  }
+}
+
 class _TrackingSurface extends StatelessWidget {
   const _TrackingSurface({
     super.key,
     required this.radius,
     required this.fill,
     required this.child,
+    this.bubbleRadius,
+    this.raised = false,
     this.onTap,
   });
 
   final double radius;
+  final double? bubbleRadius;
+  final bool raised;
   final Color fill;
   final Widget child;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final outline = BorderRadius.circular(radius);
-    return Material(
+    final design = CargoDesign(context);
+    final outline = design.corners(radius, bubbleRadius ?? radius);
+    final panel = Material(
       color: fill,
       shape: RoundedRectangleBorder(
         borderRadius: outline,
-        side: BorderSide(color: CargoDesign(context).border),
+        side: BorderSide(color: design.border),
       ),
       child: onTap == null
           ? child
           : InkWell(borderRadius: outline, onTap: onTap, child: child),
     );
+    return raised
+        ? design.withCardShadow(panel, radius: bubbleRadius ?? radius)
+        : panel;
   }
 }
 

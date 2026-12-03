@@ -196,6 +196,20 @@ void main() {
         findsOneWidget,
       );
       expect(find.text(locale == 'ru' ? 'Далее' : '下一步'), findsOneWidget);
+      expect(
+        find.text(
+          locale == 'ru'
+              ? 'Для страхования укажите стоимость груза в юанях.'
+              : '投保时请填写货物的人民币价值。',
+        ),
+        findsOneWidget,
+      );
+      await h.tap(tester, 'assembly.insurance');
+      final insuranceLabel = find.text(
+        locale == 'ru' ? 'Стоимость груза в юанях' : '货物价值（人民币）',
+      );
+      expect(insuranceLabel, findsOneWidget);
+      await h.tap(tester, 'assembly.insurance');
       final requiredDescription = h.registry.contextFor(
         'assembly.required.goods-description',
       );

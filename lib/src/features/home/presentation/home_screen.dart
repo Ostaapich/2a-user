@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/cache/stale_data_cache.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/services/app_appearance_provider.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/cargo_design.dart';
@@ -42,6 +43,7 @@ import '../../tracks/presentation/widgets/track_sheet_surface.dart';
 import '../data/current_cny_rate_provider.dart';
 import '../data/home_counts_provider.dart';
 import 'cargo_home_widgets.dart';
+import 'initial_appearance_picker.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -126,6 +128,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         }
         if (snapshot.accepted && snapshot.acceptedAt != null) {
           setState(() => _termsRetryAvailable = false);
+          await _showInitialAppearance(snapshot.identity);
           return;
         }
         if (!_canPresentTerms) {
@@ -142,6 +145,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         if (refresh == true) {
           ref.invalidate(clientTermsSnapshotProvider);
           _termsCheckQueued = true;
+        } else if (refresh == false) {
+          await _showInitialAppearance(snapshot.identity);
         }
       } catch (_) {
         if (mounted) setState(() => _termsRetryAvailable = true);
@@ -153,6 +158,55 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         }
       }
     });
+  }
+
+  Future<void> _showInitialAppearance(TermsIdentity identity) async {
+    if (!_canPresentTerms || !_isCurrentTermsAccount(ref, identity)) return;
+    final notifier = ref.read(appAppearanceProvider.notifier);
+    if (!notifier.hasPendingInitialSelection(identity.accountScope)) return;
+    final appearance = ref.read(appAppearanceProvider);
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => Consumer(
+        builder: (dialogContext, ref, _) {
+          void closeIfAccountChanged() {
+            if (_isCurrentTermsAccount(ref, identity)) return;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (dialogContext.mounted &&
+                  ModalRoute.of(dialogContext)?.isCurrent == true &&
+                  !_isCurrentTermsAccount(ref, identity)) {
+                Navigator.of(dialogContext).pop();
+              }
+            });
+          }
+
+          ref.listen(
+            authProvider.select((auth) => (auth.isLoggedIn, auth.clientId)),
+            (_, _) => closeIfAccountChanged(),
+          );
+          ref.listen(clientAgentIdProvider, (_, _) => closeIfAccountChanged());
+          return InitialAppearancePicker(
+            initialStyle: appearance.style,
+            initialThemeMode: appearance.themeMode,
+            onConfirm: (style, mode) async {
+              if (!_isCurrentTermsAccount(ref, identity)) return false;
+              final saved = await notifier.save(
+                style: style,
+                themeMode: mode,
+                completeInitialSelection: true,
+              );
+              if (saved &&
+                  dialogContext.mounted &&
+                  ModalRoute.of(dialogContext)?.isCurrent == true) {
+                Navigator.of(dialogContext).pop();
+              }
+              return saved;
+            },
+          );
+        },
+      ),
+    );
   }
 
   Widget _termsRetryCard() => Padding(
@@ -200,6 +254,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       if (next == ShellBranchIndex.home) {
         _checkAndShowTermsDialog(refreshRules: true);
       }
+    });
+    ref.listen(activeClientCodeProvider, (previous, next) {
+      if (next == null || next == previous) return;
+      ref.invalidate(homeTracksCountProvider(next));
+      ref.invalidate(homePendingTracksCountProvider(next));
+      ref.invalidate(tracksDigestProvider(next));
+      ref.invalidate(assembliesDigestProvider(next));
+      ref.invalidate(invoicesDigestProvider(next));
     });
     final clientCode = ref.watch(activeClientCodeProvider);
     final authState = ref.watch(authProvider);
@@ -384,12 +446,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           'no_rate',
           'rate_invalid',
         }.contains(selfBuyout?.reason);
-    final services = CargoHomeServices(
-      onSelfBuyout: canOpenSelfBuyout
-          ? () => context.push('/self-buyout')
-          : null,
-      onTariffs: () => context.push('/tariffs'),
-    );
     final identity = CargoHomeIdentity(
       name: clientName,
       onProfile: () => context.push('/profile'),
@@ -420,6 +476,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       if (recentUpdates != null) recentUpdates,
     ];
 
+    final trackActions = CargoHomeTrackActions(
+      onAddTrack: () => showAddTracksDialog(context, ref),
+      onCreateAssembly: hasWarehouseTracks
+          ? () => openTracks('in_warehouse', selectForAssembly: true)
+          : null,
+    );
+    final trackStages = CargoHomeStages(
+      title: tr(context, ru: 'Трек-номера', zh: '运单号'),
+      stages: [
+        (
+          title: tr(context, ru: 'В ожидании', zh: '待入库'),
+          icon: 'truck',
+          count: pendingCount.value,
+          onTap: () => openTracks('pending'),
+        ),
+        (
+          title: tr(context, ru: 'На складе', zh: '已入库'),
+          icon: 'warehouse',
+          count: warehouseCount.value,
+          onTap: () => openTracks('in_warehouse'),
+        ),
+      ],
+      trackActions: trackActions,
+    );
     final tracks = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -437,32 +517,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               if (pendingCount.hasError) ref.invalidate(pending);
             },
           ),
-        TrainingTarget(
-          id: 'home.tracks',
-          child: CargoHomeStages(
-            title: tr(context, ru: 'Трек-номера', zh: '运单号'),
-            stages: [
-              (
-                title: tr(context, ru: 'В ожидании', zh: '待入库'),
-                icon: 'truck',
-                count: pendingCount.value,
-                onTap: () => openTracks('pending'),
-              ),
-              (
-                title: tr(context, ru: 'На складе', zh: '已入库'),
-                icon: 'warehouse',
-                count: warehouseCount.value,
-                onTap: () => openTracks('in_warehouse'),
-              ),
-            ],
-          ),
-        ),
-        CargoHomeTrackActions(
-          onAddTrack: () => showAddTracksDialog(context, ref),
-          onCreateAssembly: hasWarehouseTracks
-              ? () => openTracks('in_warehouse', selectForAssembly: true)
-              : null,
-        ),
+        trackStages,
       ],
     );
     final assemblies = <Widget>[
@@ -532,12 +587,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           )
         : null;
-    final catalog = CargoHomeCatalog(onOpen: () => context.push('/shop'));
-    final delivery = [
-      catalog,
-      ...assemblies,
-      if (warehouseLabel != null) warehouseLabel,
-    ];
     final wide = AppLayout.useSideNavigation(context);
 
     Widget section(List<Widget> children, {double spacing = 13}) => Column(
@@ -559,33 +608,43 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 : 22.0;
             final available = constraints.maxWidth - 2 * gutter;
             final grid = wide && available >= 700;
+            final services = CargoHomeServices(
+              onSelfBuyout: canOpenSelfBuyout
+                  ? () => context.push('/self-buyout')
+                  : null,
+              onTariffs: () => context.push('/tariffs'),
+              wideLayout: grid,
+            );
+            final catalog = CargoHomeCatalog(
+              onOpen: () => context.push('/shop'),
+              wideLayout: grid,
+            );
             final compact = constraints.maxWidth <= 352;
             final sidePadding = grid
                 ? (constraints.maxWidth - math.min(available, 834)) / 2
                 : constraints.maxWidth > 680
                 ? (constraints.maxWidth - 648) / 2
                 : 16.0;
-            return ListView(
+            final topInset = wide
+                ? 15.0
+                : AppLayout.topBarTotalHeight(context) - 4;
+            final bottomInset = AppLayout.bottomBarObstruction(context);
+            final fixedViewport = grid || (!wide && !design.bubble);
+            final scrollView = ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: EdgeInsets.fromLTRB(
-                sidePadding,
-                wide ? 15 : AppLayout.topBarTotalHeight(context) - 4,
-                sidePadding,
-                AppLayout.bottomBarObstruction(context) + (grid ? 22 : 12),
+                grid ? sidePadding - gutter : sidePadding,
+                fixedViewport ? 0 : topInset,
+                grid ? sidePadding - gutter : sidePadding,
+                (fixedViewport ? 0 : bottomInset) + (grid ? 22 : 12),
               ),
               children: [
                 if (_termsRetryAvailable) _termsRetryCard(),
                 identity,
-                SizedBox(height: grid ? 14 : 10),
+                SizedBox(height: grid || !design.bubble ? 12 : 10),
                 rates,
-                SizedBox(
-                  height: grid
-                      ? 16
-                      : compact
-                      ? 11
-                      : 10,
-                ),
+                SizedBox(height: grid ? 16 : 15),
                 if (grid)
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -594,16 +653,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       Expanded(
                         child: section([
                           tracks,
-                          Padding(
-                            padding: const EdgeInsets.only(top: 11),
-                            child: section(delivery, spacing: 14),
-                          ),
-                        ], spacing: 14),
+                          if (assemblies.isNotEmpty) ...[
+                            const SizedBox(height: 18),
+                            section(assemblies, spacing: 8),
+                          ],
+                          if (warehouseLabel != null) ...[
+                            const SizedBox(height: 16),
+                            warehouseLabel,
+                          ],
+                        ], spacing: 0),
                       ),
-                      Expanded(child: section([services, ...activity])),
+                      Expanded(
+                        child: section([services, catalog, ...activity]),
+                      ),
                     ],
                   )
-                else ...[
+                else if (design.bubble) ...[
                   tracks,
                   SizedBox(height: compact ? 20 : 24),
                   section([
@@ -613,9 +678,40 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     if (warehouseLabel != null) warehouseLabel,
                     ...activity,
                   ]),
+                ] else ...[
+                  tracks,
+                  if (assemblies.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    section(assemblies, spacing: 8),
+                  ],
+                  const SizedBox(height: 16),
+                  catalog,
+                  const SizedBox(height: 13),
+                  services,
+                  if (warehouseLabel != null) ...[
+                    const SizedBox(height: 16),
+                    warehouseLabel,
+                  ],
+                  if (activity.isNotEmpty) ...[
+                    const SizedBox(height: 13),
+                    section(activity),
+                  ],
                 ],
               ],
             );
+            return fixedViewport
+                ? Padding(
+                    padding: EdgeInsets.only(
+                      left: grid ? gutter : 0,
+                      top: topInset,
+                      right: grid ? gutter : 0,
+                      bottom: grid
+                          ? 10
+                          : (bottomInset > 0 ? bottomInset + 8 : 0),
+                    ),
+                    child: scrollView,
+                  )
+                : scrollView;
           },
         ),
       ),
@@ -649,9 +745,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       for (final item in assemblies)
         CargoHomeUpdate(
           icon: 'assemble',
-          title: item.statusCode == 'shipped'
-              ? tr(context, ru: 'Сборка передана перевозчику', zh: '集运包裹已交给承运商')
-              : tr(context, ru: 'Статус сборки обновлён', zh: '集运包裹状态已更新'),
+          title: tr(context, ru: 'Данные сборки обновлены', zh: '集运包裹信息已更新'),
           detail: item.number,
           date: item.updatedAt,
           buildTrigger: (row) => _AssemblyUpdateAction(
@@ -804,6 +898,13 @@ class _AssemblyUpdateAction extends ConsumerWidget {
   }
 }
 
+bool _isCurrentTermsAccount(WidgetRef ref, TermsIdentity identity) {
+  final auth = ref.read(authProvider);
+  return auth.isLoggedIn &&
+      auth.clientId == identity.clientId &&
+      ref.read(clientAgentIdProvider) == identity.agentId;
+}
+
 class _TermsAcceptanceDialog extends ConsumerStatefulWidget {
   const _TermsAcceptanceDialog({required this.snapshot});
   final ClientTermsSnapshot snapshot;
@@ -824,9 +925,7 @@ class _TermsAcceptanceDialogState
       Navigator.of(context).pop(true);
       return;
     }
-    final auth = ref.read(authProvider);
-    if (auth.clientId != identity.clientId ||
-        ref.read(clientAgentIdProvider) != identity.agentId) {
+    if (!_isCurrentTermsAccount(ref, identity)) {
       Navigator.of(context).pop(true);
       return;
     }
@@ -835,12 +934,18 @@ class _TermsAcceptanceDialogState
       _error = null;
     });
     try {
+      await ref
+          .read(appAppearanceProvider.notifier)
+          .prepareInitialSelection(identity.accountScope);
+      if (!mounted) return;
+      if (!_isCurrentTermsAccount(ref, identity)) {
+        Navigator.of(context).pop(true);
+        return;
+      }
       await ref.read(clientTermsServiceProvider).accept(widget.snapshot);
       if (!mounted) return;
-      final current = ref.read(authProvider);
       ref.invalidate(clientTermsSnapshotProvider);
-      if (current.clientId != identity.clientId ||
-          ref.read(clientAgentIdProvider) != identity.agentId) {
+      if (!_isCurrentTermsAccount(ref, identity)) {
         Navigator.of(context).pop(true);
         return;
       }

@@ -263,8 +263,9 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
                 height: fieldHeight,
                 compact: false,
                 radius: 12,
-                fillColor: design.surface,
-                borderColor: design.border,
+                bubbleRadius: 18.4,
+                fillColor: design.inputSurface,
+                borderColor: design.inputBorder,
                 focusedBorderColor: design.accent,
                 builder: (context, focusNode) => TextField(
                   focusNode: focusNode,
@@ -366,9 +367,9 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
             message: tr(context, ru: 'Сбросить дату', zh: '清除日期'),
             child: Material(
               color: design.muted,
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: design.corners(9, 17),
               child: InkWell(
-                borderRadius: BorderRadius.circular(9),
+                borderRadius: design.corners(9, 17),
                 onTap: () => setState(() => _date = null),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 34),

@@ -771,7 +771,7 @@ class CargoChatComposer extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
-        decoration: design.box(radius: 16),
+        decoration: design.box(radius: 16, bubbleRadius: 17.16, raised: true),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -813,8 +813,9 @@ class CargoChatComposer extends StatelessWidget {
                     constraints: const BoxConstraints(minHeight: 44),
                     child: AppOutlinedInputFrame(
                       radius: 10,
+                      bubbleRadius: 17.6,
                       fillColor: design.inset,
-                      borderColor: design.border,
+                      borderColor: design.inputBorder,
                       focusedBorderColor: design.accent,
                       compact: false,
                       builder: (context, focusNode) {
@@ -972,6 +973,7 @@ class _CargoChatComposerButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
+    final corners = design.corners(12, 22);
     final enabled = onTap != null;
     final filled = active && enabled;
     final fill = filled
@@ -992,13 +994,13 @@ class _CargoChatComposerButton extends StatelessWidget {
         child: Material(
           color: fill,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: corners,
             side: filled ? BorderSide.none : BorderSide(color: design.border),
           ),
           child: InkWell(
             onTap: onTap,
             onLongPress: onLongPress,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: corners,
             child: SizedBox.square(
               dimension: 44,
               child: Center(

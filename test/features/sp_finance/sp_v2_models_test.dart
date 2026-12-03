@@ -322,6 +322,19 @@ void main() {
   });
 
   group('SP create DTO contract', () {
+    test('customer DTO identifies the organizer without changing its name', () {
+      final organizer = SpV2Customer.fromJson({
+        'id': 4,
+        'fullName': 'Организатор',
+        'isOrganizerSelf': true,
+      });
+      final customer = SpV2Customer.fromJson({'id': 5, 'fullName': 'Анна'});
+
+      expect(organizer.isOrganizerSelf, isTrue);
+      expect(organizer.fullName, 'Организатор');
+      expect(customer.isOrganizerSelf, isFalse);
+    });
+
     test('покупка не отправляет пустые optional-поля', () {
       const input = CreateSpV2PurchaseInput(
         title: 'New SP',

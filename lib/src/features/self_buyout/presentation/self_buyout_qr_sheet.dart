@@ -38,6 +38,7 @@ class SelfBuyoutQrSheet extends ConsumerStatefulWidget {
 class _SelfBuyoutQrSheetState extends ConsumerState<SelfBuyoutQrSheet> {
   bool _loading = true;
   String? _error;
+  bool _accessBlocked = false;
   SelfBuyoutPaymentInfo? _result;
 
   Uint8List? _fileBytes;
@@ -65,6 +66,7 @@ class _SelfBuyoutQrSheetState extends ConsumerState<SelfBuyoutQrSheet> {
     setState(() {
       _loading = true;
       _error = null;
+      _accessBlocked = false;
       _sleepingWithoutPayment = false;
     });
     try {
@@ -111,15 +113,25 @@ class _SelfBuyoutQrSheetState extends ConsumerState<SelfBuyoutQrSheet> {
           builder: _timingDialog,
         );
       }
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
+      final data = error is DioException ? error.response?.data : null;
+      final accessMessage = data is Map
+          ? selfBuyoutExchangeAccessMessage(context, data['reason']?.toString())
+          : null;
+      if (accessMessage != null) {
+        ref.invalidate(selfBuyoutAvailabilityProvider);
+      }
       setState(() {
         _loading = false;
-        _error = tr(
-          context,
-          ru: 'Не удалось начать оплату. Попробуйте ещё раз.',
-          zh: '支付不可用，请重试',
-        );
+        _accessBlocked = accessMessage != null;
+        _error =
+            accessMessage ??
+            tr(
+              context,
+              ru: 'Не удалось начать оплату. Попробуйте ещё раз.',
+              zh: '支付不可用，请重试',
+            );
       });
     }
   }
@@ -381,7 +393,7 @@ class _SelfBuyoutQrSheetState extends ConsumerState<SelfBuyoutQrSheet> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 8,
               children: [
-                if (!noQrWhileSleeping)
+                if (!noQrWhileSleeping && !_accessBlocked)
                   SelfBuyoutPrimaryButton(
                     label: tr(context, ru: 'Повторить', zh: '重试'),
                     onTap: _start,

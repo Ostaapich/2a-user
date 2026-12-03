@@ -47,7 +47,19 @@ class CargoChatMessageBubble extends StatelessWidget {
     final readColor = message.isRead
         ? (design.dark ? const Color(0xFF91D2AF) : const Color(0xFF206148))
         : design.secondary;
-    final bubbleRadius = isMe
+    final plainOutgoing =
+        isMe && message.attachments.isEmpty && quoteId == null;
+    final roundedRadius = isMe ? 24.0 : 21.06;
+    final corners = design.bubble
+        ? plainOutgoing
+              ? const BorderRadius.only(
+                  topLeft: Radius.circular(15),
+                  topRight: Radius.circular(15),
+                  bottomLeft: Radius.circular(15),
+                  bottomRight: Radius.circular(5),
+                )
+              : BorderRadius.circular(roundedRadius)
+        : isMe
         ? const BorderRadius.only(
             topLeft: Radius.circular(15),
             topRight: Radius.circular(15),
@@ -61,6 +73,10 @@ class CargoChatMessageBubble extends StatelessWidget {
       color: design.secondary,
       lineHeight: isMe ? 17 : 16,
     );
+    Widget bubbleSurface(Widget child) => plainOutgoing
+        ? child
+        : design.withCardShadow(child, radius: roundedRadius);
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 13),
       child: LayoutBuilder(
@@ -99,107 +115,114 @@ class CargoChatMessageBubble extends StatelessWidget {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: design.muted,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: design.corners(8, 16),
                       ),
                       child: CargoIcon(staffIcon, width: 17, color: design.ink),
                     ),
                   Flexible(
-                    child: Material(
-                      color: isMe ? design.muted : design.surface,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: bubbleRadius,
-                        side: isMe
-                            ? BorderSide.none
-                            : BorderSide(color: design.border),
-                      ),
-                      child: InkWell(
-                        key: bubbleKey,
-                        borderRadius: bubbleRadius,
-                        child: Container(
-                          width: bubbleWidth > 150 ? bubbleWidth : null,
-                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 9),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: isMe ? 7 : 4,
-                            children: [
-                              if (quoteId != null)
-                                CargoChatQuote(message: quotedMessage),
-                              if (hasText)
-                                MarkdownBody(
-                                  data: message.content.replaceAll(
-                                    '\n',
-                                    '  \n',
-                                  ),
-                                  styleSheet: MarkdownStyleSheet(
-                                    p: bodyStyle,
-                                    strong: bodyStyle.copyWith(
-                                      fontWeight: FontWeight.w800,
+                    child: bubbleSurface(
+                      Material(
+                        color: isMe ? design.muted : design.surface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: corners,
+                          side: isMe
+                              ? BorderSide.none
+                              : BorderSide(color: design.border),
+                        ),
+                        child: InkWell(
+                          key: bubbleKey,
+                          borderRadius: corners,
+                          child: Container(
+                            width: bubbleWidth > 150 ? bubbleWidth : null,
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 9),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: isMe ? 7 : 4,
+                              children: [
+                                if (quoteId != null)
+                                  CargoChatQuote(message: quotedMessage),
+                                if (hasText)
+                                  MarkdownBody(
+                                    data: message.content.replaceAll(
+                                      '\n',
+                                      '  \n',
                                     ),
-                                    a: bodyStyle.copyWith(
-                                      color: design.accent,
-                                      decoration: TextDecoration.underline,
+                                    styleSheet: MarkdownStyleSheet(
+                                      p: bodyStyle,
+                                      strong: bodyStyle.copyWith(
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                      a: bodyStyle.copyWith(
+                                        color: design.accent,
+                                        decoration: TextDecoration.underline,
+                                      ),
                                     ),
+                                    onTapLink: (_, href, _) =>
+                                        launchSafeExternalUrl(href),
                                   ),
-                                  onTapLink: (_, href, _) =>
-                                      launchSafeExternalUrl(href),
-                                ),
-                              if (message.attachments.isNotEmpty)
-                                CargoChatAttachments(
-                                  attachments: message.attachments,
-                                ),
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: Wrap(
-                                  spacing: 5,
-                                  runSpacing: 3,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    if (message.isEdited)
+                                if (message.attachments.isNotEmpty)
+                                  CargoChatAttachments(
+                                    attachments: message.attachments,
+                                  ),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: Wrap(
+                                    spacing: 5,
+                                    runSpacing: 3,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      if (message.isEdited)
+                                        Text(
+                                          tr(
+                                            context,
+                                            ru: 'Изменено',
+                                            zh: '已编辑',
+                                          ),
+                                          style: metaStyle,
+                                        ),
                                       Text(
-                                        tr(context, ru: 'Изменено', zh: '已编辑'),
+                                        DateFormat(
+                                          'HH:mm',
+                                        ).format(message.createdAt.toLocal()),
                                         style: metaStyle,
                                       ),
-                                    Text(
-                                      DateFormat(
-                                        'HH:mm',
-                                      ).format(message.createdAt.toLocal()),
-                                      style: metaStyle,
-                                    ),
-                                    if (isMe)
-                                      message.isRead
-                                          ? CargoIcon(
-                                              'supportChatRead',
-                                              width: 16,
-                                              height: 16,
-                                              color: readColor,
-                                            )
-                                          : Icon(
-                                              Icons.check_rounded,
-                                              size: 16,
-                                              color: readColor,
-                                            ),
-                                    if (isMe)
-                                      Text(
+                                      if (isMe)
                                         message.isRead
-                                            ? tr(
-                                                context,
-                                                ru: 'Прочитано',
-                                                zh: '已读',
+                                            ? CargoIcon(
+                                                'supportChatRead',
+                                                width: 16,
+                                                height: 16,
+                                                color: readColor,
                                               )
-                                            : tr(
-                                                context,
-                                                ru: 'Не прочитано',
-                                                zh: '未读',
+                                            : Icon(
+                                                Icons.check_rounded,
+                                                size: 16,
+                                                color: readColor,
                                               ),
-                                        style: metaStyle.copyWith(
-                                          color: readColor,
-                                          fontWeight: FontWeight.w700,
+                                      if (isMe)
+                                        Text(
+                                          message.isRead
+                                              ? tr(
+                                                  context,
+                                                  ru: 'Прочитано',
+                                                  zh: '已读',
+                                                )
+                                              : tr(
+                                                  context,
+                                                  ru: 'Не прочитано',
+                                                  zh: '未读',
+                                                ),
+                                          style: metaStyle.copyWith(
+                                            color: readColor,
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                         ),
-                                      ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),

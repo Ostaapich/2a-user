@@ -248,6 +248,8 @@ class TracksFilterParams {
 /// Состояние пагинированного списка треков
 class PaginatedTracksState {
   final List<TrackItem> tracks;
+  final List<TrackAssembly> boxOnlyAssemblies;
+  final int nextSkip;
   final bool isLoading;
   final bool hasMore;
   final int total;
@@ -256,6 +258,8 @@ class PaginatedTracksState {
 
   const PaginatedTracksState({
     this.tracks = const [],
+    this.boxOnlyAssemblies = const [],
+    this.nextSkip = 0,
     this.isLoading = false,
     this.hasMore = true,
     this.total = 0,
@@ -265,6 +269,8 @@ class PaginatedTracksState {
 
   PaginatedTracksState copyWith({
     List<TrackItem>? tracks,
+    List<TrackAssembly>? boxOnlyAssemblies,
+    int? nextSkip,
     bool? isLoading,
     bool? hasMore,
     int? total,
@@ -274,6 +280,8 @@ class PaginatedTracksState {
   }) {
     return PaginatedTracksState(
       tracks: tracks ?? this.tracks,
+      boxOnlyAssemblies: boxOnlyAssemblies ?? this.boxOnlyAssemblies,
+      nextSkip: nextSkip ?? this.nextSkip,
       isLoading: isLoading ?? this.isLoading,
       hasMore: hasMore ?? this.hasMore,
       total: total ?? this.total,
@@ -303,6 +311,7 @@ class PaginatedTracksNotifier {
   DateTime? _lastSilentRefreshStartedAt;
   bool _silentRefreshInProgress = false;
   bool _isRealtimeRefreshEnabled = false;
+  int _foregroundRevision = 0;
 
   static const _tracksTypes = {
     'tracks',
@@ -318,6 +327,7 @@ class PaginatedTracksNotifier {
   }
 
   void dispose() {
+    _isRealtimeRefreshEnabled = false;
     _deltaSub?.cancel();
     _dataChangedSub?.cancel();
     _reconnectSub?.cancel();
@@ -331,7 +341,7 @@ class PaginatedTracksNotifier {
 
     if (enabled) {
       _subscribeRealtimeRefresh();
-      if (_state.tracks.isNotEmpty) {
+      if (_state.nextSkip > 0) {
         _debouncedSilentRefresh();
       }
       return;
@@ -441,11 +451,13 @@ class PaginatedTracksNotifier {
   /// Загрузить начальную страницу
   /// [silent] - если true, не показывать индикатор загрузки (для фонового обновления)
   Future<void> loadInitial({bool silent = false}) async {
-    final requestFilters = _state.filters;
     if (_ref.read(demoModeProvider)) {
+      _foregroundRevision++;
       _updateState(
         _state.copyWith(
           tracks: const <TrackItem>[],
+          boxOnlyAssemblies: const <TrackAssembly>[],
+          nextSkip: 0,
           total: 0,
           hasMore: false,
           isLoading: false,
@@ -465,141 +477,144 @@ class PaginatedTracksNotifier {
     // Загружаем столько же треков, сколько уже подгружено, чтобы сохранить
     // позицию скролла и пагинацию.
     if (silent) {
-      if (_silentRefreshInProgress) return;
-      _silentRefreshInProgress = true;
-      try {
-        final currentCount = _state.tracks.length;
-        final take = currentCount > _pageSize ? currentCount : _pageSize;
-        final refreshed = <TrackItem>[];
-        final seenIds = <Object>{};
-        var total = _state.total;
-        do {
-          final remaining = take - refreshed.length;
-          final page = await _fetchTracks(
-            skip: refreshed.length,
-            take: remaining < _pageSize ? remaining : _pageSize,
-            filters: requestFilters,
-          );
-          if (_state.filters != requestFilters) {
-            _queueSilentRefresh(Duration.zero);
-            return;
-          }
-          if (refreshed.isNotEmpty && total != page.total) {
-            throw StateError('Track total changed during refresh');
-          }
-          total = page.total;
-          if (page.tracks.isEmpty) {
-            if (refreshed.length < total) {
-              throw StateError('Incomplete track refresh');
-            }
-            break;
-          }
-          for (final track in page.tracks) {
-            if (!seenIds.add(track.id ?? track.code)) {
-              throw StateError('Track pages changed during refresh');
-            }
-          }
-          // Group pages may exceed take to keep an assembly together. Their
-          // cursor is a track offset, so advance by the actual response length.
-          refreshed.addAll(page.tracks);
-        } while (refreshed.length < take && refreshed.length < total);
-        final result = _TracksResult(
-          tracks: _sortTracksDesc(refreshed, requestFilters.sortBy),
-          total: total,
+      await _refreshPagesSilently();
+      return;
+    }
+    await _loadPage(take: _pageSize, reset: true);
+  }
+
+  Future<void> _refreshPagesSilently() async {
+    if (_silentRefreshInProgress) return;
+    _silentRefreshInProgress = true;
+    final requestFilters = _state.filters;
+    final foregroundRevision = _foregroundRevision;
+    final take = _state.nextSkip > _pageSize ? _state.nextSkip : _pageSize;
+    final tracks = <TrackItem>[];
+    final assemblies = <TrackAssembly>[];
+    final seenTrackIds = <Object>{};
+    final seenAssemblyIds = <int>{};
+    var skip = 0;
+    var total = _state.total;
+    var hasMore = true;
+
+    try {
+      do {
+        final remaining = take - skip;
+        final page = await _fetchTracks(
+          skip: skip,
+          take: remaining < _pageSize ? remaining : _pageSize,
+          filters: requestFilters,
         );
-        if (_state.filters != requestFilters) {
-          await loadInitial(silent: true);
-          return;
-        }
-        if (_state.tracks.length > currentCount) {
+        if (!_ref.mounted) return;
+        if (_state.filters != requestFilters ||
+            _foregroundRevision != foregroundRevision) {
           _queueSilentRefresh(Duration.zero);
           return;
         }
-        _updateState(
-          _state.copyWith(
-            tracks: result.tracks,
-            total: result.total,
-            hasMore: result.tracks.length < result.total,
-            clearError: true,
-          ),
-        );
-      } catch (e) {
-        // При silent refresh ошибки не показываем пользователю
-        debugPrint('[TracksProvider] Silent refresh error: $e');
-      } finally {
-        _silentRefreshInProgress = false;
-      }
-      return;
-    }
+        if (skip != 0 && total != page.total) {
+          throw StateError('Track total changed during refresh');
+        }
+        if (page.tracks.any(
+              (track) => !seenTrackIds.add(track.id ?? track.code),
+            ) ||
+            page.boxOnlyAssemblies.any(
+              (assembly) => !seenAssemblyIds.add(assembly.id),
+            )) {
+          throw StateError('Track pages changed during refresh');
+        }
+        if (page.nextSkip == skip && skip < page.total) {
+          throw StateError('Incomplete track refresh');
+        }
 
-    // Обычная загрузка с показом индикатора
-    _updateState(
-      _state.copyWith(
-        isLoading: true,
-        clearError: true,
-        tracks: [],
-        hasMore: true,
-      ),
-    );
+        tracks.addAll(page.tracks);
+        assemblies.addAll(page.boxOnlyAssemblies);
+        // Grouped pages may exceed their requested size. The server cursor
+        // accounts for both the tracks and the assemblies without tracks.
+        skip = page.nextSkip;
+        total = page.total;
+        hasMore = page.hasMore;
+      } while (skip < take && hasMore);
 
-    try {
-      final result = await _fetchTracks(
-        skip: 0,
-        take: _pageSize,
-        filters: requestFilters,
-      );
-      if (_state.filters != requestFilters) {
-        _updateState(_state.copyWith(isLoading: false));
-        await loadInitial();
-        return;
-      }
       _updateState(
         _state.copyWith(
-          tracks: result.tracks,
-          total: result.total,
-          hasMore: result.tracks.length < result.total,
-          isLoading: false,
+          tracks: _sortTracksDesc(tracks, requestFilters.sortBy),
+          boxOnlyAssemblies: assemblies,
+          nextSkip: skip,
+          total: total,
+          hasMore: hasMore,
+          clearError: true,
         ),
       );
     } catch (e) {
-      _updateState(_state.copyWith(error: e.toString(), isLoading: false));
+      debugPrint('[TracksProvider] Silent refresh error: $e');
+    } finally {
+      _silentRefreshInProgress = false;
     }
   }
 
   /// Загрузить следующую страницу
   Future<void> loadMore({int pageSize = _pageSize}) async {
     if (_state.isLoading || !_state.hasMore) return;
+    await _loadPage(take: pageSize.clamp(1, 200), reset: false);
+  }
 
+  Future<void> _loadPage({required int take, required bool reset}) async {
     final requestFilters = _state.filters;
-    _updateState(_state.copyWith(isLoading: true, clearError: true));
+    final skip = reset ? 0 : _state.nextSkip;
+    final foregroundRevision = ++_foregroundRevision;
+    _updateState(
+      _state.copyWith(
+        isLoading: true,
+        clearError: true,
+        tracks: reset ? const [] : null,
+        boxOnlyAssemblies: reset ? const [] : null,
+        nextSkip: reset ? 0 : null,
+        hasMore: reset ? true : null,
+      ),
+    );
 
+    _TracksResult? result;
+    String? error;
     try {
-      final result = await _fetchTracks(
-        skip: _state.tracks.length,
-        take: pageSize.clamp(1, 200),
+      result = await _fetchTracks(
+        skip: skip,
+        take: take,
         filters: requestFilters,
       );
-      if (_state.filters != requestFilters) {
-        _updateState(_state.copyWith(isLoading: false));
-        await loadInitial();
-        return;
-      }
-
-      final newTracks = _sortTracksDesc([
-        ..._state.tracks,
-        ...result.tracks,
-      ], _state.filters.sortBy);
-      _updateState(
-        _state.copyWith(
-          tracks: newTracks,
-          total: result.total,
-          hasMore: newTracks.length < result.total,
-          isLoading: false,
-        ),
-      );
     } catch (e) {
-      _updateState(_state.copyWith(error: e.toString(), isLoading: false));
+      error = e.toString();
     }
+    if (!_ref.mounted) return;
+    if (_state.filters != requestFilters ||
+        _foregroundRevision != foregroundRevision) {
+      _updateState(_state.copyWith(isLoading: false));
+      await loadInitial();
+      return;
+    }
+    if (result == null) {
+      _updateState(_state.copyWith(error: error, isLoading: false));
+      return;
+    }
+
+    final assembliesById = {
+      for (final assembly in _state.boxOnlyAssemblies) assembly.id: assembly,
+      for (final assembly in result.boxOnlyAssemblies) assembly.id: assembly,
+    };
+    _updateState(
+      _state.copyWith(
+        tracks: reset
+            ? result.tracks
+            : _sortTracksDesc([
+                ..._state.tracks,
+                ...result.tracks,
+              ], requestFilters.sortBy),
+        boxOnlyAssemblies: assembliesById.values.toList(),
+        nextSkip: result.nextSkip,
+        total: result.total,
+        hasMore: result.hasMore,
+        isLoading: false,
+      ),
+    );
   }
 
   /// Обновить фильтры и перезагрузить
@@ -617,10 +632,13 @@ class PaginatedTracksNotifier {
 
   /// Оптимистично удалить трек из локального стейта
   void removeTrackOptimistically(int trackId) {
+    _foregroundRevision++;
     final updatedTracks = _state.tracks.where((t) => t.id != trackId).toList();
+    final removedCount = _state.tracks.length - updatedTracks.length;
     _updateState(
       _state.copyWith(
         tracks: updatedTracks,
+        nextSkip: _state.nextSkip - removedCount,
         total: _state.total > 0 ? _state.total - 1 : 0,
       ),
     );
@@ -660,6 +678,7 @@ class PaginatedTracksNotifier {
     if (requestFilters.viewMode == 'groups') {
       // Треки в сборках - assemblyId не null
       queryParams['hasAssembly'] = 'true';
+      queryParams['includeBoxOnlyAssemblies'] = 'true';
     } else if (requestFilters.viewMode == 'singles') {
       // Одиночные треки - без сборки
       queryParams['assemblyId'] = 'null';
@@ -716,22 +735,50 @@ class PaginatedTracksNotifier {
       return TrackItem.fromJson(row);
     }).toList();
 
+    final assembliesJson = requestFilters.viewMode == 'groups'
+        ? data['boxOnlyAssemblies'] as List<dynamic>? ?? const []
+        : const [];
+    final boxOnlyAssemblies = assembliesJson
+        .map((row) => TrackAssembly.fromJson(row as Map<String, dynamic>))
+        .toList();
+    final nextSkip =
+        data['nextSkip'] as int? ??
+        skip + tracks.length + boxOnlyAssemblies.length;
+    final hasMore = data['nextSkip'] != null
+        ? data['hasMore'] as bool? ?? nextSkip < total
+        : nextSkip < total;
+    if (nextSkip < skip || (hasMore && nextSkip == skip)) {
+      throw StateError('Track page did not advance');
+    }
+
     if (kDebugMode) {
       debugPrint('Fetched ${tracks.length} tracks, total: $total');
     }
 
     return _TracksResult(
       tracks: _sortTracksDesc(tracks, requestFilters.sortBy),
+      boxOnlyAssemblies: boxOnlyAssemblies,
+      nextSkip: nextSkip,
       total: total,
+      hasMore: hasMore,
     );
   }
 }
 
 class _TracksResult {
   final List<TrackItem> tracks;
+  final List<TrackAssembly> boxOnlyAssemblies;
+  final int nextSkip;
   final int total;
+  final bool hasMore;
 
-  _TracksResult({required this.tracks, required this.total});
+  const _TracksResult({
+    required this.tracks,
+    required this.boxOnlyAssemblies,
+    required this.nextSkip,
+    required this.total,
+    required this.hasMore,
+  });
 }
 
 /// Провайдер для пагинированного списка треков

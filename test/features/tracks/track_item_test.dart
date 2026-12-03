@@ -138,4 +138,19 @@ void main() {
     expect(assembly('ready_for_pickup').canEditDelivery, isTrue);
     expect(assembly('delivered').canEditDelivery, isFalse);
   });
+
+  test('a delivered assembly can still need personal confirmation', () {
+    TrackAssembly assembly(String status, bool confirmed) =>
+        TrackAssembly.fromJson({
+          'id': 7,
+          'number': 'ASM-7',
+          'status': status,
+          'clientReceiptConfirmed': confirmed,
+        });
+
+    expect(assembly('delivered', false).canConfirmReceipt, isTrue);
+    expect(assembly('delivered', true).canConfirmReceipt, isFalse);
+    expect(assembly('shipped', true).canConfirmReceipt, isFalse);
+    expect(assembly('in_assembly', false).canConfirmReceipt, isFalse);
+  });
 }

@@ -65,7 +65,7 @@ class OtcommerceGalleryActions extends StatelessWidget {
   Widget _surface(CargoDesign design, Widget child) => Material(
     color: design.surface,
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: design.corners(12, 22),
       side: BorderSide(color: design.border),
     ),
     clipBehavior: Clip.antiAlias,
@@ -100,26 +100,28 @@ class OtcommerceProductPurchaseBar extends StatelessWidget {
           width: double.infinity,
           child: Tooltip(
             message: actionLabel,
-            child: FilledButton(
-              key: const ValueKey('otcommerce-add-to-cart'),
-              onPressed: onPressed,
-              style: design
-                  .filled(height: 46)
-                  .copyWith(tapTargetSize: MaterialTapTargetSize.padded),
-              child: busy
-                  ? const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Row(
-                      children: [
-                        const Icon(Icons.shopping_cart_outlined, size: 18),
-                        Expanded(
-                          child: Text(label, textAlign: TextAlign.center),
-                        ),
-                        const SizedBox(width: 18),
-                      ],
-                    ),
+            child: design.withCardShadow(
+              FilledButton(
+                key: const ValueKey('otcommerce-add-to-cart'),
+                onPressed: onPressed,
+                style: design
+                    .filled(height: 46)
+                    .copyWith(tapTargetSize: MaterialTapTargetSize.padded),
+                child: busy
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Row(
+                        children: [
+                          const Icon(Icons.shopping_cart_outlined, size: 18),
+                          Expanded(
+                            child: Text(label, textAlign: TextAlign.center),
+                          ),
+                          const SizedBox(width: 18),
+                        ],
+                      ),
+              ),
             ),
           ),
         ),
@@ -178,7 +180,7 @@ class OtcommerceProductPriceBlock extends StatelessWidget {
           );
     final design = CargoDesign(context);
     return Container(
-      decoration: design.box(radius: 12),
+      decoration: design.box(radius: 12, bubbleRadius: 24, raised: true),
       padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

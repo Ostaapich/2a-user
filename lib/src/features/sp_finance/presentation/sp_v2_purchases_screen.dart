@@ -3,6 +3,7 @@ import '../../../core/ui/app_search_field.dart';
 import '../../../core/utils/locale_text.dart';
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,7 +15,9 @@ import '../../../core/ui/unsaved_changes_guard.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/error_utils.dart';
+import '../../clients/application/client_codes_controller.dart';
 import '../../help/presentation/help_ui.dart';
+import '../../profile/data/profile_provider.dart';
 import '../../profile/presentation/cargo_profile_ui.dart';
 import '../../purchase_blanks/presentation/procurement_ui.dart';
 import '../../../core/ui/scroll_to_top_button.dart';
@@ -86,6 +89,8 @@ class _SpV2PurchasesScreenState extends ConsumerState<SpV2PurchasesScreen> {
         ? 13.0
         : cargoProfilePagePadding(context).top;
     final bottomPad = AppLayout.bottomScrollPadding(context);
+    final query = state.directoryQuery;
+    final archived = query.scope == 'archived';
 
     return Stack(
       children: [
@@ -124,37 +129,63 @@ class _SpV2PurchasesScreenState extends ConsumerState<SpV2PurchasesScreen> {
                 onFilter: () => _showDirectoryFilters(
                   showKinds: organizerCapabilities?.purchaseKinds == true,
                 ),
-                onFindTrack: _findTrack,
                 showFilters: !widget.embedded,
               ),
               const SizedBox(height: 13),
-              SpWorkflowButton(
-                tr(context, ru: 'Создать СП', zh: '创建采购'),
-                key: const Key('sp-create-purchase'),
-                icon: 'sp22Plus',
-                onPressed: state.isLoading ? null : _showCreatePurchaseSheet,
+              Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: SpWorkflowButton(
+                      tr(context, ru: 'Создать СП', zh: '创建采购'),
+                      key: const Key('sp-create-purchase'),
+                      icon: 'sp22Plus',
+                      onPressed: state.isLoading
+                          ? null
+                          : _showCreatePurchaseSheet,
+                    ),
+                  ),
+                  Expanded(
+                    child: Tooltip(
+                      message: tr(
+                        context,
+                        ru: 'Узнать по этикетке, чей это товар',
+                        zh: '扫描标签，查询商品归属',
+                      ),
+                      child: SpWorkflowButton(
+                        tr(context, ru: 'Сканировать трек', zh: '扫描运单'),
+                        key: const Key('sp-scan-track'),
+                        icon: 'sp22Scanner',
+                        outline: true,
+                        onPressed: _findTrack,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 13),
-              if (state.purchases.isNotEmpty ||
-                  state.summary.hasPurchases ||
-                  state.directoryQuery.stageGroup == 'completed') ...[
-                SpWorkflowSegments(
-                  options: [
-                    ('current', tr(context, ru: 'Активные', zh: '进行中')),
-                    ('completed', tr(context, ru: 'Завершённые', zh: '已完成')),
-                  ],
-                  selected: state.directoryQuery.stageGroup ?? 'current',
-                  onSelected: (group) => ref
-                      .read(spV2PurchasesControllerProvider.notifier)
-                      .updateDirectoryQuery(
-                        state.directoryQuery.copyWith(
-                          stageGroup: group,
-                          status: null,
-                        ),
+              SpWorkflowSegments(
+                options: [
+                  ('current', tr(context, ru: 'Активные', zh: '进行中')),
+                  ('completed', tr(context, ru: 'Завершённые', zh: '已完成')),
+                  ('archived', tr(context, ru: 'Архив', zh: '归档')),
+                ],
+                selected: archived ? 'archived' : query.stageGroup ?? 'current',
+                onSelected: (group) => ref
+                    .read(spV2PurchasesControllerProvider.notifier)
+                    .updateDirectoryQuery(
+                      query.copyWith(
+                        stageGroup: group,
+                        scope: group == 'archived'
+                            ? 'archived'
+                            : archived
+                            ? 'active'
+                            : query.scope,
+                        status: null,
                       ),
-                ),
-                const SizedBox(height: 13),
-              ],
+                    ),
+              ),
+              const SizedBox(height: 13),
               if (state.error != null && state.purchases.isNotEmpty) ...[
                 _DirectoryInlineError(
                   message: state.error!,
@@ -187,7 +218,13 @@ class _SpV2PurchasesScreenState extends ConsumerState<SpV2PurchasesScreen> {
                   children: [
                     SpWorkflowRow(
                       icon: 'helpBox',
-                      title: state.directoryQuery.stageGroup == 'completed'
+                      title: archived
+                          ? tr(
+                              context,
+                              ru: 'В архиве пока нет покупок',
+                              zh: '暂无已归档采购',
+                            )
+                          : query.stageGroup == 'completed'
                           ? tr(
                               context,
                               ru: 'Завершённых СП пока нет',
@@ -197,8 +234,9 @@ class _SpV2PurchasesScreenState extends ConsumerState<SpV2PurchasesScreen> {
                           ? tr(context, ru: 'Покупки не найдены', zh: '没有找到采购')
                           : tr(context, ru: 'Покупок пока нет', zh: '暂无采购'),
                       subtitle:
-                          state.summary.hasPurchases ||
-                              state.directoryQuery.stageGroup == 'completed'
+                          archived ||
+                              state.summary.hasPurchases ||
+                              query.stageGroup == 'completed'
                           ? null
                           : tr(
                               context,
@@ -282,7 +320,6 @@ class _SearchCreateBar extends StatelessWidget {
   final int filterCount;
   final ValueChanged<String> onChanged;
   final VoidCallback onFilter;
-  final VoidCallback onFindTrack;
   final bool showFilters;
 
   const _SearchCreateBar({
@@ -291,7 +328,6 @@ class _SearchCreateBar extends StatelessWidget {
     required this.filterCount,
     required this.onChanged,
     required this.onFilter,
-    required this.onFindTrack,
     required this.showFilters,
   });
 
@@ -337,16 +373,6 @@ class _SearchCreateBar extends StatelessWidget {
                 ),
               ),
             ),
-          SpFinanceHeaderActionButton(
-            tooltip: tr(context, ru: 'Сканировать трек', zh: '扫描运单'),
-            onTap: onFindTrack,
-            child: CargoIcon(
-              'sp22Scanner',
-              width: 18,
-              height: 18,
-              color: design.ink,
-            ),
-          ),
         ],
       ),
     );
@@ -715,6 +741,10 @@ class _PurchaseDirectoryFilterSheetState
     Navigator.of(context).pop(
       widget.initial.copyWith(
         status: _status,
+        stageGroup:
+            widget.initial.stageGroup == 'archived' && _scope != 'archived'
+            ? 'current'
+            : widget.initial.stageGroup,
         kind: widget.showKinds ? _kind : widget.initial.kind,
         scope: _scope,
         dateFrom: _period?.start,
@@ -781,6 +811,13 @@ class _SpV2PurchaseCard extends StatelessWidget {
         spOrganizerPurchaseKindLabel(context, purchase.kind),
     ].join(' · ');
     final (label, action, subtitle, icon, destination) = switch (status) {
+      _ when purchase.isArchived => (
+        text('В архиве', '已归档'),
+        text('Открыть закупку', '打开采购'),
+        null,
+        'helpBox',
+        '',
+      ),
       'open' => (
         text('Идёт сбор заказов', '正在收集订单'),
         text('Добавить заказ', '添加订单'),
@@ -825,12 +862,14 @@ class _SpV2PurchaseCard extends StatelessWidget {
       ),
     };
     final route = '/sp-finance/purchases/${purchase.id}';
-    final statusColor = design.statusInk(switch (status) {
-      'open' || 'arrived_msk' => 'new',
-      'collecting_payments' => 'in_assembly',
-      'completed' => 'delivered',
-      _ => status,
-    });
+    final statusColor = purchase.isArchived
+        ? design.secondary
+        : design.statusInk(switch (status) {
+            'open' || 'arrived_msk' => 'new',
+            'collecting_payments' => 'in_assembly',
+            'completed' => 'delivered',
+            _ => status,
+          });
     return CargoProfileCard(
       key: ValueKey('sp-purchase-card-${purchase.id}'),
       hasEdgeCutouts: true,
@@ -962,6 +1001,7 @@ class _CreatePurchaseSheetState extends ConsumerState<_CreatePurchaseSheet> {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
+    final activeCode = ref.watch(activeClientCodeProvider);
     String text(String ru, String zh) => tr(context, ru: ru, zh: zh);
     return UnsavedFormGuard(
       controllers: [_title, _rate],
@@ -1009,6 +1049,17 @@ class _CreatePurchaseSheetState extends ConsumerState<_CreatePurchaseSheet> {
               ),
               CargoProfileCard(
                 children: [
+                  SpWorkflowRow(
+                    title: text('Код клиента', '客户代码'),
+                    subtitle: activeCode == null || activeCode.isEmpty
+                        ? text(
+                            'Выберите код в шапке приложения',
+                            '请在应用顶部选择客户代码',
+                          )
+                        : activeCode,
+                    icon: 'sp22Scanner',
+                  ),
+                  const CargoProfileDivider(),
                   SpWorkflowRow(
                     title: text('Дата начала', '开始日期'),
                     subtitle:
@@ -1152,17 +1203,55 @@ class _CreatePurchaseSheetState extends ConsumerState<_CreatePurchaseSheet> {
       );
       return;
     }
+    final activeCode = ref.read(activeClientCodeProvider);
+    if (activeCode == null || activeCode.isEmpty) {
+      setState(() {
+        _error = tr(
+          context,
+          ru: 'Выберите код клиента в шапке приложения.',
+          zh: '请在应用顶部选择客户代码。',
+        );
+      });
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
     });
     try {
+      var codeId = ref.read(activeClientCodeIdProvider);
+      if (codeId == null || codeId <= 0) {
+        // A code just linked by PIN can appear before the auth snapshot has its ID.
+        final profile = await ref.refresh(clientProfileProvider.future);
+        codeId = profile?.codes
+            .where(
+              (entry) => entry.code.toUpperCase() == activeCode.toUpperCase(),
+            )
+            .firstOrNull
+            ?.id;
+      }
+      if (!mounted) return;
+      if (ref.read(activeClientCodeProvider) != activeCode) {
+        setState(() {
+          _error = tr(
+            context,
+            ru: 'Код клиента изменился. Проверьте его и нажмите «Создать СП» ещё раз.',
+            zh: '客户代码已更改。请核对后再次点击“创建采购”。',
+          );
+        });
+        return;
+      }
+      if (codeId == null || codeId <= 0) {
+        setState(() => _error = _unavailableCodeMessage());
+        return;
+      }
       final purchase = await ref
           .read(spV2PurchasesControllerProvider.notifier)
           .createPurchase(
             CreateSpV2PurchaseInput(
               title: name,
               workflow: true,
+              clientCodeId: codeId,
               startedAt: _start,
               plannedCompletionAt: _planned,
               currency: _currency,
@@ -1172,12 +1261,25 @@ class _CreatePurchaseSheetState extends ConsumerState<_CreatePurchaseSheet> {
       if (mounted) Navigator.of(context).pop(purchase);
     } catch (error) {
       if (mounted) {
-        setState(
-          () => _error = ErrorUtils.getErrorInfo(error).getMessage(context),
-        );
+        final data = error is DioException ? error.response?.data : null;
+        setState(() {
+          _error = switch (data) {
+            {
+              'code': 'SP_CLIENT_CODE_INVALID' || 'SP_CLIENT_CODE_UNAVAILABLE',
+            } =>
+              _unavailableCodeMessage(),
+            _ => ErrorUtils.getErrorInfo(error).getMessage(context),
+          };
+        });
       }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
+
+  String _unavailableCodeMessage() => tr(
+    context,
+    ru: 'Этот код клиента недоступен. Выберите другой код.',
+    zh: '此客户代码不可用。请选择其他代码。',
+  );
 }

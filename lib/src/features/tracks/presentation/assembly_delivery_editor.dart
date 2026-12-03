@@ -35,25 +35,40 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
   void initState() {
     super.initState();
     _selectedMethod = widget.assembly.deliveryMethod;
+    final hasSavedTransport = _selectedMethod == 'transport_company';
     _nameController = TextEditingController(
-      text: widget.assembly.recipientName ?? '',
+      text: hasSavedTransport ? widget.assembly.recipientName : null,
     );
     _cityController = TextEditingController(
-      text: widget.assembly.recipientCity ?? '',
+      text: hasSavedTransport ? widget.assembly.recipientCity : null,
     );
     _transportCompanyController = TextEditingController(
-      text: widget.assembly.transportCompanyName ?? '',
+      text: hasSavedTransport ? widget.assembly.transportCompanyName : null,
     );
     _declaredValueController = TextEditingController(
-      text: _formatDeliveryDeclaredValue(
-        widget.assembly.deliveryDeclaredValueKopeks,
-      ),
+      text: hasSavedTransport
+          ? _formatDeliveryDeclaredValue(
+              widget.assembly.deliveryDeclaredValueKopeks,
+            )
+          : null,
     );
     _phoneController = PhoneController(
-      initialValue:
-          PhoneInputField.parse(widget.assembly.recipientPhone) ??
-          const PhoneNumber(isoCode: IsoCode.RU, nsn: ''),
+      initialValue: _assemblyDeliveryPhone(
+        hasSavedTransport ? widget.assembly.recipientPhone : null,
+      ),
     );
+  }
+
+  void _applyHistory(AssemblyDeliveryHistoryEntry entry) {
+    setState(() {
+      _selectedMethod = entry.method;
+      if (entry.method == 'transport_company') {
+        _nameController.text = entry.recipientName;
+        _cityController.text = entry.recipientCity;
+        _transportCompanyController.text = entry.transportCompanyName;
+        _phoneController.value = _assemblyDeliveryPhone(entry.recipientPhone);
+      }
+    });
   }
 
   @override
@@ -73,31 +88,18 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
   Future<void> _save() async {
     final method = _selectedMethod;
     if (!widget.assembly.canEditDelivery || method == null || _saving) return;
+    final isTransport = method == 'transport_company';
     int? declaredValueKopeks;
-    if (method == 'transport_company') {
-      if (_nameController.text.trim().isEmpty) {
-        _showError(tr(context, ru: 'Укажите ФИО получателя', zh: '请输入收货人姓名'));
-        return;
-      }
-      final phone = _phoneController.value;
-      if (phone.nsn.trim().isEmpty) {
-        _showError(
-          tr(context, ru: 'Укажите телефон получателя', zh: '请输入收货人电话'),
-        );
-        return;
-      }
-      if (!phone.isValid()) {
-        _showError(
-          tr(
-            context,
-            ru: 'Введите корректный номер телефона',
-            zh: '请输入有效的电话号码',
-          ),
-        );
-        return;
-      }
-      if (_cityController.text.trim().isEmpty) {
-        _showError(tr(context, ru: 'Укажите город получателя', zh: '请输入收货城市'));
+    if (isTransport) {
+      final error = _transportDeliveryError(
+        context,
+        carrier: _transportCompanyController.text,
+        recipientName: _nameController.text,
+        phone: _phoneController.value,
+        city: _cityController.text,
+      );
+      if (error != null) {
+        _showError(error);
         return;
       }
       final text = _declaredValueController.text.trim();
@@ -115,10 +117,12 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
     await widget.onSave(
       deliveryMethod: method,
       deliveryDeclaredValueKopeks: declaredValueKopeks,
-      recipientName: _nameController.text.trim(),
-      recipientPhone: _phoneController.value.international,
-      recipientCity: _cityController.text.trim(),
-      transportCompanyName: _transportCompanyController.text.trim(),
+      recipientName: isTransport ? _nameController.text.trim() : null,
+      recipientPhone: isTransport ? _phoneController.value.international : null,
+      recipientCity: isTransport ? _cityController.text.trim() : null,
+      transportCompanyName: isTransport
+          ? _transportCompanyController.text.trim()
+          : null,
     );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -215,7 +219,7 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
                 tr(context, ru: 'Телефон', zh: '电话'),
                 widget.assembly.recipientPhone ?? '',
               ),
-              (tr(context, ru: 'Город', zh: '城市'), _cityController.text),
+              (_assemblyDeliveryAddressLabel(context), _cityController.text),
               if (widget.assembly.deliveryDeclaredValueKopeks case final value?)
                 (
                   _deliveryDeclaredValueLabel(context),
@@ -290,6 +294,15 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
             warning: true,
           ),
         if (isTransport) ...[
+          Text(
+            _requiredTransportDeliveryFields(context),
+            style: design.text(13, FontWeight.w600, color: design.secondary),
+          ),
+          _AssemblyDeliveryHistoryButton(
+            assemblyId: widget.assembly.id,
+            enabled: !_saving,
+            onSelected: _applyHistory,
+          ),
           field(
             tr(context, ru: 'Транспортная компания', zh: '物流公司'),
             _transportCompanyController,
@@ -330,7 +343,7 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
               ),
             ],
           ),
-          field(tr(context, ru: 'Город', zh: '城市'), _cityController),
+          field(_assemblyDeliveryAddressLabel(context), _cityController),
           _AssemblyDeclaredValueField(
             controller: _declaredValueController,
             enabled: !_saving,
@@ -355,6 +368,48 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
       ],
     );
   }
+}
+
+PhoneNumber _assemblyDeliveryPhone(String? value) =>
+    PhoneInputField.parse(value) ??
+    const PhoneNumber(isoCode: IsoCode.RU, nsn: '');
+
+String _assemblyDeliveryAddressLabel(BuildContext context) =>
+    tr(context, ru: 'Адрес', zh: '地址');
+
+String _requiredTransportDeliveryFields(BuildContext context) => tr(
+  context,
+  ru: 'Название ТК, ФИО, телефон и адрес получателя обязательны.',
+  zh: '物流公司名称、收货人姓名、电话和地址为必填项。',
+);
+
+String? _transportDeliveryError(
+  BuildContext context, {
+  required String carrier,
+  required String recipientName,
+  required PhoneNumber phone,
+  required String city,
+}) {
+  if (carrier.trim().isEmpty) {
+    return tr(context, ru: 'Укажите транспортную компанию', zh: '请输入物流公司名称');
+  }
+  if (recipientName.trim().isEmpty) {
+    return tr(context, ru: 'Укажите ФИО получателя', zh: '请输入收货人姓名');
+  }
+  if (phone.nsn.trim().isEmpty) {
+    return tr(context, ru: 'Укажите телефон получателя', zh: '请输入收货人电话');
+  }
+  if (!phone.isValid()) {
+    return tr(
+      context,
+      ru: 'Введите корректный номер телефона',
+      zh: '请输入有效的电话号码',
+    );
+  }
+  if (city.trim().isEmpty) {
+    return tr(context, ru: 'Укажите адрес получателя', zh: '请输入收货地址');
+  }
+  return null;
 }
 
 const _maxDeliveryDeclaredValueKopeks = 2147483647;
@@ -385,7 +440,7 @@ String _formatDeliveryDeclaredValue(int? kopeks) => kopeks == null
       ).format(kopeks / 100);
 
 String _deliveryDeclaredValueLabel(BuildContext context) =>
-    tr(context, ru: 'Оценочная стоимость товара, ₽', zh: '商品申报价值，₽');
+    tr(context, ru: 'Оценочная стоимость товара в рублях', zh: '商品申报价值（卢布）');
 
 String _deliveryDeclaredValueError(BuildContext context) => tr(
   context,
@@ -444,8 +499,8 @@ class _AssemblyDeclaredValueField extends StatelessWidget {
         Text(
           tr(
             context,
-            ru: 'Укажите желаемую оценочную стоимость. Эта информация будет передаваться в выбранную вами транспортную компанию.',
-            zh: '请填写您希望申报的金额。此信息将转交给您选择的物流公司。',
+            ru: 'Мы передадим эту сумму выбранной транспортной компании.',
+            zh: '我们会将此金额转交给您选择的物流公司。',
           ),
           style: design.text(
             12,

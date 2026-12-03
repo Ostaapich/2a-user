@@ -49,6 +49,11 @@ class _TrackLookupState extends State<_TrackLookup> {
 
   String _t(String ru, String zh) => tr(context, ru: ru, zh: zh);
 
+  String _customerName(Map<String, dynamic> order) =>
+      order['isOrganizerSelf'] == true
+      ? _t('Я', '我')
+      : order['customerName'] as String;
+
   @override
   void initState() {
     super.initState();
@@ -150,6 +155,12 @@ class _TrackLookupState extends State<_TrackLookup> {
       canPop: !_working,
       child: SpFinanceModalSurface(
         title: title,
+        subtitle: state == null
+            ? _t(
+                'Отсканируйте этикетку или введите трек-номер, чтобы узнать, чей это товар.',
+                '扫描标签或输入运单号，查询商品归属。',
+              )
+            : null,
         icon: Icons.search,
         showCloseButton: false,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16),
@@ -180,10 +191,15 @@ class _TrackLookupState extends State<_TrackLookup> {
                 ),
               if (state == 'unlinked' && !_link)
                 Text(
-                  _t(
-                    'Выберите закупку и заказ, к которому относится посылка.',
-                    '请选择包裹所属的采购和订单。',
-                  ),
+                  orders.isEmpty
+                      ? _t(
+                          'Для кода этого трека пока нет подходящих заказов.',
+                          '此运单的客户代码下暂无可关联的订单。',
+                        )
+                      : _t(
+                          'Выберите закупку и заказ, к которому относится посылка.',
+                          '请选择包裹所属的采购和订单。',
+                        ),
                 ),
               if (state == 'linked' || state == 'unlinked')
                 CargoProfileCard(
@@ -196,7 +212,7 @@ class _TrackLookupState extends State<_TrackLookup> {
                       for (final order in orders) ...[
                         const CargoProfileDivider(),
                         SpWorkflowRow(
-                          title: order['customerName'] as String,
+                          title: _customerName(order),
                           subtitle:
                               '${order['purchaseTitle']} · ${order['title']}',
                           onTap: () => Navigator.of(context).pop(order),
@@ -218,7 +234,7 @@ class _TrackLookupState extends State<_TrackLookup> {
                         )) ...[
                           const CargoProfileDivider(),
                           SpWorkflowRow(
-                            title: order['customerName'] as String,
+                            title: _customerName(order),
                             subtitle: order['title'] as String,
                             selected: identical(_selected, order),
                             onTap: () => setState(() => _selected = order),
@@ -259,8 +275,8 @@ class _TrackLookupState extends State<_TrackLookup> {
                 ? null
                 : SpWorkflowButton(
                     _t(
-                      'Открыть заказ · ${orders.first['customerName']}',
-                      '打开订单 · ${orders.first['customerName']}',
+                      'Открыть заказ · ${_customerName(orders.first)}',
+                      '打开订单 · ${_customerName(orders.first)}',
                     ),
                     onPressed: () => Navigator.of(context).pop(orders.first),
                   ),

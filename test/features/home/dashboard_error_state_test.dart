@@ -10,6 +10,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/core/cache/stale_data_cache.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/persistence/shared_preferences_provider.dart';
+import 'package:twoalogisticcabineuser/src/app/theme/app_theme.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_interface_style.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_layout.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/data/tracks_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/assemblies/data/assemblies_provider.dart';
@@ -27,6 +30,7 @@ import 'package:twoalogisticcabineuser/src/features/photos/domain/photo_item.dar
 import 'package:twoalogisticcabineuser/src/features/referral/data/referral_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/self_buyout/data/self_buyout_models.dart';
 import 'package:twoalogisticcabineuser/src/features/self_buyout/data/self_buyout_service.dart';
+import 'package:twoalogisticcabineuser/src/features/training/presentation/training_target.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/domain/track_item.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/presentation/widgets/track_sheet_surface.dart';
 import '../../helpers/pixso_render.dart';
@@ -61,7 +65,30 @@ class _LoggedIn extends AuthNotifier {
   AuthState build() => const AuthState(isLoggedIn: true, isLoading: false);
 }
 
-Widget _dashboardWithSidebarBounds() => MaterialApp(
+final _dashboardCodeProvider = NotifierProvider<_DashboardCode, String>(
+  _DashboardCode.new,
+);
+
+class _DashboardCode extends Notifier<String> {
+  @override
+  String build() => 'A-001';
+
+  void select(String code) => state = code;
+}
+
+Widget _dashboardWithSidebarBounds({
+  AppInterfaceStyle style = AppInterfaceStyle.strict,
+  GlobalKey? boundary,
+}) => MaterialApp(
+  theme: style == AppInterfaceStyle.bubble
+      ? AppTheme.lightWithColors(
+          BrandColors.fromHex(null, null, themePreset: 4),
+          style: style,
+        )
+      : null,
+  builder: boundary == null
+      ? null
+      : (_, child) => RepaintBoundary(key: boundary, child: child),
   home: Scaffold(
     body: Builder(
       builder: (context) => Padding(
@@ -76,11 +103,374 @@ Widget _dashboardWithSidebarBounds() => MaterialApp(
   ),
 );
 
+Finder _heroCircles() => find.descendant(
+  of: find.byType(CargoHomeIdentity),
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is DecoratedBox &&
+        widget.decoration is BoxDecoration &&
+        (widget.decoration as BoxDecoration).shape == BoxShape.circle,
+  ),
+);
+
+Widget _motionHero({bool reduceMotion = false, bool tickersEnabled = true}) =>
+    MaterialApp(
+      theme: AppTheme.lightWithColors(
+        BrandColors.fromHex(null, null, themePreset: 4),
+        style: AppInterfaceStyle.bubble,
+      ),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
+        child: TickerMode(enabled: tickersEnabled, child: child!),
+      ),
+      home: Scaffold(
+        body: Center(
+          child: SizedBox(
+            width: 408,
+            child: CargoHomeIdentity(name: 'Анна Смирнова', onProfile: () {}),
+          ),
+        ),
+      ),
+    );
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
     await initializeDateFormatting('ru');
     await loadPixsoFonts();
+  });
+
+  testWidgets('returning to a client code refreshes its dashboard data', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({'terms_accepted': true});
+    final prefs = await SharedPreferences.getInstance();
+    final countRequests = <String>[];
+    final digestRequests = <String>[];
+    final container = ProviderContainer(
+      retry: (_, _) => null,
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        apiClientProvider.overrideWithValue(_UnavailableApi()),
+        authProvider.overrideWith(_LoggedIn.new),
+        activeClientCodeProvider.overrideWith(
+          (ref) => ref.watch(_dashboardCodeProvider),
+        ),
+        clientProfileProvider.overrideWith((ref) async => null),
+        homeTracksCountProvider.overrideWith((ref, code) async {
+          countRequests.add(code);
+          return 10 + countRequests.length;
+        }),
+        homePendingTracksCountProvider.overrideWith((ref, code) async => 0),
+        homeAssemblyStageCountProvider.overrideWith((ref, key) async => 0),
+        tracksDigestProvider.overrideWith((ref, code) async {
+          digestRequests.add(code);
+          return [];
+        }),
+        assembliesDigestProvider.overrideWith((ref, code) async => []),
+        invoicesDigestProvider.overrideWith((ref, code) async => []),
+        photosRecentProvider.overrideWith((ref, key) async => []),
+        currentCnyRateProvider.overrideWith((ref) async => null),
+        selfBuyoutAvailabilityProvider.overrideWithValue(
+          const AsyncData(SelfBuyoutAvailability(available: false)),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: _dashboardWithSidebarBounds(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('11'), findsOneWidget);
+
+    final code = container.read(_dashboardCodeProvider.notifier);
+    code.select('B-002');
+    await tester.pumpAndSettle();
+    expect(find.text('12'), findsOneWidget);
+
+    code.select('A-001');
+    await tester.pumpAndSettle();
+    expect(countRequests, ['A-001', 'B-002', 'A-001']);
+    expect(digestRequests, countRequests);
+    expect(find.text('13'), findsOneWidget);
+    expect(find.text('11'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Bubble hero moves its circles once and then becomes idle', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_motionHero());
+    final circles = _heroCircles();
+    final firstCircle = tester.getRect(circles.first);
+    final arrow = tester.getRect(circles.last);
+    final name = tester.getRect(find.text('Анна Смирнова'));
+
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.getRect(circles.first), isNot(firstCircle));
+    expect(tester.getRect(circles.last), arrow);
+    expect(tester.getRect(find.text('Анна Смирнова')), name);
+
+    await tester.pumpAndSettle();
+    expect(tester.getRect(circles.first), firstCircle);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    await tester.pumpWidget(_motionHero());
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.getRect(circles.first), firstCircle);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  for (final reduceMotion in [true, false]) {
+    testWidgets(
+      'Bubble hero finishes its drift when ${reduceMotion ? 'Reduce Motion is enabled' : 'tickers are muted'}',
+      (tester) async {
+        await tester.pumpWidget(_motionHero());
+        final circle = _heroCircles().first;
+        final initial = tester.getRect(circle);
+
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(tester.getRect(circle), isNot(initial));
+        await tester.pumpWidget(
+          _motionHero(reduceMotion: reduceMotion, tickersEnabled: reduceMotion),
+        );
+        expect(tester.getRect(circle), initial);
+        await tester.pumpAndSettle();
+        expect(tester.binding.hasScheduledFrame, isFalse);
+
+        await tester.pumpWidget(_motionHero());
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(tester.getRect(circle), initial);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+      },
+    );
+  }
+
+  for (final (width, brightness) in [
+    (320.0, Brightness.dark),
+    (440.0, Brightness.light),
+  ]) {
+    testWidgets('Bubble greeting matches the Pixso layers at $width', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 550);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final brand = BrandColors.fromHex(null, null, themePreset: 4);
+      const bubble = AppInterfaceStyle.bubble;
+      var profileOpened = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: brightness == Brightness.dark
+              ? AppTheme.darkWithColors(brand, style: bubble)
+              : AppTheme.lightWithColors(brand, style: bubble),
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: CargoHomeIdentity(
+                name: 'Смирнова Анна Сергеевна',
+                onProfile: () => profileOpened = true,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final hero = find.byType(CargoHomeIdentity);
+      final greeting = find.text('Добрый день');
+      final name = find.text('Смирнова Анна Сергеевна');
+      expect(tester.widget<Text>(greeting).style!.color, Colors.white);
+      expect(tester.widget<Text>(name).style!.color, Colors.white);
+      expect(
+        tester.widget<Text>(greeting).style!.fontSize,
+        width == 320 ? 13 : 14,
+      );
+      expect(tester.widget<Text>(name).style!.fontSize, width == 320 ? 21 : 25);
+      final circles = _heroCircles();
+      expect(
+        tester
+            .widgetList<DecoratedBox>(circles)
+            .map((widget) => (widget.decoration as BoxDecoration).color),
+        [
+          Colors.white.withValues(alpha: .075),
+          const Color(0xFFFF5F02).withValues(alpha: .15),
+          Colors.white.withValues(alpha: .085),
+          Colors.white.withValues(alpha: .14),
+        ],
+      );
+      final arrow = tester.getRect(circles.last);
+      final banner = tester.getRect(hero);
+      expect(banner.height, 90);
+      expect(arrow.size, const Size(28, 28));
+      expect(arrow.top - banner.top, 36);
+      expect(
+        banner.right - arrow.right,
+        closeTo(width == 320 ? 13.84 : 22.84, .01),
+      );
+      await tester.tapAt(arrow.center);
+      expect(profileOpened, isTrue);
+    });
+    testWidgets('Bubble aligns track actions with statuses at $width', (
+      tester,
+    ) async {
+      final opened = <String>[];
+      tester.view.physicalSize = Size(width, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final brand = BrandColors.fromHex(null, null, themePreset: 4);
+      const bubble = AppInterfaceStyle.bubble;
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: brightness == Brightness.dark
+                ? AppTheme.darkWithColors(brand, style: bubble)
+                : AppTheme.lightWithColors(brand, style: bubble),
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: CargoHomeStages(
+                  title: 'Трек-номера',
+                  stages: [
+                    (
+                      title: 'В ожидании',
+                      icon: 'truck',
+                      count: 3,
+                      onTap: () => opened.add('pending'),
+                    ),
+                    (
+                      title: 'На складе',
+                      icon: 'warehouse',
+                      count: 5,
+                      onTap: () => opened.add('warehouse'),
+                    ),
+                  ],
+                  trackActions: CargoHomeTrackActions(
+                    onAddTrack: () => opened.add('add'),
+                    onCreateAssembly: () => opened.add('assemble'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final cards = find.byWidgetPredicate(
+        (widget) =>
+            widget is DecoratedBox &&
+            widget.decoration is BoxDecoration &&
+            (widget.decoration as BoxDecoration).borderRadius ==
+                BorderRadius.circular(25) &&
+            (widget.decoration as BoxDecoration).boxShadow != null,
+      );
+      expect(cards, findsNWidgets(2));
+      final status = tester.getRect(
+        find.byWidgetPredicate(
+          (widget) => widget is TrainingTarget && widget.id == 'home.tracks',
+        ),
+      );
+      final actions = [
+        find.widgetWithText(OutlinedButton, 'Добавить трек'),
+        find.widgetWithText(FilledButton, 'Создать сборку'),
+      ];
+      expect(
+        tester
+            .widget<FilledButton>(actions.last)
+            .style!
+            .foregroundColor!
+            .resolve({}),
+        Colors.white,
+      );
+      expect(status.height, 70);
+      for (final (index, action) in actions.indexed) {
+        final card = tester.getRect(cards.at(index));
+        final button = tester.getRect(action);
+        expect(card.height, 132);
+        expect(button.height, 44);
+        expect(button.left - card.left, 12);
+        expect(card.right - button.right, 12);
+        expect(button.top - status.bottom, 8);
+        expect(card.bottom - button.bottom, 10);
+      }
+      await tester.tap(find.text('В ожидании'));
+      await tester.tap(find.text('На складе'));
+      for (final action in actions) {
+        await tester.tap(action);
+      }
+      expect(opened, ['pending', 'warehouse', 'add', 'assemble']);
+      expect(tester.takeException(), isNull);
+    });
+  }
+  testWidgets('Bubble assembly card uses one separator on a narrow screen', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final opened = <String>[];
+    final brand = BrandColors.fromHex(null, null, themePreset: 4);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightWithColors(brand, style: AppInterfaceStyle.bubble),
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: CargoHomeStages(
+              title: 'Сборки',
+              assembly: true,
+              stages: [
+                for (final (index, title) in [
+                  'На складе',
+                  'Отправлены',
+                  'Прибыли',
+                ].indexed)
+                  (
+                    title: title,
+                    icon: 'truck',
+                    count: index + 1,
+                    onTap: () => opened.add(title),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final card = tester.getRect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Container &&
+            widget.decoration is BoxDecoration &&
+            (widget.decoration as BoxDecoration).borderRadius ==
+                BorderRadius.circular(25),
+      ),
+    );
+    expect(card.size, const Size(288, 88));
+    final rule = tester.getRect(
+      find.byWidgetPredicate(
+        (widget) => widget is Positioned && widget.height == 1,
+      ),
+    );
+    expect(rule.top - card.top, 38);
+    expect(rule.left - card.left, 16);
+    expect(card.right - rule.right, 16);
+
+    tester.platformDispatcher.textScaleFactorTestValue = 1.8;
+    await tester.pumpAndSettle();
+    for (final title in ['На складе', 'Отправлены', 'Прибыли']) {
+      final finder = find.text(title);
+      expect(tester.getRect(finder).width, greaterThan(0));
+      await tester.tap(finder);
+    }
+    expect(opened, ['На складе', 'Отправлены', 'Прибыли']);
+    expect(tester.takeException(), isNull);
   });
   for (final (width, scale) in [(320.0, 1.0), (360.0, 1.5), (390.0, 1.8)]) {
     testWidgets('home cards and service shortcuts fit at $width × $scale', (
@@ -152,11 +542,8 @@ void main() {
         expect(box.right, lessThanOrEqualTo(width));
         expect(box.left, greaterThanOrEqualTo(0));
       }
-      for (final subtitle in [
-        'Помощь с Alipay и WeChat',
-        'Цены и калькулятор',
-      ]) {
-        final label = find.text(subtitle);
+      for (final title in ['Самовыкуп', 'Тарифы']) {
+        final label = find.text(title);
         await tester.ensureVisible(label);
         await tester.tap(label);
       }
@@ -164,124 +551,184 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
-  testWidgets(
-    'dashboard retries failed data without refetching successful cards',
-    (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(390, 930);
-      addTearDown(tester.view.reset);
-      SharedPreferences.setMockInitialValues({'terms_accepted': true});
-      final prefs = await SharedPreferences.getInstance();
-      var trackCalls = 0;
-      var assemblyCalls = 0;
-      final container = ProviderContainer(
-        retry: (_, _) => null,
-        overrides: [
-          sharedPreferencesProvider.overrideWithValue(prefs),
-          authProvider.overrideWith(_LoggedIn.new),
-          activeClientCodeProvider.overrideWithValue('TEST'),
-          clientProfileProvider.overrideWith(
-            (ref) async => ClientProfile(
-              id: 1,
-              fullName: 'Анна',
-              email: 'fixture@example.test',
-              balance: 0,
-              isActive: true,
-              codes: const [],
-              createdAt: DateTime(2026),
-              agent: const AgentInfo(
+  for (final style in AppInterfaceStyle.values) {
+    testWidgets(
+      '${style.name} dashboard retries only failed data and preserves its layout',
+      (tester) async {
+        final boundary = GlobalKey();
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 930);
+        addTearDown(tester.view.reset);
+        SharedPreferences.setMockInitialValues({'terms_accepted': true});
+        final prefs = await SharedPreferences.getInstance();
+        var trackCalls = 0;
+        var assemblyCalls = 0;
+        final container = ProviderContainer(
+          retry: (_, _) => null,
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            authProvider.overrideWith(_LoggedIn.new),
+            activeClientCodeProvider.overrideWithValue('TEST'),
+            clientProfileProvider.overrideWith(
+              (ref) async => ClientProfile(
                 id: 1,
-                name: '2A Test',
-                warehouseAddress: '浙江省义乌市',
+                fullName: 'Анна',
+                email: 'fixture@example.test',
+                balance: 0,
+                isActive: true,
+                codes: const [],
+                createdAt: DateTime(2026),
+                agent: const AgentInfo(
+                  id: 1,
+                  name: '2A Test',
+                  warehouseAddress: '浙江省义乌市',
+                ),
               ),
             ),
-          ),
-          homeTracksCountProvider('TEST').overrideWith((ref) async {
-            if (++trackCalls == 1) throw StateError('offline');
-            return 7;
-          }),
-          homePendingTracksCountProvider('TEST').overrideWith((ref) async => 0),
-          for (final stage in HomeAssemblyStage.values)
-            homeAssemblyStageCountProvider(('TEST', stage)).overrideWith((
-              ref,
-            ) async {
-              if (stage == HomeAssemblyStage.shipped) assemblyCalls++;
-              return stage == HomeAssemblyStage.shipped ? 37 : 0;
+            homeTracksCountProvider('TEST').overrideWith((ref) async {
+              if (++trackCalls == 1) throw StateError('offline');
+              return 7;
             }),
-          invoicesCountProvider('TEST').overrideWith((ref) async => 8),
-          tracksWeeklyCountProvider('TEST').overrideWith((ref) async => 1),
-          assembliesWeeklyCountProvider('TEST').overrideWith((ref) async => 2),
-          invoicesWeeklyCountProvider('TEST').overrideWith((ref) async => 3),
-          tracksDigestProvider('TEST').overrideWith((ref) async => []),
-          assembliesDigestProvider('TEST').overrideWith((ref) async => []),
-          invoicesDigestProvider('TEST').overrideWith((ref) async => []),
-          photosRecentProvider.overrideWith((ref, arg) async => []),
-          currentCnyRateProvider.overrideWith((ref) async => null),
-          selfBuyoutAvailabilityProvider.overrideWithValue(
-            const AsyncData(SelfBuyoutAvailability(available: true)),
+            homePendingTracksCountProvider(
+              'TEST',
+            ).overrideWith((ref) async => 0),
+            for (final stage in HomeAssemblyStage.values)
+              homeAssemblyStageCountProvider(('TEST', stage)).overrideWith((
+                ref,
+              ) async {
+                if (stage == HomeAssemblyStage.shipped) assemblyCalls++;
+                return stage == HomeAssemblyStage.shipped ? 37 : 0;
+              }),
+            invoicesCountProvider('TEST').overrideWith((ref) async => 8),
+            tracksWeeklyCountProvider('TEST').overrideWith((ref) async => 1),
+            assembliesWeeklyCountProvider(
+              'TEST',
+            ).overrideWith((ref) async => 2),
+            invoicesWeeklyCountProvider('TEST').overrideWith((ref) async => 3),
+            tracksDigestProvider('TEST').overrideWith((ref) async => []),
+            assembliesDigestProvider('TEST').overrideWith((ref) async => []),
+            invoicesDigestProvider('TEST').overrideWith((ref) async => []),
+            photosRecentProvider.overrideWith((ref, arg) async => []),
+            currentCnyRateProvider.overrideWith((ref) async => null),
+            selfBuyoutAvailabilityProvider.overrideWithValue(
+              const AsyncData(SelfBuyoutAvailability(available: true)),
+            ),
+            referralProvider.overrideWith(
+              (ref) async => throw StateError('unused'),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: _dashboardWithSidebarBounds(
+              style: style,
+              boundary: boundary,
+            ),
           ),
-          referralProvider.overrideWith(
-            (ref) async => throw StateError('unused'),
-          ),
-        ],
-      );
-      addTearDown(container.dispose);
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: _dashboardWithSidebarBounds(),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('dashboard-load-error')),
-        findsOneWidget,
-      );
-      await tester.tap(find.widgetWithText(TextButton, 'Повторить'));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('dashboard-load-error')), findsNothing);
-      expect(container.read(homeTracksCountProvider('TEST')).requireValue, 7);
-      void expectServicesAboveWarehouse() {
-        final services = tester.getRect(find.byType(CargoHomeServices));
-        final warehouse = tester.getRect(find.byType(CargoWarehouseLabel));
-        expect(services.bottom, lessThan(warehouse.top));
-      }
-
-      expect(find.text('Помощь с Alipay и WeChat'), findsOneWidget);
-      expectServicesAboveWarehouse();
-      for (final (width, left, right, cardWidth) in [
-        (834.0, 90.0, 460.0, 352.0),
-        (1440.0, 413.0, 839.0, 408.0),
-      ]) {
-        tester.view.physicalSize = Size(width, 930);
+        );
         await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('dashboard-load-error')),
+          findsOneWidget,
+        );
+        await tester.tap(find.widgetWithText(TextButton, 'Повторить'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('dashboard-load-error')),
+          findsNothing,
+        );
+        expect(container.read(homeTracksCountProvider('TEST')).requireValue, 7);
+        final bubble = style == AppInterfaceStyle.bubble;
+        final serviceFinder = find.byType(CargoHomeServices);
+        final warehouseFinder = find.byType(CargoWarehouseLabel);
+        final scrollable = find.byType(Scrollable).first;
+        Future<void> expectMobileServiceOrder() async {
+          if (warehouseFinder.evaluate().isEmpty) {
+            await tester.scrollUntilVisible(
+              warehouseFinder,
+              100,
+              scrollable: scrollable,
+            );
+          }
+          final services = tester.getRect(serviceFinder);
+          final warehouse = tester.getRect(warehouseFinder);
+          expect(services.bottom, lessThan(warehouse.top));
+        }
+
+        expect(
+          find.text('Помощь с Alipay и WeChat'),
+          bubble ? findsOneWidget : findsNothing,
+        );
+        await expectMobileServiceOrder();
+        final catalog = tester.getRect(find.byType(CargoHomeCatalog));
+        final assemblies = tester.getRect(find.byType(CargoHomeStages).last);
+        final mobileServices = tester.getRect(find.byType(CargoHomeServices));
+        if (bubble) {
+          expect(catalog.bottom, lessThan(assemblies.top));
+          expect(assemblies.bottom, lessThan(mobileServices.top));
+        } else {
+          expect(assemblies.bottom, lessThan(catalog.top));
+          expect(catalog.bottom, lessThan(mobileServices.top));
+        }
+        tester.state<ScrollableState>(scrollable).position.jumpTo(0);
+        await tester.pumpAndSettle();
+        await savePixsoRender(
+          tester,
+          boundary,
+          'home-${style.name}-390',
+          environmentKey: 'PIXSO_INTERFACE_RENDER_DIR',
+        );
+        for (final (width, left, right, cardWidth) in [
+          (834.0, 90.0, 460.0, 352.0),
+          (1440.0, 413.0, 839.0, 408.0),
+        ]) {
+          tester.view.physicalSize = Size(width, 930);
+          await tester.pumpAndSettle();
+          final identity = tester.getRect(find.byType(CargoHomeIdentity));
+          final services = tester.getRect(find.byType(CargoHomeServices));
+          final rates = tester.getRect(find.byType(CargoHomeRates));
+          final tracks = tester.getRect(find.byType(CargoHomeStages).first);
+          final assemblies = tester.getRect(find.byType(CargoHomeStages).last);
+          final catalog = tester.getRect(find.byType(CargoHomeCatalog));
+          expect(identity.left, left);
+          expect(identity.width, rates.width);
+          expect(services.left, right);
+          expect(services.width, cardWidth);
+          expect(services.top, tracks.top);
+          expect(rates.left, left);
+          expect(rates.width, 2 * cardWidth + 18);
+          expect(rates.top - identity.bottom, 12);
+          expect(tracks.top - rates.bottom, 16);
+          final warehouse = tester.getRect(find.byType(CargoWarehouseLabel));
+          expect(assemblies.top - tracks.bottom, 18);
+          expect(warehouse.top - assemblies.bottom, 16);
+          expect(warehouse.left, left);
+          expect(services.height, closeTo(51, 1));
+          expect(catalog.left, right);
+          expect(catalog.width, services.width);
+          expect(catalog.top - services.bottom, 13);
+          await savePixsoRender(
+            tester,
+            boundary,
+            'home-${style.name}-${width.toInt()}',
+            environmentKey: 'PIXSO_INTERFACE_RENDER_DIR',
+          );
+        }
+        tester.view.physicalSize = const Size(768, 930);
+        await tester.pumpAndSettle();
+        await expectMobileServiceOrder();
         final identity = tester.getRect(find.byType(CargoHomeIdentity));
-        final services = tester.getRect(find.byType(CargoHomeServices));
-        final rates = tester.getRect(find.byType(CargoHomeRates));
-        final tracks = tester.getRect(find.byType(CargoHomeStages).first);
-        expect(identity.left, left);
-        expect(identity.width, rates.width);
-        expect(services.left, right);
-        expect(services.width, cardWidth);
-        expect(services.top, tracks.top);
-        expect(rates.left, left);
-        expect(rates.width, 2 * cardWidth + 18);
-        expect(rates.top - identity.bottom, 14);
-        expect(tracks.top - rates.bottom, 16);
-        expectServicesAboveWarehouse();
-      }
-      tester.view.physicalSize = const Size(768, 930);
-      await tester.pumpAndSettle();
-      final identity = tester.getRect(find.byType(CargoHomeIdentity));
-      final services = tester.getRect(find.byType(CargoHomeServices));
-      expect(services.left, identity.left);
-      expect(services.top, greaterThan(identity.bottom));
-      expectServicesAboveWarehouse();
-      expect(assemblyCalls, 1);
-      expect(trackCalls, 2);
-      expect(tester.takeException(), isNull);
-    },
-  );
+        final services = tester.getRect(serviceFinder);
+        expect(services.left, identity.left);
+        expect(services.top, greaterThan(identity.bottom));
+        expect(assemblyCalls, 1);
+        expect(trackCalls, 2);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
   testWidgets('shows ten latest updates and opens a loading assembly', (
     tester,
   ) async {
@@ -319,15 +766,26 @@ void main() {
         ),
         assembliesDigestProvider.overrideWith(
           (ref, arg) async => [
-            AssemblyItem(
-              id: 19,
-              number: 'SB-19',
-              status: 'Отправлена',
-              statusCode: 'shipped',
-              date: now,
-              createdAt: now,
-              updatedAt: now,
-            ),
+            AssemblyItem.fromJson({
+              'id': 19,
+              'number': 'SB-19',
+              'status': 'shipped',
+              'statusName': 'Отправлена',
+              'deliveryMethod': 'self_pickup',
+              'createdAt': now
+                  .subtract(const Duration(days: 16))
+                  .toIso8601String(),
+              'updatedAt': now.toIso8601String(),
+              'events': <Map<String, dynamic>>[
+                {
+                  'eventType': 'status_changed',
+                  'newValue': 'shipped',
+                  'createdAt': now
+                      .subtract(const Duration(days: 14))
+                      .toIso8601String(),
+                },
+              ],
+            }),
           ],
         ),
         invoicesDigestProvider.overrideWith((ref, arg) async => []),
@@ -358,6 +816,10 @@ void main() {
     await tester.pumpAndSettle();
 
     final activity = find.byType(CargoHomeUpdates);
+    final activityHeading = find.descendant(
+      of: activity,
+      matching: find.text('Последние обновления'),
+    );
     final rates = find.byType(CargoHomeRates);
     final identity = find.byType(CargoHomeIdentity);
     final tracks = find.byType(CargoHomeStages).first;
@@ -366,6 +828,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getRect(identity).left, 413);
     expect(tester.getRect(activity).right, 1247);
+    expect(tester.widget<Text>(activityHeading).style?.fontSize, 19);
     expect(tester.getRect(activity).left - tester.getRect(tracks).right, 18);
     expect(
       tester.getRect(activity).top,
@@ -376,6 +839,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getRect(activity).left, 460);
     expect(
+      tester.widget<Text>(activityHeading).style?.fontSize,
+      closeTo(19 * 352 / 408, .01),
+    );
+    expect(
       tester.getRect(activity).top,
       greaterThan(tester.getRect(rates).bottom),
     );
@@ -384,6 +851,8 @@ void main() {
     await tester.pumpAndSettle();
     final assembly = find.text('SB-19');
     await tester.scrollUntilVisible(assembly, 200);
+    expect(find.text('Данные сборки обновлены'), findsOneWidget);
+    expect(find.text('Сборка передана перевозчику'), findsNothing);
     expect(find.text('Фотоотчёт готов'), findsNWidgets(9));
     expect(find.text('PHOTO-9'), findsOneWidget);
     expect(find.text('PHOTO-10'), findsNothing);

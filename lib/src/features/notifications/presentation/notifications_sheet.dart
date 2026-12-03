@@ -240,7 +240,7 @@ class _NotificationsSheetState extends ConsumerState<NotificationsSheet> {
         DecoratedBox(
           decoration: BoxDecoration(
             color: cargoProfileDangerFill(context),
-            borderRadius: BorderRadius.circular(13),
+            borderRadius: design.corners(13, 20),
           ),
           child: Padding(
             padding: const EdgeInsets.all(12),
@@ -284,7 +284,7 @@ class _NotificationsSheetState extends ConsumerState<NotificationsSheet> {
         constraints: const BoxConstraints(minHeight: 52),
         decoration: BoxDecoration(
           color: design.inset,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: design.corners(12, 20),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         child: Row(
@@ -443,15 +443,20 @@ class _NotificationTile extends StatelessWidget {
       NotificationType.broadcast => 'notifyBroadcast',
       NotificationType.garage => null,
     };
-    final radius = BorderRadius.vertical(
-      top: Radius.circular(first ? 15 : 0),
-      bottom: Radius.circular(last ? 15 : 0),
-    );
+    final radius = design.bubble ? 24.0 : 15.0;
     return CustomPaint(
-      foregroundPainter: _NotificationCardEdge(design.border, first, last),
+      foregroundPainter: _NotificationCardEdge(
+        design.border,
+        first,
+        last,
+        radius,
+      ),
       child: Material(
         color: design.surface,
-        borderRadius: radius,
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(first ? radius : 0),
+          bottom: Radius.circular(last ? radius : 0),
+        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -473,7 +478,7 @@ class _NotificationTile extends StatelessWidget {
                         color: unread && !selfBuyout
                             ? design.muted
                             : design.inset,
-                        borderRadius: BorderRadius.circular(9),
+                        borderRadius: design.corners(9, selfBuyout ? 16 : 15.5),
                       ),
                       child: Center(
                         child: asset == null
@@ -576,10 +581,11 @@ class _NotificationTile extends StatelessWidget {
 }
 
 class _NotificationCardEdge extends CustomPainter {
-  const _NotificationCardEdge(this.color, this.first, this.last);
+  const _NotificationCardEdge(this.color, this.first, this.last, this.radius);
   final Color color;
   final bool first;
   final bool last;
+  final double radius;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -593,10 +599,10 @@ class _NotificationCardEdge extends CustomPainter {
     canvas.drawRRect(
       RRect.fromRectAndCorners(
         bounds,
-        topLeft: Radius.circular(first ? 14.5 : 0),
-        topRight: Radius.circular(first ? 14.5 : 0),
-        bottomLeft: Radius.circular(last ? 14.5 : 0),
-        bottomRight: Radius.circular(last ? 14.5 : 0),
+        topLeft: Radius.circular(first ? radius - .5 : 0),
+        topRight: Radius.circular(first ? radius - .5 : 0),
+        bottomLeft: Radius.circular(last ? radius - .5 : 0),
+        bottomRight: Radius.circular(last ? radius - .5 : 0),
       ),
       paint,
     );
@@ -607,7 +613,8 @@ class _NotificationCardEdge extends CustomPainter {
   bool shouldRepaint(_NotificationCardEdge oldDelegate) =>
       oldDelegate.color != color ||
       oldDelegate.first != first ||
-      oldDelegate.last != last;
+      oldDelegate.last != last ||
+      oldDelegate.radius != radius;
 }
 
 class _NotificationMessage extends StatelessWidget {

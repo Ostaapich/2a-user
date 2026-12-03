@@ -24,7 +24,7 @@ class StoreMarketplaceSelector extends StatelessWidget {
     final design = CargoDesign(context);
     return Material(
       color: design.muted,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: design.corners(14, 22),
       child: Padding(
         padding: const EdgeInsets.all(4),
         child: Row(
@@ -40,10 +40,10 @@ class StoreMarketplaceSelector extends StatelessWidget {
                   child: InkWell(
                     key: ValueKey('$keyPrefix-${entry?.name ?? 'all'}'),
                     onTap: () => onSelect(entry),
-                    borderRadius: BorderRadius.circular(9),
+                    borderRadius: design.corners(9, 18),
                     child: Ink(
                       decoration: entry == selected
-                          ? design.box(radius: 9)
+                          ? design.box(radius: 9, bubbleRadius: 18)
                           : null,
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(minHeight: 33),
@@ -136,7 +136,7 @@ class StoreBackButton extends StatelessWidget {
         backgroundColor: design.surface,
         foregroundColor: design.ink,
         side: BorderSide(color: design.border),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: design.corners(12, 22)),
         minimumSize: const Size.square(44),
       ),
       onPressed: onPressed,
@@ -162,11 +162,11 @@ class StoreTicket extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
-    return Material(
+    final ticket = Material(
       color: color ?? design.surface,
-      borderOnForeground: false,
+      borderOnForeground: design.bubble,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: design.corners(15, 24),
         side: BorderSide(color: design.border),
       ),
       clipBehavior: Clip.antiAlias,
@@ -187,5 +187,6 @@ class StoreTicket extends StatelessWidget {
         ),
       ),
     );
+    return design.withCardShadow(ticket);
   }
 }

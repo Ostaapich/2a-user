@@ -78,21 +78,29 @@ class CargoProfileCard extends StatelessWidget {
     super.key,
     required this.children,
     this.radius = 15,
+    this.bubbleRadius,
+    this.bubbleRaised = true,
     this.hasEdgeCutouts = false,
   });
   final List<Widget> children;
   final double radius;
+  final double? bubbleRadius;
+  final bool bubbleRaised;
   final bool hasEdgeCutouts;
 
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
-    return Material(
+    final corners = design.corners(
+      radius,
+      bubbleRadius ?? math.max(radius, 24.0),
+    );
+    final card = Material(
       color: design.surface,
       clipBehavior: Clip.antiAlias,
-      borderOnForeground: !hasEdgeCutouts,
+      borderOnForeground: design.bubble || !hasEdgeCutouts,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(radius),
+        borderRadius: corners,
         side: BorderSide(color: design.border),
       ),
       child: Column(
@@ -100,6 +108,9 @@ class CargoProfileCard extends StatelessWidget {
         children: children,
       ),
     );
+    return bubbleRaised
+        ? design.withCardShadow(card, radius: corners.topLeft.x)
+        : card;
   }
 }
 
@@ -147,8 +158,8 @@ class CargoProfileIcon extends StatelessWidget {
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: fill ?? design.inset,
-        borderRadius: BorderRadius.circular(9),
+        color: fill ?? (design.bubble ? design.muted : design.inset),
+        borderRadius: design.corners(9, size / 2),
       ),
       child: CargoIcon(icon, width: 19, height: 19, color: color ?? design.ink),
     );
@@ -337,7 +348,7 @@ class CargoProfileNotice extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: error ? cargoProfileDangerFill(context) : design.inset,
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: design.corners(13, 20),
       ),
       padding: const EdgeInsets.all(12),
       child: Row(

@@ -9,6 +9,7 @@ import '../../../core/logging/client_log_service.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/push_notification_service.dart';
 import '../../../core/services/update_service.dart';
+import '../../../core/ui/app_interface_style.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
@@ -240,7 +241,7 @@ class _DesktopSideNavState extends ConsumerState<DesktopSideNav> {
           )).otcommerceAvailable,
           MenuSearchEntry.selfBuyout => (await ref.read(
             selfBuyoutAvailabilityProvider.future,
-          )).available,
+          )).canOpenSection,
           MenuSearchEntry.partner =>
             session != null &&
                 (await ref.read(clientPartnerProgramProvider.future))?.active ==
@@ -446,7 +447,13 @@ class _SideNavigationBrand extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
-    final logo = _NavBox(size: 38, fill: design.accent, color: design.onAccent);
+    final bubble = AppInterfaceStyle.isBubble(context);
+    final logo = _NavBox(
+      size: 38,
+      fill: design.accent,
+      color: design.onAccent,
+      round: bubble,
+    );
     final label = expanded
         ? tr(context, ru: 'Свернуть меню', zh: '收起菜单')
         : tr(context, ru: 'Развернуть меню', zh: '展开菜单');
@@ -457,7 +464,7 @@ class _SideNavigationBrand extends StatelessWidget {
         type: MaterialType.transparency,
         child: InkWell(
           key: const ValueKey('side-navigation-toggle'),
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: BorderRadius.circular(bubble ? 19 : 9),
           onTap: onToggle,
           child: expanded
               ? SizedBox(
@@ -517,11 +524,17 @@ class _SideNavigationBrand extends StatelessWidget {
 }
 
 class _NavBox extends StatelessWidget {
-  const _NavBox({required this.size, required this.fill, required this.color});
+  const _NavBox({
+    required this.size,
+    required this.fill,
+    required this.color,
+    this.round = false,
+  });
 
   final double size;
   final Color fill;
   final Color color;
+  final bool round;
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
@@ -529,7 +542,16 @@ class _NavBox extends StatelessWidget {
     child: DecoratedBox(
       decoration: BoxDecoration(
         color: fill,
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(round ? size / 2 : 9),
+        boxShadow: round
+            ? [
+                BoxShadow(
+                  color: CargoDesign(context).bubbleShadowColor,
+                  blurRadius: 13,
+                  offset: const Offset(0, 5),
+                ),
+              ]
+            : null,
       ),
       child: Center(
         child: WideNavigationIcon('wideBox', size: 19, color: color),
@@ -554,8 +576,11 @@ class _SideNavButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
+    final bubble = AppInterfaceStyle.isBubble(context);
     final label = tr(context, ru: entry.ru, zh: entry.zh);
-    final radius = BorderRadius.circular(8);
+    final radius = BorderRadius.circular(
+      bubble && selected && expanded ? 17.5 : 8,
+    );
     final icon = selected && entry.route == '/'
         ? _NavBox(size: 24, fill: design.accent, color: design.onAccent)
         : WideNavigationIcon(entry.icon, size: 18, color: design.ink);
@@ -567,7 +592,9 @@ class _SideNavButton extends StatelessWidget {
         message: label,
         excludeFromSemantics: true,
         child: Material(
-          color: selected ? design.inset : Colors.transparent,
+          color: selected
+              ? (bubble && !expanded ? design.muted : design.inset)
+              : Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: radius,
             side: selected ? BorderSide(color: design.border) : BorderSide.none,
@@ -624,11 +651,14 @@ class _WideClientSwitcher extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final design = CargoDesign(context);
+    final bubble = AppInterfaceStyle.isBubble(context);
     final label = tr(context, ru: 'Код клиента', zh: '客户代码');
     final code = ref.watch(activeClientCodeProvider);
     final title = code == null ? label : '$label · $code';
     final icon = WideNavigationIcon('wideClient', size: 20, color: design.ink);
-    final radius = BorderRadius.circular(10);
+    final radius = BorderRadius.circular(
+      bubble ? _wideHeaderActionSize / 2 : 10,
+    );
     return Tooltip(
       message: title,
       child: Material(
@@ -680,11 +710,13 @@ class WideNavigationHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final design = CargoDesign(context);
+    final bubble = AppInterfaceStyle.isBubble(context);
     final code = ref.watch(activeClientCodeProvider);
     if (code != null) ref.watch(notificationsControllerProvider);
     final unread =
         code != null && ref.watch(unreadNotificationsCountProvider) > 0;
-    final inset = AppLayout.useExpandedSideNavigation(context) ? 28.0 : 22.0;
+    final expanded = AppLayout.useExpandedSideNavigation(context);
+    final inset = expanded ? 28.0 : 22.0;
 
     Widget action(
       String label,
@@ -692,11 +724,13 @@ class WideNavigationHeader extends ConsumerWidget {
       VoidCallback? onTap, {
       bool badge = false,
     }) {
-      final radius = BorderRadius.circular(9);
+      final radius = BorderRadius.circular(
+        bubble ? _wideHeaderActionSize / 2 : 9,
+      );
       return Tooltip(
         message: label,
         child: Material(
-          color: design.inset,
+          color: bubble ? design.muted : design.inset,
           borderRadius: radius,
           child: InkWell(
             borderRadius: radius,
@@ -744,7 +778,11 @@ class WideNavigationHeader extends ConsumerWidget {
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: design.text(27, FontWeight.w800, lineHeight: 35),
+                        style: design.text(
+                          expanded ? 27 : 23,
+                          FontWeight.w800,
+                          lineHeight: expanded ? 35 : 31,
+                        ),
                       ),
                     ),
                   ),

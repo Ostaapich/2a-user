@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Named color roles read from the ten light and dark frames in Pixso page 14.
+/// Named color roles read from the light and dark agent frames in Pixso.
 @immutable
 class AgentPalette extends ThemeExtension<AgentPalette> {
   const AgentPalette({
@@ -16,6 +16,13 @@ class AgentPalette extends ThemeExtension<AgentPalette> {
     required this.notification,
     required this.assemblyTop,
     required this.assemblyEnd,
+    this.onPrimary = Colors.white,
+    this.accentForeground,
+    this.inputBorder,
+    this.divider,
+    this.brandSurface,
+    this.decorativeAccent,
+    this.secondaryActionForeground,
   });
 
   final Color background;
@@ -31,12 +38,23 @@ class AgentPalette extends ThemeExtension<AgentPalette> {
   final Color assemblyTop;
   final Color assemblyEnd;
 
-  Color get onPrimary => Colors.white;
+  final Color onPrimary;
+  final Color? accentForeground;
+  final Color? inputBorder;
+  final Color? divider;
+  final Color? brandSurface;
+  final Color? decorativeAccent;
+  final Color? secondaryActionForeground;
 
   /// Accent for text or line icons drawn on a neutral surface.
   Color foregroundOn(Color surface) {
     final base = surface.computeLuminance();
-    for (final color in [primary, secondaryAccent, ink]) {
+    for (final color in [
+      if (accentForeground case final accent?) accent,
+      primary,
+      secondaryAccent,
+      ink,
+    ]) {
       final light = color.computeLuminance();
       final ratio = light >= base
           ? (light + .05) / (base + .05)
@@ -83,6 +101,29 @@ class AgentPalette extends ThemeExtension<AgentPalette> {
       notification: Color.lerp(notification, other.notification, t)!,
       assemblyTop: Color.lerp(assemblyTop, other.assemblyTop, t)!,
       assemblyEnd: Color.lerp(assemblyEnd, other.assemblyEnd, t)!,
+      onPrimary: Color.lerp(onPrimary, other.onPrimary, t)!,
+      accentForeground: Color.lerp(accentForeground, other.accentForeground, t),
+      inputBorder: Color.lerp(inputBorder, other.inputBorder, t),
+      divider: Color.lerp(divider ?? border, other.divider ?? other.border, t),
+      brandSurface: Color.lerp(
+        brandSurface ?? primary,
+        other.brandSurface ?? other.primary,
+        t,
+      ),
+      decorativeAccent: Color.lerp(
+        decorativeAccent ?? secondaryAccent,
+        other.decorativeAccent ?? other.secondaryAccent,
+        t,
+      ),
+      secondaryActionForeground:
+          secondaryActionForeground == null &&
+              other.secondaryActionForeground == null
+          ? null
+          : Color.lerp(
+              secondaryActionForeground ?? ink,
+              other.secondaryActionForeground ?? other.ink,
+              t,
+            ),
     );
   }
 
@@ -235,6 +276,47 @@ class AgentPalette extends ThemeExtension<AgentPalette> {
         notification: Color(0xFFEDF4F7),
         assemblyTop: Color(0xFF4B587A),
         assemblyEnd: Color(0xFF232741),
+      ),
+    ),
+    // Navy / Orange / Blue — Pixso 32:203558.
+    6: (
+      AgentPalette(
+        background: Color(0xFFF5F7FA),
+        surface: Color(0xFFFFFFFF),
+        border: Color(0xFFC1CEE0),
+        divider: Color(0xFFCDD8E7),
+        ink: Color(0xFF0B1F3B),
+        secondary: Color(0xFF425873),
+        inset: Color(0xFFE9EFF7),
+        muted: Color(0xFFE2EBF7),
+        primary: Color(0xFFC45200),
+        secondaryAccent: Color(0xFF1F4E8C),
+        accentForeground: Color(0xFF1F4E8C),
+        secondaryActionForeground: Color(0xFF1F4E8C),
+        brandSurface: Color(0xFF1F4E8C),
+        decorativeAccent: Color(0xFFFF7A00),
+        notification: Color(0xFFC45200),
+        assemblyTop: Color(0xFFF6F9FD),
+        assemblyEnd: Color(0xFFD0DDEE),
+      ),
+      AgentPalette(
+        background: Color(0xFF0B1F3B),
+        surface: Color(0xFF142D4D),
+        border: Color(0xFF486281),
+        divider: Color(0xFF3A5270),
+        ink: Color(0xFFF6F9FF),
+        secondary: Color(0xFFB8CBE5),
+        inset: Color(0xFF193756),
+        muted: Color(0xFF1B3858),
+        primary: Color(0xFFC45200),
+        secondaryAccent: Color(0xFF1F4E8C),
+        accentForeground: Color(0xFF91BEF8),
+        secondaryActionForeground: Color(0xFF91BEF8),
+        brandSurface: Color(0xFF1F4E8C),
+        decorativeAccent: Color(0xFFFF7A00),
+        notification: Color(0xFFFF7A00),
+        assemblyTop: Color(0xFF314E70),
+        assemblyEnd: Color(0xFF1B3858),
       ),
     ),
   };

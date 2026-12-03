@@ -690,22 +690,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
           ),
         ),
         const SizedBox(height: 14),
-        AuthCard(
-          padding: EdgeInsets.zero,
-          child: Column(
-            children: [
-              for (var i = 0; i < rows.length; i++) ...[
-                if (i > 0)
-                  Divider(height: 1, thickness: 1, color: palette.border),
-                _accountRow(
-                  rows[i],
-                  selected: _selected?.id == rows[i].id,
-                  onTap: () => setState(() => _selected = rows[i]),
-                ),
-              ],
-            ],
-          ),
-        ),
+        _accountChoices(rows, palette),
         const SizedBox(height: 14),
         AuthButton(
           tr(context, ru: 'Продолжить', zh: '继续'),
@@ -716,6 +701,26 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
         ),
       ],
     ];
+  }
+
+  Widget _accountChoices(List<_RecoveryAccount> rows, AuthPalette palette) {
+    final choices = Column(
+      spacing: palette.bubble ? 6 : 0,
+      children: [
+        for (final (index, account) in rows.indexed) ...[
+          if (index > 0 && !palette.bubble)
+            Divider(height: 1, thickness: 1, color: palette.border),
+          _accountRow(
+            account,
+            selected: _selected?.id == account.id,
+            onTap: () => setState(() => _selected = account),
+          ),
+        ],
+      ],
+    );
+    return palette.bubble
+        ? choices
+        : AuthCard(padding: EdgeInsets.zero, child: choices);
   }
 
   Widget _accountRow(
@@ -737,8 +742,10 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
             size: 32,
             iconSize: 20,
             radius: 9,
-            fill: selected ? palette.surface : palette.inset,
-            color: palette.ink,
+            fill: selected
+                ? palette.surface
+                : (palette.bubble ? palette.subdued : palette.inset),
+            color: palette.bubble ? palette.accentInk : palette.ink,
           ),
           Expanded(
             child: Column(
@@ -780,8 +787,12 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
                 ),
               ),
               child: selected
-                  ? const Center(
-                      child: AuthGlyph('check', size: 13, color: Colors.white),
+                  ? Center(
+                      child: AuthGlyph(
+                        'check',
+                        size: 13,
+                        color: palette.onAccent,
+                      ),
                     )
                   : null,
             ),
@@ -789,7 +800,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
       ),
     );
     if (onTap == null) return row;
-    return Semantics(
+    final choice = Semantics(
       button: true,
       selected: selected,
       child: Ink(
@@ -797,11 +808,20 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
         child: InkWell(
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 63),
+            constraints: BoxConstraints(minHeight: palette.bubble ? 57 : 63),
             child: row,
           ),
         ),
       ),
+    );
+    if (!palette.bubble) return choice;
+    return Material(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: palette.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: choice,
     );
   }
 

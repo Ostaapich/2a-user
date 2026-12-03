@@ -36,6 +36,7 @@ class SpPurchaseWorkflowView extends ConsumerStatefulWidget {
     required this.onReload,
     required this.onAddOrder,
     required this.onOrderSelected,
+    this.onEditItem,
     this.onSettings,
     this.snapshot = false,
     this.onRetry,
@@ -51,6 +52,7 @@ class SpPurchaseWorkflowView extends ConsumerStatefulWidget {
   final VoidCallback onReload;
   final Future<void> Function({SpV2Customer? customer}) onAddOrder;
   final void Function(int customerId, bool delivery) onOrderSelected;
+  final ValueChanged<SpV2Item>? onEditItem;
   final VoidCallback? onSettings;
   final bool snapshot;
   final VoidCallback? onRetry;
@@ -81,7 +83,9 @@ class _SpPurchaseWorkflowViewState
   CargoDesign get _design => CargoDesign(context);
   SpV2Purchase get _purchase => widget.purchase;
   bool get _closed =>
-      _purchase.status == 'completed' || _purchase.status == 'cancelled';
+      _purchase.isArchived ||
+      _purchase.status == 'completed' ||
+      _purchase.status == 'cancelled';
 
   bool get _awaitsBuyout => const {
     'draft',
@@ -161,10 +165,12 @@ class _SpPurchaseWorkflowViewState
       '${procurementAmount(context, cents / 100, symbol: '', decimals: cents % 100 == 0 ? 0 : 2)} ₽';
   String _weight(int grams) =>
       '${procurementAmount(context, grams / 1000, symbol: '', decimals: grams % 1000 == 0 ? 0 : 3).replaceFirst(RegExp(r'(?<=,)0+$'), '').replaceFirst(RegExp(r'(,\d*?[1-9])0+$'), r'$1')} кг';
-  String _name(Map<String, dynamic> row) =>
-      row['name'] as String? ?? _t('Клиент', '客户');
+  String _name(Map<String, dynamic> row) => row['isOrganizerSelf'] == true
+      ? _t('Я', '我')
+      : row['name'] as String? ?? _t('Клиент', '客户');
 
   String get _stage {
+    if (_purchase.isArchived) return _t('В архиве', '已归档');
     if (_closed) {
       return _purchase.status == 'completed'
           ? (_purchase.completedAt == null
@@ -608,6 +614,14 @@ class _SpPurchaseWorkflowViewState
       'SP_WEIGHT_CUSTOMERS_CHANGED' => _t(
         'Выберите клиентов для трека и заново проверьте чистый вес.',
         '请为运单选择客户并重新核对净重。',
+      ),
+      'SP_INVOICE_NOT_FOUND' => _t(
+        'Накладная больше недоступна. Найдите и выберите другую.',
+        '此运单已不可用。请查找并选择另一张。',
+      ),
+      'SP_PURCHASE_CLOSED' => _t(
+        'Изменения в этой покупке недоступны.',
+        '此采购无法修改。',
       ),
       _ => ErrorUtils.getErrorInfo(error).getMessage(context),
     };

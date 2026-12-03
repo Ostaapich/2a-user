@@ -6,6 +6,7 @@ import 'package:twoalogisticcabineuser/src/core/ui/app_layout.dart';
 
 import '../../../core/services/push_notification_service.dart';
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/app_interface_style.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../../core/ui/pixso_top_menu_surface.dart';
@@ -144,12 +145,13 @@ class CargoTopAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
+    final bubble = AppInterfaceStyle.isBubble(context);
     return Tooltip(
       message: label,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(bubble ? 22 : 12),
           onTap: onTap,
           child: SizedBox.square(
             dimension: 44,
@@ -158,7 +160,13 @@ class CargoTopAction extends StatelessWidget {
               child: Container(
                 width: 42,
                 height: 42,
-                decoration: design.box(radius: 12),
+                decoration: bubble
+                    ? BoxDecoration(
+                        color: design.surface,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: design.border),
+                      )
+                    : design.box(radius: 12),
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [

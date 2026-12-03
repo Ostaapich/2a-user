@@ -2,6 +2,34 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:twoalogisticcabineuser/src/features/self_buyout/data/self_buyout_models.dart';
 
 void main() {
+  test(
+    'managed exchange keeps the section accessible during access denial',
+    () {
+      for (final reason in [
+        'exchange_approval_required',
+        'exchange_inactivity_blocked',
+        'client_disabled',
+      ]) {
+        final availability = SelfBuyoutAvailability.fromJson({
+          'available': false,
+          'canCreate': false,
+          'reason': reason,
+          'exchangeAccessManaged': true,
+        });
+        expect(availability.exchangeAccessNeedsManager, isTrue);
+        expect(availability.canOpenSection, isTrue);
+        expect(availability.available, isFalse);
+      }
+      expect(
+        const SelfBuyoutAvailability(
+          available: false,
+          reason: 'client_disabled',
+        ).canOpenSection,
+        isFalse,
+      );
+    },
+  );
+
   test('availability parses minimum in CNY and has no upper limit', () {
     final availability = SelfBuyoutAvailability.fromJson({
       'available': true,

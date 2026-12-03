@@ -13,6 +13,7 @@ class AuthPublicTariffs extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tariffs = ref.watch(publicDefaultTariffsProvider);
     final palette = AuthPalette.of(context);
+    final actionRadius = BorderRadius.circular(palette.bubble ? 17 : 8);
     final rows = _tariffsInDisplayOrder(
       tariffs.value ?? const <UserDeliveryTariff>[],
     );
@@ -52,15 +53,17 @@ class AuthPublicTariffs extends ConsumerWidget {
                   Semantics(
                     button: true,
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: actionRadius,
                       onTap: () => showAuthSheet<void>(
                         context,
                         (_) => _TariffSheet(rows),
                       ),
                       child: Ink(
                         decoration: BoxDecoration(
-                          color: palette.inset,
-                          borderRadius: BorderRadius.circular(8),
+                          color: palette.bubble
+                              ? palette.subdued
+                              : palette.inset,
+                          borderRadius: actionRadius,
                         ),
                         child: Padding(
                           padding: const EdgeInsets.all(8),
@@ -82,11 +85,20 @@ class AuthPublicTariffs extends ConsumerWidget {
               ],
             ),
           ),
-          CustomPaint(
-            key: const ValueKey('auth-tariff-perforation'),
-            size: const Size(double.infinity, 8),
-            painter: _TariffPerforation(palette.border, palette.background),
-          ),
+          if (palette.bubble)
+            Divider(
+              height: 8,
+              thickness: 1,
+              indent: 12,
+              endIndent: 12,
+              color: palette.border,
+            )
+          else
+            CustomPaint(
+              key: const ValueKey('auth-tariff-perforation'),
+              size: const Size(double.infinity, 8),
+              painter: _TariffPerforation(palette.border, palette.background),
+            ),
           if (tariffs.isLoading && rows.isEmpty)
             Padding(
               padding: const EdgeInsets.all(10),
@@ -319,17 +331,20 @@ class AuthCapabilities extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AuthPalette.of(context);
     Widget benefit(String icon, String label) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      final content = Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: palette.bubble ? 8 : 10,
+          vertical: palette.bubble ? 4 : 6,
+        ),
         child: Row(
-          spacing: 7,
+          spacing: palette.bubble ? 5 : 7,
           children: [
             AuthBadge(
               icon,
               size: 25,
               iconSize: 17,
               radius: 7,
-              fill: palette.inset,
+              fill: palette.bubble ? palette.subdued : palette.inset,
               color: palette.ink,
             ),
             Expanded(
@@ -341,13 +356,58 @@ class AuthCapabilities extends StatelessWidget {
           ],
         ),
       );
+      if (!palette.bubble) return content;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(color: palette.border),
+        ),
+        child: content,
+      );
     }
 
     Widget pair(Widget left, Widget right) => Row(
+      spacing: palette.bubble ? 8 : 0,
       children: [
         Expanded(child: left),
-        Container(width: 1, height: 22, color: palette.border),
+        if (!palette.bubble)
+          Container(width: 1, height: 22, color: palette.border),
         Expanded(child: right),
+      ],
+    );
+    final benefits = Column(
+      spacing: palette.bubble ? 5 : 0,
+      children: [
+        pair(
+          benefit(
+            'photo',
+            tr(context, ru: 'Бесплатный фотоотчёт', zh: '免费照片报告'),
+          ),
+          benefit(
+            'translate',
+            tr(context, ru: 'Удобный переводчик', zh: '便捷翻译'),
+          ),
+        ),
+        if (!palette.bubble)
+          Divider(height: 1, thickness: 1, color: palette.border),
+        pair(
+          benefit('users', tr(context, ru: 'Совместные закупки', zh: '联合采购')),
+          benefit(
+            'wallet',
+            tr(context, ru: 'Помощь с пополнением', zh: '充值协助'),
+          ),
+        ),
+        if (!palette.bubble)
+          Divider(height: 1, thickness: 1, color: palette.border),
+        benefit(
+          'gift',
+          tr(
+            context,
+            ru: 'Реферальная и партнёрская программы',
+            zh: '推荐与合作伙伴计划',
+          ),
+        ),
       ],
     );
     return Column(
@@ -358,43 +418,10 @@ class AuthCapabilities extends StatelessWidget {
           tr(context, ru: 'Возможности приложения', zh: '应用功能'),
           style: authText(context, 17, 22),
         ),
-        AuthCard(
-          padding: EdgeInsets.zero,
-          child: Column(
-            children: [
-              pair(
-                benefit(
-                  'photo',
-                  tr(context, ru: 'Бесплатный фотоотчёт', zh: '免费照片报告'),
-                ),
-                benefit(
-                  'translate',
-                  tr(context, ru: 'Удобный переводчик', zh: '便捷翻译'),
-                ),
-              ),
-              Divider(height: 1, thickness: 1, color: palette.border),
-              pair(
-                benefit(
-                  'users',
-                  tr(context, ru: 'Совместные закупки', zh: '联合采购'),
-                ),
-                benefit(
-                  'wallet',
-                  tr(context, ru: 'Помощь с пополнением', zh: '充值协助'),
-                ),
-              ),
-              Divider(height: 1, thickness: 1, color: palette.border),
-              benefit(
-                'gift',
-                tr(
-                  context,
-                  ru: 'Реферальная и партнёрская программы',
-                  zh: '推荐与合作伙伴计划',
-                ),
-              ),
-            ],
-          ),
-        ),
+        if (palette.bubble)
+          benefits
+        else
+          AuthCard(padding: EdgeInsets.zero, child: benefits),
       ],
     );
   }

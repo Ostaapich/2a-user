@@ -172,7 +172,7 @@ class _ReviewsState extends ConsumerState<OtcommerceProductReviews> {
     return Material(
       color: design.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: design.corners(15, 24),
         side: BorderSide(color: design.border),
       ),
       clipBehavior: Clip.antiAlias,
@@ -205,7 +205,7 @@ class _ReviewsState extends ConsumerState<OtcommerceProductReviews> {
                   DecoratedBox(
                     decoration: BoxDecoration(
                       color: design.inset,
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: design.corners(9, 17),
                     ),
                     child: SizedBox.square(
                       dimension: 34,
@@ -428,10 +428,14 @@ class _ReviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: context.appBackground(const Color(0xFFF5F5F7)),
-      borderRadius: BorderRadius.circular(12),
-    ),
+    decoration: CargoDesign(context).bubble
+        ? CargoDesign(
+            context,
+          ).box(color: CargoDesign(context).muted, bubbleRadius: 14)
+        : BoxDecoration(
+            color: context.appBackground(const Color(0xFFF5F5F7)),
+            borderRadius: BorderRadius.circular(12),
+          ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

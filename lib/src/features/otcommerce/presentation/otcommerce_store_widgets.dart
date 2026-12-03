@@ -22,7 +22,9 @@ SliverGridDelegate storeProductGrid(BuildContext context, double width) {
           },
     mainAxisSpacing: 12,
     crossAxisSpacing: 11,
-    mainAxisExtent: largeText ? 360 + textScaler.scale(20) : 250,
+    mainAxisExtent: largeText
+        ? 360 + textScaler.scale(20)
+        : (CargoDesign(context).bubble ? 256 : 250),
   );
 }
 
@@ -71,7 +73,7 @@ class OtcommerceProductCard extends StatelessWidget {
               child: Material(
                 color: favorite ? design.dangerFill : design.surface,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: design.corners(12, 22),
                   side: BorderSide(color: design.border),
                 ),
                 child: IconButton(
@@ -174,6 +176,7 @@ class OtcommerceStoreNotice extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: design.box(
         radius: 14,
+        bubbleRadius: 24,
         color: tone == OtcommerceNoticeTone.success ? fill : null,
       ),
       child: Row(
@@ -183,7 +186,7 @@ class OtcommerceStoreNotice extends StatelessWidget {
           DecoratedBox(
             decoration: BoxDecoration(
               color: fill,
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: design.corners(9, 17),
             ),
             child: SizedBox.square(
               dimension: 34,

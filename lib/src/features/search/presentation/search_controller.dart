@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_client.dart';
 import '../data/fake_search_repository.dart';
 import '../domain/search_result.dart';
 
@@ -45,6 +46,7 @@ class NoCodeCatalogState {
     this.total = 0,
     this.hasMore = false,
     this.query = '',
+    this.hasOwnMatch = false,
     this.isLoadingMore = false,
     this.loadMoreError,
   });
@@ -53,6 +55,7 @@ class NoCodeCatalogState {
   final int total;
   final bool hasMore;
   final String query;
+  final bool hasOwnMatch;
   final bool isLoadingMore;
   final Object? loadMoreError;
 
@@ -70,6 +73,7 @@ class NoCodeCatalogState {
       total: total ?? this.total,
       hasMore: hasMore ?? this.hasMore,
       query: query ?? this.query,
+      hasOwnMatch: hasOwnMatch,
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
       loadMoreError: clearLoadMoreError
           ? null
@@ -83,19 +87,59 @@ final searchControllerProvider =
       SearchController.new,
     );
 
+final trackNoCodeFallbackProvider = AsyncNotifierProvider.autoDispose
+    .family<
+      SearchController,
+      NoCodeCatalogState,
+      ({int clientId, String clientCode, String? domain, String query})
+    >(
+      (scope) => SearchController(fallbackQuery: scope.query),
+      retry: (_, _) => null,
+    );
+
 class SearchController extends AsyncNotifier<NoCodeCatalogState> {
+  SearchController({String? fallbackQuery}) : _fallbackQuery = fallbackQuery;
+
   static const _pageSize = 20;
+  final String? _fallbackQuery;
   int _requestVersion = 0;
 
   @override
   Future<NoCodeCatalogState> build() async {
-    final page = await ref
-        .read(searchRepositoryProvider)
-        .fetchNoCodeTracks(take: _pageSize);
+    final repository = ref.read(searchRepositoryProvider);
+    final query = _fallbackQuery ?? '';
+    if (_fallbackQuery != null) {
+      // Track filters can hide an owned match. Check all of the client's
+      // codes and assembly states before looking for an unassigned parcel.
+      final response = await ref
+          .read(apiClientProvider)
+          .get(
+            '/tracks',
+            queryParameters: {
+              'search': query,
+              'projection': 'count',
+              'take': 1,
+            },
+          );
+      if (!ref.mounted) return NoCodeCatalogState(query: query);
+      final data = response.data;
+      final total = data is Map ? data['total'] : null;
+      if (total is! int || total < 0) {
+        throw const FormatException('Invalid tracks count');
+      }
+      if (total > 0) {
+        return NoCodeCatalogState(query: query, hasOwnMatch: true);
+      }
+    }
+    final page = await repository.fetchNoCodeTracks(
+      query: query,
+      take: _pageSize,
+    );
     return NoCodeCatalogState(
       items: page.items,
       total: page.total,
       hasMore: page.hasMore,
+      query: query,
     );
   }
 
@@ -142,6 +186,7 @@ class SearchController extends AsyncNotifier<NoCodeCatalogState> {
             skip: current.items.length,
             take: _pageSize,
           );
+      if (!ref.mounted) return;
       final latest = state.value;
       if (latest == null || latest.query != current.query) return;
 
@@ -159,6 +204,7 @@ class SearchController extends AsyncNotifier<NoCodeCatalogState> {
         ),
       );
     } catch (error) {
+      if (!ref.mounted) return;
       final latest = state.value;
       if (latest == null || latest.query != current.query) return;
       state = AsyncValue.data(
@@ -227,6 +273,7 @@ class SearchController extends AsyncNotifier<NoCodeCatalogState> {
         currentClientCode: currentClientCode,
         photoUrl: photoUrl,
       );
+      if (!ref.mounted) return const TrackBindingRequestResult.success();
 
       // Локально помечаем трек как имеющий pending-вопрос.
       final current = state.value;

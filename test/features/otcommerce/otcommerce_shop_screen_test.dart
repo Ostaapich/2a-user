@@ -15,6 +15,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:twoalogisticcabineuser/src/app/theme/app_theme.dart';
 import 'package:twoalogisticcabineuser/src/app/widgets/app_scaffold.dart';
 import 'package:twoalogisticcabineuser/src/core/services/push_notification_service.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
@@ -24,6 +25,8 @@ import 'package:twoalogisticcabineuser/src/features/notifications/domain/notific
 
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_background.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_interface_style.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/data/otcommerce_store_api.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/data/otcommerce_pricing_api.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/domain/otcommerce_pricing.dart';
@@ -345,6 +348,7 @@ Future<ProviderContainer> _mount(
   bool realPhotoEditor = false,
   bool fullShell = false,
   Brightness brightness = Brightness.light,
+  ThemeData? theme,
 }) async {
   tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
@@ -424,18 +428,20 @@ Future<ProviderContainer> _mount(
         child: MaterialApp.router(
           routerConfig: router,
           debugShowCheckedModeBanner: false,
-          theme: ThemeData(
-            fontFamily: 'Gilroy',
-            colorScheme:
-                ColorScheme.fromSeed(
-                  seedColor: const Color(0xFFFA7139),
-                  brightness: brightness,
-                ).copyWith(
-                  primary: const Color(0xFFFA7139),
-                  secondary: const Color(0xFFFF9956),
-                  onPrimary: Colors.white,
-                ),
-          ),
+          theme:
+              theme ??
+              ThemeData(
+                fontFamily: 'Gilroy',
+                colorScheme:
+                    ColorScheme.fromSeed(
+                      seedColor: const Color(0xFFFA7139),
+                      brightness: brightness,
+                    ).copyWith(
+                      primary: const Color(0xFFFA7139),
+                      secondary: const Color(0xFFFF9956),
+                      onPrimary: Colors.white,
+                    ),
+              ),
         ),
       ),
     ),
@@ -1430,73 +1436,88 @@ void main() {
     expect(api.lastAdded?['quantity'], 1);
     await finish(tester);
   });
-  for (final (width, height, columns, brightness) in [
-    (320.0, 800.0, 2, Brightness.dark),
-    (440.0, 956.0, 2, Brightness.light),
-    (834.0, 1112.0, 4, Brightness.light),
-    (1440.0, 900.0, 4, Brightness.light),
+  for (final (width, height, columns, brightness, style) in [
+    (320.0, 800.0, 2, Brightness.dark, AppInterfaceStyle.strict),
+    (440.0, 956.0, 2, Brightness.light, AppInterfaceStyle.strict),
+    (834.0, 1112.0, 4, Brightness.light, AppInterfaceStyle.strict),
+    (1440.0, 900.0, 4, Brightness.light, AppInterfaceStyle.strict),
+    (320.0, 800.0, 2, Brightness.dark, AppInterfaceStyle.bubble),
+    (440.0, 956.0, 2, Brightness.light, AppInterfaceStyle.bubble),
+    (834.0, 1112.0, 4, Brightness.light, AppInterfaceStyle.bubble),
+    (1440.0, 900.0, 4, Brightness.dark, AppInterfaceStyle.bubble),
   ]) {
-    testWidgets('store shell navigation and controls at $width / $brightness', (
-      tester,
-    ) async {
-      final key = GlobalKey();
-      final api = _Api()..paginateAllFeed = true;
-      await _mount(
-        tester,
-        api,
-        width: width,
-        height: height,
-        boundary: key,
-        fullShell: true,
-        brightness: brightness,
-      );
-      api.allFeedCalls.single.result.complete({
-        'items': [
-          for (final (i, title) in [
-            'Портативный терминал',
-            'Терминал со сканером',
-            'Мобильный сканер',
-            'Терминал для склада',
-            'Сканер штрихкодов',
-            'Терминал учёта',
-          ].indexed)
-            {...product(title), 'id': '${9000 + i}'},
-        ],
-        'hasMore': false,
-        'partial': false,
-      });
-      await tester.pumpAndSettle();
-      final navigation = tester.getRect(
-        find.byKey(const ValueKey('store-bottom-navigation')),
-      );
-      final controls = tester.getRect(
-        find.byKey(const ValueKey('otcommerce-controls')),
-      );
-      Rect item(int index) =>
-          tester.getRect(find.byKey(ValueKey('1688:${9000 + index}')));
-      expect(item(0).height, 250);
-      expect(item(columns - 1).top, item(0).top);
-      expect(item(columns).top - item(0).bottom, 12);
-      expect(item(columns - 1).right, controls.right);
-      if (width >= 768) {
-        expect(find.byKey(const ValueKey('store-nav-1')), findsOne);
-        expect(find.byKey(const ValueKey('store-nav-3')), findsOne);
-        expect(navigation.center.dy, lessThan(79));
-        expect(navigation.bottom, lessThan(controls.top));
-        expect(controls.left, greaterThan(16));
-      } else {
-        expect(find.byKey(const ValueKey('store-nav-0')), findsOne);
-        expect(navigation.top, greaterThan(controls.bottom));
-        expect(find.text('2A-DEMO'), findsOne);
-      }
-      expect(tester.takeException(), isNull);
-      await _capture(
-        tester,
-        key,
-        'store-shell-${width.toInt()}-${brightness.name}',
-      );
-      await finish(tester);
-    });
+    testWidgets(
+      'store shell navigation and controls at $width / $brightness / $style',
+      (tester) async {
+        final key = GlobalKey();
+        final api = _Api()..paginateAllFeed = true;
+        final bubble = style == AppInterfaceStyle.bubble;
+        final themeForBrightness = brightness == Brightness.dark
+            ? AppTheme.darkWithColors
+            : AppTheme.lightWithColors;
+        await _mount(
+          tester,
+          api,
+          width: width,
+          height: height,
+          boundary: key,
+          fullShell: true,
+          brightness: brightness,
+          theme: bubble
+              ? themeForBrightness(
+                  BrandColors.fromHex(null, null, themePreset: 4),
+                  style: style,
+                )
+              : null,
+        );
+        api.allFeedCalls.single.result.complete({
+          'items': [
+            for (final (i, title) in [
+              'Портативный терминал',
+              'Терминал со сканером',
+              'Мобильный сканер',
+              'Терминал для склада',
+              'Сканер штрихкодов',
+              'Терминал учёта',
+            ].indexed)
+              {...product(title), 'id': '${9000 + i}'},
+          ],
+          'hasMore': false,
+          'partial': false,
+        });
+        await tester.pumpAndSettle();
+        final navigation = tester.getRect(
+          find.byKey(const ValueKey('store-bottom-navigation')),
+        );
+        final controls = tester.getRect(
+          find.byKey(const ValueKey('otcommerce-controls')),
+        );
+        Rect item(int index) =>
+            tester.getRect(find.byKey(ValueKey('1688:${9000 + index}')));
+        expect(item(0).height, bubble ? 256 : 250);
+        expect(item(columns - 1).top, item(0).top);
+        expect(item(columns).top - item(0).bottom, 12);
+        expect(item(columns - 1).right, controls.right);
+        if (width >= 768) {
+          expect(find.byKey(const ValueKey('store-nav-1')), findsOne);
+          expect(find.byKey(const ValueKey('store-nav-3')), findsOne);
+          expect(navigation.center.dy, lessThan(79));
+          expect(navigation.bottom, lessThan(controls.top));
+          expect(controls.left, greaterThan(16));
+        } else {
+          expect(find.byKey(const ValueKey('store-nav-0')), findsOne);
+          expect(navigation.top, greaterThan(controls.bottom));
+          expect(find.text('2A-DEMO'), findsOne);
+        }
+        expect(tester.takeException(), isNull);
+        await _capture(
+          tester,
+          key,
+          'store-shell-${width.toInt()}-${brightness.name}${bubble ? '-bubble' : ''}',
+        );
+        await finish(tester);
+      },
+    );
   }
 
   testWidgets(

@@ -85,7 +85,7 @@ class _TrackDirectoryHeader extends StatelessWidget {
         DecoratedBox(
           decoration: BoxDecoration(
             color: design.muted,
-            borderRadius: BorderRadius.circular(13),
+            borderRadius: design.corners(13, 22),
           ),
           child: Padding(
             padding: const EdgeInsets.all(3),
@@ -166,9 +166,9 @@ class _TrackDirectoryHeader extends StatelessWidget {
                   ),
                   child: Material(
                     color: design.muted,
-                    borderRadius: BorderRadius.circular(9),
+                    borderRadius: design.corners(9, 16),
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: design.corners(9, 16),
                       onTap: chip.clear,
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(minHeight: 32),
@@ -227,6 +227,7 @@ class _DirectoryMode extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
+    final corners = design.corners(10, selected ? 19 : 10);
     return TrainingTarget(
       id: id,
       onActivate: onTap,
@@ -236,11 +237,11 @@ class _DirectoryMode extends StatelessWidget {
         child: Material(
           color: selected ? design.surface : Colors.transparent,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: corners,
             side: selected ? BorderSide(color: design.border) : BorderSide.none,
           ),
           child: InkWell(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: corners,
             onTap: onTap,
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 38),
@@ -283,16 +284,17 @@ class _DirectoryTool extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
+    final corners = design.corners(12, 22);
     return Tooltip(
       message: tooltip,
       child: Material(
         color: active ? design.inset : design.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: corners,
           side: BorderSide(color: active ? design.accent : design.border),
         ),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: corners,
           onTap: onTap,
           child: SizedBox.square(
             dimension: 44,
@@ -346,8 +348,9 @@ class _TracksSearchFieldState extends State<_TracksSearchField> {
       height: textHeight + 25,
       compact: false,
       radius: 13,
-      fillColor: design.surface,
-      borderColor: design.border,
+      bubbleRadius: 17.6,
+      fillColor: design.inputSurface,
+      borderColor: design.inputBorder,
       focusedBorderColor: design.accent,
       builder: (context, focusNode) => TextField(
         focusNode: focusNode,

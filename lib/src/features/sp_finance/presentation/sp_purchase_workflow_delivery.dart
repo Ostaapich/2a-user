@@ -2,7 +2,7 @@ part of 'sp_purchase_workflow.dart';
 
 extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
   List<Widget> _delivery() {
-    if (_weighing) return _weighingContent();
+    if (_weighing && !_closed) return _weighingContent();
     final assembly = _data.assembly;
     final preview = _data.preview;
     final posting = _data.posting;
@@ -28,7 +28,9 @@ extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
         ),
       ];
     }
-    if (posting != null && !_closed) {
+    final sourceChanged =
+        posting != null && posting['invoiceId'] != invoice?['id'];
+    if (posting != null && !sourceChanged) {
       final chargedRows = spWorkflowRows(posting, 'rows');
       final cost =
           spWorkflowInt(posting, 'sourceCost') +
@@ -61,11 +63,12 @@ extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
         const SizedBox(height: 13),
         _assemblySummary(assembly, invoice),
         const SizedBox(height: 13),
-        SpWorkflowButton(
-          _t('Корректировка расчёта', '调整计算'),
-          outline: true,
-          onPressed: _correctDelivery,
-        ),
+        if (!_closed)
+          SpWorkflowButton(
+            _t('Корректировка расчёта', '调整计算'),
+            outline: true,
+            onPressed: _correctDelivery,
+          ),
       ];
     }
     return [
@@ -82,10 +85,20 @@ extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
         ),
         const SizedBox(height: 13),
       ],
-      if (_canPreview(preview))
-        ..._quote(preview!, invoice)
-      else ...[
-        _assemblySummary(assembly, invoice),
+      _assemblySummary(assembly, invoice),
+      if (sourceChanged && !_closed) ...[
+        const SizedBox(height: 13),
+        Text(
+          _t(
+            'Прежние начисления действуют, пока вы не подтвердите новый расчёт. Полученные оплаты сохраняются.',
+            '确认新计算前，原费用仍然有效。已收付款会保留。',
+          ),
+        ),
+      ],
+      if (_canPreview(preview)) ...[
+        const SizedBox(height: 13),
+        ..._quote(preview!),
+      ] else ...[
         if (invoice == null || spWorkflowInt(invoice, 'cost') <= 0) ...[
           const SizedBox(height: 13),
           CargoProfileCard(
@@ -96,8 +109,8 @@ extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
                     ? _t('Найдено несколько счетов 2A', '找到多张 2A 账单')
                     : _t('Суммы по счёту пока нет', '账单金额尚未生成'),
                 subtitle: _t(
-                  'Проверьте счёт 2A и обновите данные сборки.',
-                  '请核对 2A 账单并刷新包裹。',
+                  'Выберите нужную накладную или обновите данные сборки.',
+                  '请选择所需运单，或刷新包裹信息。',
                 ),
                 onTap: _reload,
               ),
@@ -120,7 +133,7 @@ extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
                   '请为剩余运单称重，以分摊配送费。',
                 ),
                 icon: 'sp22Scale',
-                onTap: () => _mutate(() => _weighing = true),
+                onTap: _closed ? null : () => _mutate(() => _weighing = true),
               ),
             ],
           ),
@@ -186,13 +199,18 @@ extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
         const CargoProfileDivider(),
         _metric(_t('Счёт 2A', '2A 账单'), '${invoice['number']}'),
       ],
+      if (!_closed && !_awaitsBuyout) ...[
+        const CargoProfileDivider(),
+        SpWorkflowRow(
+          title: _t('Изменить накладную', '更换运单'),
+          icon: 'profileEdit',
+          onTap: _pickAssembly,
+        ),
+      ],
     ],
   );
 
-  List<Widget> _quote(
-    Map<String, dynamic> preview,
-    Map<String, dynamic>? invoice,
-  ) => [
+  List<Widget> _quote(Map<String, dynamic> preview) => [
     _summary(
       _t('К оплате клиентами', '客户应付'),
       _weight(spWorkflowInt(preview, 'totalWeight')),
@@ -233,14 +251,14 @@ extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
           ),
           icon: 'sp22Scale',
           trailing: Text(_weight(spWorkflowInt(preview, 'totalWeight'))),
-          onTap: () => _mutate(() => _weighing = true),
+          onTap: _closed ? null : () => _mutate(() => _weighing = true),
         ),
         const CargoProfileDivider(),
         SpWorkflowRow(
           title: _t('Тариф для клиентов', '客户配送费率'),
           subtitle: _ruleLabel(_data.rule['mode'] as String? ?? 'cost'),
           icon: 'sp22Exchange',
-          onTap: _editRule,
+          onTap: _closed ? null : _editRule,
         ),
       ],
     ),
@@ -409,11 +427,15 @@ extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
   Future<void> _pickAssembly() async {
     final text = TextEditingController();
     final repository = ref.read(spWorkflowRepositoryProvider);
+    final initial = _data;
+    final purchaseId = _purchase.id;
+    final changing = initial.assembly != null;
     Future<List<Map<String, dynamic>>> results = repository.findAssemblies(
-      _purchase.id,
+      purchaseId,
       '',
     );
     Map<String, dynamic>? selected;
+    Map<String, dynamic>? selectedInvoice;
     String? error;
     var saving = false;
     try {
@@ -422,7 +444,9 @@ extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
         waitForExit: true,
         builder: (sheet) => StatefulBuilder(
           builder: (context, notify) => _sheet(
-            _t('Выбрать сборку', '选择包裹'),
+            changing
+                ? _t('Изменить накладную', '更换运单')
+                : _t('Выбрать сборку', '选择包裹'),
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 12,
@@ -431,12 +455,15 @@ extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
                   controller: text,
                   hintText: _t('Номер сборки или накладной', '包裹或运单号'),
                   cargo: true,
-                  onChanged: (value) => notify(
-                    () => results = repository.findAssemblies(
-                      _purchase.id,
-                      value,
-                    ),
-                  ),
+                  onChanged: (value) {
+                    if (saving) return;
+                    notify(() {
+                      selected = null;
+                      selectedInvoice = null;
+                      error = null;
+                      results = repository.findAssemblies(purchaseId, value);
+                    });
+                  },
                 ),
                 FutureBuilder(
                   future: results,
@@ -467,38 +494,115 @@ extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
                                 : null,
                             onTap: saving
                                 ? null
-                                : () => notify(() => selected = row),
+                                : () => notify(() {
+                                    selected = row;
+                                    final invoices = spWorkflowRows(
+                                      row,
+                                      'invoices',
+                                    );
+                                    final matching = invoices
+                                        .where(
+                                          (invoice) =>
+                                              '${invoice['invoiceNumber']}'
+                                                  .toLowerCase() ==
+                                              text.text.trim().toLowerCase(),
+                                        )
+                                        .firstOrNull;
+                                    selectedInvoice =
+                                        matching ??
+                                        (invoices.length == 1
+                                            ? invoices.single
+                                            : null);
+                                  }),
                           ),
+                          if (selected?['id'] == row['id'] &&
+                              spWorkflowRows(row, 'invoices').length > 1)
+                            for (final invoice in spWorkflowRows(
+                              row,
+                              'invoices',
+                            )) ...[
+                              const CargoProfileDivider(),
+                              SpWorkflowRow(
+                                title: '${invoice['invoiceNumber']}',
+                                icon: 'procurementBlank',
+                                selected:
+                                    selectedInvoice?['id'] == invoice['id'],
+                                onTap: saving
+                                    ? null
+                                    : () => notify(
+                                        () => selectedInvoice = invoice,
+                                      ),
+                              ),
+                            ],
                         ],
                       ],
                     );
                   },
                 ),
+                if (changing &&
+                    selected != null &&
+                    selected!['id'] != initial.assembly?['id'] &&
+                    initial.weighed > 0)
+                  Text(
+                    _t(
+                      'Вес сохранится только для треков, которые есть в новой сборке.',
+                      '仅保留新包裹中已有运单的重量。',
+                    ),
+                  ),
                 if (error != null) _error(error!),
               ],
             ),
             keyboard: true,
             footer: _accept(
-              selected == null
+              changing
+                  ? _t('Сохранить накладную', '保存运单')
+                  : selected == null
                   ? _t('Привязать сборку', '关联包裹')
                   : _t(
                       'Привязать ${selected!['number']}',
                       '关联 ${selected!['number']}',
                     ),
-              selected == null || saving
+              selected == null ||
+                      saving ||
+                      (spWorkflowRows(selected!, 'invoices').length > 1 &&
+                          selectedInvoice == null)
                   ? null
                   : () async {
+                      if (saving) return;
                       notify(() {
                         saving = true;
                         error = null;
                       });
+                      final assemblyId = selected!['id'];
+                      final invoiceId = selectedInvoice?['id'];
                       try {
                         await _update({
                           'action': 'link',
-                          'assemblyId': selected!['id'],
+                          'version': initial.version,
+                          'assemblyId': assemblyId,
+                          if (invoiceId != null) 'invoiceId': invoiceId,
+                          if (changing) 'replace': true,
                         });
                         if (sheet.mounted) Navigator.of(sheet).pop();
                       } catch (failure) {
+                        if (failure is DioException &&
+                            (failure.response?.statusCode ?? 500) >= 500) {
+                          try {
+                            final latest = await repository.load(purchaseId);
+                            if (latest.version > initial.version &&
+                                latest.assembly?['id'] == assemblyId &&
+                                latest.invoice?['id'] == invoiceId) {
+                              if (mounted) {
+                                _mutate(() => _data = latest);
+                                widget.onReload();
+                              }
+                              if (sheet.mounted) Navigator.of(sheet).pop();
+                              return;
+                            }
+                          } on DioException {
+                            // Keep the selection so the organizer can retry.
+                          }
+                        }
                         if (sheet.mounted) {
                           notify(() {
                             saving = false;

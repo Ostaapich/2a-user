@@ -11,6 +11,7 @@ import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/persistence/shared_preferences_provider.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/agent_palette.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_interface_style.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/profile/data/profile_provider.dart';
 
@@ -120,67 +121,80 @@ void main() {
     await initializeDateFormatting('zh');
   });
 
-  for (var id = 1; id <= 5; id++) {
+  for (var id = 1; id <= 6; id++) {
     for (final mode in [ThemeMode.light, ThemeMode.dark]) {
-      testWidgets('preset $id $mode opens every client section offline', (
-        tester,
-      ) async {
-        SharedPreferences.setMockInitialValues({});
-        final preferences = await SharedPreferences.getInstance();
-        final dark = mode == ThemeMode.dark;
-        tester.view.physicalSize = Size(dark ? 320 : 440, 956);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        final container = ProviderContainer(
-          retry: (_, _) => null,
-          overrides: [
-            authProvider.overrideWith(() => _Auth(id)),
-            sharedPreferencesProvider.overrideWithValue(preferences),
-            apiClientProvider.overrideWithValue(_OfflineApi()),
-            clientProfileProvider.overrideWithValue(const AsyncData(null)),
-          ],
-        );
-        final router = container.read(routerProvider);
-        addTearDown(container.dispose);
-        final appearance = container.read(brandColorsProvider);
-        expect(appearance.themePreset, id);
-        final palette = AgentPalette.forPreset(
-          id,
-          dark ? Brightness.dark : Brightness.light,
-        )!;
+      for (final style in AppInterfaceStyle.values) {
+        testWidgets(
+          '${style.name} preset $id $mode opens every client section offline',
+          (tester) async {
+            SharedPreferences.setMockInitialValues({});
+            final preferences = await SharedPreferences.getInstance();
+            final dark = mode == ThemeMode.dark;
+            tester.view.physicalSize = Size(dark ? 320 : 440, 956);
+            tester.view.devicePixelRatio = 1;
+            addTearDown(tester.view.reset);
+            final container = ProviderContainer(
+              retry: (_, _) => null,
+              overrides: [
+                authProvider.overrideWith(() => _Auth(id)),
+                sharedPreferencesProvider.overrideWithValue(preferences),
+                apiClientProvider.overrideWithValue(_OfflineApi()),
+                clientProfileProvider.overrideWithValue(const AsyncData(null)),
+              ],
+            );
+            final router = container.read(routerProvider);
+            addTearDown(container.dispose);
+            final appearance = container.read(brandColorsProvider);
+            expect(appearance.themePreset, id);
+            final background = switch ((style, id)) {
+              (AppInterfaceStyle.bubble, 6) => Color(
+                dark ? 0xFF08172B : 0xFFEAF2FF,
+              ),
+              (AppInterfaceStyle.bubble, _) => Color(
+                dark ? 0xFF111B2B : 0xFFEAF0F8,
+              ),
+              _ => AgentPalette.forPreset(
+                id,
+                dark ? Brightness.dark : Brightness.light,
+              )!.background,
+            };
 
-        await tester.pumpWidget(
-          UncontrolledProviderScope(
-            container: container,
-            child: MaterialApp.router(
-              routerConfig: router,
-              locale: Locale(dark ? 'zh' : 'ru'),
-              supportedLocales: const [Locale('ru'), Locale('zh')],
-              localizationsDelegates: GlobalMaterialLocalizations.delegates,
-              theme: AppTheme.lightWithColors(appearance),
-              darkTheme: AppTheme.darkWithColors(appearance),
-              themeMode: mode,
-            ),
-          ),
+            await tester.pumpWidget(
+              UncontrolledProviderScope(
+                container: container,
+                child: MaterialApp.router(
+                  routerConfig: router,
+                  locale: Locale(dark ? 'zh' : 'ru'),
+                  supportedLocales: const [Locale('ru'), Locale('zh')],
+                  localizationsDelegates: GlobalMaterialLocalizations.delegates,
+                  theme: AppTheme.lightWithColors(appearance, style: style),
+                  darkTheme: AppTheme.darkWithColors(appearance, style: style),
+                  themeMode: mode,
+                ),
+              ),
+            );
+            for (final route in _sections) {
+              router.go(route);
+              await tester.pump();
+              await tester.pump(const Duration(milliseconds: 600));
+              await tester.pump();
+              expect(router.routeInformationProvider.value.uri.path, route);
+              final screen = find.byType(Scaffold).hitTestable().first;
+              expect(screen, findsOneWidget, reason: route);
+              final context = tester.element(screen);
+              expect(
+                AgentPalette.of(context)?.background,
+                background,
+                reason: route,
+              );
+              expect(AppInterfaceStyle.of(context), style, reason: route);
+              expect(tester.takeException(), isNull, reason: route);
+            }
+            await tester.pumpWidget(const SizedBox.shrink());
+            await tester.pump(const Duration(seconds: 30));
+          },
         );
-        for (final route in _sections) {
-          router.go(route);
-          await tester.pump();
-          await tester.pump(const Duration(milliseconds: 600));
-          await tester.pump();
-          expect(router.routeInformationProvider.value.uri.path, route);
-          final screen = find.byType(Scaffold).hitTestable().first;
-          expect(screen, findsOneWidget, reason: route);
-          expect(
-            AgentPalette.of(tester.element(screen))?.background,
-            palette.background,
-            reason: route,
-          );
-          expect(tester.takeException(), isNull, reason: route);
-        }
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump(const Duration(seconds: 30));
-      });
+      }
     }
   }
 }

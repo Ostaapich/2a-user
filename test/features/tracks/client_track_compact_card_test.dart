@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:twoalogisticcabineuser/src/app/theme/app_theme.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_interface_style.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/cargo_design.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/presentation/widgets/client_track_compact_card.dart';
 
@@ -19,6 +22,70 @@ void main() {
         ))
         .load();
   });
+
+  for (final (dark, fill, ink) in [
+    (false, Color(0xFFD7E9FF), Color(0xFF174974)),
+    (true, Color(0xFF233E5E), Color(0xFFA9D5FF)),
+  ]) {
+    testWidgets(
+      'Bubble pending chip has its Pixso fill and opens history, dark=$dark',
+      (tester) async {
+        var historyOpened = false;
+        final buildTheme = dark
+            ? AppTheme.darkWithColors
+            : AppTheme.lightWithColors;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildTheme(
+              BrandColors.defaultColors,
+              style: AppInterfaceStyle.bubble,
+            ),
+            home: Scaffold(
+              body: SizedBox(
+                width: 288,
+                child: ClientTrackCompactCard(
+                  cargoStyle: true,
+                  trackNumber: 'DEMO8801001',
+                  statusCode: 'pending',
+                  status: 'В ожидании',
+                  statusColor: Colors.orange,
+                  productName: '',
+                  selectable: false,
+                  selected: false,
+                  onToggleSelection: null,
+                  onCopyTrack: () {},
+                  onOpenDetails: (_) {},
+                  onOpenStatus: () => historyOpened = true,
+                  indicators: const [],
+                  actions: const [],
+                ),
+              ),
+            ),
+          ),
+        );
+        final status = find.text('В ожидании');
+        expect(tester.widget<Text>(status).style?.color, ink);
+        expect(
+          find.ancestor(
+            of: status,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is DecoratedBox &&
+                  widget.decoration ==
+                      BoxDecoration(
+                        color: fill,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+            ),
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(status);
+        expect(historyOpened, isTrue);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   for (final (complete, photoState) in [
     (false, ClientTrackPhotoState.ready),

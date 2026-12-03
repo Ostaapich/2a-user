@@ -1,3 +1,8 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
+import 'package:twoalogisticcabineuser/src/features/profile/data/profile_provider.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/features/sp_finance/data/sp_workflow_repository.dart';
 import 'package:twoalogisticcabineuser/src/core/branding/company_branding_provider.dart';
@@ -93,8 +98,23 @@ final _purchases = [
   ),
 ];
 
+final _linkedCodesProfile = ClientProfile(
+  id: 1,
+  fullName: '',
+  email: '',
+  balance: 0,
+  isActive: true,
+  codes: const [
+    ClientCodeInfo(id: 7, code: '2A-7'),
+    ClientCodeInfo(id: 12, code: '2A-12'),
+  ],
+  createdAt: DateTime(2026),
+);
+
 class _TestPurchasesController extends SpV2PurchasesController {
   int loadMoreCalls = 0;
+  final createdInputs = <CreateSpV2PurchaseInput>[];
+  final creation = Completer<SpV2Purchase>();
 
   @override
   SpV2PurchasesState build() {
@@ -148,6 +168,23 @@ class _TestPurchasesController extends SpV2PurchasesController {
   Future<void> loadMore() async {
     loadMoreCalls += 1;
   }
+
+  @override
+  Future<SpV2Purchase> createPurchase(CreateSpV2PurchaseInput input) {
+    createdInputs.add(input);
+    return creation.future;
+  }
+}
+
+final _testCodeProvider = NotifierProvider<_TestCode, ClientCodeInfo?>(
+  _TestCode.new,
+);
+
+class _TestCode extends Notifier<ClientCodeInfo?> {
+  @override
+  ClientCodeInfo? build() => null;
+
+  void select(ClientCodeInfo? code) => state = code;
 }
 
 class _DefaultsFixture extends SpWorkflowRepository {
@@ -162,6 +199,8 @@ Future<_TestPurchasesController> _pumpDirectory(
   bool embedded = false,
   NavigatorObserver? observer,
   TargetPlatform platform = TargetPlatform.android,
+  Future<ClientProfile?> Function()? fetchProfile,
+  Locale locale = const Locale('ru'),
 }) async {
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.binding.setSurfaceSize(size);
@@ -170,6 +209,13 @@ Future<_TestPurchasesController> _pumpDirectory(
     ProviderScope(
       overrides: [
         companyNameProvider.overrideWithValue('Partner Cargo'),
+        activeClientCodeProvider.overrideWith(
+          (ref) => ref.watch(_testCodeProvider)?.code,
+        ),
+        activeClientCodeIdProvider.overrideWith(
+          (ref) => ref.watch(_testCodeProvider)?.id,
+        ),
+        clientProfileProvider.overrideWith((ref) async => fetchProfile?.call()),
         spWorkflowRepositoryProvider.overrideWithValue(_DefaultsFixture()),
         spV2PurchasesControllerProvider.overrideWith(() {
           controller = _TestPurchasesController();
@@ -182,13 +228,13 @@ Future<_TestPurchasesController> _pumpDirectory(
       child: MaterialApp(
         builder: (_, child) => AppKeyboardDismissRegion(child: child!),
         navigatorObservers: [if (observer != null) observer],
-        locale: const Locale('ru'),
+        locale: locale,
         localizationsDelegates: const [
           GlobalMaterialLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate,
         ],
-        supportedLocales: const [Locale('ru')],
+        supportedLocales: const [Locale('ru'), Locale('zh')],
         theme: ThemeData(
           platform: platform,
           colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF6D5BD0)),
@@ -201,6 +247,24 @@ Future<_TestPurchasesController> _pumpDirectory(
   await tester.pump(const Duration(milliseconds: 500));
   return controller;
 }
+
+Future<void> _openCreateWithTitle(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('sp-create-purchase')));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byType(EditableText).last, 'Тестовая СП');
+  await tester.pumpAndSettle();
+}
+
+Finder _submitCreation() => find
+    .descendant(
+      of: find.byKey(const Key('sp-create-purchase-modal')),
+      matching: find.text('Создать СП'),
+    )
+    .last;
+
+_TestCode _testCode(WidgetTester tester) => ProviderScope.containerOf(
+  tester.element(find.byType(SpV2PurchasesScreen)),
+).read(_testCodeProvider.notifier);
 
 void main() {
   setUpAll(loadKeyboardAcceptanceFonts);
@@ -230,12 +294,22 @@ void main() {
   }
 
   testWidgets('embedded purchase tab omits the duplicate hero', (tester) async {
-    await _pumpDirectory(tester, size: const Size(390, 900), embedded: true);
+    final controller = await _pumpDirectory(
+      tester,
+      size: const Size(320, 900),
+      embedded: true,
+    );
 
     expect(find.text('Закупки организатора'), findsNothing);
     expect(find.byKey(const Key('sp-purchase-filter-button')), findsNothing);
     expect(find.text('Активные'), findsOneWidget);
     expect(find.text('Завершённые'), findsOneWidget);
+    await tester.tap(find.text('Архив'));
+    await tester.pump();
+    expect(controller.state.directoryQuery.scope, 'archived');
+    await tester.tap(find.text('Активные'));
+    await tester.pump();
+    expect(controller.state.directoryQuery.scope, 'active');
   });
 
   testWidgets(
@@ -315,6 +389,128 @@ void main() {
     expect(tester.getSize(card).height, lessThanOrEqualTo(310));
     expect(find.text('Летняя закупка'), findsOneWidget);
     expect(find.text('Себестоимость'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('creation uses the selected code when there are two codes', (
+    tester,
+  ) async {
+    final controller = await _pumpDirectory(tester, size: const Size(390, 900));
+    final selection = _testCode(tester);
+    selection.select(const ClientCodeInfo(id: 7, code: '2A-7'));
+    await _openCreateWithTitle(tester);
+    expect(find.text('2A-7'), findsOneWidget);
+
+    selection.select(const ClientCodeInfo(id: 12, code: '2A-12'));
+    await tester.pumpAndSettle();
+    expect(find.text('2A-12'), findsOneWidget);
+    await tester.tap(_submitCreation());
+    await tester.pump();
+
+    expect(controller.createdInputs.single.toJson()['clientCodeId'], 12);
+  });
+
+  testWidgets('creation preserves the draft when code information is missing', (
+    tester,
+  ) async {
+    final controller = await _pumpDirectory(tester, size: const Size(390, 900));
+    await _openCreateWithTitle(tester);
+    await tester.tap(_submitCreation());
+    await tester.pumpAndSettle();
+
+    expect(controller.createdInputs, isEmpty);
+    expect(
+      find.text('Выберите код клиента в шапке приложения.'),
+      findsOneWidget,
+    );
+    expect(find.text('Тестовая СП'), findsOneWidget);
+  });
+
+  testWidgets('newly linked code is resolved by exact match from the profile', (
+    tester,
+  ) async {
+    final controller = await _pumpDirectory(
+      tester,
+      size: const Size(390, 900),
+      fetchProfile: () async => _linkedCodesProfile,
+    );
+    _testCode(tester).select(const ClientCodeInfo(id: 0, code: '2A-12'));
+    await _openCreateWithTitle(tester);
+    await tester.tap(_submitCreation());
+    await tester.pumpAndSettle();
+
+    expect(controller.createdInputs.single.toJson()['clientCodeId'], 12);
+
+    final options = RequestOptions(path: '/client/sp-v2/purchases');
+    controller.creation.completeError(
+      DioException.badResponse(
+        statusCode: 404,
+        requestOptions: options,
+        response: Response<dynamic>(
+          requestOptions: options,
+          statusCode: 404,
+          data: {'code': 'SP_CLIENT_CODE_UNAVAILABLE'},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Этот код клиента недоступен. Выберите другой код.'),
+      findsOneWidget,
+    );
+    expect(find.text('Тестовая СП'), findsOneWidget);
+  });
+
+  testWidgets('switching codes during lookup requires explicit submission', (
+    tester,
+  ) async {
+    final profile = Completer<ClientProfile?>();
+    final controller = await _pumpDirectory(
+      tester,
+      size: const Size(390, 900),
+      fetchProfile: () => profile.future,
+    );
+    final selection = _testCode(tester);
+    selection.select(const ClientCodeInfo(id: 0, code: '2A-7'));
+    await _openCreateWithTitle(tester);
+    await tester.tap(_submitCreation());
+    await tester.pump();
+
+    selection.select(const ClientCodeInfo(id: 12, code: '2A-12'));
+    profile.complete(_linkedCodesProfile);
+    await tester.pumpAndSettle();
+
+    expect(controller.createdInputs, isEmpty);
+    expect(find.text('2A-12'), findsOneWidget);
+    expect(find.text('Тестовая СП'), findsOneWidget);
+    expect(find.textContaining('Код клиента изменился.'), findsOneWidget);
+
+    await tester.tap(_submitCreation());
+    await tester.pump();
+    expect(controller.createdInputs.single.toJson()['clientCodeId'], 12);
+  });
+
+  testWidgets('scanner has a visible label on a compact directory', (
+    tester,
+  ) async {
+    await _pumpDirectory(tester, size: const Size(320, 780));
+
+    expect(find.text('Сканировать трек'), findsOneWidget);
+    expect(find.byKey(const Key('sp-scan-track')), findsOneWidget);
+    expect(find.byKey(const Key('sp-create-purchase')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('scanner label is translated on the compact directory', (
+    tester,
+  ) async {
+    await _pumpDirectory(
+      tester,
+      size: const Size(320, 780),
+      locale: const Locale('zh'),
+    );
+
+    expect(find.text('扫描运单'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

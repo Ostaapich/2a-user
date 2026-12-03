@@ -13,6 +13,7 @@ import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/features/sp_finance/data/sp_catalog_xlsx.dart';
 import 'package:twoalogisticcabineuser/src/features/sp_finance/data/sp_organizer_models.dart';
 import 'package:twoalogisticcabineuser/src/features/sp_finance/data/sp_organizer_provider.dart';
+import 'package:twoalogisticcabineuser/src/features/sp_finance/data/sp_organizer_repository.dart';
 import 'package:twoalogisticcabineuser/src/features/sp_finance/data/sp_v2_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/sp_finance/data/sp_v2_repository.dart';
 import 'package:twoalogisticcabineuser/src/features/sp_finance/data/sp_v2_models.dart';
@@ -43,6 +44,7 @@ SpWorkflow _fixture({int extra = 0, Map<String, dynamic>? receipt}) =>
       'assembly': {'id': 28, 'number': 'AC-208', 'received': true},
       'invoice': {'id': 42, 'number': '2A-126', 'cost': 100000, 'grossKg': 98},
       'posting': {
+        'invoiceId': 42,
         'fingerprint': 'confirmed',
         'sourceCost': 100000,
         'cityCost': 50000,
@@ -121,6 +123,7 @@ const _shoes = SpV2Item(
   customer: _anna,
   quantity: 2,
   clientPriceRub: 1800,
+  comment: 'Существующая заметка по заказу',
 );
 const _groupOrder = SpV2Purchase(
   id: 126,
@@ -157,6 +160,33 @@ SpWorkflow _orderProjection() => const SpWorkflow({
 
 class _CostApi extends ApiClient {
   final writes = <(String, Object?)>[];
+  bool loseNextWriteResponse = false;
+  int verificationReads = 0;
+  Map<String, dynamic>? _committedItem;
+
+  @override
+  Future<Response<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+  }) async {
+    if (path == '/client/sp-v2/purchases/126') {
+      verificationReads++;
+      return Response<T>(
+        requestOptions: RequestOptions(path: path),
+        data:
+            {
+                  'id': 126,
+                  'items': [if (_committedItem != null) _committedItem],
+                }
+                as T,
+      );
+    }
+    return Response<T>(
+      requestOptions: RequestOptions(path: path),
+      data: <dynamic>[] as T,
+    );
+  }
 
   @override
   Future<Response<T>> patch<T>(
@@ -166,6 +196,14 @@ class _CostApi extends ApiClient {
     Options? options,
   }) async {
     writes.add((path, data));
+    if (loseNextWriteResponse) {
+      loseNextWriteResponse = false;
+      _committedItem = {'id': 23, ...data as Map<String, dynamic>};
+      throw DioException(
+        requestOptions: RequestOptions(path: path),
+        type: DioExceptionType.connectionError,
+      );
+    }
     return Response<T>(
       requestOptions: RequestOptions(path: path),
       data: {'id': 23} as T,
@@ -180,6 +218,22 @@ class _WorkflowFixture extends SpWorkflowRepository {
   final commands = <Map<String, dynamic>>[];
   bool loseFirstResponse = false;
   bool unavailable = false;
+
+  @override
+  Future<List<Map<String, dynamic>>> findAssemblies(
+    int id,
+    String query,
+  ) async => [
+    {
+      'id': 28,
+      'number': 'AC-208',
+      'status': 'delivered',
+      'invoices': [
+        {'id': 42, 'invoiceNumber': '2A-126'},
+        {'id': 43, 'invoiceNumber': '2A-127'},
+      ],
+    },
+  ];
 
   @override
   Future<SpWorkflow> load(int id) async {
@@ -197,6 +251,18 @@ class _WorkflowFixture extends SpWorkflowRepository {
   @override
   Future<SpWorkflow> update(int id, Map<String, dynamic> command) async {
     commands.add(command);
+    if (command['action'] == 'link') {
+      state = SpWorkflow({
+        ...state.json,
+        'version': state.version + 1,
+        'invoice': {
+          'id': command['invoiceId'],
+          'number': '2A-127',
+          'cost': 120000,
+        },
+      });
+      return state;
+    }
     if (command['action'] == 'weight') {
       state = _weighingFixture(weighed: true);
       return state;
@@ -210,6 +276,48 @@ class _WorkflowFixture extends SpWorkflowRepository {
       );
     }
     return state;
+  }
+}
+
+class _ArchiveFixture extends SpV2Repository {
+  _ArchiveFixture() : super(ApiClient());
+
+  final archivedIds = <int>[];
+
+  @override
+  Future<void> archivePurchase(int id) async => archivedIds.add(id);
+
+  @override
+  Future<SpV2PurchaseDirectoryPage> getPurchasesPage(
+    SpV2PurchaseDirectoryQuery query,
+  ) async => SpV2PurchaseDirectoryPage.fromResponse({'data': []});
+}
+
+class _TrackImportApi extends ApiClient {
+  final requests = <String>[];
+
+  @override
+  Future<Response<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+  }) async {
+    requests.add(path);
+    return Response<T>(
+      requestOptions: RequestOptions(path: path),
+      data:
+          {
+                'clientCode': {'id': 2, 'code': 'TEST-02'},
+                'candidates': <Object>[],
+                'pagination': {
+                  'page': 1,
+                  'limit': 20,
+                  'total': 0,
+                  'totalPages': 1,
+                },
+              }
+              as T,
+    );
   }
 }
 
@@ -269,8 +377,11 @@ Future<GlobalKey> _pump(
 
 Future<GlobalKey> _pumpGroupOrder(
   WidgetTester tester,
-  _WorkflowFixture repository,
-) async {
+  _WorkflowFixture repository, {
+  SpV2Repository? purchaseRepository,
+  SpOrganizerCapabilities capabilities = SpOrganizerCapabilities.unavailable,
+  _TrackImportApi? trackImportApi,
+}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(440, 956);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -303,12 +414,20 @@ Future<GlobalKey> _pumpGroupOrder(
     ProviderScope(
       overrides: [
         spOrganizerCapabilitiesProvider.overrideWith(
-          (ref) async => SpOrganizerCapabilities.unavailable,
+          (ref) async => capabilities,
         ),
         spV2PurchaseDetailProvider(
           126,
         ).overrideWith((ref) async => _groupOrder),
         spWorkflowRepositoryProvider.overrideWithValue(repository),
+        if (purchaseRepository != null)
+          spV2RepositoryProvider.overrideWithValue(purchaseRepository),
+        if (trackImportApi != null) ...[
+          spV2CustomersProvider.overrideWith((ref) async => []),
+          spOrganizerRepositoryProvider.overrideWithValue(
+            SpOrganizerRepository(trackImportApi),
+          ),
+        ],
       ],
       child: RepaintBoundary(
         key: key,
@@ -331,6 +450,89 @@ Future<GlobalKey> _pumpGroupOrder(
 
 void main() {
   setUpAll(loadPixsoFonts);
+
+  testWidgets('track import is available before choosing a buyer', (
+    tester,
+  ) async {
+    final api = _TrackImportApi();
+    await _pumpGroupOrder(
+      tester,
+      _WorkflowFixture()..state = const SpWorkflow({'customers': []}),
+      capabilities: SpOrganizerCapabilities.fromJson({'trackImport': true}),
+      trackImportApi: api,
+    );
+
+    await tester.tap(find.text('Добавить заказ'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Добавить из трека'), findsOneWidget);
+    expect(find.text('Создать новый товар'), findsOneWidget);
+    await tester.tap(find.text('Добавить из трека'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('track-import-modal')), findsOneWidget);
+    expect(api.requests, ['/client/sp-v2/purchases/126/items/import/track']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('organizer confirms moving the purchase to the archive', (
+    tester,
+  ) async {
+    final archive = _ArchiveFixture();
+    await _pumpGroupOrder(
+      tester,
+      _WorkflowFixture()..state = _orderProjection(),
+      purchaseRepository: archive,
+    );
+    await tester.tap(find.byTooltip('Настройки этой СП'));
+    await tester.pumpAndSettle();
+    final remove = find.text('Удалить покупку');
+    await tester.ensureVisible(remove);
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    expect(find.text('Удалить покупку?'), findsOneWidget);
+    expect(archive.archivedIds, isEmpty);
+    await tester.tap(find.text('В архив'));
+    await tester.pumpAndSettle();
+    expect(archive.archivedIds, [126]);
+    expect(find.byType(SpV2PurchaseDetailScreen), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('organizer replaces a selected invoice at 320 px', (
+    tester,
+  ) async {
+    final fixture = _WorkflowFixture();
+    await _pump(
+      tester,
+      fixture,
+      const Size(320, 700),
+      tab: SpPurchaseWorkflowTab.delivery,
+    );
+    final change = find.text('Изменить накладную');
+    await tester.drag(find.byType(ListView), const Offset(0, -320));
+    await tester.pumpAndSettle();
+    await tester.tap(change);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('AC-208').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('2A-127'));
+    await tester.tap(find.text('2A-127'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Сохранить накладную'));
+    await tester.pumpAndSettle();
+    expect(fixture.commands.single, {
+      'action': 'link',
+      'assemblyId': 28,
+      'invoiceId': 43,
+      'version': 3,
+      'replace': true,
+    });
+    final charges = find.textContaining('Прежние начисления действуют');
+    await tester.scrollUntilVisible(charges, 100);
+    expect(charges, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'Pixso 16:3265 and 16:3894 render and partial payment keeps the remainder',
@@ -485,6 +687,87 @@ void main() {
   );
 
   testWidgets(
+    'the organizer edits a product and recovers a lost save response',
+    (tester) async {
+      final api = _CostApi()..loseNextWriteResponse = true;
+      await _pumpGroupOrder(
+        tester,
+        _WorkflowFixture()..state = _orderProjection(),
+        purchaseRepository: SpV2Repository(api),
+      );
+      await tester.tap(find.text(_anna.fullName));
+      await tester.pumpAndSettle();
+
+      final edit = find.byTooltip('Редактировать товар');
+      expect(edit, findsNWidgets(2));
+      await tester.tap(edit.first);
+      await tester.pumpAndSettle();
+      expect(find.text('Редактировать товар'), findsOneWidget);
+      final title = find.widgetWithText(TextField, 'Что купить');
+      expect(tester.widget<TextField>(title).controller?.text, 'Кроссовки');
+      await tester.enterText(title, 'Кроссовки белые');
+      await tester.tap(find.text('Сохранить'));
+      await tester.pumpAndSettle();
+
+      expect(api.writes.single.$1, '/client/sp-v2/items/23');
+      expect(api.writes.single.$2, {'title': 'Кроссовки белые'});
+      expect(api.verificationReads, 1);
+      expect(find.text('Редактировать товар'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('the workflow editor validates title and edits metadata only', (
+    tester,
+  ) async {
+    final api = _CostApi();
+    await _pumpGroupOrder(
+      tester,
+      _WorkflowFixture()..state = _orderProjection(),
+      purchaseRepository: SpV2Repository(api),
+    );
+    await tester.tap(find.text(_anna.fullName));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Редактировать товар').first);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TextField), findsNWidgets(4));
+    final title = find.widgetWithText(TextField, 'Что купить');
+    await tester.enterText(title, '');
+    await tester.tap(find.text('Сохранить'));
+    await tester.pumpAndSettle();
+    expect(api.writes, isEmpty);
+    expect(
+      find.text('Укажите название товара до 240 символов.'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(title, 'Кроссовки');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Ссылка на товар'),
+      'https://example.test/shoes',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Данные продавца'),
+      'Поставщик A',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Описание товара'),
+      'Белые',
+    );
+    await tester.tap(find.text('Сохранить'));
+    await tester.pumpAndSettle();
+
+    expect(api.writes.single.$1, '/client/sp-v2/items/23');
+    expect(api.writes.single.$2, {
+      'sourceUrl': 'https://example.test/shoes',
+      'sellerInfo': 'Поставщик A',
+      'description': 'Белые',
+    });
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
     'a 404 shows saved orders without opening the old procurement editor',
     (tester) async {
       await _pumpGroupOrder(tester, _WorkflowFixture()..unavailable = true);
@@ -493,6 +776,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Кроссовки'), findsOneWidget);
       expect(find.text('Записать оплату товара'), findsNothing);
+      expect(find.byTooltip('Редактировать товар'), findsNothing);
       await tester.tap(find.text('Кроссовки'));
       await tester.pumpAndSettle();
       expect(find.text('Редактировать товар'), findsNothing);

@@ -6,10 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/persistence/shared_preferences_provider.dart';
+import 'package:twoalogisticcabineuser/src/core/services/app_interface_style_provider.dart';
+import 'package:twoalogisticcabineuser/src/core/services/app_theme_mode_provider.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_interface_style.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/domain/client_codes_state.dart';
 import 'package:twoalogisticcabineuser/src/features/home/presentation/home_screen.dart';
+import 'package:twoalogisticcabineuser/src/features/home/presentation/initial_appearance_picker.dart';
 import 'package:twoalogisticcabineuser/src/features/news/data/news_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/profile/data/profile_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/rules/data/client_terms_provider.dart';
@@ -235,10 +239,21 @@ void main() {
         findsOneWidget,
       );
       expect(server.accepted, false);
+      expect(find.byType(InitialAppearancePicker), findsNothing);
       await _tapText(tester, 'Принять');
       await tester.pumpAndSettle();
       expect(server.accepted, true);
       expect(find.text('Принять'), findsNothing);
+      expect(find.byType(InitialAppearancePicker), findsOneWidget);
+      await _tapText(tester, 'Бабл');
+      await _tapText(tester, 'Тёмная');
+      await _tapText(tester, 'Продолжить');
+      expect(find.byType(InitialAppearancePicker), findsNothing);
+      expect(
+        container.read(appInterfaceStyleProvider),
+        AppInterfaceStyle.bubble,
+      );
+      expect(container.read(appThemeModeProvider), ThemeMode.dark);
       expect(server.bodies.last, {
         'revision': server.revision,
         'expectedClientId': 17,
@@ -247,11 +262,22 @@ void main() {
       });
       await tester.pumpWidget(const SizedBox.shrink());
       container.dispose();
+      container = await _pump(tester, server);
+      expect(find.byType(InitialAppearancePicker), findsNothing);
+      expect(
+        container.read(appInterfaceStyleProvider),
+        AppInterfaceStyle.bubble,
+      );
+      expect(container.read(appThemeModeProvider), ThemeMode.dark);
+      await tester.pumpWidget(const SizedBox.shrink());
+      container.dispose();
+
       SharedPreferences.setMockInitialValues(
         {},
       ); // A different device has no local audit.
       container = await _pump(tester, server);
       expect(find.text('Принять'), findsNothing);
+      expect(find.byType(InitialAppearancePicker), findsNothing);
       expect(find.text('Повторить проверку правил'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       container.dispose();
@@ -261,12 +287,23 @@ void main() {
     tester,
   ) async {
     final server = _Server()..loseNextAcceptanceResponse = true;
-    final container = await _pump(tester, server);
+    var container = await _pump(tester, server);
     await _tapText(tester, 'Принять');
     expect(server.posts, 1);
     expect(server.gets, 2);
     expect(server.accepted, isTrue);
     expect(find.text('Принять'), findsNothing);
+    expect(find.byType(InitialAppearancePicker), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    container.dispose();
+    container = await _pump(tester, server);
+    expect(find.byType(InitialAppearancePicker), findsOneWidget);
+    expect(find.text('Принять'), findsNothing);
+    await _tapText(tester, 'Продолжить');
+    expect(find.byType(InitialAppearancePicker), findsNothing);
+    expect(container.read(appInterfaceStyleProvider), AppInterfaceStyle.strict);
+    expect(container.read(appThemeModeProvider), ThemeMode.system);
+    expect(server.posts, 1);
     await tester.pumpWidget(const SizedBox.shrink());
     container.dispose();
   });
@@ -296,6 +333,7 @@ void main() {
       expect(server.bodies.single['expectedClientId'], 17);
       expect(server.accepted, false);
       expect(find.text('Принять'), findsOneWidget);
+      expect(find.byType(InitialAppearancePicker), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       container.dispose();
@@ -320,4 +358,29 @@ void main() {
       );
     },
   );
+
+  testWidgets('switching accounts pauses an unconfirmed appearance choice', (
+    tester,
+  ) async {
+    final server = _Server();
+    final container = await _pump(tester, server);
+    final auth = container.read(authProvider.notifier) as _Auth;
+    final picker = find.byType(InitialAppearancePicker);
+    await _tapText(tester, 'Принять');
+    expect(picker, findsOneWidget);
+
+    server.currentClientId = 18;
+    auth.switchClient(18);
+    await tester.pumpAndSettle();
+    expect(picker, findsNothing);
+    expect(find.text('Принять'), findsNothing);
+
+    server.currentClientId = 17;
+    auth.switchClient(17);
+    await tester.pumpAndSettle();
+    expect(picker, findsOneWidget);
+    expect(server.posts, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    container.dispose();
+  });
 }

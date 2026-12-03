@@ -59,6 +59,7 @@ import 'sp_procurement_widgets.dart';
 
 part 'sp_purchase_detail_workflow.dart';
 part 'sp_purchase_order_item.dart';
+part 'sp_workflow_product_editor.dart';
 
 enum _PurchaseDetailTab { items, participants, finance, tracks, settings }
 
@@ -94,6 +95,7 @@ class _SpV2PurchaseDetailScreenState
   bool _isUpdatingPurchaseStatus = false;
   final Set<int> _updatingItemStatusIds = <int>{};
   final Set<String> _updatingPaymentKeys = <String>{};
+  bool _archivingPurchase = false;
 
   @override
   void dispose() {
@@ -180,24 +182,30 @@ class _SpV2PurchaseDetailScreenState
                   zh: '采购 №${purchase.id}',
                 ),
                 fallbackRoute: '/sp-finance',
-                trailing: SpFinanceHeaderActionButton(
-                  buttonKey: const ValueKey('sp-purchase-management'),
-                  tooltip: tr(context, ru: 'Управление закупкой', zh: '采购管理'),
-                  onTap: () => _showManagement(
-                    purchase,
-                    onEdit: edit,
-                    onExport: canExport && !_isExporting
-                        ? () => _exportPurchase(purchase)
-                        : null,
-                    onToggle: closeOrOpen,
-                  ),
-                  child: CargoIcon(
-                    'sp22More',
-                    width: 18,
-                    height: 18,
-                    color: CargoDesign(context).ink,
-                  ),
-                ),
+                trailing: purchase.isArchived
+                    ? null
+                    : SpFinanceHeaderActionButton(
+                        buttonKey: const ValueKey('sp-purchase-management'),
+                        tooltip: tr(
+                          context,
+                          ru: 'Управление закупкой',
+                          zh: '采购管理',
+                        ),
+                        onTap: () => _showManagement(
+                          purchase,
+                          onEdit: edit,
+                          onExport: canExport && !_isExporting
+                              ? () => _exportPurchase(purchase)
+                              : null,
+                          onToggle: closeOrOpen,
+                        ),
+                        child: CargoIcon(
+                          'sp22More',
+                          width: 18,
+                          height: 18,
+                          color: CargoDesign(context).ink,
+                        ),
+                      ),
               ),
               const SizedBox(height: 13),
               CargoProfileCard(
@@ -206,7 +214,9 @@ class _SpV2PurchaseDetailScreenState
                     title: purchase.title,
                     subtitle: [
                       spOrganizerPurchaseKindLabel(context, purchase.kind),
-                      isZh(context)
+                      purchase.isArchived
+                          ? tr(context, ru: 'В архиве', zh: '已归档')
+                          : isZh(context)
                           ? spStatusText(context, purchase.status)
                           : purchase.statusLabel,
                       procurementPositions(context, purchase.stats.itemsCount),
@@ -368,11 +378,60 @@ class _SpV2PurchaseDetailScreenState
                 icon: 'profileLock',
                 onTap: () => open(onToggle),
               ),
+              const CargoProfileDivider(),
+              SpSettingRow(
+                title: tr(sheetContext, ru: 'Удалить покупку', zh: '删除采购'),
+                onTap: () => open(() => _archivePurchase(purchase)),
+              ),
             ],
           ),
         );
       },
     );
+  }
+
+  Future<void> _archivePurchase(SpV2Purchase purchase) async {
+    if (_archivingPurchase) return;
+    _archivingPurchase = true;
+    try {
+      final confirmed = await showSpFinanceConfirmationSheet(
+        context: context,
+        icon: Icons.archive_rounded,
+        title: tr(context, ru: 'Удалить покупку?', zh: '删除采购？'),
+        message: tr(
+          context,
+          ru: '«${purchase.title}» переместится в архив. Заказы, оплаты и история сохранятся.',
+          zh: '“${purchase.title}”将移至归档。订单、付款和历史记录会保留。',
+        ),
+        confirmLabel: tr(context, ru: 'В архив', zh: '归档'),
+        cancelLabel: tr(context, ru: 'Отмена', zh: '取消'),
+        destructive: true,
+      );
+      if (!mounted || confirmed != true) return;
+      await ref.read(spV2RepositoryProvider).archivePurchase(purchase.id);
+      if (!mounted) return;
+      _refreshDetail();
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(tr(context, ru: 'Покупка в архиве', zh: '采购已归档')),
+        ),
+      );
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go('/sp-finance');
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(ErrorUtils.getErrorInfo(error).getMessage(context)),
+        ),
+      );
+    } finally {
+      _archivingPurchase = false;
+    }
   }
 
   Future<void> _showAddItemSheet(
@@ -1635,7 +1694,7 @@ class _PurchaseSettingsTab extends StatelessWidget {
               title: label('Название закупки', '采购名称'),
               value: purchase.title,
               icon: 'profileEdit',
-              onTap: onEdit,
+              onTap: purchase.isArchived ? null : onEdit,
             ),
             if (purchase.currency == 'CNY') ...[
               const CargoProfileDivider(),
@@ -1645,7 +1704,7 @@ class _PurchaseSettingsTab extends StatelessWidget {
                     ? '1 ¥ = ${procurementAmount(context, purchase.purchaseRate, symbol: '')} ₽'
                     : label('Не указан', '未设置'),
                 icon: 'menuPayment',
-                onTap: onEditRate,
+                onTap: purchase.isArchived ? null : onEditRate,
               ),
             ],
             const CargoProfileDivider(),
@@ -1656,14 +1715,16 @@ class _PurchaseSettingsTab extends StatelessWidget {
                 context: context,
                 builder: (context) => CargoProfileSheet(
                   title: label('Этапы и даты', '阶段和日期'),
-                  footer: OutlinedButton(
-                    style: procurementOutline(context),
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                      onEdit();
-                    },
-                    child: Text(label('Редактировать', '编辑')),
-                  ),
+                  footer: purchase.isArchived
+                      ? null
+                      : OutlinedButton(
+                          style: procurementOutline(context),
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            onEdit();
+                          },
+                          child: Text(label('Редактировать', '编辑')),
+                        ),
                   child: _PurchaseLifecycleCard(purchase: purchase),
                 ),
               ),
@@ -1672,7 +1733,7 @@ class _PurchaseSettingsTab extends StatelessWidget {
             SpSettingRow(
               title: label('Видимость данных для клиентов', '客户可见数据'),
               icon: 'menuProfile',
-              onTap: onEdit,
+              onTap: purchase.isArchived ? null : onEdit,
             ),
           ],
         ),
@@ -1682,16 +1743,17 @@ class _PurchaseSettingsTab extends StatelessWidget {
             icon: 'procurementBlank',
             onTap: onExport,
           ),
-        OutlinedButton(
-          style: procurementOutline(context),
-          onPressed: onToggle,
-          child: Text(
-            purchase.isAcceptingItems
-                ? label('Закрыть приём', '停止接收')
-                : label('Открыть приём', '开放接收'),
+        if (!purchase.isArchived)
+          OutlinedButton(
+            style: procurementOutline(context),
+            onPressed: onToggle,
+            child: Text(
+              purchase.isAcceptingItems
+                  ? label('Закрыть приём', '停止接收')
+                  : label('Открыть приём', '开放接收'),
+            ),
           ),
-        ),
-        if (showCalculation || showFulfillment)
+        if (!purchase.isArchived && (showCalculation || showFulfillment))
           SpOrganizerWorkspacePanel(
             purchaseId: purchaseId,
             showCalculation: showCalculation,
@@ -1750,7 +1812,7 @@ class _ItemsTab extends StatelessWidget {
                 style: SpFinanceUi.sectionTitleStyle(context),
               ),
             ),
-            if (items.isNotEmpty)
+            if (!purchase.isArchived && items.isNotEmpty)
               OutlinedButton.icon(
                 key: const ValueKey('sp-add-item-tab-action'),
                 onPressed: onAddItem,
@@ -1769,65 +1831,69 @@ class _ItemsTab extends StatelessWidget {
           HelpStateCard(
             icon: 'helpBox',
             title: tr(context, ru: 'Товаров пока нет', zh: '暂无商品'),
-            message: tr(
-              context,
-              ru: 'Добавьте первую позицию в закупку.',
-              zh: '请添加第一个商品。',
+            message: purchase.isArchived
+                ? null
+                : tr(
+                    context,
+                    ru: 'Добавьте первую позицию в закупку.',
+                    zh: '请添加第一个商品。',
+                  ),
+          ),
+          if (!purchase.isArchived)
+            FilledButton.icon(
+              key: const ValueKey('sp-add-item-tab-action'),
+              onPressed: onAddItem,
+              icon: addIcon,
+              label: Text(add),
+              style: procurementFilled(context),
             ),
-          ),
-          FilledButton.icon(
-            key: const ValueKey('sp-add-item-tab-action'),
-            onPressed: onAddItem,
-            icon: addIcon,
-            label: Text(add),
-            style: procurementFilled(context),
-          ),
         ] else ...[
-          SpSettingRow(
-            title: tr(context, ru: 'Массовые действия', zh: '批量操作'),
-            icon: 'menuJoint',
-            onTap: () => showSpFinanceModalSheet<void>(
-              context: context,
-              builder: (context) => CargoProfileSheet(
-                title: tr(context, ru: 'Массовые действия', zh: '批量操作'),
-                child: CargoProfileCard(
-                  children: [
-                    if (onBulkManage != null)
+          if (!purchase.isArchived)
+            SpSettingRow(
+              title: tr(context, ru: 'Массовые действия', zh: '批量操作'),
+              icon: 'menuJoint',
+              onTap: () => showSpFinanceModalSheet<void>(
+                context: context,
+                builder: (context) => CargoProfileSheet(
+                  title: tr(context, ru: 'Массовые действия', zh: '批量操作'),
+                  child: CargoProfileCard(
+                    children: [
+                      if (onBulkManage != null)
+                        SpSettingRow(
+                          title: tr(
+                            context,
+                            ru: 'Статус, перенос и архив',
+                            zh: '状态、转移和归档',
+                          ),
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            onBulkManage!();
+                          },
+                        ),
+                      SpSettingRow(
+                        title: tr(context, ru: 'Цена для клиента', zh: '客户价格'),
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          onBulkPrice();
+                        },
+                      ),
+                      const CargoProfileDivider(),
                       SpSettingRow(
                         title: tr(
                           context,
-                          ru: 'Статус, перенос и архив',
-                          zh: '状态、转移和归档',
+                          ru: 'Распределить доставку',
+                          zh: '分摊运费',
                         ),
                         onTap: () {
                           Navigator.of(context).pop();
-                          onBulkManage!();
+                          onBulkDelivery();
                         },
                       ),
-                    SpSettingRow(
-                      title: tr(context, ru: 'Цена для клиента', zh: '客户价格'),
-                      onTap: () {
-                        Navigator.of(context).pop();
-                        onBulkPrice();
-                      },
-                    ),
-                    const CargoProfileDivider(),
-                    SpSettingRow(
-                      title: tr(
-                        context,
-                        ru: 'Распределить доставку',
-                        zh: '分摊运费',
-                      ),
-                      onTap: () {
-                        Navigator.of(context).pop();
-                        onBulkDelivery();
-                      },
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
           for (final item in items)
             _ItemCard(
               item: item,
@@ -2697,27 +2763,30 @@ class _ItemCard extends StatelessWidget {
     final customer =
         item.customer?.fullName ?? label('Клиент не указан', '未设置客户');
     final actions = <(String, VoidCallback)>[
-      (label('Изменить', '编辑'), onTap),
+      if (!purchase.isArchived) (label('Изменить', '编辑'), onTap),
       if (item.sourceUrl?.trim().isNotEmpty == true)
         (
           label('Открыть у поставщика', '在供应商页面打开'),
           () => _openExternalLink(context, item.sourceUrl!),
         ),
-      if (onTogglePurchased != null)
+      if (!purchase.isArchived && onTogglePurchased != null)
         (
           item.isPurchased
               ? label('Снять отметку о выкупе', '撤销已购买')
               : label('Отметить выкуп', '标记为已购买'),
           onTogglePurchased!,
         ),
-      if (showFinance && onToggleGoodsPaid != null)
+      if (!purchase.isArchived && showFinance && onToggleGoodsPaid != null)
         (
           item.isGoodsPaid
               ? label('Снять отметку об оплате товара', '撤销商品已付款')
               : label('Товар оплачен', '商品已付款'),
           onToggleGoodsPaid!,
         ),
-      if (showFinance && showDelivery && onToggleDeliveryPaid != null)
+      if (!purchase.isArchived &&
+          showFinance &&
+          showDelivery &&
+          onToggleDeliveryPaid != null)
         (
           item.isDeliveryPaid
               ? label('Снять отметку об оплате доставки', '撤销运费已付款')
@@ -2736,7 +2805,7 @@ class _ItemCard extends StatelessWidget {
               _ItemPreviewImage(item: item),
               Expanded(
                 child: InkWell(
-                  onTap: onTap,
+                  onTap: purchase.isArchived ? null : onTap,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: 4,
@@ -2974,7 +3043,7 @@ class _CustomersTab extends ConsumerWidget {
                 style: design.text(19, FontWeight.w800, lineHeight: 24),
               ),
             ),
-            if (allowAdd)
+            if (allowAdd && !purchase.isArchived)
               SpOrganizerParticipantAddButton(purchaseId: purchase.id),
           ],
         ),
@@ -3163,13 +3232,15 @@ class _CustomerDetailSheet extends StatelessWidget {
             const SizedBox(height: 12),
             _ShipmentSummaryTile(
               shipment: shipment,
-              onTap: () async {
-                Navigator.of(context).pop();
-                await onEditShipment(purchase, customer);
-              },
+              onTap: purchase.isArchived
+                  ? null
+                  : () async {
+                      Navigator.of(context).pop();
+                      await onEditShipment(purchase, customer);
+                    },
             ),
           ],
-          if (clientSections.showFinance) ...[
+          if (!purchase.isArchived && clientSections.showFinance) ...[
             const SizedBox(height: 12),
             Row(
               children: [
@@ -3195,7 +3266,9 @@ class _CustomerDetailSheet extends StatelessWidget {
               ],
             ),
           ],
-          if (clientSections.showFinance && hasExtraDue) ...[
+          if (!purchase.isArchived &&
+              clientSections.showFinance &&
+              hasExtraDue) ...[
             const SizedBox(height: 8),
             _CustomerPayButton(
               label: allExtraPaid
@@ -3600,7 +3673,7 @@ class _ClientTariffSummaryTile extends StatelessWidget {
 
 class _ShipmentSummaryTile extends StatelessWidget {
   final SpV2CustomerShipment? shipment;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   const _ShipmentSummaryTile({required this.shipment, required this.onTap});
 
@@ -3974,22 +4047,23 @@ class _FinanceTab extends StatelessWidget {
                 style: SpFinanceUi.sectionTitleStyle(context),
               ),
             ),
-            OutlinedButton.icon(
-              style: procurementOutline(
-                context,
-                height: 42,
-                radius: 10,
-                size: 13,
+            if (!purchase.isArchived)
+              OutlinedButton.icon(
+                style: procurementOutline(
+                  context,
+                  height: 42,
+                  radius: 10,
+                  size: 13,
+                ),
+                onPressed: () => onAddExpense(purchase),
+                icon: CargoIcon(
+                  'procurementPlus',
+                  width: 17,
+                  height: 17,
+                  color: design.ink,
+                ),
+                label: Text(label('Добавить', '添加')),
               ),
-              onPressed: () => onAddExpense(purchase),
-              icon: CargoIcon(
-                'procurementPlus',
-                width: 17,
-                height: 17,
-                color: design.ink,
-              ),
-              label: Text(label('Добавить', '添加')),
-            ),
           ],
         ),
         CargoProfileCard(
@@ -3997,7 +4071,9 @@ class _FinanceTab extends StatelessWidget {
             CargoProfileDatum(label('Товары', '商品'), rubles(cost)),
             const CargoProfileDivider(),
             InkWell(
-              onTap: () => onBulkDelivery(purchase),
+              onTap: purchase.isArchived
+                  ? null
+                  : () => onBulkDelivery(purchase),
               child: CargoProfileDatum(
                 label('Доставка', '运费'),
                 rubles(delivery),
@@ -4026,6 +4102,7 @@ class _FinanceTab extends StatelessWidget {
           for (final entry in finance.customers)
             _CustomerFinanceCard(
               finance: entry,
+              readOnly: purchase.isArchived,
               onToggleGoodsPaid: () =>
                   onToggleCustomerGoodsPaid(purchase, entry.customer),
               onToggleDeliveryPaid: () =>
@@ -4477,12 +4554,14 @@ class _FinanceMiniMetric extends StatelessWidget {
 
 class _CustomerFinanceCard extends StatelessWidget {
   final _CustomerFinance finance;
+  final bool readOnly;
   final VoidCallback onToggleGoodsPaid;
   final VoidCallback onToggleDeliveryPaid;
   final VoidCallback onToggleExtraPaid;
 
   const _CustomerFinanceCard({
     required this.finance,
+    required this.readOnly,
     required this.onToggleGoodsPaid,
     required this.onToggleDeliveryPaid,
     required this.onToggleExtraPaid,
@@ -4531,47 +4610,50 @@ class _CustomerFinanceCard extends StatelessWidget {
                 dueRub: finance.goodsDueRub,
                 paidRub: finance.goodsPaidRub,
               ),
-              _CustomerPayButton(
-                label: finance.allGoodsPaid
-                    ? label('Товар оплачен', '商品已付款')
-                    : label('Оплатить товар', '标记商品已付款'),
-                selected: finance.allGoodsPaid,
-                onTap: () {
-                  Navigator.of(context).pop();
-                  onToggleGoodsPaid();
-                },
-              ),
+              if (!readOnly)
+                _CustomerPayButton(
+                  label: finance.allGoodsPaid
+                      ? label('Товар оплачен', '商品已付款')
+                      : label('Оплатить товар', '标记商品已付款'),
+                  selected: finance.allGoodsPaid,
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    onToggleGoodsPaid();
+                  },
+                ),
               _CustomerFinanceLine(
                 title: label('Доставка', '运费'),
                 dueRub: finance.deliveryDueRub,
                 paidRub: finance.deliveryPaidRub,
               ),
-              _CustomerPayButton(
-                label: finance.allDeliveryPaid
-                    ? label('Доставка оплачена', '运费已付款')
-                    : label('Оплатить доставку', '标记运费已付款'),
-                selected: finance.allDeliveryPaid,
-                onTap: () {
-                  Navigator.of(context).pop();
-                  onToggleDeliveryPaid();
-                },
-              ),
+              if (!readOnly)
+                _CustomerPayButton(
+                  label: finance.allDeliveryPaid
+                      ? label('Доставка оплачена', '运费已付款')
+                      : label('Оплатить доставку', '标记运费已付款'),
+                  selected: finance.allDeliveryPaid,
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    onToggleDeliveryPaid();
+                  },
+                ),
               if (finance.extraDueRub > 0) ...[
                 _CustomerFinanceLine(
                   title: label('Доп. расходы', '附加费用'),
                   dueRub: finance.extraDueRub,
                   paidRub: finance.extraPaidRub,
                 ),
-                _CustomerPayButton(
-                  label: finance.allExtraPaid
-                      ? label('Доп. расходы оплачены', '附加费用已付款')
-                      : label('Оплатить доп. расходы', '标记附加费用已付款'),
-                  selected: finance.allExtraPaid,
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    onToggleExtraPaid();
-                  },
-                ),
+                if (!readOnly)
+                  _CustomerPayButton(
+                    label: finance.allExtraPaid
+                        ? label('Доп. расходы оплачены', '附加费用已付款')
+                        : label('Оплатить доп. расходы', '标记附加费用已付款'),
+                    selected: finance.allExtraPaid,
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      onToggleExtraPaid();
+                    },
+                  ),
               ],
             ],
           ),

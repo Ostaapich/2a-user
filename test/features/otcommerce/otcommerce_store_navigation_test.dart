@@ -3,7 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:twoalogisticcabineuser/src/app/theme/app_theme.dart';
 import 'package:twoalogisticcabineuser/src/app/widgets/app_scaffold.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_bottom_navigation.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_interface_style.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/services/push_notification_service.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
@@ -88,6 +92,7 @@ Future<({GoRouter router, ProviderContainer container})> _mount(
   _NoCatalogApi api, {
   String initial = '/shop',
   ScrollController? scroll,
+  ThemeData? theme,
 }) async {
   tester.view.physicalSize = const Size(440, 956);
   tester.view.devicePixelRatio = 1;
@@ -169,7 +174,7 @@ Future<({GoRouter router, ProviderContainer container})> _mount(
         otcommerceFavoritesProvider.overrideWith((ref) async => []),
         otcommerceCartProvider.overrideWith((ref) async => []),
       ],
-      child: MaterialApp.router(routerConfig: router),
+      child: MaterialApp.router(routerConfig: router, theme: theme),
     ),
   );
   await tester.pumpAndSettle();
@@ -180,6 +185,36 @@ Future<({GoRouter router, ProviderContainer container})> _mount(
 }
 
 void main() {
+  testWidgets('Bubble store footer keeps six destinations and selection', (
+    tester,
+  ) async {
+    final mounted = await _mount(
+      tester,
+      _NoCatalogApi(),
+      theme: AppTheme.darkWithColors(
+        BrandColors.defaultColors,
+        style: AppInterfaceStyle.bubble,
+      ),
+    );
+    final footer = find.byKey(const ValueKey('store-bottom-navigation'));
+    final items = find.descendant(
+      of: footer,
+      matching: find.byType(BubbleBottomNavItem),
+    );
+    expect(tester.getSize(footer), const Size(408, 62));
+    expect(
+      tester.widgetList<BubbleBottomNavItem>(items).map((item) => item.label),
+      ['Магазин', 'Каталог', 'Избранное', 'Корзина', 'Помощь', 'Карго'],
+    );
+    expect(tester.widget<BubbleBottomNavItem>(items.first).selected, isTrue);
+
+    await tester.tap(find.byKey(const ValueKey('store-nav-2')));
+    await tester.pumpAndSettle();
+    expect(mounted.router.state.uri.path, '/shop/favorites');
+    expect(tester.widget<BubbleBottomNavItem>(items.at(2)).selected, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'order history opens from the empty store basket and returns to it',
     (tester) async {

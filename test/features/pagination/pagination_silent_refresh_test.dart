@@ -16,6 +16,86 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Pagination silent refresh', () {
+    test('a page of box-only assemblies advances the grouped cursor', () async {
+      final apiClient = _BoxOnlyAssemblyApiClient();
+      final container = ProviderContainer(
+        overrides: [apiClientProvider.overrideWithValue(apiClient)],
+      );
+      addTearDown(container.dispose);
+      final provider = paginatedTracksProvider('BOX-TEST');
+      final subscription = container.listen(provider, (_, _) {});
+      addTearDown(subscription.close);
+      final notifier = container.read(provider);
+      await _waitUntil(() => !notifier.state.isLoading);
+
+      const groups = TracksFilterParams(
+        clientCode: 'BOX-TEST',
+        viewMode: 'groups',
+      );
+      await notifier.updateFilters(groups);
+      expect(notifier.state.tracks, isEmpty);
+      expect(notifier.state.boxOnlyAssemblies, hasLength(50));
+      expect(notifier.state.boxOnlyAssemblies.first.boxes.single.id, 6911);
+      expect(notifier.state.hasMore, isTrue);
+      await notifier.loadMore();
+      expect(apiClient.groupOffsets, [0, 50]);
+      expect(notifier.state.tracks.single.id, 52);
+      expect(notifier.state.boxOnlyAssemblies.last.id, 6961);
+      expect(notifier.state.boxOnlyAssemblies, hasLength(51));
+      expect(notifier.state.total, 52);
+      expect(notifier.state.hasMore, isFalse);
+
+      apiClient.groupOffsets.clear();
+      await notifier.loadInitial(silent: true);
+      expect(apiClient.groupOffsets, [0, 50]);
+      expect(notifier.state.tracks.single.id, 52);
+      expect(notifier.state.boxOnlyAssemblies, hasLength(51));
+      expect(notifier.state.total, 52);
+
+      await notifier.updateFilters(groups.copyWith(search: 'SB-2026-6911'));
+      expect(notifier.state.tracks, isEmpty);
+      expect(notifier.state.boxOnlyAssemblies.single.number, 'SB-2026-6911');
+      expect(notifier.state.total, 1);
+      expect(notifier.state.hasMore, isFalse);
+
+      await notifier.updateFilters(groups.copyWith(viewMode: 'singles'));
+      expect(notifier.state.tracks.single.id, 1);
+      expect(notifier.state.boxOnlyAssemblies, isEmpty);
+      expect(notifier.state.total, 1);
+    });
+
+    test(
+      'a late grouped request error does not replace newer search',
+      () async {
+        final heldPage = Completer<void>();
+        final apiClient = _BoxOnlyAssemblyApiClient(heldPage: heldPage.future);
+        final container = ProviderContainer(
+          overrides: [apiClientProvider.overrideWithValue(apiClient)],
+        );
+        addTearDown(container.dispose);
+        final provider = paginatedTracksProvider('BOX-RACE');
+        final subscription = container.listen(provider, (_, _) {});
+        addTearDown(subscription.close);
+        final notifier = container.read(provider);
+        await _waitUntil(() => !notifier.state.isLoading);
+
+        const groups = TracksFilterParams(
+          clientCode: 'BOX-RACE',
+          viewMode: 'groups',
+        );
+        final staleLoad = notifier.updateFilters(groups);
+        await _waitUntil(() => apiClient.groupOffsets.isNotEmpty);
+        await notifier.updateFilters(groups.copyWith(search: 'SB-2026-6911'));
+        heldPage.completeError(StateError('Failed first grouped page'));
+        await staleLoad;
+
+        expect(apiClient.groupOffsets, [0, 0]);
+        expect(notifier.state.error, isNull);
+        expect(notifier.state.boxOnlyAssemblies.single.id, 6911);
+        expect(notifier.state.hasMore, isFalse);
+      },
+    );
+
     test(
       'tracks refresh in bounded pages without truncating oversized groups',
       () async {
@@ -280,6 +360,66 @@ Future<void> _waitUntil(
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
   fail('Condition was not met in time');
+}
+
+class _BoxOnlyAssemblyApiClient extends ApiClient {
+  final groupOffsets = <int>[];
+  final Future<void>? heldPage;
+
+  _BoxOnlyAssemblyApiClient({this.heldPage});
+
+  @override
+  Future<Response<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+  }) async {
+    expect(path, '/tracks');
+    final query = queryParameters!;
+    if (query['hasAssembly'] != 'true') {
+      expect(query, isNot(contains('includeBoxOnlyAssemblies')));
+      return _response<T>(path, _tracksPayload(1, 1, total: 1));
+    }
+
+    expect(query['includeBoxOnlyAssemblies'], 'true');
+    final skip = query['skip'] as int;
+    groupOffsets.add(skip);
+    if (query['search'] == 'SB-2026-6911') {
+      return _response<T>(path, {
+        ..._tracksPayload(0, -1, total: 1),
+        'boxOnlyAssemblies': [_assembly(6911)],
+        'nextSkip': 1,
+        'hasMore': false,
+      });
+    }
+    if (skip == 0) {
+      await heldPage;
+      return _response<T>(path, {
+        ..._tracksPayload(0, -1, total: 52),
+        'boxOnlyAssemblies': [
+          for (var id = 6911; id < 6961; id++) _assembly(id),
+        ],
+        'nextSkip': 50,
+        'hasMore': true,
+      });
+    }
+    return _response<T>(path, {
+      ..._tracksPayload(52, 52, total: 52),
+      'boxOnlyAssemblies': [_assembly(6961)],
+      'nextSkip': 52,
+      'hasMore': false,
+    });
+  }
+
+  Map<String, dynamic> _assembly(int id) => {
+    'id': id,
+    'number': 'SB-2026-$id',
+    'status': 'shipped',
+    'trackCount': 0,
+    'boxes': [
+      {'id': id, 'number': 1},
+    ],
+  };
 }
 
 class _GroupedTracksApiClient extends ApiClient {

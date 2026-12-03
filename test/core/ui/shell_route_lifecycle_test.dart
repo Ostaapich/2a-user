@@ -20,6 +20,68 @@ Page<void> _withTestChild(Page<dynamic> configuredPage, Widget child) {
 }
 
 void main() {
+  testWidgets('system back is safe before a branch navigator mounts', (
+    t,
+  ) async {
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (_, _) => const Text('Home')),
+        StatefulShellRoute.indexedStack(
+          builder: (_, _, shell) => shell,
+          branches: [
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/details',
+                  builder: (_, _) => const Text('Details'),
+                  routes: [
+                    GoRoute(
+                      path: 'nested',
+                      builder: (_, _) => const Text('Nested details'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    final container = ProviderContainer(
+      overrides: [routerProvider.overrideWithValue(router)],
+    );
+    addTearDown(container.dispose);
+    await t.pumpWidget(
+      MaterialApp.router(routerConfig: container.read(appRouterConfigProvider)),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Home'), findsOneWidget);
+
+    // Deliver the platform event after matching a route and before its shell
+    // Navigator is built on the next frame.
+    final pendingMatch = router.configuration.findMatch(Uri.parse('/details'));
+    final branch = pendingMatch.matches.single as ShellRouteMatch;
+    await router.routerDelegate.setNewRoutePath(pendingMatch);
+    expect(branch.navigatorKey.currentState, isNull);
+    expect(await t.binding.handlePopRoute(), isTrue);
+    await t.pumpAndSettle();
+    expect(find.text('Details'), findsOneWidget);
+
+    router.push<void>('/details/nested');
+    await t.pumpAndSettle();
+    expect(find.text('Nested details'), findsOneWidget);
+    expect(await t.binding.handlePopRoute(), isTrue);
+    await t.pumpAndSettle();
+    expect(find.text('Details'), findsOneWidget);
+
+    router.go('/missing');
+    await t.pumpAndSettle();
+    expect(router.routerDelegate.currentConfiguration.isError, isTrue);
+    expect(await t.binding.handlePopRoute(), isFalse);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('retired garage links redirect to home', (t) async {
     SharedPreferences.setMockInitialValues({});
     final container = ProviderContainer(

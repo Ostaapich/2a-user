@@ -8,9 +8,14 @@ import 'package:twoalogisticcabineuser/src/core/persistence/shared_preferences_p
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:twoalogisticcabineuser/src/core/services/app_theme_mode_provider.dart';
+import 'package:twoalogisticcabineuser/src/core/services/app_interface_style_provider.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_interface_style.dart';
+import 'package:twoalogisticcabineuser/src/app/theme/app_theme.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:twoalogisticcabineuser/src/features/profile/presentation/profile_theme_selector.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/passkey_auth_service.dart';
+import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/loyalty/data/client_loyalty_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/profile/data/profile_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/profile/presentation/cargo_profile_ui.dart';
@@ -110,6 +115,9 @@ Future<void> _pumpProfile(
   Brightness brightness = Brightness.light,
   Future<ClientProfile?> Function()? loadProfile,
   ApiClient? api,
+  bool applyInterfaceStyle = false,
+  String? clientCode,
+  AppInterfaceStyle initialStyle = AppInterfaceStyle.strict,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(
@@ -118,7 +126,9 @@ Future<void> _pumpProfile(
   );
   addTearDown(tester.view.reset);
   addTearDown(AppToast.hide);
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues({
+    'app_interface_style': initialStyle.name,
+  });
   final preferences = await SharedPreferences.getInstance();
   await tester.pumpWidget(
     ProviderScope(
@@ -126,6 +136,7 @@ Future<void> _pumpProfile(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(preferences),
         if (api != null) apiClientProvider.overrideWithValue(api),
+        activeClientCodeProvider.overrideWithValue(clientCode),
         clientLoyaltyProvider.overrideWith((ref) async => null),
         passkeyAuthServiceProvider.overrideWithValue(passkeys),
         profileRepositoryProvider.overrideWithValue(repo),
@@ -133,9 +144,23 @@ Future<void> _pumpProfile(
           (ref) async => loadProfile == null ? repo.profile : loadProfile(),
         ),
       ],
-      child: MaterialApp(
-        theme: ThemeData(brightness: brightness, fontFamily: 'Gilroy'),
-        home: const Scaffold(body: ProfileScreen()),
+      child: Consumer(
+        builder: (context, ref, _) {
+          if (applyInterfaceStyle) {
+            final style = ref.watch(appInterfaceStyleProvider);
+            const brand = BrandColors.defaultColors;
+            return MaterialApp(
+              theme: AppTheme.lightWithColors(brand, style: style),
+              darkTheme: AppTheme.darkWithColors(brand, style: style),
+              themeMode: ref.watch(appThemeModeProvider),
+              home: const Scaffold(body: ProfileScreen()),
+            );
+          }
+          return MaterialApp(
+            theme: ThemeData(brightness: brightness, fontFamily: 'Gilroy'),
+            home: const Scaffold(body: ProfileScreen()),
+          );
+        },
       ),
     ),
   );
@@ -187,6 +212,95 @@ void main() {
       expect(fresh.read(appThemeModeProvider), ThemeMode.dark);
     },
   );
+
+  testWidgets('interface style persists independently of day and night', (
+    tester,
+  ) async {
+    await _pumpProfile(
+      tester,
+      _ProfileRepository(),
+      passkeys: _Passkeys(available: false),
+      applyInterfaceStyle: true,
+      clientCode: '2A-DEMO',
+    );
+    await tester.pumpAndSettle();
+    final settings = find.byType(ProfileThemeSelector);
+    await tester.ensureVisible(settings);
+    await tester.pumpAndSettle();
+    final scope = ProviderScope.containerOf(tester.element(settings));
+    expect(scope.read(appInterfaceStyleProvider), AppInterfaceStyle.strict);
+    expect(find.text('2A-DEMO'), findsNothing);
+    await tester.tap(find.text('Ночь'));
+    await tester.pumpAndSettle();
+
+    final bubble = find.text('Бабл');
+    await tester.ensureVisible(bubble);
+    await tester.pumpAndSettle();
+    await tester.tap(bubble);
+    await tester.pumpAndSettle();
+    expect(scope.read(appInterfaceStyleProvider), AppInterfaceStyle.bubble);
+    expect(scope.read(appThemeModeProvider), ThemeMode.dark);
+    expect(
+      AppInterfaceStyle.of(tester.element(bubble)),
+      AppInterfaceStyle.bubble,
+    );
+    expect(Theme.of(tester.element(bubble)).brightness, Brightness.dark);
+    expect(find.text('2A-DEMO'), findsOneWidget);
+    expect(find.text('Код клиента'), findsOneWidget);
+
+    final preferences = await SharedPreferences.getInstance();
+    final fresh = ProviderContainer(
+      overrides: [sharedPreferencesProvider.overrideWithValue(preferences)],
+    );
+    addTearDown(fresh.dispose);
+    expect(fresh.read(appInterfaceStyleProvider), AppInterfaceStyle.bubble);
+    expect(fresh.read(appThemeModeProvider), ThemeMode.dark);
+
+    await tester.tap(find.text('День'));
+    await tester.pumpAndSettle();
+    expect(
+      AppInterfaceStyle.of(tester.element(bubble)),
+      AppInterfaceStyle.bubble,
+    );
+    expect(Theme.of(tester.element(bubble)).brightness, Brightness.light);
+
+    await tester.tap(find.text('Строгий'));
+    await tester.pumpAndSettle();
+    expect(scope.read(appInterfaceStyleProvider), AppInterfaceStyle.strict);
+    expect(scope.read(appThemeModeProvider), ThemeMode.light);
+    expect(
+      AppInterfaceStyle.of(tester.element(bubble)),
+      AppInterfaceStyle.strict,
+    );
+    expect(find.text('2A-DEMO'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Bubble profile fits a long active code at 320 with large text', (
+    tester,
+  ) async {
+    const code = '2A-DEMO-SIMULATOR-LONG-CODE';
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _pumpProfile(
+      tester,
+      _ProfileRepository(),
+      passkeys: _Passkeys(available: false),
+      brightness: Brightness.dark,
+      applyInterfaceStyle: true,
+      clientCode: code,
+      initialStyle: AppInterfaceStyle.bubble,
+    );
+    await tester.pumpAndSettle();
+    final codeText = find.text(code);
+    expect(codeText, findsOneWidget);
+    expect(
+      tester.getRect(codeText).top,
+      greaterThan(tester.getRect(find.text('Активен')).bottom),
+    );
+    expect(tester.getRect(codeText).right, lessThan(320));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('profile loading and retry use the redesigned identity card', (
     tester,

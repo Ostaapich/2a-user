@@ -241,6 +241,11 @@ extension _PurchaseOrderPage on _SpPurchaseWorkflowViewState {
         : item.clientPriceForCurrency(_purchase.currency);
     String money(double amount) =>
         '${procurementAmount(context, amount, symbol: '', decimals: amount == amount.roundToDouble() ? 0 : 2)} $symbol';
+    final edit = !_closed && !widget.snapshot ? widget.onEditItem : null;
+    final total = Text(
+      money(unit * item.quantity),
+      style: _design.text(14, FontWeight.w800, lineHeight: 18),
+    );
     return SpWorkflowRow(
       title: item.title,
       icon: 'helpBox',
@@ -248,10 +253,24 @@ extension _PurchaseOrderPage on _SpPurchaseWorkflowViewState {
         '${item.quantity} шт. × ${money(unit)}',
         '${item.quantity} 件 × ${money(unit)}',
       ),
-      trailing: Text(
-        money(unit * item.quantity),
-        style: _design.text(14, FontWeight.w800, lineHeight: 18),
-      ),
+      trailing: edit == null
+          ? total
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                total,
+                IconButton(
+                  tooltip: _t('Редактировать товар', '编辑商品'),
+                  onPressed: () => edit(item),
+                  icon: CargoIcon(
+                    'profileEdit',
+                    width: 18,
+                    height: 18,
+                    color: _design.ink,
+                  ),
+                ),
+              ],
+            ),
     );
   }
 

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../../core/ui/agent_palette.dart';
 import '../../core/ui/app_colors.dart';
 import '../../core/ui/app_input_decoration.dart';
+import '../../core/ui/app_interface_style.dart';
+import '../../core/ui/bubble_agent_palette.dart';
 
 class AppTheme {
   const AppTheme._();
@@ -14,14 +16,29 @@ class AppTheme {
   }
 
   /// Создать тему с динамическими цветами бренда
-  static ThemeData lightWithColors(BrandColors brand) =>
-      _withColors(brand, Brightness.light);
+  static ThemeData lightWithColors(
+    BrandColors brand, {
+    AppInterfaceStyle style = AppInterfaceStyle.strict,
+  }) => _withColors(brand, Brightness.light, style);
 
-  static ThemeData darkWithColors(BrandColors brand) =>
-      _withColors(brand, Brightness.dark);
+  static ThemeData darkWithColors(
+    BrandColors brand, {
+    AppInterfaceStyle style = AppInterfaceStyle.strict,
+  }) => _withColors(brand, Brightness.dark, style);
 
-  static ThemeData _withColors(BrandColors legacy, Brightness brightness) {
-    final palette = AgentPalette.forPreset(legacy.themePreset, brightness);
+  static ThemeData _withColors(
+    BrandColors legacy,
+    Brightness brightness,
+    AppInterfaceStyle style,
+  ) {
+    final bubble = style == AppInterfaceStyle.bubble;
+    final palette = bubble
+        ? bubbleAgentPalette(legacy, brightness)
+        : AgentPalette.forPreset(legacy.themePreset, brightness);
+    final inputRadius = bubble ? 18.0 : kAppInputRadius;
+    final buttonShape = bubble
+        ? const StadiumBorder()
+        : RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
     final brand = palette == null ? legacy : BrandColors.fromPalette(palette);
     final dark = brightness == Brightness.dark;
     final surface =
@@ -36,10 +53,17 @@ class AppTheme {
         palette?.border ??
         (dark ? const Color(0xFF565146) : Colors.white.withValues(alpha: 0.70));
     final accentInk = palette?.foregroundOn(surface) ?? brand.primary;
+    final inputBorderColor = palette?.inputBorder ?? border;
+    final secondaryInk = bubble
+        ? (ThemeData.estimateBrightnessForColor(brand.primaryLight) ==
+                  Brightness.dark
+              ? Colors.white
+              : const Color(0xFF151F33))
+        : palette?.onPrimary;
     final base = ThemeData(
       useMaterial3: true,
       fontFamily: 'Gilroy',
-      extensions: [if (palette != null) palette],
+      extensions: [if (palette != null) palette, AppInterfaceTheme(style)],
       colorScheme:
           ColorScheme.fromSeed(
             seedColor: brand.primary,
@@ -48,7 +72,7 @@ class AppTheme {
             primary: brand.primary,
             secondary: brand.primaryLight,
             onPrimary: palette?.onPrimary,
-            onSecondary: palette?.onPrimary,
+            onSecondary: secondaryInk,
             surface: palette != null || dark ? surface : null,
             surfaceContainerLowest: palette?.background,
             surfaceContainerLow: palette?.inset,
@@ -83,6 +107,13 @@ class AppTheme {
               modalBackgroundColor: surface,
               surfaceTintColor: Colors.transparent,
               dragHandleColor: border,
+              shape: bubble
+                  ? const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(29),
+                      ),
+                    )
+                  : null,
             ),
       popupMenuTheme: palette == null
           ? null
@@ -146,9 +177,10 @@ class AppTheme {
             palette?.surface ??
             (dark ? surface : Colors.white.withValues(alpha: 0.72)),
         surfaceTintColor: Colors.transparent,
-        elevation: 0,
+        elevation: bubble ? 4 : 0,
+        shadowColor: bubble ? Color(dark ? 0x5701020C : 0x1D152246) : null,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(bubble ? 24 : 20),
           side: BorderSide(
             color:
                 palette?.border ??
@@ -160,19 +192,31 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor:
-            palette?.surface ??
+            (bubble ? palette?.inset : palette?.surface) ??
             (dark ? surface : Colors.white.withValues(alpha: 0.75)),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
           vertical: 12,
         ),
-        border: appInputBorder(border),
-        enabledBorder: appInputBorder(border),
-        focusedBorder: appInputBorder(accentInk, width: 1.5),
-        errorBorder: appInputBorder(const Color(0xFFE53935)),
-        focusedErrorBorder: appInputBorder(const Color(0xFFE53935), width: 1.5),
+        border: appInputBorder(inputBorderColor, radius: inputRadius),
+        enabledBorder: appInputBorder(inputBorderColor, radius: inputRadius),
+        focusedBorder: appInputBorder(
+          accentInk,
+          radius: inputRadius,
+          width: 1.5,
+        ),
+        errorBorder: appInputBorder(
+          const Color(0xFFE53935),
+          radius: inputRadius,
+        ),
+        focusedErrorBorder: appInputBorder(
+          const Color(0xFFE53935),
+          radius: inputRadius,
+          width: 1.5,
+        ),
         disabledBorder: appInputBorder(
           dark ? border : Colors.white.withValues(alpha: 0.45),
+          radius: inputRadius,
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -192,9 +236,7 @@ class AppTheme {
           foregroundColor: WidgetStateProperty.all(
             palette?.onPrimary ?? Colors.white,
           ),
-          shape: WidgetStateProperty.all(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
+          shape: WidgetStateProperty.all(buttonShape),
           padding: WidgetStateProperty.all(
             const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           ),
@@ -243,9 +285,7 @@ class AppTheme {
             }
             return BorderSide(color: accentInk, width: 1.5);
           }),
-          shape: WidgetStateProperty.all(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
+          shape: WidgetStateProperty.all(buttonShape),
           padding: WidgetStateProperty.all(
             const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           ),
@@ -273,9 +313,7 @@ class AppTheme {
               fontSize: 15,
             ),
           ),
-          shape: WidgetStateProperty.all(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
+          shape: WidgetStateProperty.all(buttonShape),
         ),
       ),
     );

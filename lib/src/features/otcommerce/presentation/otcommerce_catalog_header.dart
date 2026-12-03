@@ -93,6 +93,15 @@ class OtcommerceCatalogHeader extends StatelessWidget {
                     onPressed: imageSearch && onClearPhotoSearch != null
                         ? onClearPhotoSearch
                         : onPhotoSearch,
+                    style: design.bubble
+                        ? IconButton.styleFrom(
+                            backgroundColor: design.surface,
+                            side: BorderSide(color: design.border),
+                            shape: const CircleBorder(),
+                            minimumSize: const Size.square(40),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          )
+                        : null,
                     icon: imageSearch && onClearPhotoSearch != null
                         ? Icon(
                             Icons.close_rounded,
@@ -253,13 +262,14 @@ class _ControlButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
+    final radius = design.corners(12, icon == 'storeFilter' ? 12 : 22);
     final content = Container(
       width: 44,
       height: 44,
       decoration: BoxDecoration(
         color: active ? design.accent : design.surface,
         border: Border.all(color: active ? design.accent : design.border),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: radius,
       ),
       alignment: Alignment.center,
       child: CargoIcon(
@@ -279,7 +289,7 @@ class _ControlButton extends StatelessWidget {
               message: tooltip,
               child: InkWell(
                 onTap: onTap,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: radius,
                 child: content,
               ),
             ),

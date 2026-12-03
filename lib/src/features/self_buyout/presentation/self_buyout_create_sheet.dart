@@ -353,6 +353,13 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
       final code = data['code']?.toString();
       final serverMinCny = (data['minCny'] as num?)?.toDouble();
       final serverMaxCny = (data['maxCny'] as num?)?.toDouble();
+      final exchangeAccessError =
+          widget.availability?.exchangeAccessManaged == true
+          ? selfBuyoutExchangeAccessMessage(context, data['reason']?.toString())
+          : null;
+      if (exchangeAccessError != null) {
+        ref.invalidate(selfBuyoutAvailabilityProvider);
+      }
       final reason =
           code == 'SELF_BUYOUT_AMOUNT_BELOW_MINIMUM' && serverMinCny != null
           ? tr(
@@ -383,7 +390,8 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
           : null;
       AppToast.showCargo(
         context,
-        reason ??
+        exchangeAccessError ??
+            reason ??
             (_isCorrection
                 ? tr(
                     context,
@@ -471,8 +479,7 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
             _amountPanel(),
           ],
           _requisitesPanel(),
-          if (availability != null)
-            _termsPanel(availability.deliveryDeadlineDays),
+          if (availability != null) _termsPanel(availability),
         ],
       ),
       footer: Column(
@@ -787,7 +794,8 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
     );
   }
 
-  Widget _termsPanel(int deadlineDays) {
+  Widget _termsPanel(SelfBuyoutAvailability availability) {
+    final deadlineDays = availability.deliveryDeadlineDays;
     final design = CargoDesign(context);
     return SelfBuyoutPanel(
       title: tr(context, ru: 'Условия самовыкупа', zh: '自助代购条款'),
@@ -806,11 +814,18 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
               ru: 'При оплате в другой день сумма может измениться по актуальному курсу.',
               zh: '若次日付款，金额可能随汇率变化。',
             ),
-            tr(
-              context,
-              ru: 'После получения юаней оформите доставку на склад в Китае в течение $deadlineDays дней. Иначе помощь с самовыкупом станет недоступна.',
-              zh: '收到人民币后，请在 $deadlineDays 天内安排发货至中国仓库，否则将无法继续使用自助代购。',
-            ),
+            if (availability.exchangeAccessManaged)
+              tr(
+                context,
+                ru: 'После обмена в течение $deadlineDays календарных дней на склад должен поступить хотя бы один новый товар. Если поступлений не будет, доступ закроется. Восстановить его сможет менеджер.',
+                zh: '兑换后 $deadlineDays 个自然日内，至少应有一件新货物入库。若无新货入库，兑换权限将关闭，需由经理恢复。',
+              )
+            else
+              tr(
+                context,
+                ru: 'После получения юаней оформите доставку на склад в Китае в течение $deadlineDays дней. Иначе помощь с самовыкупом станет недоступна.',
+                zh: '收到人民币后，请在 $deadlineDays 天内安排发货至中国仓库，否则将无法继续使用自助代购。',
+              ),
           ])
             Text(
               text,

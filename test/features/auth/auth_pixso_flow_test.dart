@@ -8,8 +8,11 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:twoalogisticcabineuser/src/app/theme/app_theme.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/services/agent_domain_resolver.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_interface_style.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/client_partner_invite_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/partner_link_provider.dart';
@@ -198,6 +201,7 @@ Future<void> _mount(
   bool dark = false,
   double width = 440,
   String locale = 'ru',
+  ThemeData? theme,
   _Auth? auth,
   _Biometrics? biometrics,
 }) async {
@@ -223,10 +227,12 @@ Future<void> _mount(
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           home: child,
-          theme: ThemeData(
-            brightness: dark ? Brightness.dark : Brightness.light,
-            fontFamily: 'Gilroy',
-          ),
+          theme:
+              theme ??
+              ThemeData(
+                brightness: dark ? Brightness.dark : Brightness.light,
+                fontFamily: 'Gilroy',
+              ),
           locale: Locale(locale),
           supportedLocales: const [Locale('ru'), Locale('zh')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -287,6 +293,57 @@ void main() {
   setUpAll(loadPixsoFonts);
 
   for (final dark in [false, true]) {
+    testWidgets('Bubble login keeps the tariff and form on $dark', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final boundary = GlobalKey();
+      final themeForBrightness = dark
+          ? AppTheme.darkWithColors
+          : AppTheme.lightWithColors;
+      await _mount(
+        tester,
+        boundary,
+        const LoginScreen(),
+        _Api(),
+        theme: themeForBrightness(
+          BrandColors.defaultColors,
+          style: AppInterfaceStyle.bubble,
+        ),
+      );
+      final field = tester.widget<TextField>(
+        _field('cargo.example или 2A-DEMO-01'),
+      );
+      final border = field.decoration!.enabledBorder! as OutlineInputBorder;
+      expect(border.borderRadius, BorderRadius.circular(24));
+      expect(border.borderSide.color, Color(dark ? 0xff72839b : 0xff818c9d));
+      expect(
+        field.decoration!.fillColor,
+        Color(dark ? 0xff202f47 : 0xfff3f6fc),
+      );
+      expect(
+        find.byKey(const ValueKey('auth-tariff-perforation')),
+        findsNothing,
+      );
+      expect(
+        tester.getTopLeft(find.text('Все тарифы')).dy,
+        lessThan(tester.getTopLeft(find.text('Возможности приложения')).dy),
+      );
+      expect(
+        tester.getTopLeft(find.text('Возможности приложения')).dy,
+        lessThan(tester.getTopLeft(find.text('Вход в личный кабинет')).dy),
+      );
+      await _render(tester, boundary, dark ? '26:1427174' : '26:1426128');
+      await _tap(tester, 'Все тарифы');
+      expect(find.text('Зарядные станции и батареи'), findsOneWidget);
+      await _render(tester, boundary, dark ? '26:1431330' : '26:1431154');
+      await _tap(tester, 'Закрыть');
+      expect(find.text('Закрыть'), findsNothing);
+      expect(tester.takeException(), isNull);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
     testWidgets(
       'tariffs ticket cuts through both borders and list shows kg only (dark $dark)',
       (tester) async {

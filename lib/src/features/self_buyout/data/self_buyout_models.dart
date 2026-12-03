@@ -76,6 +76,7 @@ class SelfBuyoutAvailability {
   final bool available;
   final String? reason;
   final String? disabledReason;
+  final bool exchangeAccessManaged;
   final String? requisitesSource;
   final String? rateDate;
   final double? clientCnyRubRate;
@@ -97,6 +98,7 @@ class SelfBuyoutAvailability {
     required this.available,
     this.reason,
     this.disabledReason,
+    this.exchangeAccessManaged = false,
     this.requisitesSource,
     this.rateDate,
     this.clientCnyRubRate,
@@ -127,6 +129,7 @@ class SelfBuyoutAvailability {
       available: json['available'] == true,
       reason: json['reason']?.toString(),
       disabledReason: json['disabledReason']?.toString(),
+      exchangeAccessManaged: json['exchangeAccessManaged'] == true,
       requisitesSource: json['requisitesSource']?.toString(),
       rateDate: rate?['date']?.toString(),
       clientCnyRubRate: cnyRubRate,
@@ -160,6 +163,17 @@ class SelfBuyoutAvailability {
   }
 
   bool get operatorWorking => operatorSleeping != true;
+
+  bool get exchangeAccessNeedsManager =>
+      exchangeAccessManaged &&
+      switch (reason) {
+        'exchange_approval_required' ||
+        'exchange_inactivity_blocked' ||
+        'client_disabled' => true,
+        _ => false,
+      };
+
+  bool get canOpenSection => available || exchangeAccessNeedsManager;
 
   bool isBelowMinimum(double cnyAmount) =>
       minCny != null && minCny! > 0 && cnyAmount < minCny!;

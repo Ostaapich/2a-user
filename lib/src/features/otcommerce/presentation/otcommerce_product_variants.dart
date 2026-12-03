@@ -471,7 +471,7 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                             backgroundColor: design.surface,
                             side: BorderSide(color: design.border),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: design.corners(12, 22),
                             ),
                           ),
                           tooltip: tr(
@@ -514,7 +514,7 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                             backgroundColor: design.surface,
                             side: BorderSide(color: design.border),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: design.corners(12, 22),
                             ),
                           ),
                           tooltip: tr(
@@ -639,7 +639,7 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
       color: selected ? design.muted : design.surface,
       shape: RoundedRectangleBorder(
         side: BorderSide(color: selected ? design.accent : design.border),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: design.corners(10, 22),
       ),
       clipBehavior: Clip.antiAlias,
       child: Semantics(

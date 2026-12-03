@@ -346,6 +346,9 @@ class TrackAssembly {
   final String? statusColor;
   final String? comment;
   final String? invoiceNumber;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+  final bool? clientReceiptConfirmed;
 
   // Тариф
   final String? tariffName;
@@ -391,6 +394,9 @@ class TrackAssembly {
     this.statusColor,
     this.comment,
     this.invoiceNumber,
+    this.createdAt,
+    this.updatedAt,
+    this.clientReceiptConfirmed,
     this.tariffName,
     this.tariffCost,
     this.packagingTypes = const [],
@@ -412,11 +418,15 @@ class TrackAssembly {
     this.trackCount,
   });
 
-  bool get canConfirmReceipt => const {
-    'shipped',
-    'arrived_terminal',
-    'ready_for_pickup',
-  }.contains(status);
+  bool get canConfirmReceipt {
+    if (clientReceiptConfirmed == true) return false;
+    if (status == 'delivered') return clientReceiptConfirmed == false;
+    return const {
+      'shipped',
+      'arrived_terminal',
+      'ready_for_pickup',
+    }.contains(status);
+  }
 
   bool get canEditDelivery => status != 'delivered';
 
@@ -476,6 +486,11 @@ class TrackAssembly {
       statusColor: json['statusColor']?.toString(),
       comment: json['comment']?.toString(),
       invoiceNumber: json['invoiceNumber']?.toString(),
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? ''),
+      updatedAt: DateTime.tryParse(json['updatedAt']?.toString() ?? ''),
+      clientReceiptConfirmed: json['clientReceiptConfirmed'] is bool
+          ? json['clientReceiptConfirmed'] as bool
+          : null,
       tariffName: json['tariffName']?.toString(),
       tariffCost: parseDouble(json['tariffCost']),
       packagingTypes: packagingTypes,

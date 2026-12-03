@@ -36,6 +36,29 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
   @override
   void initState() {
     super.initState();
+    _startVerificationStatusPolling();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final access = ref.read(selfBuyoutAvailabilityProvider);
+      if (!access.isLoading && access.value?.exchangeAccessManaged == true) {
+        ref.invalidate(selfBuyoutAvailabilityProvider);
+      }
+    });
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _startVerificationStatusPolling();
+  }
+
+  @override
+  void deactivate() {
+    _verificationStatusTimer?.cancel();
+    super.deactivate();
+  }
+
+  void _startVerificationStatusPolling() {
     _verificationStatusTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (!mounted) return;
       final verification = ref
@@ -66,6 +89,10 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
     final requests = ref.watch(selfBuyoutRequestsProvider);
     final access = ref.watch(selfBuyoutAvailabilityProvider);
     final availability = access.value;
+    final exchangeAccessMessage =
+        availability?.exchangeAccessNeedsManager == true
+        ? selfBuyoutExchangeAccessMessage(context, availability?.reason)
+        : null;
     final sleeping = paymentOperatorStatusOrWorking(
       ref.watch(paymentOperatorStatusProvider),
     ).sleeping;
@@ -81,7 +108,11 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
           'verification_pending',
           'verification_rejected',
         }.contains(availability?.reason);
-    final canCreate = !sleeping && (availability?.available ?? false);
+    final canCreate =
+        !sleeping &&
+        !access.hasError &&
+        !(availability?.exchangeAccessManaged == true && access.isLoading) &&
+        (availability?.available ?? false);
     final VoidCallback? onCreate = canCreate
         ? () => _openCreate(context, ref, availability!)
         : null;
@@ -139,7 +170,8 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
         ),
       ),
     );
-    final createButton = !sleeping || showVerification
+    final createButton =
+        exchangeAccessMessage == null && (!sleeping || showVerification)
         ? TrainingTarget(
             id: canCreate
                 ? 'selfbuyout.create'
@@ -158,7 +190,22 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
       onChanged: (value) => setState(() => _actionsOnly = value),
     );
     final notices = <Widget>[
-      if (rateMissing) ...[
+      if (exchangeAccessMessage != null) ...[
+        SelfBuyoutNotice(
+          title: tr(context, ru: 'Доступ к обмену закрыт', zh: '兑换权限已关闭'),
+          description: exchangeAccessMessage,
+          surface: true,
+          tone: SelfBuyoutTone.warning,
+          action: router == null
+              ? null
+              : SelfBuyoutSecondaryButton(
+                  label: tr(context, ru: 'Написать в поддержку', zh: '联系在线客服'),
+                  height: 42,
+                  onTap: () => router.go('/support'),
+                ),
+        ),
+        const SizedBox(height: 8),
+      ] else if (rateMissing) ...[
         SelfBuyoutNotice(
           title: tr(context, ru: 'Ожидаем обновления курса', zh: '等待汇率更新'),
           description: tr(
@@ -226,7 +273,7 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
           title: sorted.isEmpty
               ? tr(context, ru: 'Заявок пока нет', zh: '暂无申请')
               : tr(context, ru: 'В этом разделе заявок нет', zh: '此分类暂无申请'),
-          description: sorted.isEmpty
+          description: sorted.isEmpty && exchangeAccessMessage == null
               ? tr(
                   context,
                   ru: 'Создайте заявку, когда понадобятся юани.',
@@ -390,35 +437,34 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
     final pending = verification?.isPending ?? false;
     final rejected = verification?.isRejected ?? false;
     final failed = verification == null;
-    final title = failed
-        ? tr(context, ru: 'Не удалось проверить доступность', zh: '无法确认服务状态')
-        : pending
-        ? tr(context, ru: 'Данные на проверке', zh: '资料审核中')
-        : rejected
-        ? tr(context, ru: 'Проверка не пройдена', zh: '验证未通过')
-        : tr(context, ru: 'Нужна проверка', zh: '需要验证');
     final proceed = await showSelfBuyoutSheet<bool>(
       context,
       (sheet) => SelfBuyoutSheet(
-        title: title,
-        subtitle: tr(context, ru: 'Самовыкуп', zh: '自助代购'),
+        title: failed
+            ? tr(sheet, ru: 'Не удалось проверить доступность', zh: '无法确认服务状态')
+            : pending
+            ? tr(sheet, ru: 'Данные на проверке', zh: '资料审核中')
+            : rejected
+            ? tr(sheet, ru: 'Проверка не пройдена', zh: '验证未通过')
+            : tr(sheet, ru: 'Нужна проверка', zh: '需要验证'),
+        subtitle: tr(sheet, ru: 'Самовыкуп', zh: '自助代购'),
         body: SelfBuyoutNotice(
           title: failed
-              ? tr(context, ru: 'Проверка не завершилась', zh: '验证未完成')
+              ? tr(sheet, ru: 'Проверка не завершилась', zh: '验证未完成')
               : pending
-              ? tr(context, ru: 'Ожидаем решение партнёра', zh: '等待合作方审核')
+              ? tr(sheet, ru: 'Ожидаем решение партнёра', zh: '等待合作方审核')
               : rejected
-              ? tr(context, ru: 'Доступ к самовыкупу закрыт', zh: '自助代购暂不可用')
-              : tr(context, ru: 'Подтвердите контактные данные', zh: '请确认联系方式'),
+              ? tr(sheet, ru: 'Доступ к самовыкупу закрыт', zh: '自助代购暂不可用')
+              : tr(sheet, ru: 'Подтвердите контактные данные', zh: '请确认联系方式'),
           description: failed
               ? tr(
-                  context,
+                  sheet,
                   ru: 'Повторите проверку через несколько секунд.',
                   zh: '请稍后重新检查。',
                 )
               : pending
               ? tr(
-                  context,
+                  sheet,
                   ru: 'Статус обновится автоматически. Когда проверка завершится, мы пришлём уведомление.',
                   zh: '状态会自动更新。审核完成后将通知您。',
                 )
@@ -426,12 +472,12 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
               ? verification.rejectionReason?.trim().isNotEmpty == true
                     ? verification.rejectionReason!
                     : tr(
-                        context,
+                        sheet,
                         ru: 'Платёжный партнёр отклонил проверку. Проверьте контактные данные и отправьте их повторно.',
                         zh: '支付合作方拒绝了验证。请核对联系方式后重新提交。',
                       )
               : tr(
-                  context,
+                  sheet,
                   ru: 'Перед первой заявкой подтвердите ФИО, телефон и Telegram. Платёжный партнёр проверит данные.',
                   zh: '首次申请前请确认姓名、电话和 Telegram，支付合作方将审核资料。',
                 ),
@@ -445,14 +491,14 @@ class _SelfBuyoutScreenState extends ConsumerState<SelfBuyoutScreen> {
         footer: failed || pending || verification.canSubmit == false
             ? SelfBuyoutSecondaryButton(
                 label: failed
-                    ? tr(context, ru: 'Повторить проверку', zh: '重新检查')
-                    : tr(context, ru: 'Понятно', zh: '我明白了'),
+                    ? tr(sheet, ru: 'Повторить проверку', zh: '重新检查')
+                    : tr(sheet, ru: 'Понятно', zh: '我明白了'),
                 onTap: () => Navigator.of(sheet).pop(failed),
               )
             : SelfBuyoutPrimaryButton(
                 label: rejected
-                    ? tr(context, ru: 'Отправить повторно', zh: '重新提交')
-                    : tr(context, ru: 'Пройти проверку', zh: '开始验证'),
+                    ? tr(sheet, ru: 'Отправить повторно', zh: '重新提交')
+                    : tr(sheet, ru: 'Пройти проверку', zh: '开始验证'),
                 onTap: () => Navigator.of(sheet).pop(true),
               ),
       ),

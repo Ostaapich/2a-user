@@ -65,6 +65,22 @@ class SpV2Repository {
     return SpV2Purchase.fromJson(response.data as Map<String, dynamic>);
   }
 
+  Future<void> archivePurchase(int id) async {
+    try {
+      await _apiClient.delete('/client/sp-v2/purchases/$id');
+    } on DioException catch (error, stack) {
+      if ((error.response?.statusCode ?? 500) < 500) {
+        rethrow;
+      }
+      try {
+        if ((await getPurchase(id)).isArchived) return;
+      } on DioException {
+        // The archive operation can safely be retried.
+      }
+      Error.throwWithStackTrace(error, stack);
+    }
+  }
+
   Future<SpV2Purchase> createPurchase(CreateSpV2PurchaseInput input) async {
     final response = await _apiClient.post(
       '/client/sp-v2/purchases',

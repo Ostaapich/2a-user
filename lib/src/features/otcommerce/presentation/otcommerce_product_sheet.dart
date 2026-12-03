@@ -387,7 +387,7 @@ class _OtcommerceProductSheetState
     final sellerAction = Material(
       color: CargoDesign(context).surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: CargoDesign(context).corners(12, 24),
         side: BorderSide(color: CargoDesign(context).border),
       ),
       clipBehavior: Clip.antiAlias,
@@ -410,7 +410,7 @@ class _OtcommerceProductSheetState
               DecoratedBox(
                 decoration: BoxDecoration(
                   color: CargoDesign(context).inset,
-                  borderRadius: BorderRadius.circular(9),
+                  borderRadius: CargoDesign(context).corners(9, 17),
                 ),
                 child: SizedBox.square(
                   dimension: 34,

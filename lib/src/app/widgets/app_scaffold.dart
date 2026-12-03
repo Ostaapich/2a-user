@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/ui/app_background.dart';
+import '../../core/ui/app_bottom_navigation.dart';
+import '../../core/ui/app_interface_style.dart';
 import '../../core/ui/app_layout.dart';
 import '../../core/ui/app_refresh_indicator.dart';
 import '../../core/utils/locale_text.dart';
@@ -68,6 +70,7 @@ class AppScaffold extends ConsumerWidget {
         wideStore && (path == '/shop' || path!.startsWith('/shop/products/'));
     final storeOwnsMobileInset =
         inStore && path != '/shop/support' && !storePurchase;
+    final storeCatalogTopGap = design.bubble && path == '/shop' ? 8.0 : 0.0;
     final storeMargin = storeActionsInHeader
         ? AppLayout.useExpandedSideNavigation(context)
               ? 24.0
@@ -158,7 +161,8 @@ class AppScaffold extends ConsumerWidget {
                               : storeOwnsMobileInset
                               ? AppLayout.topBarTotalHeight(bodyContext) -
                                     statusTop -
-                                    3
+                                    3 +
+                                    storeCatalogTopGap
                               : 0,
                           wideStore ? storeMargin - 16 : 0,
                           0,
@@ -230,19 +234,23 @@ class AppScaffold extends ConsumerWidget {
                   left: 0,
                   right: 0,
                   bottom: 0,
-                  child: SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        0,
-                        16,
-                        AppLayout.bottomBarBottomMarginFor(context),
-                      ),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 560),
-                          child: const OtcommerceBottomNavigation(cargo: true),
+                  child: BubbleBottomNavBackdrop(
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          0,
+                          16,
+                          AppLayout.bottomBarBottomMarginFor(context),
+                        ),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 560),
+                            child: const OtcommerceBottomNavigation(
+                              cargo: true,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -374,7 +382,7 @@ class _ActionsPill extends ConsumerWidget {
         ) ??
         false;
 
-    if (cargo) {
+    if (cargo || AppInterfaceStyle.isBubble(context)) {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [

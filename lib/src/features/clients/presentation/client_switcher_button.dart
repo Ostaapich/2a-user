@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/app_interface_style.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../../core/ui/app_layout.dart';
@@ -33,11 +34,15 @@ class ClientSwitcherButton extends ConsumerWidget {
     );
     final scale = AppLayout.compactScale(context);
 
-    if (cargo) {
+    final bubble = AppInterfaceStyle.isBubble(context);
+    if (cargo || bubble) {
       final design = CargoDesign(context);
-      final padding = cargoHorizontalPadding;
+      final padding = cargoHorizontalPadding ?? (bubble ? 14.0 : null);
       final extraPadding = padding == null ? 0.0 : (padding - 10) * 2;
-      final style = design.outline(radius: 12, height: 40);
+      final outline = design.outline(radius: 12, height: 40);
+      final style = bubble
+          ? outline.copyWith(tapTargetSize: MaterialTapTargetSize.padded)
+          : outline;
       return OutlinedButton(
         style: padding == null
             ? style
@@ -61,7 +66,7 @@ class ClientSwitcherButton extends ConsumerWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: padding == null
+                  style: padding == null || bubble
                       ? design.text(14, FontWeight.w800, lineHeight: 17)
                       : design
                             .text(15, FontWeight.w800, lineHeight: 18)

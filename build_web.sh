@@ -93,21 +93,6 @@ load_sentry_auth_token() {
   fi
 }
 
-# RuStore API
-RUSTORE_API="${RUSTORE_API:-https://public-api-m.rustore.ru}"
-RUSTORE_CA_BUNDLE="${RUSTORE_CA_BUNDLE:-tools/certs/rustore-request-ca.pem}"
-
-# The vendor CA applies only to RuStore, never to Coolify/Sentry or global trust.
-rustore_curl() {
-  curl --cacert "$RUSTORE_CA_BUNDLE" "$@"
-}
-RUSTORE_KEY_ID="2351027924"
-RUSTORE_PRIVATE_KEY="$HOME/.rustore/private_key_user.pem"
-RUSTORE_PACKAGE="com.twoalogistic.user"
-RUSTORE_CONTACT_EMAIL="${RUSTORE_CONTACT_EMAIL:-info@2a-logistic.ru}"
-RUSTORE_CONTACT_WEBSITE="${RUSTORE_CONTACT_WEBSITE:-https://2a-logistic.ru}"
-RUSTORE_CONTACT_VK="${RUSTORE_CONTACT_VK:-}"
-
 # ── Extract version from pubspec.yaml ──
 FULL_VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //')
 VERSION=$(echo "$FULL_VERSION" | cut -d'+' -f1)
@@ -450,166 +435,29 @@ if $BUILD_AAB; then
   AAB_SIZE=$(stat -f%z "$AAB_PATH" 2>/dev/null || stat -c%s "$AAB_PATH" 2>/dev/null)
   echo "  Size: $AAB_SIZE bytes ($(echo "$AAB_SIZE / 1048576" | bc) MB)"
 
-  # ── RuStore: Ask for whatsNew ──
-  echo ""
-  echo "📝 Что нового для RuStore (Enter чтобы пропустить):"
-  read -r RUSTORE_WHATS_NEW
+  if [[ -z "${RUSTORE_WHATS_NEW:-}" && -t 0 ]]; then
+    echo "📝 Что нового для RuStore (Enter — стандартный текст):"
+    read -r RUSTORE_WHATS_NEW
+  fi
   RUSTORE_WHATS_NEW=${RUSTORE_WHATS_NEW:-"Исправление ошибок и улучшения стабильности"}
 
-  # ── RuStore: Check private key ──
-  if [ ! -f "$RUSTORE_PRIVATE_KEY" ]; then
-    echo "❌ RuStore private key not found at $RUSTORE_PRIVATE_KEY"
-    echo "   Создайте файл с приватным ключом: ~/.rustore/private_key_user.pem"
-    exit 1
-  fi
+  RUSTORE_RELEASE_DIR="build/rustore-release"
+  RUSTORE_RELEASE_REPORT="$RUSTORE_RELEASE_DIR/$FULL_VERSION.json"
+  RUSTORE_NOTES="$RUSTORE_RELEASE_DIR/$FULL_VERSION.txt"
+  mkdir -p "$RUSTORE_RELEASE_DIR"
+  printf '%s\n' "$RUSTORE_WHATS_NEW" >"$RUSTORE_NOTES"
+  AAB_SHA256=$(shasum -a 256 "$AAB_PATH" | awk '{print $1}')
 
-  # ── RuStore: Step 1 — Auth ──
-  echo ""
-  echo "🔐 RuStore: Авторизация..."
+  python3 tools/upload_rustore_aab.py \
+    --aab "$AAB_PATH" \
+    --version-name "$VERSION" \
+    --version-code "$BUILD_NUMBER" \
+    --expected-sha256 "$AAB_SHA256" \
+    --whats-new-file "$RUSTORE_NOTES" \
+    --report "$RUSTORE_RELEASE_REPORT" \
+    --submit
 
-  TIMESTAMP=$(python3 -c "from datetime import datetime, timezone; print(datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000+00:00'))")
-  SIGN_DATA="${RUSTORE_KEY_ID}${TIMESTAMP}"
-
-  SIGNATURE=$(echo -n "$SIGN_DATA" | openssl dgst -sha512 -sign "$RUSTORE_PRIVATE_KEY" | base64)
-
-  AUTH_RESPONSE=$(rustore_curl -s -X POST "${RUSTORE_API}/public/auth/" \
-    -H "Content-Type: application/json" \
-    -d "{
-      \"keyId\": ${RUSTORE_KEY_ID},
-      \"timestamp\": \"${TIMESTAMP}\",
-      \"signature\": \"${SIGNATURE}\"
-    }")
-
-  AUTH_CODE=$(echo "$AUTH_RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin).get('code',''))" 2>/dev/null)
-  if [ "$AUTH_CODE" != "OK" ]; then
-    echo "❌ RuStore auth failed:"
-    echo "$AUTH_RESPONSE" | python3 -m json.tool 2>/dev/null || echo "$AUTH_RESPONSE"
-    exit 1
-  fi
-
-  JWE_TOKEN=$(echo "$AUTH_RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin)['body']['jwe'])")
-  echo "  ✅ Токен получен (TTL: 15 мин)"
-
-  # ── RuStore: Step 2 — Get last published version ──
-  echo "📋 RuStore: Получение последней опубликованной версии..."
-
-  VERSIONS_RESPONSE=$(rustore_curl -s -X GET "${RUSTORE_API}/public/v1/application/${RUSTORE_PACKAGE}/version?page=0&size=10" \
-    -H "Public-Token: ${JWE_TOKEN}")
-
-  PARSED=$(echo "$VERSIONS_RESPONSE" | python3 -c "
-import sys, json
-data = json.load(sys.stdin)
-items = data.get('body', {}).get('content', [])
-active = None
-drafts = []
-for v in items:
-    if v.get('versionStatus') == 'ACTIVE' and not active:
-        active = v
-    if v.get('versionStatus') == 'DRAFT':
-        drafts.append(str(v['versionId']))
-if active:
-    print(f\"ACTIVE_ID={active['versionId']}\")
-    print(f\"ACTIVE_NAME={active.get('versionName','')}\")
-    print(f\"ACTIVE_CODE={active.get('versionCode','')}\")
-else:
-    print('ACTIVE_ID=')
-print(f\"DRAFT_IDS={' '.join(drafts)}\")
-" 2>/dev/null)
-
-  eval "$PARSED"
-
-  if [ -n "$ACTIVE_ID" ]; then
-    echo "  ✅ Последняя опубликованная: v${ACTIVE_NAME} (code ${ACTIVE_CODE}, id ${ACTIVE_ID})"
-  else
-    echo "  ⚠️  Активная версия не найдена, будет создан новый черновик"
-  fi
-
-  # Clean up existing drafts (API allows only one draft)
-  if [ -n "$DRAFT_IDS" ] && [ "$DRAFT_IDS" != "" ]; then
-    for DRAFT_ID in $DRAFT_IDS; do
-      echo "  🗑 Удаление старого черновика #${DRAFT_ID}..."
-      rustore_curl -s -X DELETE "${RUSTORE_API}/public/v1/application/${RUSTORE_PACKAGE}/version/${DRAFT_ID}" \
-        -H "Public-Token: ${JWE_TOKEN}" > /dev/null
-    done
-  fi
-
-  # ── RuStore: Step 3 — Create draft as copy of published version ──
-  echo "📝 RuStore: Создание черновика на основе опубликованной версии..."
-
-  DRAFT_PAYLOAD=$(RUSTORE_WHATS_NEW="$RUSTORE_WHATS_NEW" \
-    RUSTORE_CONTACT_EMAIL="$RUSTORE_CONTACT_EMAIL" \
-    RUSTORE_CONTACT_WEBSITE="$RUSTORE_CONTACT_WEBSITE" \
-    RUSTORE_CONTACT_VK="$RUSTORE_CONTACT_VK" \
-    python3 -c '
-import json
-import os
-
-contact = {"email": os.environ["RUSTORE_CONTACT_EMAIL"].strip()}
-website = os.environ.get("RUSTORE_CONTACT_WEBSITE", "").strip()
-vk = os.environ.get("RUSTORE_CONTACT_VK", "").strip()
-if website:
-    contact["website"] = website
-if vk:
-    contact["vkCommunity"] = vk
-
-payload = {
-    "whatsNew": os.environ["RUSTORE_WHATS_NEW"],
-    "publishType": "INSTANTLY",
-    "partialValue": 100,
-    "developerContacts": contact,
-}
-print(json.dumps(payload, ensure_ascii=False))
-')
-
-  echo "  Контакты разработчика: ${RUSTORE_CONTACT_EMAIL}, ${RUSTORE_CONTACT_WEBSITE}"
-
-  DRAFT_RESPONSE=$(rustore_curl -s -X POST "${RUSTORE_API}/public/v1/application/${RUSTORE_PACKAGE}/version" \
-    -H "Content-Type: application/json" \
-    -H "Public-Token: ${JWE_TOKEN}" \
-    -d "$DRAFT_PAYLOAD")
-
-  DRAFT_CODE=$(echo "$DRAFT_RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin).get('code',''))" 2>/dev/null)
-  if [ "$DRAFT_CODE" != "OK" ]; then
-    echo "❌ Ошибка создания черновика:"
-    echo "$DRAFT_RESPONSE" | python3 -m json.tool 2>/dev/null || echo "$DRAFT_RESPONSE"
-    exit 1
-  fi
-
-  VERSION_ID=$(echo "$DRAFT_RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin)['body'])")
-  echo "  ✅ Черновик создан: versionId=${VERSION_ID}"
-
-  # ── RuStore: Step 4 — Upload AAB ──
-  echo "📤 RuStore: Загрузка AAB (это может занять несколько минут)..."
-
-  UPLOAD_RESPONSE=$(rustore_curl -s -X POST "${RUSTORE_API}/public/v1/application/${RUSTORE_PACKAGE}/version/${VERSION_ID}/aab" \
-    -H "Public-Token: ${JWE_TOKEN}" \
-    -F "file=@${AAB_PATH}")
-
-  UPLOAD_CODE=$(echo "$UPLOAD_RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin).get('code',''))" 2>/dev/null)
-  if [ "$UPLOAD_CODE" != "OK" ]; then
-    echo "❌ Ошибка загрузки AAB:"
-    echo "$UPLOAD_RESPONSE" | python3 -m json.tool 2>/dev/null || echo "$UPLOAD_RESPONSE"
-    exit 1
-  fi
-  echo "  ✅ AAB загружен"
-
-  # ── RuStore: Step 5 — Submit for moderation ──
-  echo "📨 RuStore: Отправка на модерацию..."
-
-  COMMIT_RESPONSE=$(rustore_curl -s -X POST "${RUSTORE_API}/public/v1/application/${RUSTORE_PACKAGE}/version/${VERSION_ID}/commit?priorityUpdate=0" \
-    -H "Public-Token: ${JWE_TOKEN}")
-
-  COMMIT_CODE=$(echo "$COMMIT_RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin).get('code',''))" 2>/dev/null)
-  if [ "$COMMIT_CODE" != "OK" ]; then
-    echo "⚠️  Ошибка отправки на модерацию:"
-    echo "$COMMIT_RESPONSE" | python3 -m json.tool 2>/dev/null || echo "$COMMIT_RESPONSE"
-    echo ""
-    echo "   AAB загружен как черновик. Отправьте на модерацию вручную в консоли RuStore."
-  else
-    echo "  ✅ Отправлено на модерацию"
-  fi
-
-  echo "✅ RuStore: Версия ${VERSION} загружена и отправлена на модерацию"
+  echo "✅ RuStore: версия ${VERSION} отправлена на модерацию с автоматической публикацией"
 fi
 
 # ── Build APK (direct install) ──

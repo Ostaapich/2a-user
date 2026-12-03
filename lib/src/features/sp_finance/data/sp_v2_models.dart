@@ -182,6 +182,7 @@ class SpV2ClientCodeRef {
 class SpV2Customer {
   final int id;
   final String fullName;
+  final bool isOrganizerSelf;
   final String? phone;
   final String? email;
   final String? telegram;
@@ -196,6 +197,7 @@ class SpV2Customer {
   const SpV2Customer({
     required this.id,
     required this.fullName,
+    this.isOrganizerSelf = false,
     this.phone,
     this.email,
     this.telegram,
@@ -212,6 +214,7 @@ class SpV2Customer {
     return SpV2Customer(
       id: _intValue(json['id']),
       fullName: _stringValue(json['fullName']) ?? 'Клиент',
+      isOrganizerSelf: json['isOrganizerSelf'] == true,
       phone: _stringValue(json['phone']),
       email: _stringValue(json['email']),
       telegram: _stringValue(json['telegram']),
@@ -756,6 +759,7 @@ class SpV2Purchase {
   final DateTime? purchasedAt;
   final DateTime? dispatchedFromChinaAt;
   final DateTime? completedAt;
+  final DateTime? archivedAt;
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final SpV2ClientCodeRef? clientCode;
@@ -786,6 +790,7 @@ class SpV2Purchase {
     this.purchasedAt,
     this.dispatchedFromChinaAt,
     this.completedAt,
+    this.archivedAt,
     this.createdAt,
     this.updatedAt,
     this.clientCode,
@@ -799,6 +804,8 @@ class SpV2Purchase {
     this.payments = const [],
     this.shipments = const [],
   });
+
+  bool get isArchived => archivedAt != null;
 
   factory SpV2Purchase.fromJson(Map<String, dynamic> json) {
     final status = _stringValue(json['status']) ?? 'open';
@@ -830,6 +837,7 @@ class SpV2Purchase {
       purchasedAt: _dateValue(json['purchasedAt']),
       dispatchedFromChinaAt: _dateValue(json['dispatchedFromChinaAt']),
       completedAt: _dateValue(json['completedAt']),
+      archivedAt: _dateValue(json['archivedAt']),
       createdAt: _dateValue(json['createdAt']),
       updatedAt: _dateValue(json['updatedAt']),
       clientCode: json['clientCode'] is Map<String, dynamic>

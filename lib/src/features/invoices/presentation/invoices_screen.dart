@@ -35,6 +35,7 @@ import '../../payments/presentation/cargo_payment_sheet.dart';
 import '../../payments/presentation/client_payment_summary_panel.dart';
 import '../../payments/presentation/payment_operator_sleeping_notice.dart';
 import '../../clients/application/client_codes_controller.dart';
+import '../../clients/application/initial_client_route.dart';
 import '../../assemblies/domain/box.dart';
 import '../../photos/domain/photo_item.dart';
 import '../../photos/presentation/photo_viewer_screen.dart';
@@ -288,7 +289,7 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
   final GlobalKey _firstInvoiceKey = GlobalKey();
   String? _handledInitialInvoiceId;
   String? _loadingInitialInvoiceId;
-  String? _initialClientSwitchTarget;
+  InitialClientRoute _initialClientRoute = InitialClientRoute();
 
   @override
   void initState() {
@@ -302,7 +303,7 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
         oldWidget.initialClientCode != widget.initialClientCode) {
       _handledInitialInvoiceId = null;
       _loadingInitialInvoiceId = null;
-      _initialClientSwitchTarget = null;
+      _initialClientRoute = InitialClientRoute();
     }
   }
 
@@ -318,55 +319,40 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
     });
   }
 
-  String? _clientCodeSwitchTarget(String activeCode) {
-    final requested = widget.initialClientCode?.trim();
-    if (requested == null || requested.isEmpty) return null;
-    if (requested.toUpperCase() == activeCode.toUpperCase()) return null;
-
-    final codesState = ref.watch(clientCodesControllerProvider).asData?.value;
-    if (codesState == null) return null;
-    for (final code in codesState.codes) {
-      if (code.toUpperCase() == requested.toUpperCase()) return code;
-    }
-    return null;
-  }
-
-  void _scheduleInitialClientSwitch(String targetCode) {
-    if (_initialClientSwitchTarget == targetCode) return;
-    _initialClientSwitchTarget = targetCode;
+  void _scheduleInitialClientSwitch(String sourceCode, String targetCode) {
+    final route = _initialClientRoute;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
+      if (!mounted ||
+          _initialClientRoute != route ||
+          !route.matches(targetCode)) {
+        return;
+      }
+      final activeCode = ref.read(activeClientCodeProvider);
+      if (activeCode != sourceCode) {
+        if (activeCode != targetCode) route.abandon();
+        return;
+      }
       await ref
           .read(clientCodesControllerProvider.notifier)
           .selectClient(targetCode);
     });
   }
 
-  Future<bool> _selectClientCodeIfAvailable(String? code) async {
-    final requested = code?.trim();
-    if (requested == null || requested.isEmpty) return false;
-
-    final codesState = ref.read(clientCodesControllerProvider).asData?.value;
-    if (codesState == null) return false;
-    String? targetCode;
-    for (final candidate in codesState.codes) {
-      if (candidate.toUpperCase() == requested.toUpperCase()) {
-        targetCode = candidate;
-        break;
-      }
-    }
-    if (targetCode == null) return false;
-
-    final activeCode = ref.read(activeClientCodeProvider);
-    if (activeCode?.toUpperCase() == targetCode.toUpperCase()) return true;
-
-    await ref
-        .read(clientCodesControllerProvider.notifier)
-        .selectClient(targetCode);
-    return true;
+  List<String> _availableClientCodes(String? requestedCode) {
+    if (requestedCode == null || requestedCode.trim().isEmpty) return const [];
+    return ref.read(clientCodesControllerProvider).asData?.value.codes ??
+        const [];
   }
 
+  bool _isCurrentInitialRoute(InitialClientRoute route, String clientCode) =>
+      mounted &&
+      _initialClientRoute == route &&
+      route.matches(clientCode) &&
+      ref.read(activeClientCodeProvider) == clientCode;
+
   void _maybeOpenInitialInvoice(List<InvoiceItem> items, String clientCode) {
+    final route = _initialClientRoute;
+    if (!route.matches(clientCode)) return;
     final invoiceId = widget.initialInvoiceId;
     if (invoiceId == null || invoiceId.isEmpty) return;
     if (_handledInitialInvoiceId == invoiceId) return;
@@ -385,7 +371,7 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
 
     _handledInitialInvoiceId = invoiceId;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!_isCurrentInitialRoute(route, clientCode)) return;
       _openInvoiceDetail(invoice!, clientCode);
     });
   }
@@ -393,12 +379,13 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
   void _loadInitialInvoiceFromApi(String invoiceId, String clientCode) {
     if (_loadingInitialInvoiceId == invoiceId) return;
     _loadingInitialInvoiceId = invoiceId;
+    final route = _initialClientRoute;
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted || widget.initialInvoiceId != invoiceId) return;
       try {
+        if (!_isCurrentInitialRoute(route, clientCode)) return;
         final invoice = await ref.read(invoiceByIdProvider(invoiceId).future);
-        if (!mounted || widget.initialInvoiceId != invoiceId) return;
+        if (!_isCurrentInitialRoute(route, clientCode)) return;
 
         if (invoice == null) {
           _handledInitialInvoiceId = invoiceId;
@@ -406,9 +393,18 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
         }
 
         final invoiceClientCode = invoice.clientCode;
-        if (invoiceClientCode != null &&
-            invoiceClientCode.toUpperCase() != clientCode.toUpperCase() &&
-            await _selectClientCodeIfAvailable(invoiceClientCode)) {
+        final requested = invoiceClientCode?.trim().toUpperCase();
+        final targetCode = requested == clientCode.toUpperCase()
+            ? null
+            : _availableClientCodes(
+                invoiceClientCode,
+              ).where((code) => code.toUpperCase() == requested).firstOrNull;
+        if (targetCode != null) {
+          _loadingInitialInvoiceId = null;
+          route.bind(targetCode);
+          await ref
+              .read(clientCodesControllerProvider.notifier)
+              .selectClient(targetCode);
           return;
         }
 
@@ -417,7 +413,7 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
       } catch (e) {
         debugPrint('[InvoicesScreen] Failed to open initial invoice: $e');
       } finally {
-        if (_loadingInitialInvoiceId == invoiceId) {
+        if (_initialClientRoute == route && route.matches(clientCode)) {
           _loadingInitialInvoiceId = null;
         }
       }
@@ -547,6 +543,10 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
     });
 
     final clientCode = ref.watch(activeClientCodeProvider);
+    ref.listen<String?>(
+      activeClientCodeProvider,
+      _initialClientRoute.onClientChanged,
+    );
     if (clientCode == null) {
       return const EmptyState(
         icon: Icons.badge_outlined,
@@ -555,10 +555,17 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
             'Чтобы увидеть счета, сначала выберите или добавьте код клиента.',
       );
     }
-    final switchTarget = _clientCodeSwitchTarget(clientCode);
-    if (switchTarget != null) {
-      _scheduleInitialClientSwitch(switchTarget);
-      return const Center(child: CircularProgressIndicator());
+    if (!_initialClientRoute.isResolved) {
+      final requestedCode = widget.initialClientCode;
+      final switchTarget = _initialClientRoute.resolve(
+        activeCode: clientCode,
+        requestedCode: requestedCode,
+        codes: _availableClientCodes(requestedCode),
+      );
+      if (switchTarget != null) {
+        _scheduleInitialClientSwitch(clientCode, switchTarget);
+        return const Center(child: CircularProgressIndicator());
+      }
     }
 
     final directoryQuery = (
@@ -1308,7 +1315,11 @@ class _InvoiceDetailSummaryCard extends StatelessWidget {
       _ => null,
     };
     return Container(
-      decoration: design.box(color: cargoInvoiceInset(context), radius: 15),
+      decoration: design.box(
+        color: cargoInvoiceInset(context),
+        radius: 15,
+        raised: true,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1653,17 +1664,18 @@ class ClientInvoiceTileState extends ConsumerState<ClientInvoiceTile> {
     final status = cargoInvoiceListStatus(context, item);
     final dateText = cargoInvoiceListDate(context, item);
 
-    return Material(
+    final corners = design.corners(17, 24);
+    final ticket = Material(
       color: design.surface,
-      borderOnForeground: false,
+      borderOnForeground: design.bubble,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(17),
+        borderRadius: corners,
         side: BorderSide(color: design.border),
       ),
       child: InkWell(
         onTap: openDetail,
-        borderRadius: BorderRadius.circular(17),
+        borderRadius: corners,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1764,6 +1776,7 @@ class ClientInvoiceTileState extends ConsumerState<ClientInvoiceTile> {
         ),
       ),
     );
+    return design.withCardShadow(ticket);
   }
 }
 
@@ -3339,6 +3352,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                 ClientCarrierTrackingPanel(
                   target: (assemblyId: null, invoiceId: invoiceId),
                   boxes: item.boxes,
+                  margin: const EdgeInsets.only(top: 12),
                 ),
               const SizedBox(height: 12),
               _buildSection(tr(context, ru: 'Курсы по счёту', zh: '账单汇率'), [

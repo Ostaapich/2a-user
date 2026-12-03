@@ -5,19 +5,23 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:phone_form_field/phone_form_field.dart';
 
 import '../../../core/ui/agent_palette.dart';
+import '../../../core/ui/app_interface_style.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import 'auth_pixso_icons.dart';
 
 class AuthPalette {
-  const AuthPalette(this.dark, [this.agent]);
+  const AuthPalette(this.dark, [this.agent, this.bubble = false]);
   factory AuthPalette.of(BuildContext context) => AuthPalette(
     Theme.of(context).brightness == Brightness.dark,
     AgentPalette.of(context),
+    AppInterfaceStyle.isBubble(context),
   );
 
   final bool dark;
   final AgentPalette? agent;
+  final bool bubble;
   Color get background =>
       agent?.background ??
       (dark ? const Color(0xff1a1917) : const Color(0xfff1efe9));
@@ -38,6 +42,10 @@ class AuthPalette {
   static const primary = Color(0xffff6b35);
   Color get accent => agent?.primary ?? primary;
   Color get accentInk => agent?.foregroundOn(surface) ?? accent;
+  Color get onAccent =>
+      bubble ? agent?.onPrimary ?? Colors.white : Colors.white;
+  Color get subdued => agent?.muted ?? inset;
+  double get fieldRadius => bubble ? 24 : 11;
 }
 
 enum AuthTone {
@@ -135,16 +143,18 @@ class AuthCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AuthPalette.of(context);
-    return Material(
+    final radius = BorderRadius.circular(palette.bubble ? 28 : 15);
+    final card = Material(
       color: palette.surface,
       borderOnForeground: borderOnForeground,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: radius,
         side: BorderSide(color: palette.border),
       ),
       child: Padding(padding: padding, child: child),
     );
+    return CargoDesign(context).withCardShadow(card, radius: 28);
   }
 }
 
@@ -156,26 +166,29 @@ class AuthBadge extends StatelessWidget {
     this.iconSize = 23,
     this.radius = 12,
     this.fill,
-    this.color = Colors.white,
+    this.color,
   });
   final String icon;
   final double size;
   final double iconSize;
   final double radius;
   final Color? fill;
-  final Color color;
+  final Color? color;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: fill ?? AuthPalette.of(context).accent,
-      borderRadius: BorderRadius.circular(radius),
-    ),
-    child: AuthGlyph(icon, size: iconSize, color: color),
-  );
+  Widget build(BuildContext context) {
+    final palette = AuthPalette.of(context);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: fill ?? palette.accent,
+        borderRadius: BorderRadius.circular(palette.bubble ? size / 2 : radius),
+      ),
+      child: AuthGlyph(icon, size: iconSize, color: color ?? palette.onAccent),
+    );
+  }
 }
 
 class AuthHeading extends StatelessWidget {
@@ -205,7 +218,7 @@ class AuthHeading extends StatelessWidget {
                 backgroundColor: palette.surface,
                 side: BorderSide(color: palette.border),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(palette.bubble ? 22 : 12),
                 ),
               ),
               icon: const AuthGlyph('back', size: 18),
@@ -239,31 +252,62 @@ class AuthSteps extends StatelessWidget {
           return Expanded(
             child: Semantics(
               selected: active,
-              child: Column(
-                spacing: 4,
-                children: [
-                  Container(
-                    height: 3,
-                    decoration: BoxDecoration(
-                      color: active
-                          ? palette.accent
-                          : (i < current ? palette.ink : palette.border),
-                      borderRadius: BorderRadius.circular(2),
+              child: palette.bubble
+                  ? Container(
+                      constraints: const BoxConstraints(minHeight: 30),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 3,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: active
+                            ? palette.accent
+                            : (i < current ? palette.subdued : palette.surface),
+                        borderRadius: BorderRadius.circular(15),
+                        border: i > current
+                            ? Border.all(color: palette.border)
+                            : null,
+                      ),
+                      child: Text(
+                        labels[i],
+                        textAlign: TextAlign.center,
+                        style: authText(
+                          context,
+                          12,
+                          16,
+                          weight: active ? FontWeight.w800 : FontWeight.w700,
+                          color: active
+                              ? palette.onAccent
+                              : (i < current ? palette.ink : palette.muted),
+                        ),
+                      ),
+                    )
+                  : Column(
+                      spacing: 4,
+                      children: [
+                        Container(
+                          height: 3,
+                          decoration: BoxDecoration(
+                            color: active
+                                ? palette.accent
+                                : (i < current ? palette.ink : palette.border),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        Text(
+                          labels[i],
+                          textAlign: TextAlign.center,
+                          style: authText(
+                            context,
+                            12,
+                            16,
+                            weight: active ? FontWeight.w800 : FontWeight.w700,
+                            color: active ? palette.ink : palette.muted,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  Text(
-                    labels[i],
-                    textAlign: TextAlign.center,
-                    style: authText(
-                      context,
-                      12,
-                      16,
-                      weight: active ? FontWeight.w800 : FontWeight.w700,
-                      color: active ? palette.ink : palette.muted,
-                    ),
-                  ),
-                ],
-              ),
             ),
           );
         }),
@@ -284,6 +328,7 @@ class AuthButton extends StatelessWidget {
     this.height = 52,
     this.fontSize = 15,
     this.busy = false,
+    this.outlineFill,
   });
   final String label;
   final VoidCallback? onPressed;
@@ -292,13 +337,19 @@ class AuthButton extends StatelessWidget {
   final double height;
   final double fontSize;
   final bool busy;
+  final Color? outlineFill;
 
   @override
   Widget build(BuildContext context) {
     final palette = AuthPalette.of(context);
-    final color = kind == AuthButtonKind.primary && onPressed != null && !busy
-        ? Colors.white
-        : (onPressed == null || busy ? palette.muted : palette.ink);
+    final enabled = onPressed != null && !busy;
+    final color = !enabled
+        ? palette.muted
+        : switch (kind) {
+            AuthButtonKind.primary => palette.onAccent,
+            AuthButtonKind.text when palette.bubble => palette.accentInk,
+            _ => palette.ink,
+          };
     return TextButton(
       onPressed: busy ? null : onPressed,
       style: ButtonStyle(
@@ -311,7 +362,7 @@ class AuthButton extends StatelessWidget {
         backgroundColor: WidgetStatePropertyAll(switch (kind) {
           AuthButtonKind.primary =>
             onPressed == null || busy ? palette.inset : palette.accent,
-          AuthButtonKind.outline => palette.surface,
+          AuthButtonKind.outline => outlineFill ?? palette.surface,
           AuthButtonKind.text => Colors.transparent,
         }),
         foregroundColor: WidgetStatePropertyAll(color),
@@ -321,7 +372,11 @@ class AuthButton extends StatelessWidget {
               : BorderSide.none,
         ),
         shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(
+              palette.bubble ? height / 2 : 12,
+            ),
+          ),
         ),
       ),
       child: Row(
@@ -364,10 +419,12 @@ InputDecoration authDecoration(
 }) {
   final palette = AuthPalette.of(context);
   OutlineInputBorder border(Color color) => OutlineInputBorder(
-    borderRadius: BorderRadius.circular(11),
+    borderRadius: BorderRadius.circular(palette.fieldRadius),
     borderSide: BorderSide(color: color),
   );
-  final idle = invalid ? AuthTone.error.ink(palette) : palette.border;
+  final idle = invalid
+      ? AuthTone.error.ink(palette)
+      : (palette.bubble ? CargoDesign(context).inputBorder : palette.border);
   return InputDecoration(
     isDense: true,
     hintText: hint,
@@ -379,7 +436,7 @@ InputDecoration authDecoration(
       weight: FontWeight.w600,
     ),
     filled: true,
-    fillColor: palette.surface,
+    fillColor: palette.bubble ? palette.inset : palette.surface,
     contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 14),
     border: border(idle),
     enabledBorder: border(idle),
@@ -553,7 +610,7 @@ class AuthNotice extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: tone.fill(palette),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(palette.bubble ? 20 : 12),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -594,16 +651,22 @@ class AuthNotice extends StatelessWidget {
   }
 }
 
-Future<T?> showAuthSheet<T>(BuildContext context, WidgetBuilder builder) =>
-    showBlurredModalBottomSheet<T>(
-      context: context,
-      backgroundColor: AuthPalette.of(context).surface,
-      barrierColor: const Color(0x54171611),
-      mobileBorderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      useRootNavigator: true,
-      isScrollControlled: true,
-      builder: builder,
-    );
+Future<T?> showAuthSheet<T>(BuildContext context, WidgetBuilder builder) {
+  final palette = AuthPalette.of(context);
+  return showBlurredModalBottomSheet<T>(
+    context: context,
+    backgroundColor: palette.surface,
+    barrierColor: palette.bubble
+        ? (palette.dark ? const Color(0x8c01020c) : const Color(0x54151f33))
+        : const Color(0x54171611),
+    mobileBorderRadius: BorderRadius.vertical(
+      top: Radius.circular(palette.bubble ? 32 : 28),
+    ),
+    useRootNavigator: true,
+    isScrollControlled: true,
+    builder: builder,
+  );
+}
 
 class AuthSheet extends StatelessWidget {
   const AuthSheet({
@@ -765,8 +828,8 @@ class AuthPhoneField extends StatelessWidget {
                         message: tr(context, ru: 'Код страны', zh: '国家区号'),
                         child: InkWell(
                           onTap: enabled ? selectCountry : null,
-                          borderRadius: const BorderRadius.horizontal(
-                            left: Radius.circular(11),
+                          borderRadius: BorderRadius.horizontal(
+                            left: Radius.circular(palette.fieldRadius),
                           ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,

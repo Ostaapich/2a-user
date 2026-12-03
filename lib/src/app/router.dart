@@ -105,6 +105,39 @@ String? webBootLocation(Uri browserUri) {
 
 final initialWebLocationProvider = Provider<String?>((ref) => null);
 
+final appRouterConfigProvider = Provider<RouterConfig<RouteMatchList>>((ref) {
+  final router = ref.watch(routerProvider);
+  return RouterConfig(
+    routeInformationProvider: router.routeInformationProvider,
+    routeInformationParser: router.routeInformationParser,
+    routerDelegate: router.routerDelegate,
+    backButtonDispatcher: _AppBackButtonDispatcher(router.routerDelegate),
+  );
+});
+
+class _AppBackButtonDispatcher extends RootBackButtonDispatcher {
+  _AppBackButtonDispatcher(this._delegate);
+
+  final GoRouterDelegate _delegate;
+
+  @override
+  Future<bool> didPopRoute() async {
+    final configuration = _delegate.currentConfiguration;
+    final matches = configuration.matches;
+    if (matches.isEmpty) return !configuration.isError;
+    var match = matches.last;
+    while (match is ShellRouteMatch) {
+      // The system back event can arrive before a newly selected branch's
+      // Navigator mounts. GoRouter 17.0.1 force-unwraps it when popping.
+      if (match.navigatorKey.currentState == null || match.matches.isEmpty) {
+        return true;
+      }
+      match = match.matches.last;
+    }
+    return super.didPopRoute();
+  }
+}
+
 final routerProvider = Provider<GoRouter>((ref) {
   final pendingDestination = PendingAuthDestination();
   final initialWebLocation = ref.read(initialWebLocationProvider);

@@ -1,10 +1,12 @@
 # Загрузка AAB в RuStore
 
-Собрать `rustore` flavor с текущей версией из `pubspec.yaml`. Android-переводчик отсутствует; не включать iOS-only флаг для Android.
+Пункт **RuStore (AAB)** в `build_web.sh` собирает `rustore` flavor с текущей версией из `pubspec.yaml`, загружает AAB и отправляет его на модерацию с автоматической публикацией. Текст «Что нового» можно передать через `RUSTORE_WHATS_NEW`. Отчёт о каждой версии сохраняется в `build/rustore-release/`.
 
-Загрузчик использует актуальный `public-api-m.rustore.ru`. Ключ остаётся в `~/.rustore/private_key_user.pem`; token хранится только в памяти/stdin. Создаётся один новый MANUAL draft. Чужие черновики не удаляются, submit/moderation/публикация не вызываются. При существующем черновике требуется проверить его и явно продолжить только собственный report через `--resume-report`.
+На Mac загрузчик берёт приватный ключ RuStore в исходном формате Base64 из Связки ключей. Служба `2a-user-rustore-private-key`, учётная запись `com.twoalogistic.user`. Для старой установки с PEM можно указать `--private-key`. Токен для запросов хранится в памяти и передаётся curl через stdin.
 
-Пример из корня `2a-user` (подставить проверенный SHA256 и актуальные версии):
+Загрузчик проверяет пакет, версию и SHA-256 AAB перед запросами к RuStore. Если черновик уже существует, создание нового останавливается. Продолжить собственную загрузку можно с тем же отчётом через `--resume-report`. Если ответ на запись потерян, сначала проверьте состояние версии в RuStore.
+
+Пример отдельной загрузки в черновик из корня `2a-user`.
 
 ```sh
 python3 tools/upload_rustore_aab.py \
@@ -15,10 +17,8 @@ python3 tools/upload_rustore_aab.py \
   --report /absolute/path/rustore-upload-report.json
 ```
 
-Перед облачным вызовом проверяются package/version внутри AAB и SHA256. Повторы mutations автоматически не выполняются; сначала проверить результат через read-only API. Успешный upload не означает отправку на модерацию. RuStore может не показывать AAB в консоли до отправки draft на модерацию.
+Добавьте `--submit`, чтобы отправить версию на модерацию с автоматической публикацией. RuStore может показать загруженный через API файл в консоли только после отправки на модерацию.
 
 `certs/rustore-request-ca.pem` — публичные root/intermediate сертификаты Минцифры из официальных ссылок Госуслуг, приведённых RuStore. Они применяются только к HTTPS-запросам этого загрузчика. Системные trust stores, браузеры и приложение не меняются; TLS chain/hostname validation включена.
 
 Источники: [миграция API и сертификатов](https://www.rustore.ru/help/developers/monetization/payment-callback/Preparing-the-server-for-RuStore%20API), [AAB upload](https://www.rustore.ru/help/work-with-rustore-api/api-upload-publication-app/apk-file-upload/file-upload-aab).
-
-Общий `build_web.sh` тоже переведён на новый API и этот per-request CA bundle. Он сохраняет прежний интерактивный workflow, включая отправку на модерацию. Для отдельной загрузки без удаления чужих черновиков использовать приведённый Python helper.

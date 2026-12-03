@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""Upload one validated 2A User AAB to a new RuStore draft. Never delete/submit.
+"""Upload one validated 2A User AAB and optionally submit it to RuStore.
 
-Credentials exist only in memory and the existing private-key file. The report
-contains version/artifact/draft metadata only. No automatic mutation retries.
+The report contains version, artifact and draft metadata only.
+Mutations are never retried automatically.
 """
 import argparse
 import base64
 import datetime as dt
 import hashlib
+import os
 import ssl
 import json
 import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 import zipfile
@@ -25,6 +27,7 @@ CA_BUNDLE = pathlib.Path(__file__).resolve().parent / 'certs/rustore-request-ca.
 TLS_CONTEXT = ssl.create_default_context(cafile=str(CA_BUNDLE))
 PACKAGE = 'com.twoalogistic.user'
 KEY_ID = 2351027924
+KEYCHAIN_SERVICE = '2a-user-rustore-private-key'
 ANDROID_NS = 'http://schemas.android.com/apk/res/android'
 
 
@@ -89,7 +92,7 @@ def manifest_version(path):
     return result['package'], result['versionName'], int(result['versionCode'])
 
 
-def api_json(path, token=None, payload=None):
+def api_json(path, token=None, payload=None, method=None):
     headers = {'Accept': 'application/json'}
     if token: headers['Public-Token'] = token
     data = None
@@ -97,23 +100,60 @@ def api_json(path, token=None, payload=None):
         data = json.dumps(payload, ensure_ascii=False).encode()
         headers['Content-Type'] = 'application/json'
     try:
-        with urllib.request.urlopen(urllib.request.Request(API + path, data=data, headers=headers), timeout=40, context=TLS_CONTEXT) as response:
+        request = urllib.request.Request(API + path, data=data, headers=headers, method=method)
+        with urllib.request.urlopen(request, timeout=40, context=TLS_CONTEXT) as response:
             content = response.read(4 * 1024 * 1024 + 1)
         if len(content) > 4 * 1024 * 1024: fail('API_RESPONSE_TOO_LARGE')
         value = json.loads(content)
     except urllib.error.HTTPError as error:
-        fail('API_HTTP_' + str(error.code))
+        raise ApiFailure('API_HTTP_' + str(error.code), safe_provider_error(error.read(65537), token)) from None
     if not isinstance(value, dict) or value.get('code') != 'OK':
         code = value.get('code', 'INVALID_RESPONSE') if isinstance(value, dict) else 'INVALID_RESPONSE'
         code = code if isinstance(code, str) and re.fullmatch(r'[A-Z0-9_]{1,80}', code) else 'API_ERROR'
-        fail(code)
+        raise ApiFailure(code, safe_provider_error(content, token))
     return value.get('body')
 
 
-class UploadFailure(RuntimeError):
+def authorize(private_key=None):
+    timestamp = dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000+00:00')
+    message = (str(KEY_ID) + timestamp).encode()
+    signer = ['openssl', 'dgst', '-sha512', '-sign']
+    legacy_key = pathlib.Path.home() / '.rustore/private_key_user.pem'
+    stored = None
+    if sys.platform == 'darwin' and private_key is None:
+        stored = subprocess.run(['/usr/bin/security', 'find-generic-password',
+            '-a', PACKAGE, '-s', KEYCHAIN_SERVICE, '-w'], capture_output=True, timeout=20)
+        if stored.returncode and not legacy_key.is_file(): fail('RUSTORE_KEYCHAIN_KEY_UNAVAILABLE')
+    if stored is not None and stored.returncode == 0:
+        der_key = base64.b64decode(stored.stdout.strip(), validate=True)
+        pem_key = subprocess.run(['openssl', 'pkey', '-inform', 'DER'],
+            input=der_key, capture_output=True, check=True).stdout
+        with tempfile.TemporaryFile() as signing_input:
+            signing_input.write(message)
+            signing_input.seek(0)
+            fd = signing_input.fileno()
+            signature = subprocess.run([*signer, '/dev/stdin', f'/dev/fd/{fd}'],
+                input=pem_key, pass_fds=(fd,), capture_output=True, check=True).stdout
+    else:
+        private_key = private_key or legacy_key
+        if not private_key.is_file(): fail('PRIVATE_KEY_UNAVAILABLE')
+        signature = subprocess.run([*signer, str(private_key)], input=message,
+            capture_output=True, check=True).stdout
+    auth = api_json('/public/auth/', payload={'keyId': KEY_ID, 'timestamp': timestamp,
+        'signature': base64.b64encode(signature).decode()})
+    token = auth.get('jwe') if isinstance(auth, dict) else None
+    if not isinstance(token, str) or not token: fail('INVALID_AUTH_RESPONSE')
+    return token
+
+
+class ApiFailure(RuntimeError):
     def __init__(self, code, provider):
         super().__init__(code)
         self.provider = provider
+
+
+class UploadFailure(ApiFailure):
+    pass
 
 
 def safe_provider_error(raw, token):
@@ -172,8 +212,9 @@ def main():
     parser.add_argument('--expected-sha256', required=True)
     parser.add_argument('--whats-new-file', type=pathlib.Path, required=True)
     parser.add_argument('--report', type=pathlib.Path, required=True)
-    parser.add_argument('--private-key', type=pathlib.Path, default=pathlib.Path.home()/'.rustore/private_key_user.pem')
+    parser.add_argument('--private-key', type=pathlib.Path, help='Explicit PEM key instead of macOS Keychain')
     parser.add_argument('--resume-report', type=pathlib.Path)
+    parser.add_argument('--submit', action='store_true', help='Submit for automatic publication after moderation')
     args = parser.parse_args()
     report = None
     stage = 'preflight'
@@ -186,21 +227,17 @@ def main():
         if manifest_version(args.aab) != (PACKAGE, args.version_name, args.version_code): fail('AAB_MANIFEST_VERSION_MISMATCH')
         notes = args.whats_new_file.read_text().strip()
         if not notes or len(notes) > 5000: fail('INVALID_WHATS_NEW')
-        if not args.private_key.is_file(): fail('PRIVATE_KEY_UNAVAILABLE')
-        timestamp = dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000+00:00')
-        signed = subprocess.run(['openssl', 'dgst', '-sha512', '-sign', str(args.private_key)],
-            input=(str(KEY_ID) + timestamp).encode(), capture_output=True, check=True).stdout
-        auth = api_json('/public/auth/', payload={'keyId': KEY_ID, 'timestamp': timestamp,
-            'signature': base64.b64encode(signed).decode()})
-        token = auth.get('jwe') if isinstance(auth, dict) else None
-        if not isinstance(token, str) or not token: fail('INVALID_AUTH_RESPONSE')
+        token = authorize(args.private_key)
         versions = api_json(f'/public/v1/application/{PACKAGE}/version?page=0&size=100', token)
         versions = versions.get('content') if isinstance(versions, dict) else None
         if not isinstance(versions, list): fail('INVALID_VERSION_LIST')
         if args.resume_report:
             if args.report.resolve() != args.resume_report.resolve(): fail('RESUME_MUST_UPDATE_SAME_REPORT')
             previous = json.loads(args.resume_report.read_text())
-            if previous.get('status') == 'uploaded_draft_not_submitted': fail('ALREADY_UPLOADED_NO_REPEAT')
+            previous_status = previous.get('status')
+            if previous_status == 'uploaded_draft_not_submitted' and not args.submit:
+                fail('ALREADY_UPLOADED_NO_REPEAT')
+            if previous_status == 'submitted_for_review': fail('ALREADY_SUBMITTED')
             if any(previous.get(k) != v for k, v in {'package': PACKAGE, 'versionName': args.version_name,
                 'versionCode': args.version_code, 'sha256': digest}.items()): fail('RESUME_REPORT_MISMATCH')
             version_id = previous.get('versionId')
@@ -208,6 +245,8 @@ def main():
             target = next((v for v in versions if v.get('versionId') == version_id), None)
             if not target or target.get('versionStatus') != 'DRAFT': fail('RESUME_TARGET_NOT_DRAFT')
             report = previous
+            if previous_status == 'submit_outcome_requires_read_check':
+                report['status'] = 'uploaded_draft_not_submitted'
         else:
             if args.report.exists(): fail('REPORT_ALREADY_EXISTS_USE_EXPLICIT_RESUME')
             if any(v.get('versionStatus') == 'DRAFT' for v in versions): fail('EXISTING_DRAFT_REQUIRES_REVIEW_NO_DELETE')
@@ -218,28 +257,52 @@ def main():
                 'createdAt': dt.datetime.now(dt.timezone.utc).isoformat()}
             write_report(args.report, report)
             stage = 'create'
+            publish_type = 'INSTANTLY' if args.submit else 'MANUAL'
+            contacts = {'email': os.environ.get('RUSTORE_CONTACT_EMAIL', 'info@2a-logistic.ru').strip()}
+            website = os.environ.get('RUSTORE_CONTACT_WEBSITE', 'https://2a-logistic.ru').strip()
+            vk_community = os.environ.get('RUSTORE_CONTACT_VK', '').strip()
+            if website: contacts['website'] = website
+            if vk_community: contacts['vkCommunity'] = vk_community
             version_id = api_json(f'/public/v1/application/{PACKAGE}/version', token, {
-                'whatsNew': notes, 'publishType': 'MANUAL', 'partialValue': 100, 'developerContacts': {
-                    'email': 'info@2a-logistic.ru', 'website': 'https://2a-logistic.ru'}})
+                'whatsNew': notes, 'publishType': publish_type, 'partialValue': 100,
+                'developerContacts': contacts})
             if not isinstance(version_id, int) or version_id <= 0: fail('INVALID_CREATED_VERSION_ID')
             report.update({'versionId': version_id, 'status': 'draft_created'})
             write_report(args.report, report)
-        stage = 'upload'
-        upload(args.aab, version_id, token)
-        report['status'] = 'uploaded_draft_not_submitted'
-        write_report(args.report, report)
+        if report['status'] != 'uploaded_draft_not_submitted':
+            stage = 'upload'
+            upload(args.aab, version_id, token)
+            report['status'] = 'uploaded_draft_not_submitted'
+            write_report(args.report, report)
+        if args.submit:
+            stage = 'review_preflight'
+            token = authorize(args.private_key)
+            version_path = f'/public/v1/application/{PACKAGE}/version/{version_id}'
+            detail = api_json(f'/public/v2/application/{PACKAGE}/version/{version_id}', token)
+            if not isinstance(detail, dict) or detail.get('versionStatus') != 'DRAFT':
+                fail('REVIEW_TARGET_NOT_DRAFT')
+            for package in detail.get('packages') or []:
+                if (package.get('verName'), package.get('verCode')) != (args.version_name, args.version_code):
+                    fail('REVIEW_TARGET_VERSION_MISMATCH')
+            if detail.get('publishType') != 'INSTANTLY':
+                api_json(f'{version_path}/publish-settings', token, {'publishType': 'INSTANTLY'})
+            stage = 'submit'
+            api_json(f'{version_path}/commit?priorityUpdate=0', token, method='POST')
+            report['status'] = 'submitted_for_review'
+            write_report(args.report, report)
         print(json.dumps({k: report[k] for k in ['versionId', 'versionName', 'versionCode', 'status', 'sha256']}))
     except Exception as error:
         code = str(error) if isinstance(error, RuntimeError) else type(error).__name__
         if report:
             report['lastStage'] = stage
             report['lastErrorCode'] = code
-            if isinstance(error, UploadFailure): report['providerError'] = error.provider
+            if isinstance(error, ApiFailure): report['providerError'] = error.provider
             if stage == 'create': report['status'] = 'create_outcome_requires_read_check'
             elif stage == 'upload': report['status'] = 'upload_outcome_requires_read_check'
+            elif stage == 'submit': report['status'] = 'submit_outcome_requires_read_check'
             write_report(args.report, report)
         failure = {'status': 'failed', 'stage': stage, 'errorCode': code}
-        if isinstance(error, UploadFailure): failure['providerError'] = error.provider
+        if isinstance(error, ApiFailure): failure['providerError'] = error.provider
         print(json.dumps(failure, ensure_ascii=False), file=sys.stderr)
         return 1
     return 0

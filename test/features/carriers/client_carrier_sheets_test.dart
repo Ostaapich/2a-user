@@ -87,7 +87,9 @@ Map<String, dynamic> _shipment(int id, String number, List<int> boxIds) => {
 class _Api extends ApiClient {
   final trackingQueries = <Map<String, dynamic>>[];
   final assemblyRequests = <String>[];
+  final trackQueries = <Map<String, dynamic>>[];
   Future<void>? trackingResponse;
+  Map<String, dynamic>? boxOnlyAssembly;
 
   @override
   Future<Response<T>> get<T>(
@@ -96,6 +98,21 @@ class _Api extends ApiClient {
     Options? options,
   }) async {
     dynamic data = {'data': []};
+    if (boxOnlyAssembly case final assembly? when path == '/tracks') {
+      trackQueries.add({...?queryParameters});
+      final search = queryParameters?['search'] as String? ?? '';
+      final matches =
+          queryParameters?['hasAssembly'] == 'true' &&
+          queryParameters?['includeBoxOnlyAssemblies'] == 'true' &&
+          (assembly['number'] as String).contains(search);
+      data = {
+        'data': [],
+        'boxOnlyAssemblies': [if (matches) assembly],
+        'total': matches ? 1 : 0,
+        'nextSkip': matches ? 1 : 0,
+        'hasMore': false,
+      };
+    }
     if (path == '/carriers/shipments') {
       trackingQueries.add({...?queryParameters});
       if (trackingResponse case final pending?) await pending;
@@ -121,9 +138,100 @@ class _Api extends ApiClient {
   }
 }
 
+Finder _cardContaining(String label, String type) => find.ancestor(
+  of: find.text(label),
+  matching: find.byWidgetPredicate(
+    (widget) => widget.runtimeType.toString() == type,
+  ),
+);
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   setUpAll(() => initializeDateFormatting('ru'));
+
+  testWidgets('a box-only assembly appears in the directory and opens JX', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final api = _Api()
+      ..boxOnlyAssembly = {
+        'id': 6911,
+        'number': 'SB-2026-6911',
+        'status': 'shipped',
+        'statusName': 'Отправлена',
+        'trackCount': 0,
+        'createdAt': '2026-11-14T12:00:00Z',
+        'updatedAt': '2026-12-02T12:00:00Z',
+        'boxes': [
+          for (final box in _boxes)
+            {
+              'id': box.id,
+              'number': box.number,
+              'orderNumber': box.orderNumber,
+              'weight': box.weight,
+            },
+        ],
+      };
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          authProvider.overrideWith(_Auth.new),
+          brandColorsProvider.overrideWithValue(BrandColors.defaultColors),
+          activeClientCodeProvider.overrideWithValue('TEST'),
+          trackStatusesProvider.overrideWith((_) async => []),
+          assemblyStatusesProvider.overrideWith((_) async => []),
+        ],
+        child: const MaterialApp(
+          locale: Locale('ru'),
+          supportedLocales: [Locale('ru')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: Scaffold(body: TracksScreen(initialViewMode: ViewMode.groups)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final card = find.byKey(const ValueKey('client-track-card-SB-2026-6911'));
+    expect(card, findsOneWidget);
+    expect(api.trackingQueries, isEmpty);
+
+    await tester.enterText(find.byType(TextField).first, '6911');
+    await tester.pump(const Duration(milliseconds: 550));
+    await tester.pumpAndSettle();
+    expect(api.trackQueries.last['search'], '6911');
+    expect(card, findsOneWidget);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SB-2026-6911'));
+    await tester.pumpAndSettle();
+    expect(find.text('Основное'), findsOneWidget);
+    expect(find.text('14.11.2026'), findsOneWidget);
+    expect(find.text('02.12.2026'), findsOneWidget);
+    expect(find.text('Прибыло 0 из 3 мест'), findsOneWidget);
+    expect(api.trackingQueries, [
+      {'assemblyId': 6911},
+    ]);
+    await tester.tap(find.text('Движение груза'));
+    await tester.pumpAndSettle();
+    expect(find.text('Данные перевозчика'), findsOneWidget);
+    expect(find.text('WB-A'), findsOneWidget);
+    expect(find.text('WB-B'), findsOneWidget);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Закрыть'));
+    await tester.pumpAndSettle();
+
+    final tabs = find.byWidgetPredicate(
+      (widget) => widget.runtimeType.toString() == '_AssemblyDetailTabs',
+    );
+    await tester.tap(find.descendant(of: tabs, matching: find.text('Места')));
+    await tester.pumpAndSettle();
+    expect(find.text('Место 3'), findsOneWidget);
+    await tester.tap(find.descendant(of: tabs, matching: find.text('Треки')));
+    await tester.pumpAndSettle();
+    expect(find.text('В сборке пока нет трек-номеров'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'invoice detail requests only its invoice and keeps carrier history separate from payment',
@@ -191,7 +299,17 @@ void main() {
         {'invoiceId': 88},
       ]);
       expect(find.byType(ClientCarrierTrackingPanel), findsOneWidget);
-      expect(find.text('Движение груза'), findsOneWidget);
+      final trackingHeading = find.text('Движение груза');
+      expect(trackingHeading, findsOneWidget);
+      final invoiceData = _cardContaining(
+        'Данные счёта',
+        '_InvoiceSectionCard',
+      );
+      expect(
+        tester.getRect(trackingHeading).top -
+            tester.getRect(invoiceData).bottom,
+        closeTo(12, 0.01),
+      );
       expect(find.text('WB-A'), findsOneWidget);
       expect(find.text('WB-B'), findsNothing);
       expect(find.text('Передано на таможню'), findsOneWidget);
@@ -273,6 +391,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Прибыло 0 из 3 мест'), findsOneWidget);
       final section = find.text('Движение груза');
+      final trackingCard = find.descendant(
+        of: find.byType(ClientCarrierTrackingPanel),
+        matching: find.byType(Material),
+      );
+      final packing = _cardContaining('Название', '_CargoPanel');
+      expect(
+        tester.getRect(packing).top - tester.getRect(trackingCard).bottom,
+        closeTo(12, 0.01),
+      );
       await tester.ensureVisible(section);
       await tester.tap(section);
       await tester.pumpAndSettle();

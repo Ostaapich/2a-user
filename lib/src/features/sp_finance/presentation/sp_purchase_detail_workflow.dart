@@ -47,7 +47,10 @@ extension _SpPurchaseWorkflowDialogs on _SpV2PurchaseDetailScreenState {
           _openWorkflowOrder(purchase.id, customerId, delivery),
       onAddOrder: ({customer}) =>
           _showWorkflowAddOrder(purchase, data, customer),
-      onSettings: snapshot ? null : () => _showWorkflowSettings(purchase, data),
+      onEditItem: (item) => _showWorkflowProductEditor(purchase.id, item),
+      onSettings: snapshot || purchase.isArchived
+          ? null
+          : () => _showWorkflowSettings(purchase, data),
       onExport: !snapshot && canExport && !_isExporting
           ? () => _showWorkflowExport(purchase)
           : null,
@@ -57,6 +60,15 @@ extension _SpPurchaseWorkflowDialogs on _SpV2PurchaseDetailScreenState {
   void _refreshGroupWorkflow(int purchaseId) {
     ref.invalidate(spWorkflowProvider(purchaseId));
     _refreshDetail();
+  }
+
+  Future<void> _showWorkflowProductEditor(int purchaseId, SpV2Item item) async {
+    final saved = await showSpFinanceModalSheet<bool>(
+      context: context,
+      builder: (_) =>
+          _SpWorkflowProductEditor(purchaseId: purchaseId, item: item),
+    );
+    if (mounted && saved == true) _refreshGroupWorkflow(purchaseId);
   }
 
   Future<void> _openWorkflowOrder(
@@ -166,6 +178,14 @@ extension _SpPurchaseWorkflowDialogs on _SpV2PurchaseDetailScreenState {
                 );
               },
             ),
+            const CargoProfileDivider(),
+            SpWorkflowRow(
+              title: t('Удалить покупку', '删除采购'),
+              onTap: () {
+                Navigator.of(sheet).pop();
+                _archivePurchase(purchase);
+              },
+            ),
           ],
         ),
       ),
@@ -264,28 +284,55 @@ extension _SpPurchaseWorkflowDialogs on _SpV2PurchaseDetailScreenState {
     SpWorkflow data,
     SpV2Customer? customer,
   ) async {
+    final capabilities = ref
+        .read(spOrganizerCapabilitiesProvider)
+        .asData
+        ?.value;
+    final catalog = capabilities?.products == true;
+    final trackImport =
+        capabilities?.trackImport == true &&
+        (purchase.isAcceptingItems || purchase.status == 'draft');
     final selected =
         customer ??
-        await showSpOrderCustomer(context, ref.read(spV2RepositoryProvider));
-    if (!mounted || selected == null) return;
-    final catalog =
-        ref.read(spOrganizerCapabilitiesProvider).asData?.value.products ==
-        true;
+        (trackImport
+            ? null
+            : await showSpOrderCustomer(
+                context,
+                ref.read(spV2RepositoryProvider),
+              ));
+    if (!mounted || (!trackImport && selected == null)) return;
+
     final choice = await showSpFinanceModalSheet<String>(
       context: context,
+      waitForExit: true,
       builder: (sheet) => CargoProfileSheet(
         title: tr(sheet, ru: 'Добавить товар', zh: '添加商品'),
         child: CargoProfileCard(
           children: [
-            SpWorkflowRow(
-              title: tr(
-                sheet,
-                ru: 'Заказ · ${selected.fullName}',
-                zh: '订单 · ${selected.fullName}',
+            if (selected != null) ...[
+              SpWorkflowRow(
+                title: tr(
+                  sheet,
+                  ru: 'Заказ · ${selected.isOrganizerSelf ? 'Я' : selected.fullName}',
+                  zh: '订单 · ${selected.isOrganizerSelf ? '我' : selected.fullName}',
+                ),
+                icon: 'menuProfile',
               ),
-              icon: 'menuProfile',
-            ),
-            const CargoProfileDivider(),
+              const CargoProfileDivider(),
+            ],
+            if (trackImport) ...[
+              SpWorkflowRow(
+                title: tr(sheet, ru: 'Добавить из трека', zh: '从运单添加'),
+                subtitle: tr(
+                  sheet,
+                  ru: 'Выберите треки для себя или участника',
+                  zh: '为自己或参与者选择运单',
+                ),
+                icon: 'sp22Scanner',
+                onTap: () => Navigator.of(sheet).pop('track'),
+              ),
+              const CargoProfileDivider(),
+            ],
             if (catalog) ...[
               SpWorkflowRow(
                 title: tr(sheet, ru: 'Выбрать из каталога', zh: '从目录选择'),
@@ -314,18 +361,33 @@ extension _SpPurchaseWorkflowDialogs on _SpV2PurchaseDetailScreenState {
       ),
     );
     if (!mounted || choice == null) return;
+    if (choice == 'track') {
+      final forOrganizer = selected?.isOrganizerSelf ?? false;
+      final imported = await showSpOrganizerTrackImportSheet(
+        context: context,
+        purchaseId: purchase.id,
+        initialCustomer: forOrganizer ? null : selected,
+        initiallyForOrganizer: forOrganizer,
+      );
+      if (mounted && imported == true) _refreshGroupWorkflow(purchase.id);
+      return;
+    }
+
+    final buyer =
+        selected ??
+        await showSpOrderCustomer(context, ref.read(spV2RepositoryProvider));
+    if (!mounted || buyer == null) return;
     if (choice == 'catalog') {
       final created = await showSpOrganizerCatalogItemSheet(
         context: context,
         purchaseId: purchase.id,
-        customer: selected,
+        customer: buyer,
       );
       if (mounted && created == true) _refreshGroupWorkflow(purchase.id);
     } else {
       final saved = await showSpFinanceModalSheet<bool>(
         context: context,
-        builder: (_) =>
-            _WorkflowNewItemSheet(purchase, selected, data, catalog),
+        builder: (_) => _WorkflowNewItemSheet(purchase, buyer, data, catalog),
       );
       if (mounted && saved == true) _refreshGroupWorkflow(purchase.id);
     }

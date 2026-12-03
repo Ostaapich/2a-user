@@ -15,10 +15,12 @@ import 'package:intl/intl.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:phone_form_field/phone_form_field.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.dart';
+import '../../../core/network/api_client.dart' show apiClientProvider;
 import '../../../core/network/api_config.dart';
 import '../../../core/ui/app_cached_media_image.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/services/analytics_service.dart';
+import '../../../core/services/demo_mode_provider.dart';
 import '../../../core/ui/app_input_decoration.dart';
 import '../../../core/ui/app_search_field.dart';
 import '../../../core/ui/phone_input_field.dart';
@@ -33,11 +35,15 @@ import '../../../core/utils/clipboard_helper.dart';
 import '../../../core/utils/image_compressor.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../clients/application/client_codes_controller.dart';
+import '../../clients/application/initial_client_route.dart';
 import '../../auth/data/auth_provider.dart';
 import '../../carriers/presentation/client_carrier_tracking_panel.dart';
+import '../../search/presentation/search_controller.dart';
+import '../../search/presentation/track_search_no_code_screen.dart';
 import '../data/tracks_provider.dart';
 import '../../training/presentation/training_target.dart';
 import '../data/assemblies_provider.dart';
+import '../data/assembly_delivery_history.dart';
 import '../domain/track_item.dart';
 import '../domain/assembly_form_draft.dart';
 import '../domain/product_info_completeness.dart';
@@ -58,10 +64,12 @@ import 'widgets/client_track_compact_card.dart';
 import 'track_warehouse_delivery_panel.dart';
 
 part 'track_directory_widgets.dart';
+part 'track_no_code_fallback.dart';
 part 'track_direct_link.dart';
 part 'assembly_track_picker.dart';
 part 'cargo_modal_content.dart';
 part 'assembly_delivery_editor.dart';
+part 'assembly_delivery_history_sheet.dart';
 
 // Alias для authStateProvider
 final authStateProvider = authProvider;
@@ -349,9 +357,9 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
   DateTime? _lastLoadMoreTime;
   bool _groupedViewportAutofillScheduled = false;
   String? _handledInitialTargetKey;
-  String? _initialClientSwitchTarget;
+  InitialClientRoute _initialClientRoute = InitialClientRoute();
   String? _filtersInitializedForClientCode;
-  bool _loadingInitialTargetIntoList = false;
+  InitialClientRoute? _loadingInitialTargetIntoList;
   String? _highlightedGroupKey;
   Timer? _highlightTimer;
   final Map<String, GlobalKey> _targetGroupKeys = <String, GlobalKey>{};
@@ -383,7 +391,9 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         oldWidget.initialAssemblyId != widget.initialAssemblyId ||
         oldWidget.initialClientCode != widget.initialClientCode) {
       _handledInitialTargetKey = null;
-      _initialClientSwitchTarget = null;
+      _initialClientRoute = InitialClientRoute();
+      _highlightTimer?.cancel();
+      _highlightedGroupKey = null;
       if (widget.initialAssemblyId != null) {
         _viewMode = ViewMode.groups;
       }
@@ -446,7 +456,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     _groupedViewportAutofillScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _groupedViewportAutofillScheduled = false;
-      if (!mounted) return;
+      if (!_isActiveClient(clientCode)) return;
 
       final notifier = ref.read(paginatedTracksProvider(clientCode));
       final latestState = notifier.state;
@@ -1605,25 +1615,27 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       return;
     }
 
-    // Текущий метод доставки
     String? selectedMethod = assembly.deliveryMethod;
+    final hasSavedTransport = selectedMethod == 'transport_company';
     final nameController = TextEditingController(
-      text: assembly.recipientName ?? '',
+      text: hasSavedTransport ? assembly.recipientName : null,
     );
     final cityController = TextEditingController(
-      text: assembly.recipientCity ?? '',
+      text: hasSavedTransport ? assembly.recipientCity : null,
     );
     final transportCompanyController = TextEditingController(
-      text: assembly.transportCompanyName ?? '',
+      text: hasSavedTransport ? assembly.transportCompanyName : null,
     );
     final declaredValueController = TextEditingController(
-      text: _formatDeliveryDeclaredValue(assembly.deliveryDeclaredValueKopeks),
+      text: hasSavedTransport
+          ? _formatDeliveryDeclaredValue(assembly.deliveryDeclaredValueKopeks)
+          : null,
     );
 
     final phoneController = PhoneController(
-      initialValue:
-          PhoneInputField.parse(assembly.recipientPhone) ??
-          const PhoneNumber(isoCode: IsoCode.RU, nsn: ''),
+      initialValue: _assemblyDeliveryPhone(
+        hasSavedTransport ? assembly.recipientPhone : null,
+      ),
     );
 
     var savingDelivery = false;
@@ -1646,47 +1658,16 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
               if (method == null) return;
               int? declaredValueKopeks;
 
-              // Валидация для ТК
               if (method == 'transport_company') {
-                if (nameController.text.trim().isEmpty) {
-                  _showStyledSnackBar(
-                    sheetContext,
-                    tr(context, ru: 'Укажите ФИО получателя', zh: '请输入收货人姓名'),
-                    isError: true,
-                  );
-                  return;
-                }
-                final phone = phoneController.value;
-                if (phone.nsn.trim().isEmpty) {
-                  _showStyledSnackBar(
-                    sheetContext,
-                    tr(
-                      context,
-                      ru: 'Укажите телефон получателя',
-                      zh: '请输入收货人电话',
-                    ),
-                    isError: true,
-                  );
-                  return;
-                }
-                if (!phone.isValid()) {
-                  _showStyledSnackBar(
-                    sheetContext,
-                    tr(
-                      context,
-                      ru: 'Введите корректный номер телефона',
-                      zh: '请输入有效的电话号码',
-                    ),
-                    isError: true,
-                  );
-                  return;
-                }
-                if (cityController.text.trim().isEmpty) {
-                  _showStyledSnackBar(
-                    sheetContext,
-                    tr(context, ru: 'Укажите город получателя', zh: '请输入收货城市'),
-                    isError: true,
-                  );
+                final error = _transportDeliveryError(
+                  sheetContext,
+                  carrier: transportCompanyController.text,
+                  recipientName: nameController.text,
+                  phone: phoneController.value,
+                  city: cityController.text,
+                );
+                if (error != null) {
+                  _showStyledSnackBar(sheetContext, error, isError: true);
                   return;
                 }
                 final text = declaredValueController.text.trim();
@@ -1702,14 +1683,19 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
               }
 
               setSheetState(() => savingDelivery = true);
+              final isTransport = method == 'transport_company';
               final saved = await _saveAssemblyDeliveryInline(
                 sheetContext,
                 assembly,
                 deliveryMethod: method,
-                recipientName: nameController.text.trim(),
-                recipientPhone: phoneController.value.international,
-                recipientCity: cityController.text.trim(),
-                transportCompanyName: transportCompanyController.text.trim(),
+                recipientName: isTransport ? nameController.text.trim() : null,
+                recipientPhone: isTransport
+                    ? phoneController.value.international
+                    : null,
+                recipientCity: isTransport ? cityController.text.trim() : null,
+                transportCompanyName: isTransport
+                    ? transportCompanyController.text.trim()
+                    : null,
                 deliveryDeclaredValueKopeks: declaredValueKopeks,
               );
               if (!sheetContext.mounted) return;
@@ -1827,11 +1813,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                     const SizedBox(height: 12),
                     _TrackSheetNoticeCard(
                       icon: Icons.info_outline_rounded,
-                      text: tr(
-                        context,
-                        ru: 'Заполните данные получателя. Склад использует их для передачи груза транспортной компании.',
-                        zh: '请填写收货人信息，仓库将据此向物流公司交货。',
-                      ),
+                      text: _requiredTransportDeliveryFields(context),
                       color: context.brandPrimary,
                     ),
                     const SizedBox(height: 12),
@@ -1842,14 +1824,36 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                         ru: 'Транспортная компания',
                         zh: '物流公司',
                       ),
-                      child: _outlinedInput(
-                        context,
-                        transportCompanyController,
-                        hint: tr(
-                          context,
-                          ru: 'Название ТК (СДЭК, ПЭК, и т.д.)',
-                          zh: '物流公司名称（如СДЭК、ПЭК等）',
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 10,
+                        children: [
+                          _AssemblyDeliveryHistoryButton(
+                            assemblyId: assembly.id,
+                            enabled: !savingDelivery,
+                            onSelected: (entry) => setSheetState(() {
+                              selectedMethod = entry.method;
+                              if (entry.method == 'transport_company') {
+                                nameController.text = entry.recipientName;
+                                cityController.text = entry.recipientCity;
+                                transportCompanyController.text =
+                                    entry.transportCompanyName;
+                                phoneController.value = _assemblyDeliveryPhone(
+                                  entry.recipientPhone,
+                                );
+                              }
+                            }),
+                          ),
+                          _outlinedInput(
+                            context,
+                            transportCompanyController,
+                            hint: tr(
+                              context,
+                              ru: 'Название ТК (СДЭК, ПЭК, и т.д.)',
+                              zh: '物流公司名称（如СДЭК、ПЭК等）',
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -1883,7 +1887,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                           _outlinedInput(
                             context,
                             cityController,
-                            hint: tr(context, ru: 'Город', zh: '城市'),
+                            hint: _assemblyDeliveryAddressLabel(context),
                           ),
                           const SizedBox(height: 10),
                           _AssemblyDeclaredValueField(
@@ -1985,8 +1989,12 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       subtitle: assembly.number,
       message: tr(
         context,
-        ru: 'После подтверждения статус сборки изменится на «Доставлена».',
-        zh: '确认后，集运单状态将更改为“已送达”。',
+        ru: assembly.status == 'delivered'
+            ? 'Отметка о получении сохранится в истории сборки.'
+            : 'После подтверждения статус сборки изменится на «Доставлена».',
+        zh: assembly.status == 'delivered'
+            ? '确认收货记录将保存在集运单历史中。'
+            : '确认后，集运单状态将更改为“已送达”。',
       ),
       cancelLabel: tr(context, ru: 'Отмена', zh: '取消'),
       confirmLabel: tr(context, ru: 'Подтвердить получение', zh: '确认收货'),
@@ -2972,8 +2980,8 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                       title: tr(context, ru: 'Добавить страховку', zh: '添加保险'),
                       description: tr(
                         context,
-                        ru: 'Укажите стоимость груза, если хотите его застраховать.',
-                        zh: '如需投保，请填写货物价值。',
+                        ru: 'Для страхования укажите стоимость груза в юанях.',
+                        zh: '投保时请填写货物的人民币价值。',
                       ),
                       height: 70,
                       trailing: TrainingTarget(
@@ -3003,13 +3011,13 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                             child: _CargoLabeledField(
                               label: tr(
                                 context,
-                                ru: 'Стоимость груза',
-                                zh: '货物价值',
+                                ru: 'Стоимость груза в юанях',
+                                zh: '货物价值（人民币）',
                               ),
                               hint: tr(
                                 context,
-                                ru: 'Сумма товаров в юанях',
-                                zh: '商品总金额（人民币）',
+                                ru: 'Например, 1500',
+                                zh: '例如 1500',
                               ),
                               controller: insuranceAmountController,
                               numeric: true,
@@ -3913,7 +3921,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
 
     _searchDebounce?.cancel();
     _searchDebounce = Timer(const Duration(milliseconds: 500), () {
-      if (!mounted) return;
+      if (!_isActiveClient(clientCode)) return;
       final params = _getFilterParams(clientCode);
       if (widget.trackUsage && (params.search ?? '').trim().isNotEmpty) {
         AnalyticsService.logTrackSearch(
@@ -3958,29 +3966,31 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     ].join('|');
   }
 
-  String? _clientCodeSwitchTarget(String activeCode) {
-    final requested = widget.initialClientCode?.trim();
-    if (requested == null || requested.isEmpty) return null;
-    if (requested.toUpperCase() == activeCode.toUpperCase()) return null;
+  bool _isActiveClient(String clientCode) =>
+      mounted && ref.read(activeClientCodeProvider) == clientCode;
 
-    final codesState = ref.watch(clientCodesControllerProvider).asData?.value;
-    if (codesState == null) return null;
-    for (final code in codesState.codes) {
-      if (code.toUpperCase() == requested.toUpperCase()) return code;
-    }
-    return null;
-  }
-
-  void _scheduleInitialClientSwitch(String targetCode) {
-    if (_initialClientSwitchTarget == targetCode) return;
-    _initialClientSwitchTarget = targetCode;
+  void _scheduleInitialClientSwitch(String sourceCode, String targetCode) {
+    final route = _initialClientRoute;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
+      if (!mounted ||
+          !identical(_initialClientRoute, route) ||
+          !route.matches(targetCode)) {
+        return;
+      }
+      if (!_isActiveClient(sourceCode)) {
+        if (!_isActiveClient(targetCode)) route.abandon();
+        return;
+      }
       await ref
           .read(clientCodesControllerProvider.notifier)
           .selectClient(targetCode);
     });
   }
+
+  bool _isInitialTargetActive(InitialClientRoute route, String clientCode) =>
+      identical(route, _initialClientRoute) &&
+      route.matches(clientCode) &&
+      _isActiveClient(clientCode);
 
   int? _findInitialBucketIndex(List<_GroupBucket> groups) {
     if (widget.initialAssemblyId != null) {
@@ -4029,6 +4039,8 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     if (targetKey == null) return;
     if (_handledInitialTargetKey == targetKey) return;
 
+    final route = _initialClientRoute;
+    if (!route.matches(clientCode)) return;
     final bucketIndex = _findInitialBucketIndex(groups);
     if (bucketIndex == null) {
       if (!isLoading) _loadInitialTargetIntoList(targetKey, clientCode);
@@ -4038,18 +4050,23 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     final bucket = groups[bucketIndex];
     _handledInitialTargetKey = targetKey;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _focusInitialTarget(bucket, bucketIndex);
+      if (!_isInitialTargetActive(route, clientCode)) return;
+      _focusInitialTarget(bucket, bucketIndex, route, clientCode);
     });
   }
 
-  void _focusInitialTarget(_GroupBucket bucket, int index) {
+  void _focusInitialTarget(
+    _GroupBucket bucket,
+    int index,
+    InitialClientRoute route,
+    String clientCode,
+  ) {
     final groupKey = _groupTargetKey(bucket);
     _highlightTimer?.cancel();
     setState(() => _highlightedGroupKey = groupKey);
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
+      if (!_isInitialTargetActive(route, clientCode)) return;
 
       if (_scrollController.hasClients) {
         final maxScroll = _scrollController.position.maxScrollExtent;
@@ -4065,9 +4082,9 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         );
       }
 
-      if (!mounted) return;
+      if (!_isInitialTargetActive(route, clientCode)) return;
       await Future<void>.delayed(const Duration(milliseconds: 80));
-      if (!mounted) return;
+      if (!_isInitialTargetActive(route, clientCode)) return;
 
       final contextForTarget = _keyForGroup(bucket).currentContext;
       if (contextForTarget != null) {
@@ -4080,46 +4097,49 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         );
       }
 
+      if (!_isInitialTargetActive(route, clientCode)) return;
       _highlightTimer = Timer(const Duration(milliseconds: 1800), () {
-        if (!mounted) return;
+        if (!_isInitialTargetActive(route, clientCode)) return;
         setState(() => _highlightedGroupKey = null);
       });
     });
   }
 
   void _loadInitialTargetIntoList(String targetKey, String clientCode) {
-    if (_loadingInitialTargetIntoList) return;
-    _loadingInitialTargetIntoList = true;
+    final route = _initialClientRoute;
+    if (identical(_loadingInitialTargetIntoList, route)) return;
+    _loadingInitialTargetIntoList = route;
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
+        if (!_isInitialTargetActive(route, clientCode)) return;
         final notifier = ref.read(paginatedTracksProvider(clientCode));
         var iterations = 0;
         const maxIterations = 60;
 
-        while (mounted &&
-            _initialTargetKey() == targetKey &&
+        while (_isInitialTargetActive(route, clientCode) &&
             notifier.state.hasMore &&
             !notifier.state.isLoading &&
-            _findInitialBucketIndex(_groupTracks(notifier.state.tracks)) ==
-                null &&
+            _findInitialBucketIndex(_groupTracks(notifier.state)) == null &&
             iterations < maxIterations) {
           await notifier.loadMore();
           iterations++;
         }
 
-        if (!mounted || _initialTargetKey() != targetKey) return;
-        final groups = _groupTracks(notifier.state.tracks);
+        if (!_isInitialTargetActive(route, clientCode)) return;
+        final groups = _groupTracks(notifier.state);
         final index = _findInitialBucketIndex(groups);
         if (index != null) {
           _handledInitialTargetKey = targetKey;
-          _focusInitialTarget(groups[index], index);
+          _focusInitialTarget(groups[index], index, route, clientCode);
           return;
         }
 
         _handledInitialTargetKey = targetKey;
       } finally {
-        _loadingInitialTargetIntoList = false;
+        if (identical(_loadingInitialTargetIntoList, route)) {
+          _loadingInitialTargetIntoList = null;
+        }
       }
     });
   }
@@ -4422,7 +4442,13 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
   @override
   Widget build(BuildContext context) {
     final clientCode = ref.watch(activeClientCodeProvider);
-    ref.listen(activeClientCodeProvider, (_, _) => _clearTrackSelection());
+    ref.listen(activeClientCodeProvider, (previous, next) {
+      _initialClientRoute.onClientChanged(previous, next);
+      _searchDebounce?.cancel();
+      _highlightTimer?.cancel();
+      _highlightedGroupKey = null;
+      _clearTrackSelection();
+    });
     ref.listen(
       authProvider.select((auth) => (auth.clientId, auth.userDomain)),
       (_, _) => _clearTrackSelection(),
@@ -4459,13 +4485,22 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       );
     }
 
-    final switchTarget = _clientCodeSwitchTarget(clientCode);
-    if (switchTarget != null) {
-      _scheduleInitialClientSwitch(switchTarget);
-      return const Center(child: CircularProgressIndicator());
+    if (!_initialClientRoute.isResolved) {
+      final switchTarget = _initialClientRoute.resolve(
+        activeCode: clientCode,
+        requestedCode: widget.initialClientCode,
+        codes:
+            ref.watch(clientCodesControllerProvider).asData?.value.codes ??
+            const [],
+      );
+      if (switchTarget != null) {
+        _scheduleInitialClientSwitch(clientCode, switchTarget);
+        return const Center(child: CircularProgressIndicator());
+      }
     }
 
-    if (widget.initialAssemblyId == null &&
+    if (_initialClientRoute.matches(clientCode) &&
+        widget.initialAssemblyId == null &&
         (widget.initialTrackId != null ||
             widget.initialTrackCode?.trim().isNotEmpty == true)) {
       return _buildDirectTrackLink(clientCode);
@@ -4492,7 +4527,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       _filtersInitializedForClientCode = clientCode;
       if (tracksState.filters != currentFilters) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
+          if (!_isActiveClient(clientCode)) return;
           ref
               .read(paginatedTracksProvider(clientCode))
               .updateFilters(currentFilters);
@@ -4526,9 +4561,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     final showBulkActions =
         _viewMode != ViewMode.groups && _selectedTracks.isNotEmpty;
 
-    final groups = tracksState.tracks.isNotEmpty
-        ? _groupTracks(tracksState.tracks)
-        : <_GroupBucket>[];
+    final groups = _groupTracks(tracksState);
     if (tracksState.filters == currentFilters) {
       _maybeOpenInitialTarget(
         groups,
@@ -4757,7 +4790,13 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
   ) {
     final assemblies = _viewMode == ViewMode.groups;
     final assemblyTrackSearch = assemblies ? _query.trim().toLowerCase() : '';
-    if (tracksState.tracks.isEmpty) {
+    if (groups.isEmpty) {
+      final noCode = _buildNoCodeFallbackSliver(
+        tracksState,
+        clientCode,
+        bottomPad,
+      );
+      if (noCode != null) return [noCode];
       Widget state;
       if (tracksState.isLoading) {
         state = _DirectoryState(
@@ -4928,13 +4967,13 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
           itemBuilder: (context, index) {
             // Footer: индикатор загрузки, ошибка или "все загружены"
             if (index == groups.length) {
-              if (tracksState.isLoading && tracksState.tracks.isNotEmpty) {
+              if (tracksState.isLoading) {
                 return const Padding(
                   padding: EdgeInsets.symmetric(vertical: 20),
                   child: Center(child: AppParcelLoadingIndicator()),
                 );
               }
-              if (tracksState.error != null && tracksState.tracks.isNotEmpty) {
+              if (tracksState.error != null) {
                 return const Padding(
                   padding: EdgeInsets.symmetric(vertical: 18),
                   child: _TracksEndCard(
@@ -4981,26 +5020,41 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     ];
   }
 
-  List<_GroupBucket> _groupTracks(List<TrackItem> tracks) {
+  List<_GroupBucket> _groupTracks(PaginatedTracksState state) {
     final byKey = <String, _GroupBucket>{};
-    for (final t in tracks) {
+    for (final t in state.tracks) {
       final key = t.groupId ?? '__${t.code}';
       byKey[key] =
           (byKey[key] ?? _GroupBucket(assembly: t.assembly, tracks: []))
             ..tracks.add(t);
     }
-    final list = byKey.values.toList(growable: false);
+    final assemblyIds = byKey.values.map((g) => g.assembly?.id).toSet();
+    final list = [
+      ...byKey.values,
+      if (_viewMode == ViewMode.groups)
+        for (final assembly in state.boxOnlyAssemblies)
+          if (assemblyIds.add(assembly.id))
+            _GroupBucket(assembly: assembly, tracks: []),
+    ];
     for (final bucket in list) {
       bucket.tracks.sort(_compareTracksBySelectedSort);
     }
     list.sort((a, b) {
       final byDate = _latestGroupDate(b).compareTo(_latestGroupDate(a));
       if (byDate != 0) return byDate;
-      final aId = a.tracks.isNotEmpty ? a.tracks.first.id ?? 0 : 0;
-      final bId = b.tracks.isNotEmpty ? b.tracks.first.id ?? 0 : 0;
-      return bId.compareTo(aId);
+      final byId = _groupSortId(b).compareTo(_groupSortId(a));
+      if (byId != 0) return byId;
+      return (b.assembly?.id ?? 0).compareTo(a.assembly?.id ?? 0);
     });
     return list;
+  }
+
+  int _groupSortId(_GroupBucket bucket) {
+    if (bucket.tracks.isEmpty) return bucket.assembly?.id ?? 0;
+    return bucket.tracks.fold(0, (highest, track) {
+      final id = track.id ?? 0;
+      return id > highest ? id : highest;
+    });
   }
 
   int _compareTracksBySelectedSort(TrackItem a, TrackItem b) {
@@ -5017,6 +5071,13 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
 
   DateTime _latestGroupDate(_GroupBucket bucket) {
     var latest = DateTime.fromMillisecondsSinceEpoch(0);
+    if (bucket.assembly case final assembly? when bucket.tracks.isEmpty) {
+      return (_sortMode == TrackSortMode.updatedAt
+              ? assembly.updatedAt
+              : null) ??
+          assembly.createdAt ??
+          latest;
+    }
     for (final track in bucket.tracks) {
       final date = _sortDate(track);
       if (date.isAfter(latest)) latest = date;
@@ -8068,6 +8129,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
           Widget carrierTracking() => ClientCarrierTrackingPanel(
             target: (assemblyId: assembly.id, invoiceId: null),
             boxes: assembly.boxes,
+            margin: const EdgeInsets.only(bottom: 12),
           );
           Widget mainTab() => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -8483,7 +8545,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
       final value = track.createdAt;
       if (result == null || value.isBefore(result)) result = value;
     }
-    return result;
+    return result ?? widget.assembly?.createdAt;
   }
 
   DateTime? _assemblyUpdatedAt() {
@@ -8492,7 +8554,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
       final value = track.updatedAt;
       if (result == null || value.isAfter(result)) result = value;
     }
-    return result;
+    return result ?? widget.assembly?.updatedAt;
   }
 
   void _openAssemblyMediaViewer(

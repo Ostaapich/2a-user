@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_keyboard_dismiss.dart';
+import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/data/tracks_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/domain/track_item.dart';
@@ -35,7 +36,53 @@ class _NoNetworkApi extends ApiClient {
 }
 
 class _DeliveryApi extends _NoNetworkApi {
+  final historyRequests = <Map<String, dynamic>>[];
   final updates = <Map<String, dynamic>>[];
+
+  @override
+  Future<Response<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+  }) async {
+    if (path != '/assemblies') {
+      return super.get<T>(
+        path,
+        queryParameters: queryParameters,
+        options: options,
+      );
+    }
+    historyRequests.add({...?queryParameters});
+    return Response<T>(
+      requestOptions: RequestOptions(path: path),
+      statusCode: 200,
+      data:
+          {
+                'assemblies': [
+                  {
+                    'id': 41,
+                    'number': 'ASM-TRANSPORT',
+                    'name': 'Предыдущая отправка',
+                    'status': 'delivered',
+                    'deliveryMethod': 'transport_company',
+                    'transportCompanyName': 'ПЭК',
+                    'recipientName': 'Анна Получатель',
+                    'recipientPhone': '+79997654321',
+                    'recipientCity': 'Казань',
+                    'deliveryDeclaredValueKopeks': 199000,
+                  },
+                  {
+                    'id': 40,
+                    'number': 'ASM-PICKUP',
+                    'status': 'delivered',
+                    'deliveryMethod': 'self_pickup',
+                  },
+                ],
+                'pagination': {'total': 2},
+              }
+              as T,
+    );
+  }
 
   @override
   Future<Response<T>> patch<T>(
@@ -53,6 +100,12 @@ class _DeliveryApi extends _NoNetworkApi {
   }
 }
 
+class _DeliveryHistoryAuth extends AuthNotifier {
+  @override
+  AuthState build() =>
+      const AuthState(isLoggedIn: true, isLoading: false, clientId: 99);
+}
+
 class _ReadOnlyTrackService extends TracksApiService {
   _ReadOnlyTrackService(super.ref);
   @override
@@ -66,6 +119,7 @@ Future<void> _pumpTrack(
   bool orphan = false,
   double width = 390,
   ApiClient? api,
+  bool signedIn = false,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, width == 320 ? 640 : 844);
@@ -105,6 +159,7 @@ Future<void> _pumpTrack(
     ProviderScope(
       overrides: [
         apiClientProvider.overrideWithValue(api ?? _NoNetworkApi()),
+        if (signedIn) authProvider.overrideWith(_DeliveryHistoryAuth.new),
         activeClientCodeProvider.overrideWithValue('2A-TEST'),
         trackStatusesProvider.overrideWith((ref) async => const []),
         assemblyStatusesProvider.overrideWith((ref) async => const []),
@@ -143,9 +198,31 @@ Future<void> _openInlineDelivery(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _selectDeliveryMethod(
+  WidgetTester tester, {
+  required bool inline,
+  required bool transport,
+}) async {
+  final method = inline
+      ? find.byKey(
+          ValueKey(
+            'assembly-delivery-option-${transport ? 'transport_company' : 'self_pickup'}',
+          ),
+        )
+      : find.text(
+          transport
+              ? 'Передадим груз выбранной ТК'
+              : 'Забрать груз на терминале склада',
+        );
+  await tester.ensureVisible(method);
+  await tester.tap(method);
+  await tester.pumpAndSettle();
+}
+
 TrackAssembly _assembly({
   String status = 'ready_for_pickup',
   int? declaredValueKopeks,
+  String? transportCompanyName = 'СДЭК',
 }) => TrackAssembly.fromJson({
   'id': 43,
   'number': 'ASM-PHONE',
@@ -154,12 +231,20 @@ TrackAssembly _assembly({
   'recipientName': 'Клиент',
   'recipientPhone': '+79991234567',
   'recipientCity': 'Москва',
-  'transportCompanyName': 'СДЭК',
+  'transportCompanyName': transportCompanyName,
   'trackCount': 1,
   'deliveryDeclaredValueKopeks': declaredValueKopeks,
 });
 
 const _declaredValueKey = ValueKey('assembly-delivery-declared-value');
+const _historyKey = ValueKey('assembly-delivery-history');
+
+const _assemblyWithoutDelivery = TrackAssembly(
+  id: 43,
+  number: 'ASM-PHONE',
+  status: 'ready_for_pickup',
+  trackCount: 1,
+);
 
 Finder _field(String hint) => find.byWidgetPredicate(
   (widget) => widget is TextField && widget.decoration?.hintText == hint,
@@ -174,7 +259,7 @@ void _sameFrame(WidgetTester tester, {required bool inline}) {
       matching: find.byType(InputDecorator),
     );
     final phone = frame('Телефон получателя');
-    for (final label in ['ФИО получателя', 'Город']) {
+    for (final label in ['ФИО получателя', 'Адрес']) {
       final adjacent = frame(label);
       expect(tester.getSize(phone), tester.getSize(adjacent));
       final decoration = tester.widget<InputDecorator>(phone).decoration;
@@ -187,9 +272,9 @@ void _sameFrame(WidgetTester tester, {required bool inline}) {
   }
   final phone = _frame(_field('Телефон получателя'));
   final name = _frame(_field('ФИО получателя'));
-  final city = _frame(_field('Город'));
+  final address = _frame(_field('Адрес'));
   expect(tester.getSize(phone).height, tester.getSize(name).height);
-  expect(tester.getSize(phone).height, tester.getSize(city).height);
+  expect(tester.getSize(phone).height, tester.getSize(address).height);
   BoxDecoration decoration(Finder frame) =>
       tester
               .widget<DecoratedBox>(
@@ -213,6 +298,165 @@ void main() {
     await loadKeyboardAcceptanceFonts();
   });
   for (final inline in [false, true]) {
+    testWidgets('delivery history copies a draft, inline=$inline', (
+      tester,
+    ) async {
+      final api = _DeliveryApi();
+      await _pumpTrack(
+        tester,
+        TargetPlatform.iOS,
+        assembly: _assemblyWithoutDelivery,
+        api: api,
+        signedIn: true,
+        width: 320,
+      );
+      if (inline) {
+        await _openInlineDelivery(tester);
+      } else {
+        await _openAction(tester, 'Доставка');
+      }
+      final amount = find.byKey(_declaredValueKey);
+      final history = find.byKey(_historyKey);
+      expect(amount, findsNothing);
+      expect(history, findsNothing);
+      await _selectDeliveryMethod(tester, inline: inline, transport: false);
+      expect(history, findsNothing);
+      expect(api.historyRequests, isEmpty);
+
+      await _selectDeliveryMethod(tester, inline: inline, transport: true);
+      final carrier = _field(
+        inline ? 'Транспортная компания' : 'Название ТК (СДЭК, ПЭК, и т.д.)',
+      );
+      expect(find.text('Выбрать из истории'), findsOneWidget);
+      await tester.ensureVisible(history);
+      final gap =
+          tester.getTopLeft(carrier).dy - tester.getBottomLeft(history).dy;
+      expect(gap, inInclusiveRange(0, 48));
+      await tester.tap(history);
+      await tester.pumpAndSettle();
+      final query = api.historyRequests.single;
+      expect(query, containsPair('sortBy', 'createdAt'));
+      expect(query, containsPair('sortDirection', 'desc'));
+      expect(query, containsPair('take', 20));
+      expect(query, containsPair('skip', 0));
+      expect(api.updates, isEmpty);
+
+      final row = find.byKey(
+        const ValueKey('assembly-delivery-history-ASM-TRANSPORT'),
+      );
+      expect(
+        find.descendant(of: row, matching: find.text('ПЭК')),
+        findsOneWidget,
+      );
+      for (final detail in ['ASM-TRANSPORT', 'Анна Получатель', 'Казань']) {
+        expect(
+          find.descendant(of: row, matching: find.textContaining(detail)),
+          findsOneWidget,
+        );
+      }
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(row, findsNothing);
+
+      String fieldText(String label) =>
+          tester.widget<TextField>(_field(label)).controller!.text;
+      expect(tester.widget<TextField>(carrier).controller!.text, 'ПЭК');
+      expect(fieldText('ФИО получателя'), 'Анна Получатель');
+      expect(fieldText('Адрес'), 'Казань');
+      expect(
+        tester
+            .widget<PhoneInputField>(find.byType(PhoneInputField))
+            .controller!
+            .value
+            .international,
+        '+79997654321',
+      );
+      expect(tester.widget<TextField>(amount).controller!.text, isEmpty);
+      expect(api.updates, isEmpty);
+
+      final save = find.text(inline ? 'Сохранить доставку' : 'Сохранить');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(api.updates.single, {
+        'deliveryMethod': 'transport_company',
+        'transportCompanyName': 'ПЭК',
+        'recipientName': 'Анна Получатель',
+        'recipientPhone': '+79997654321',
+        'recipientCity': 'Казань',
+        'deliveryDeclaredValueKopeks': null,
+      });
+      expect(tester.takeException(), isNull);
+      AppToast.hide();
+    });
+
+    testWidgets(
+      'transport delivery requires a carrier and address, inline=$inline',
+      (tester) async {
+        final api = _DeliveryApi();
+        await _pumpTrack(
+          tester,
+          TargetPlatform.iOS,
+          assembly: _assembly(transportCompanyName: null),
+          api: api,
+          width: 320,
+        );
+        if (inline) {
+          await _openInlineDelivery(tester);
+        } else {
+          await _openAction(tester, 'Доставка');
+        }
+        expect(
+          find.text(
+            'Название ТК, ФИО, телефон и адрес получателя обязательны.',
+          ),
+          findsOneWidget,
+        );
+        final carrier = _field(
+          inline ? 'Транспортная компания' : 'Название ТК (СДЭК, ПЭК, и т.д.)',
+        );
+        final save = find.text(inline ? 'Сохранить доставку' : 'Сохранить');
+        await tester.ensureVisible(carrier);
+        await tester.enterText(carrier, '   ');
+        await tester.ensureVisible(save);
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(api.updates, isEmpty);
+        expect(find.text('Укажите транспортную компанию'), findsOneWidget);
+        AppToast.hide();
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(carrier);
+        await tester.enterText(carrier, '  СДЭК  ');
+        final address = _field('Адрес');
+        await tester.ensureVisible(address);
+        await tester.enterText(address, ' ');
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(save);
+        await tester.pumpAndSettle();
+        await tester.tap(save.hitTestable());
+        await tester.pumpAndSettle();
+        expect(api.updates, isEmpty);
+        expect(find.text('Укажите адрес получателя'), findsOneWidget);
+        AppToast.hide();
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(address);
+        await tester.enterText(address, '  Москва, ул. Тестовая, 1  ');
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(save);
+        await tester.pumpAndSettle();
+        await tester.tap(save.hitTestable());
+        await tester.pumpAndSettle();
+        expect(api.updates.single['transportCompanyName'], 'СДЭК');
+        expect(api.updates.single['recipientCity'], 'Москва, ул. Тестовая, 1');
+        expect(tester.takeException(), isNull);
+        AppToast.hide();
+      },
+    );
     testWidgets('delivery sends fractional rubles as kopeks, inline=$inline', (
       tester,
     ) async {
@@ -230,6 +474,11 @@ void main() {
         await _openAction(tester, 'Доставка');
       }
       final amount = find.byKey(_declaredValueKey);
+      expect(find.text('Оценочная стоимость товара в рублях'), findsOneWidget);
+      expect(
+        find.text('Мы передадим эту сумму выбранной транспортной компании.'),
+        findsOneWidget,
+      );
       final save = find.text(inline ? 'Сохранить доставку' : 'Сохранить');
       await tester.ensureVisible(amount);
       await tester.enterText(amount, '12 345,678');
@@ -247,6 +496,36 @@ void main() {
       AppToast.hide();
     });
   }
+  testWidgets('delivery history can select self-pickup without saving', (
+    tester,
+  ) async {
+    final api = _DeliveryApi();
+    await _pumpTrack(
+      tester,
+      TargetPlatform.iOS,
+      assembly: _assemblyWithoutDelivery,
+      api: api,
+      signedIn: true,
+    );
+    await _openInlineDelivery(tester);
+    await _selectDeliveryMethod(tester, inline: true, transport: true);
+    await tester.tap(find.byKey(_historyKey));
+    await tester.pumpAndSettle();
+    final row = find.byKey(
+      const ValueKey('assembly-delivery-history-ASM-PICKUP'),
+    );
+    expect(
+      find.descendant(of: row, matching: find.text('Самовывоз')),
+      findsOneWidget,
+    );
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(find.text('Доступ на терминал платный'), findsOneWidget);
+    expect(find.byKey(_historyKey), findsNothing);
+    expect(find.byKey(_declaredValueKey), findsNothing);
+    expect(api.updates, isEmpty);
+  });
+
   testWidgets('blank amount clears the saved transport value explicitly', (
     tester,
   ) async {
@@ -282,7 +561,10 @@ void main() {
     await _pumpTrack(
       tester,
       TargetPlatform.iOS,
-      assembly: _assembly(declaredValueKopeks: 1234567),
+      assembly: _assembly(
+        declaredValueKopeks: 1234567,
+        transportCompanyName: null,
+      ),
       api: api,
     );
     await _openInlineDelivery(tester);
@@ -311,7 +593,7 @@ void main() {
       assembly: _assembly(status: 'delivered', declaredValueKopeks: 1234567),
     );
     await _openInlineDelivery(tester);
-    expect(find.text('Оценочная стоимость товара, ₽'), findsOneWidget);
+    expect(find.text('Оценочная стоимость товара в рублях'), findsOneWidget);
     expect(find.textContaining('345,67'), findsOneWidget);
     expect(find.byKey(_declaredValueKey), findsNothing);
     expect(find.text('Сохранить доставку'), findsNothing);

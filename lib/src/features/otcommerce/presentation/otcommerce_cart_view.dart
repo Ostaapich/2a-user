@@ -219,7 +219,7 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
       backgroundColor: design.surface,
       foregroundColor: design.ink,
       side: BorderSide(color: design.border),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(borderRadius: design.corners(12, 22)),
       minimumSize: const Size.square(44),
     );
     final scope = ref.watch(otcommerceCartScopeProvider);
@@ -562,7 +562,7 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                                     backgroundColor: design.surface,
                                     foregroundColor: design.ink,
                                     shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: design.corners(12, 22),
                                     ),
                                   ),
                                   child: Text(
@@ -1261,7 +1261,7 @@ class _OrderTotals extends StatelessWidget {
           (tr(context, ru: 'Итого', zh: '合计'), total, totalKey),
         ])
           Container(
-            decoration: design.box(radius: 11),
+            decoration: design.box(radius: 11, bubbleRadius: 24),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: _MoneyLine(key: key, label: label, value: value),
           ),

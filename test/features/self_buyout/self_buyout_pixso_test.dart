@@ -157,6 +157,38 @@ Future<void> _capture(WidgetTester tester, GlobalKey key, String name) =>
 void main() {
   if (!kIsWeb) setUpAll(loadPixsoFonts);
 
+  for (final (reason, language, title, text) in [
+    ('exchange_approval_required', 'ru', 'Доступ к обмену закрыт', 'больше 10'),
+    ('exchange_inactivity_blocked', 'zh', '兑换权限已关闭', '14 个自然日'),
+  ]) {
+    testWidgets('exchange denial $reason keeps request history readable', (
+      tester,
+    ) async {
+      final service = _Service()
+        ..availability = SelfBuyoutAvailability(
+          available: false,
+          reason: reason,
+          exchangeAccessManaged: true,
+        );
+      await _pump(
+        tester,
+        service: service,
+        locale: Locale(language),
+        size: Size(language == 'ru' ? 360 : 900, 956),
+        child: const SelfBuyoutScreen(),
+      );
+
+      expect(find.text(title), findsOneWidget);
+      expect(find.textContaining(text), findsOneWidget);
+      expect(find.text('SB-DEMO-001'), findsOneWidget);
+      expect(
+        find.text(language == 'ru' ? 'Создать заявку' : '创建申请'),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('request list adapts to the available width beside navigation', (
     tester,
   ) async {
@@ -431,6 +463,49 @@ void main() {
       expect(find.text('Новая заявка'), findsNothing);
     });
   }
+
+  testWidgets('access sheet rebuilds after its source screen is removed', (
+    tester,
+  ) async {
+    final showSource = ValueNotifier(true);
+    addTearDown(showSource.dispose);
+    final service = _Service()
+      ..availability = const SelfBuyoutAvailability(
+        available: false,
+        reason: 'verification_required',
+        verification: SelfBuyoutVerification(
+          required: true,
+          status: 'required',
+          canSubmit: true,
+        ),
+      );
+    await _pump(
+      tester,
+      service: service,
+      child: ValueListenableBuilder<bool>(
+        valueListenable: showSource,
+        builder: (_, visible, _) =>
+            visible ? const SelfBuyoutScreen() : const SizedBox.shrink(),
+      ),
+    );
+    await tester.tap(find.text('Создать заявку'));
+    await tester.pumpAndSettle();
+    expect(find.text('Пройти проверку'), findsOneWidget);
+
+    showSource.value = false;
+    await tester.pumpAndSettle();
+    expect(find.byType(SelfBuyoutScreen, skipOffstage: false), findsNothing);
+
+    final sheet = tester.element(find.byType(SelfBuyoutSheet));
+    sheet.visitAncestorElements((ancestor) {
+      if (ancestor.widget is! Builder) return true;
+      ancestor.markNeedsBuild();
+      return false;
+    });
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Пройти проверку'), findsOneWidget);
+  });
 
   for (final (name, sleeping, existing, qr, fail, dark) in [
     ('10:102168', false, false, 'test-qr', false, false),

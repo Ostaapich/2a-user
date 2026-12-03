@@ -29,6 +29,24 @@ List<int> _intList(dynamic value) => value is List
 Map<String, dynamic> _mapValue(dynamic value) =>
     value is Map ? Map<String, dynamic>.from(value) : const {};
 
+class SpOrganizerTrackImportClientCode {
+  const SpOrganizerTrackImportClientCode({
+    required this.id,
+    required this.code,
+  });
+
+  final int id;
+  final String code;
+
+  static SpOrganizerTrackImportClientCode? fromJson(Object? value) {
+    final json = _mapValue(value);
+    final id = _intValue(json['id']);
+    final code = _stringValue(json['code']);
+    if (id <= 0 || code == null) return null;
+    return SpOrganizerTrackImportClientCode(id: id, code: code);
+  }
+}
+
 class SpOrganizerTrackImportCandidate {
   final int id;
   final String trackNumber;
@@ -41,6 +59,7 @@ class SpOrganizerTrackImportCandidate {
   final DateTime? updatedAt;
   final List<int> linkedItemIds;
   final List<int> linkedCustomerIds;
+  final bool linkedToSelf;
 
   const SpOrganizerTrackImportCandidate({
     required this.id,
@@ -54,21 +73,23 @@ class SpOrganizerTrackImportCandidate {
     this.updatedAt,
     this.linkedItemIds = const [],
     this.linkedCustomerIds = const [],
+    this.linkedToSelf = false,
   });
 
   factory SpOrganizerTrackImportCandidate.fromJson(Map<String, dynamic> json) {
     return SpOrganizerTrackImportCandidate(
       id: _intValue(json['id']),
-      trackNumber: _stringValue(json['trackNumber']) ?? 'Трек',
+      trackNumber: _stringValue(json['trackNumber']) ?? '',
       status: _stringValue(json['status']) ?? '',
       clientCode: _stringValue(json['clientCode']) ?? '',
-      title: _stringValue(json['title']) ?? 'Товар из трека',
+      title: _stringValue(json['title']) ?? '',
       quantity: _intValue(json['quantity'], 1).clamp(1, 1000000),
       photoUrls: _stringList(json['photoUrls']),
       createdAt: _dateValue(json['createdAt']),
       updatedAt: _dateValue(json['updatedAt']),
       linkedItemIds: _intList(json['linkedItemIds']),
       linkedCustomerIds: _intList(json['linkedCustomerIds']),
+      linkedToSelf: json['linkedToSelf'] == true,
     );
   }
 
@@ -82,6 +103,9 @@ class SpOrganizerTrackImportCandidate {
 
 class SpOrganizerTrackImportCandidatePage {
   final List<SpOrganizerTrackImportCandidate> candidates;
+  final bool hasClientCodeScope;
+  final SpOrganizerTrackImportClientCode? clientCode;
+  final List<SpOrganizerTrackImportClientCode> availableClientCodes;
   final int page;
   final int limit;
   final int total;
@@ -89,6 +113,9 @@ class SpOrganizerTrackImportCandidatePage {
 
   const SpOrganizerTrackImportCandidatePage({
     this.candidates = const [],
+    this.hasClientCodeScope = true,
+    this.clientCode,
+    this.availableClientCodes = const [],
     this.page = 1,
     this.limit = 20,
     this.total = 0,
@@ -100,6 +127,14 @@ class SpOrganizerTrackImportCandidatePage {
   ) {
     final pagination = _mapValue(json['pagination']);
     return SpOrganizerTrackImportCandidatePage(
+      hasClientCodeScope: json.containsKey('clientCode'),
+      clientCode: SpOrganizerTrackImportClientCode.fromJson(json['clientCode']),
+      availableClientCodes: json['availableClientCodes'] is List
+          ? (json['availableClientCodes'] as List)
+                .map(SpOrganizerTrackImportClientCode.fromJson)
+                .whereType<SpOrganizerTrackImportClientCode>()
+                .toList(growable: false)
+          : const [],
       candidates: json['candidates'] is List
           ? (json['candidates'] as List)
                 .whereType<Map>()

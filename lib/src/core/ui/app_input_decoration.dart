@@ -1,10 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
 import 'app_layout.dart';
+import 'cargo_design.dart';
 
 const double kAppInputRadius = 10;
 const double kAppInputLargeRadius = 14;
+const double _bubbleInputRadius = 18.4;
 
 typedef AppOutlinedInputFrameBuilder =
     Widget Function(BuildContext context, FocusNode focusNode);
@@ -38,12 +42,16 @@ InputDecoration appInputDecoration(
   double radius = kAppInputRadius,
   double focusedWidth = 1.5,
 }) {
+  final design = CargoDesign(context);
+  final bubble = design.bubble;
   final resolvedBorderColor =
-      borderColor ?? Colors.white.withValues(alpha: 0.70);
+      borderColor ??
+      (bubble ? design.inputBorder : Colors.white.withValues(alpha: 0.70));
   final resolvedFocusedColor = focusedBorderColor ?? context.brandPrimary;
   final resolvedErrorColor = errorBorderColor ?? const Color(0xFFE53935);
   final scale = AppLayout.compactScale(context);
-  final effectiveRadius = radius * scale;
+  final effectiveRadius =
+      (bubble ? math.max(radius, _bubbleInputRadius) : radius) * scale;
   final defaultPadding = EdgeInsets.symmetric(
     horizontal: 14 * scale,
     vertical: 12 * scale,
@@ -59,7 +67,9 @@ InputDecoration appInputDecoration(
     hintStyle: hintStyle,
     isDense: isDense,
     filled: true,
-    fillColor: fillColor ?? Colors.white.withValues(alpha: 0.75),
+    fillColor:
+        fillColor ??
+        (bubble ? design.inset : Colors.white.withValues(alpha: 0.75)),
     contentPadding: contentPadding ?? defaultPadding,
     border: appInputBorder(resolvedBorderColor, radius: effectiveRadius),
     enabledBorder: appInputBorder(resolvedBorderColor, radius: effectiveRadius),
@@ -100,7 +110,10 @@ class AppGradientInputFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scale = AppLayout.compactScale(context);
-    final effectiveRadius = radius * scale;
+    final design = CargoDesign(context);
+    final bubble = design.bubble;
+    final effectiveRadius =
+        (bubble ? math.max(radius, _bubbleInputRadius) : radius) * scale;
     final innerRadius = (effectiveRadius - borderWidth)
         .clamp(0, effectiveRadius)
         .toDouble();
@@ -118,7 +131,12 @@ class AppGradientInputFrame extends StatelessWidget {
         padding: EdgeInsets.all(borderWidth),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(innerRadius),
-          child: ColoredBox(color: fillColor, child: child),
+          child: ColoredBox(
+            color: bubble && fillColor == Colors.white
+                ? design.inset
+                : fillColor,
+            child: child,
+          ),
         ),
       ),
     );
@@ -135,6 +153,7 @@ class AppOutlinedInputFrame extends StatefulWidget {
   final AppOutlinedInputFrameBuilder builder;
   final double? height;
   final double radius;
+  final double? bubbleRadius;
   final double borderWidth;
   final double focusedBorderWidth;
   final Color fillColor;
@@ -149,6 +168,7 @@ class AppOutlinedInputFrame extends StatefulWidget {
     required this.builder,
     this.height,
     this.radius = kAppInputLargeRadius,
+    this.bubbleRadius,
     this.borderWidth = 1,
     this.focusedBorderWidth = 1.5,
     this.fillColor = Colors.white,
@@ -186,8 +206,12 @@ class _AppOutlinedInputFrameState extends State<AppOutlinedInputFrame> {
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final bubble = design.bubble;
     final focused = widget.enabled && _focusNode.hasFocus;
-    final normalBorderColor = widget.borderColor ?? const Color(0xFFE3E7EE);
+    const defaultBorder = Color(0xFFE3E7EE);
+    final normalBorderColor =
+        widget.borderColor ?? (bubble ? design.inputBorder : defaultBorder);
     final borderColor = widget.enabled
         ? (focused
               ? widget.focusedBorderColor ?? context.brandPrimary
@@ -195,20 +219,25 @@ class _AppOutlinedInputFrameState extends State<AppOutlinedInputFrame> {
         : normalBorderColor.withValues(alpha: 0.58);
 
     final scale = widget.compact ? AppLayout.compactScale(context) : 1.0;
-    final effectiveRadius = widget.radius * scale;
+    final effectiveRadius =
+        (bubble
+            ? widget.bubbleRadius ?? math.max(widget.radius, _bubbleInputRadius)
+            : widget.radius) *
+        scale;
     final effectiveHeight = widget.height == null
         ? null
         : widget.height! * scale;
 
+    final fillColor = bubble && widget.fillColor == Colors.white
+        ? design.inset
+        : widget.fillColor;
     Widget result = AnimatedContainer(
       height: effectiveHeight,
       duration: const Duration(milliseconds: 160),
       curve: Curves.easeOutCubic,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: widget.enabled
-            ? widget.fillColor
-            : widget.fillColor.withValues(alpha: 0.72),
+        color: widget.enabled ? fillColor : fillColor.withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(effectiveRadius),
         boxShadow: focused
             ? [

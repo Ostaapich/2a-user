@@ -103,6 +103,10 @@ void main() {
       await tester.tap(find.text('Принять'));
       await tester.pumpAndSettle();
       expect(find.text('Принять'), findsNothing);
+      expect(calls, 2);
+      await tester.ensureVisible(find.text('Продолжить'));
+      await tester.tap(find.text('Продолжить'));
+      await tester.pumpAndSettle();
       container
           .read(activeShellBranchIndexProvider.notifier)
           .setIndex(ShellBranchIndex.tracks);

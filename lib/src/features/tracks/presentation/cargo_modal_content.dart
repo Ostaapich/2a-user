@@ -306,12 +306,12 @@ class _CargoPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
-    return Material(
+    final panel = Material(
       color: inset ? design.inset : design.surface,
       clipBehavior: Clip.antiAlias,
-      borderOnForeground: false,
+      borderOnForeground: design.bubble,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: design.corners(15, 24),
         side: BorderSide(color: design.border),
       ),
       child: Column(
@@ -319,6 +319,7 @@ class _CargoPanel extends StatelessWidget {
         children: children,
       ),
     );
+    return design.withCardShadow(panel);
   }
 }
 

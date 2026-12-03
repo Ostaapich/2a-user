@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/services/agent_domain_resolver.dart';
 import '../../../core/services/analytics_service.dart';
+import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/auth_input_safety.dart';
 import '../data/auth_provider.dart';
@@ -364,6 +365,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AuthPalette.of(context);
     final link = ref.watch(partnerLinkProvider);
     final invite = ref.watch(clientPartnerInviteProvider);
     final invitedDomain = _invitedDomain(link, invite);
@@ -400,29 +402,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       child: AuthPage(
         top: 24,
         children: [
-          Row(
-            spacing: 8,
-            children: [
-              Expanded(
-                child: Text(
-                  tr(
-                    context,
-                    ru: 'Доставка товаров\nиз Китая',
-                    zh: '中国商品\n跨境运输',
-                  ),
-                  style: authText(context, 26, 32),
-                ),
-              ),
-              const AuthBadge('delivery', size: 44, iconSize: 28),
-            ],
-          ),
+          const _LoginHeading(),
           const SizedBox(height: 12),
           const AuthPublicTariffs(),
           const SizedBox(height: 10),
           const AuthCapabilities(),
           const SizedBox(height: 10),
           AuthCard(
-            padding: const EdgeInsets.all(12),
+            padding: EdgeInsets.symmetric(
+              horizontal: palette.bubble ? 16 : 12,
+              vertical: 12,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -555,6 +545,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       child: AuthButton(
                         tr(context, ru: 'Создать аккаунт', zh: '创建账户'),
                         kind: AuthButtonKind.outline,
+                        outlineFill: palette.bubble ? palette.subdued : null,
                         height: 48,
                         fontSize: 14,
                         onPressed: _busy
@@ -579,6 +570,71 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _LoginHeading extends StatelessWidget {
+  const _LoginHeading();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AuthPalette.of(context);
+    final heading = Row(
+      spacing: 8,
+      children: [
+        Expanded(
+          child: Text(
+            tr(context, ru: 'Доставка товаров\nиз Китая', zh: '中国商品\n跨境运输'),
+            style: authText(
+              context,
+              palette.bubble ? 24 : 26,
+              palette.bubble ? 25 : 32,
+              color: palette.bubble ? Colors.white : null,
+            ),
+          ),
+        ),
+        const AuthBadge('delivery', size: 44, iconSize: 28),
+      ],
+    );
+    if (!palette.bubble) return heading;
+
+    final design = CargoDesign(context);
+    final radius = BorderRadius.circular(24);
+    return design.withCardShadow(
+      ClipRRect(
+        borderRadius: radius,
+        child: ColoredBox(
+          color: const Color(0xff12213a),
+          child: Stack(
+            children: [
+              for (final (end, top, size, color) in [
+                (84.0, 41.0, 32.0, palette.accent.withValues(alpha: 0.28)),
+                (-8.0, 21.0, 99.0, Colors.white.withValues(alpha: 0.14)),
+                (12.0, -47.0, 123.0, palette.accent.withValues(alpha: 0.24)),
+              ])
+                PositionedDirectional(
+                  end: end,
+                  top: top,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                    ),
+                    child: SizedBox.square(dimension: size),
+                  ),
+                ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 64),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(16, 2, 13, 2),
+                  child: heading,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

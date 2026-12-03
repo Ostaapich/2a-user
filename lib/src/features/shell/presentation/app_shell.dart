@@ -10,6 +10,8 @@ import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.da
 import '../../../app/widgets/app_scaffold.dart';
 import '../../../core/logging/client_log_service.dart';
 import '../../../core/ui/app_background.dart';
+import '../../../core/ui/app_bottom_navigation.dart';
+import '../../../core/ui/app_interface_style.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
@@ -240,26 +242,28 @@ class AppShell extends ConsumerWidget {
                     offset: bottomNavVisible
                         ? Offset.zero
                         : const Offset(0, 1.5),
-                    child: SafeArea(
-                      top: false,
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          0,
-                          16,
-                          navigationBottomMargin,
-                        ),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 560),
-                            child: _PixsoBottomNav(
-                              currentIndex: currentIndex,
-                              onTap: (index) {
-                                navigationShell.goBranch(
-                                  index,
-                                  initialLocation: index == currentIndex,
-                                );
-                              },
+                    child: BubbleBottomNavBackdrop(
+                      child: SafeArea(
+                        top: false,
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            0,
+                            16,
+                            navigationBottomMargin,
+                          ),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 560),
+                              child: _PixsoBottomNav(
+                                currentIndex: currentIndex,
+                                onTap: (index) {
+                                  navigationShell.goBranch(
+                                    index,
+                                    initialLocation: index == currentIndex,
+                                  );
+                                },
+                              ),
                             ),
                           ),
                         ),
@@ -358,6 +362,7 @@ class _PixsoBottomNavState extends State<_PixsoBottomNav> {
 
   @override
   Widget build(BuildContext context) {
+    final bubble = AppInterfaceStyle.isBubble(context);
     return GestureDetector(
       onHorizontalDragStart: _onHorizontalDragStart,
       onHorizontalDragEnd: _onHorizontalDragEnd,
@@ -366,14 +371,17 @@ class _PixsoBottomNavState extends State<_PixsoBottomNav> {
         child: Container(
           key: const ValueKey('cargo-bottom-nav-surface'),
           constraints: const BoxConstraints(minHeight: _bottomNavigationHeight),
-          decoration: CargoDesign(context).box(radius: 17),
-          padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 4),
+          decoration: bubble ? null : CargoDesign(context).box(radius: 17),
+          padding: bubble
+              ? EdgeInsets.zero
+              : const EdgeInsets.symmetric(horizontal: 1, vertical: 4),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final buttonSize =
-                  ((constraints.maxWidth - (_items.length - 1) * 4) /
-                          _items.length)
-                      .clamp(0.0, 64.0);
+              final buttonSize = bubble
+                  ? constraints.maxWidth / _items.length
+                  : ((constraints.maxWidth - (_items.length - 1) * 4) /
+                            _items.length)
+                        .clamp(0.0, 64.0);
               final selectedIndex = widget.currentIndex;
               return Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -431,6 +439,12 @@ class _PixsoBottomNavState extends State<_PixsoBottomNav> {
                                   alpha: 0.22,
                                 ),
                                 backdropBlurSigma: 8,
+                                mobileTopClearance:
+                                    bubble &&
+                                        MediaQuery.sizeOf(context).height >= 700
+                                    ? MediaQuery.viewPaddingOf(context).top +
+                                          115
+                                    : null,
                                 mobileBorderRadius: const BorderRadius.vertical(
                                   top: Radius.circular(24),
                                 ),
@@ -487,9 +501,15 @@ class _BottomNavButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
+    final bubble = AppInterfaceStyle.isBubble(context);
+    final icon = CargoIcon(
+      asset,
+      width: (asset == 'more' ? 17 : 19) + (bubble ? 1 : 0),
+      color: isSelected ? design.onAccent : design.secondary,
+    );
     return SizedBox(
       width: size,
-      height: 52,
+      height: bubble ? BubbleBottomNavItem.height : 52,
       child: Semantics(
         label: label,
         selected: isSelected,
@@ -501,45 +521,51 @@ class _BottomNavButton extends StatelessWidget {
             type: MaterialType.transparency,
             child: InkWell(
               onTap: onTap,
-              borderRadius: BorderRadius.circular(9),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    height: 28,
-                    width: 38,
-                    decoration: BoxDecoration(
-                      color: isSelected ? design.accent : Colors.transparent,
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: Center(
-                      child: CargoIcon(
-                        asset,
-                        width: asset == 'more' ? 17 : 19,
-                        color: isSelected ? design.onAccent : design.secondary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Flexible(
-                    child: ExcludeSemantics(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          visibleLabel,
-                          maxLines: 1,
-                          style: design.text(
-                            10.5,
-                            isSelected ? FontWeight.w800 : FontWeight.w700,
-                            color: isSelected ? design.ink : design.secondary,
-                            lineHeight: 13,
+              borderRadius: BorderRadius.circular(bubble ? 22 : 9),
+              child: bubble
+                  ? BubbleBottomNavItem(
+                      selected: isSelected,
+                      label: visibleLabel,
+                      icon: icon,
+                    )
+                  : Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          height: 28,
+                          width: 38,
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? design.accent
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Center(child: icon),
+                        ),
+                        const SizedBox(height: 3),
+                        Flexible(
+                          child: ExcludeSemantics(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                visibleLabel,
+                                maxLines: 1,
+                                style: design.text(
+                                  10.5,
+                                  isSelected
+                                      ? FontWeight.w800
+                                      : FontWeight.w700,
+                                  color: isSelected
+                                      ? design.ink
+                                      : design.secondary,
+                                  lineHeight: 13,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
-                  ),
-                ],
-              ),
             ),
           ),
         ),

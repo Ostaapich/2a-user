@@ -496,13 +496,13 @@ class _TrackSearchNoCodeScreenState
                 if (index <= catalog.items.length) {
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: _NoCodeResultTile(
+                    child: NoCodeResultTile(
                       result: catalog.items[index - 1],
                       activeClientCode: activeClientCode,
                     ),
                   );
                 }
-                return _CatalogLoadMoreFooter(catalog: catalog);
+                return NoCodeLoadMoreFooter(catalog: catalog);
               }, childCount: catalog.items.length + 2),
             ),
           ),
@@ -545,13 +545,23 @@ class _ResultsHeader extends StatelessWidget {
   }
 }
 
-class _CatalogLoadMoreFooter extends ConsumerWidget {
-  const _CatalogLoadMoreFooter({required this.catalog});
+class NoCodeLoadMoreFooter extends ConsumerWidget {
+  const NoCodeLoadMoreFooter({
+    super.key,
+    required this.catalog,
+    this.controllerProvider,
+  });
 
   final NoCodeCatalogState catalog;
+  final AsyncNotifierProvider<SearchController, NoCodeCatalogState>?
+  controllerProvider;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    void loadMore() => ref
+        .read((controllerProvider ?? searchControllerProvider).notifier)
+        .loadMore();
+
     if (catalog.isLoadingMore) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -570,8 +580,7 @@ class _CatalogLoadMoreFooter extends ConsumerWidget {
       return Padding(
         padding: const EdgeInsets.only(top: 2),
         child: OutlinedButton.icon(
-          onPressed: () =>
-              ref.read(searchControllerProvider.notifier).loadMore(),
+          onPressed: loadMore,
           icon: const Icon(Icons.refresh_rounded, size: 18),
           label: Text(tr(context, ru: 'Загрузить ещё раз', zh: '重新加载')),
         ),
@@ -582,7 +591,7 @@ class _CatalogLoadMoreFooter extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 2),
       child: OutlinedButton(
-        onPressed: () => ref.read(searchControllerProvider.notifier).loadMore(),
+        onPressed: loadMore,
         child: Text(tr(context, ru: 'Показать ещё', zh: '加载更多')),
       ),
     );
@@ -678,13 +687,17 @@ class _SearchStateCard extends StatelessWidget {
   }
 }
 
-class _NoCodeResultTile extends ConsumerWidget {
-  const _NoCodeResultTile({
+class NoCodeResultTile extends ConsumerWidget {
+  const NoCodeResultTile({
+    super.key,
     required this.result,
     required this.activeClientCode,
+    this.controllerProvider,
   });
   final SearchResult result;
   final String? activeClientCode;
+  final AsyncNotifierProvider<SearchController, NoCodeCatalogState>?
+  controllerProvider;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -793,6 +806,7 @@ class _NoCodeResultTile extends ConsumerWidget {
         result: result,
         activeClientCode: code,
         clientId: clientId,
+        controllerProvider: controllerProvider ?? searchControllerProvider,
       ),
     );
   }
@@ -949,11 +963,14 @@ class _RequestBindingSheet extends ConsumerStatefulWidget {
   final SearchResult result;
   final String activeClientCode;
   final int clientId;
+  final AsyncNotifierProvider<SearchController, NoCodeCatalogState>
+  controllerProvider;
 
   const _RequestBindingSheet({
     required this.result,
     required this.activeClientCode,
     required this.clientId,
+    required this.controllerProvider,
   });
 
   @override
@@ -1017,7 +1034,7 @@ class _RequestBindingSheetState extends ConsumerState<_RequestBindingSheet> {
       _error = null;
     });
     final url = await ref
-        .read(searchControllerProvider.notifier)
+        .read(widget.controllerProvider.notifier)
         .uploadBindingPhoto(bytes, name);
     if (!mounted) return;
     setState(() {
@@ -1053,7 +1070,7 @@ class _RequestBindingSheetState extends ConsumerState<_RequestBindingSheet> {
       _sending = true;
       _error = null;
     });
-    final controller = ref.read(searchControllerProvider.notifier);
+    final controller = ref.read(widget.controllerProvider.notifier);
     final track = widget.result;
     try {
       if (_checkPending) {
@@ -1119,6 +1136,7 @@ class _RequestBindingSheetState extends ConsumerState<_RequestBindingSheet> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(widget.controllerProvider.notifier);
     final design = CargoDesign(context);
     final canSend = _photoUrl != null && !_uploading && !_sending && !_picking;
     final uploaded = _photoUrl != null;

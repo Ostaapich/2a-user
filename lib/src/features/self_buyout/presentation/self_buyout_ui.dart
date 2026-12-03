@@ -8,6 +8,28 @@ import '../../training/presentation/training_target.dart';
 
 const _sheetRadius = BorderRadius.vertical(top: Radius.circular(29));
 
+String? selfBuyoutExchangeAccessMessage(
+  BuildContext context,
+  String? reason,
+) => switch (reason) {
+  'exchange_approval_required' => tr(
+    context,
+    ru: 'Доступ к обмену открывает менеджер. Если на складе больше 10 ваших товаров, напишите в поддержку.',
+    zh: '兑换权限由经理开通。如果您的在库货物超过 10 件，请联系在线客服。',
+  ),
+  'exchange_inactivity_blocked' => tr(
+    context,
+    ru: 'За 14 календарных дней после обмена на склад не поступил новый товар. Для восстановления доступа обратитесь к менеджеру.',
+    zh: '兑换后 14 个自然日内没有新货物入库。请联系经理恢复兑换权限。',
+  ),
+  'client_disabled' => tr(
+    context,
+    ru: 'Обратитесь к менеджеру, чтобы уточнить условия доступа к обмену.',
+    zh: '请联系经理了解兑换权限的开通条件。',
+  ),
+  _ => null,
+};
+
 Future<T?> showSelfBuyoutSheet<T>(
   BuildContext context,
   WidgetBuilder builder, {

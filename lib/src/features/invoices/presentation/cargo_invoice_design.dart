@@ -55,39 +55,41 @@ Color cargoInvoiceInset(BuildContext context) {
   String? fallback,
   Color? fallbackColor,
 }) {
-  final dark = CargoDesign(context).dark;
+  final design = CargoDesign(context);
+  final dark = design.dark;
+  Color tone(int light, int night, int bubbleLight, int bubbleNight) => Color(
+    design.bubble ? (dark ? bubbleNight : bubbleLight) : (dark ? night : light),
+  );
   return switch (code.toLowerCase()) {
     'unpaid' || 'pending' => (
       tr(context, ru: 'Ожидает оплаты', zh: '等待付款'),
-      dark ? const Color(0xFFF9C881) : const Color(0xFF815000),
-      dark ? const Color(0xFF42331E) : const Color(0xFFFFF0D1),
+      tone(0xFF815000, 0xFFF9C881, 0xFF714300, 0xFFFFDA92),
+      tone(0xFFFFF0D1, 0xFF42331E, 0xFFFBE2AF, 0xFF473416),
     ),
     'processing' => (
       tr(context, ru: 'В обработке', zh: '处理中'),
-      dark ? const Color(0xFFA5CCFF) : const Color(0xFF225C98),
-      dark ? const Color(0xFF283A4F) : const Color(0xFFE3EFFA),
+      tone(0xFF225C98, 0xFFA5CCFF, 0xFF174974, 0xFFA9D5FF),
+      tone(0xFFE3EFFA, 0xFF283A4F, 0xFFD7E9FF, 0xFF233E5E),
     ),
     'payment_review' => (
       tr(context, ru: 'На проверке', zh: '审核中'),
-      dark ? const Color(0xFFD7B7FF) : const Color(0xFF643C9A),
-      dark ? const Color(0xFF392D49) : const Color(0xFFF0E6FB),
+      tone(0xFF643C9A, 0xFFD7B7FF, 0xFF563488, 0xFFDCC2FF),
+      tone(0xFFF0E6FB, 0xFF392D49, 0xFFE5D9FA, 0xFF413358),
     ),
     'paid' => (
       tr(context, ru: 'Оплачен', zh: '已付款'),
-      dark ? const Color(0xFF91D2AF) : const Color(0xFF206148),
-      dark ? const Color(0xFF1A382B) : const Color(0xFFDEF1E5),
+      tone(0xFF206148, 0xFF91D2AF, 0xFF155A37, 0xFFA5E8BD),
+      tone(0xFFDEF1E5, 0xFF1A382B, 0xFFCFECDC, 0xFF234632),
     ),
     'cancelled' => (
       tr(context, ru: 'Отменён', zh: '已取消'),
-      dark ? const Color(0xFFFFADA8) : const Color(0xFFA03436),
-      dark ? const Color(0xFF482C2B) : const Color(0xFFFBE6E3),
+      tone(0xFFA03436, 0xFFFFADA8, 0xFF852D39, 0xFFFFADB5),
+      tone(0xFFFBE6E3, 0xFF482C2B, 0xFFF8D7DA, 0xFF4B2C34),
     ),
     _ => (
       fallback ?? code,
-      dark
-          ? CargoDesign(context).ink
-          : fallbackColor ?? CargoDesign(context).secondary,
-      CargoDesign(context).muted,
+      dark ? design.ink : fallbackColor ?? design.secondary,
+      design.muted,
     ),
   };
 }
@@ -101,13 +103,17 @@ class CargoInvoiceStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     final (title, ink, fill) = status;
     final design = CargoDesign(context);
+    final showFill = filled || design.bubble;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: filled ? fill : null,
-        borderRadius: BorderRadius.circular(7),
+        color: showFill ? fill : null,
+        borderRadius: design.corners(7, 8),
       ),
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: filled ? 8 : 0, vertical: 3),
+        padding: EdgeInsets.symmetric(
+          horizontal: showFill ? 8 : 0,
+          vertical: 3,
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           spacing: 6,
@@ -156,7 +162,7 @@ class InvoiceListMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
     return Container(
-      decoration: design.box(radius: 15),
+      decoration: design.box(radius: 15, raised: true),
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -169,7 +175,7 @@ class InvoiceListMessage extends StatelessWidget {
               color: error
                   ? cargoInvoiceStatus(context, 'cancelled').$3
                   : design.muted,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: design.corners(8, 16),
             ),
             child: Icon(
               icon,
@@ -229,7 +235,7 @@ class InvoiceListPlaceholder extends StatelessWidget {
       ),
     );
     return Container(
-      decoration: design.box(radius: 17),
+      decoration: design.box(radius: 17, raised: true),
       child: Column(
         children: [
           Padding(

@@ -54,7 +54,7 @@ extension _PurchaseOrders on _SpPurchaseWorkflowViewState {
     }
     final ready = _awaitsBuyout && _goodsReady;
     return [
-      if (_purchase.isAcceptingItems || ready)
+      if (!_closed && (_purchase.isAcceptingItems || ready))
         SpWorkflowButton(
           ready ? _t('Отметить выкуп', '标记已采购') : _t('Добавить заказ', '添加订单'),
           icon: ready ? 'procurementCheck' : 'sp22Plus',
@@ -86,7 +86,7 @@ extension _PurchaseOrders on _SpPurchaseWorkflowViewState {
       Row(
         children: [
           Expanded(child: _title(_t('Клиенты в СП', '采购客户'))),
-          if (ready && _purchase.isAcceptingItems)
+          if (!_closed && ready && _purchase.isAcceptingItems)
             OutlinedButton.icon(
               style: procurementOutline(context, height: 42, size: 13),
               onPressed: _addOrder,
@@ -808,7 +808,9 @@ extension _PurchaseOrders on _SpPurchaseWorkflowViewState {
                         _t('${row['quantity']} шт.', '${row['quantity']} 件'),
                       ].join(' · '),
                       icon: 'helpBox',
-                      onTap: _purchase.status == 'cancelled'
+                      onTap:
+                          _purchase.isArchived ||
+                              _purchase.status == 'cancelled'
                           ? null
                           : () {
                               final item = _purchase.items

@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import 'agent_palette.dart';
 import 'app_colors.dart';
+import 'app_interface_style.dart';
 
 class CargoIcon extends StatelessWidget {
   const CargoIcon(
@@ -43,6 +44,7 @@ class CargoDesign {
 
   AgentPalette? get palette => AgentPalette.of(context);
 
+  bool get bubble => AppInterfaceStyle.isBubble(context);
   bool get dark => Theme.of(context).brightness == Brightness.dark;
   Color get background =>
       palette?.background ??
@@ -59,6 +61,9 @@ class CargoDesign {
   Color get border =>
       palette?.border ??
       (dark ? const Color(0xFF565146) : const Color(0xFFCEC9BB));
+  Color get divider => palette?.divider ?? border;
+  Color get inputSurface => bubble ? inset : surface;
+  Color get inputBorder => palette?.inputBorder ?? border;
   Color get ink =>
       palette?.ink ??
       (dark ? const Color(0xFFF7F3EC) : const Color(0xFF292822));
@@ -100,6 +105,8 @@ class CargoDesign {
   Color get strongAccent =>
       palette?.secondaryAccent ??
       (accent == const Color(0xFFFF6B35) ? const Color(0xFFFF5F02) : accent);
+  Color get brandSurface => palette?.brandSurface ?? accent;
+  Color get decorativeAccent => palette?.decorativeAccent ?? strongAccent;
   Color get onAccent =>
       palette?.onPrimary ??
       (accent == const Color(0xFFFF6B35) ||
@@ -123,25 +130,64 @@ class CargoDesign {
     color: color ?? ink,
   );
 
-  BoxDecoration box({Color? color, double radius = 16}) => BoxDecoration(
+  BorderRadius corners(double strictRadius, double bubbleRadius) =>
+      BorderRadius.circular(bubble ? bubbleRadius : strictRadius);
+
+  Color get bubbleShadowColor => dark
+      ? const Color(0xFF01020C).withValues(alpha: .34)
+      : const Color(0xFF152246).withValues(alpha: .115);
+
+  List<BoxShadow> get cardShadows => bubble
+      ? [
+          BoxShadow(
+            color: bubbleShadowColor,
+            offset: const Offset(0, 9),
+            blurRadius: 20,
+          ),
+        ]
+      : const [];
+
+  Widget withCardShadow(Widget child, {double radius = 24}) => bubble
+      ? DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(radius),
+            boxShadow: cardShadows,
+          ),
+          child: child,
+        )
+      : child;
+
+  BoxDecoration box({
+    Color? color,
+    double radius = 16,
+    double? bubbleRadius,
+    bool raised = false,
+  }) => BoxDecoration(
     color: color ?? surface,
     border: Border.all(color: border),
-    borderRadius: BorderRadius.circular(radius),
+    borderRadius: corners(
+      radius,
+      bubbleRadius ??
+          (radius < 24 ? (radius * 1.6).clamp(0.0, 24.0).toDouble() : radius),
+    ),
+    boxShadow: raised && bubble ? cardShadows : null,
   );
 
-  ButtonStyle outline({Color? fill, double radius = 11, double height = 44}) =>
-      OutlinedButton.styleFrom(
-        backgroundColor: fill ?? surface,
-        foregroundColor: ink,
-        minimumSize: Size(0, height),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        side: BorderSide(color: border),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radius),
-        ),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        textStyle: text(13.5, FontWeight.w800),
-      );
+  ButtonStyle outline({
+    Color? fill,
+    Color? foreground,
+    double radius = 11,
+    double height = 44,
+  }) => OutlinedButton.styleFrom(
+    backgroundColor: fill ?? surface,
+    foregroundColor: foreground ?? ink,
+    minimumSize: Size(0, height),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    side: BorderSide(color: border),
+    shape: RoundedRectangleBorder(borderRadius: corners(radius, height / 2)),
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    textStyle: text(13.5, FontWeight.w800),
+  );
 
   ButtonStyle filled({double radius = 12, double height = 48}) =>
       FilledButton.styleFrom(
@@ -151,7 +197,7 @@ class CargoDesign {
         minimumSize: Size(0, height),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radius),
+          borderRadius: corners(radius, height / 2),
         ),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         textStyle: text(15.5, FontWeight.w800),
@@ -184,27 +230,42 @@ class CargoPerforation extends StatelessWidget {
     this.lineInset = 14,
     this.strokeWidth = 0,
     this.dashLength = 5,
+    this.cutoutOffset = 0,
   }) : assert(dashLength > 0);
   final Color background;
   final double height;
   final double lineInset;
   final double strokeWidth;
   final double dashLength;
+  final double cutoutOffset;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: height,
-    width: double.infinity,
-    child: CustomPaint(
-      painter: _PerforationPainter(
-        CargoDesign(context).border,
-        background,
-        lineInset,
-        strokeWidth,
-        dashLength,
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    if (design.bubble) {
+      return Divider(
+        height: height,
+        thickness: 1,
+        indent: lineInset,
+        endIndent: lineInset,
+        color: design.divider,
+      );
+    }
+    return SizedBox(
+      height: height,
+      width: double.infinity,
+      child: CustomPaint(
+        painter: _PerforationPainter(
+          design.divider,
+          background,
+          lineInset,
+          strokeWidth,
+          dashLength,
+          cutoutOffset,
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _PerforationPainter extends CustomPainter {
@@ -214,12 +275,14 @@ class _PerforationPainter extends CustomPainter {
     this.lineInset,
     this.strokeWidth,
     this.dashLength,
+    this.cutoutOffset,
   );
   final Color border;
   final Color background;
   final double lineInset;
   final double strokeWidth;
   final double dashLength;
+  final double cutoutOffset;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -236,8 +299,8 @@ class _PerforationPainter extends CustomPainter {
       );
     }
     paint.color = background;
-    canvas.drawCircle(Offset(0, middle), 5, paint);
-    canvas.drawCircle(Offset(size.width, middle), 5, paint);
+    canvas.drawCircle(Offset(0, middle + cutoutOffset), 5, paint);
+    canvas.drawCircle(Offset(size.width, middle + cutoutOffset), 5, paint);
   }
 
   @override
@@ -246,5 +309,6 @@ class _PerforationPainter extends CustomPainter {
       previous.background != background ||
       previous.lineInset != lineInset ||
       previous.strokeWidth != strokeWidth ||
-      previous.dashLength != dashLength;
+      previous.dashLength != dashLength ||
+      previous.cutoutOffset != cutoutOffset;
 }

@@ -95,7 +95,7 @@ class _PhotosLoading extends StatelessWidget {
                   color: design.inset,
                   clipBehavior: Clip.antiAlias,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: design.corners(14, 24),
                     side: BorderSide(color: design.border),
                   ),
                   child: Column(
@@ -197,10 +197,10 @@ class _PhotosStateCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
-    return Material(
+    final stateCard = Material(
       color: design.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: design.corners(14, 24),
         side: BorderSide(color: design.border),
       ),
       child: Padding(
@@ -215,7 +215,7 @@ class _PhotosStateCard extends StatelessWidget {
                           ? const Color(0xFF472829)
                           : const Color(0xFFFBE6E3))
                     : design.inset,
-                borderRadius: BorderRadius.circular(9),
+                borderRadius: design.corners(9, 17.5),
               ),
               child: SizedBox.square(
                 dimension: 35,
@@ -274,6 +274,7 @@ class _PhotosStateCard extends StatelessWidget {
         ),
       ),
     );
+    return design.withCardShadow(stateCard);
   }
 }
 
@@ -297,12 +298,12 @@ class _PhotoThumbnail extends StatelessWidget {
     final openLabel = item.isVideo
         ? tr(context, ru: 'Открыть видеоотчёт', zh: '打开视频报告')
         : tr(context, ru: 'Открыть фотоотчёт', zh: '打开照片报告');
-    return Material(
+    final thumbnail = Material(
       color: design.surface,
-      clipBehavior: Clip.antiAlias,
-      borderOnForeground: false,
+      clipBehavior: design.bubble ? Clip.none : Clip.antiAlias,
+      borderOnForeground: design.bubble && item.isVideo,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: design.corners(14, 24),
         side: BorderSide(color: design.border),
       ),
       child: Stack(
@@ -315,11 +316,7 @@ class _PhotoThumbnail extends StatelessWidget {
               onTap: onOpen,
               child: Column(
                 children: [
-                  Expanded(
-                    child: item.isVideo
-                        ? _videoPreview(context, design)
-                        : _image(design),
-                  ),
+                  Expanded(child: _preview(context, design)),
                   CargoPerforation(
                     background: design.background,
                     height: 10,
@@ -331,7 +328,9 @@ class _PhotoThumbnail extends StatelessWidget {
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(10, 0, 10, 4),
+                        padding: design.bubble
+                            ? const EdgeInsets.symmetric(horizontal: 14)
+                            : const EdgeInsets.fromLTRB(10, 0, 10, 4),
                         child: Text(
                           label,
                           maxLines: 1,
@@ -358,9 +357,9 @@ class _PhotoThumbnail extends StatelessWidget {
                 alignment: Alignment.centerRight,
                 child: Material(
                   color: photoOverlayInk.withValues(alpha: .86),
-                  borderRadius: BorderRadius.circular(9),
+                  borderRadius: design.corners(9, 16),
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(9),
+                    borderRadius: design.corners(9, 16),
                     onTap: onOpenVideos,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 32),
@@ -403,6 +402,20 @@ class _PhotoThumbnail extends StatelessWidget {
             ),
         ],
       ),
+    );
+    return design.withCardShadow(thumbnail);
+  }
+
+  Widget _preview(BuildContext context, CargoDesign design) {
+    final preview = item.isVideo
+        ? _videoPreview(context, design)
+        : _image(design);
+    if (!design.bubble) return preview;
+    return ClipRRect(
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(item.isVideo ? 24 : 13),
+      ),
+      child: preview,
     );
   }
 

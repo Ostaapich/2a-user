@@ -140,13 +140,14 @@ class _NewsCard extends StatelessWidget {
     final cover = item.imageUrl?.trim();
     final hasCover = cover?.isNotEmpty == true;
     final excerpt = item.excerpt.trim();
-    return Material(
+    final corners = design.corners(16, hasCover ? 24 : 23.4);
+    final newsCard = Material(
       color: design.surface,
       shape: RoundedRectangleBorder(
         side: BorderSide(color: design.border),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: corners,
       ),
-      borderOnForeground: false,
+      borderOnForeground: design.bubble,
       clipBehavior: Clip.none,
       child: InkWell(
         onTap: () => context.push('/news/${item.slug}'),
@@ -155,9 +156,7 @@ class _NewsCard extends StatelessWidget {
           children: [
             if (hasCover)
               ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(16),
-                ),
+                borderRadius: BorderRadius.vertical(top: corners.topLeft),
                 child: SizedBox(
                   height: 175,
                   child: AuthenticatedCachedImage(
@@ -208,6 +207,7 @@ class _NewsCard extends StatelessWidget {
         ),
       ),
     );
+    return design.withCardShadow(newsCard, radius: corners.topLeft.x);
   }
 }
 

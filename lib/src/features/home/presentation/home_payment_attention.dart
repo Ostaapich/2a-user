@@ -67,12 +67,14 @@ class HomePaymentAttentionCard extends StatelessWidget {
         isScrollControlled: true,
         useSafeArea: true,
         backgroundColor: design.surface,
-        barrierColor: design.dark
+        barrierColor: design.bubble
+            ? const Color(0x9901020C)
+            : design.dark
             ? const Color(0x8C090806)
             : const Color(0x59171611),
         backdropBlurSigma: 5,
-        mobileBorderRadius: const BorderRadius.vertical(
-          top: Radius.circular(28),
+        mobileBorderRadius: BorderRadius.vertical(
+          top: Radius.circular(design.bubble ? 29 : 28),
         ),
         sideBorderRadius: const BorderRadius.horizontal(
           left: Radius.circular(24),
@@ -343,7 +345,7 @@ class _PaymentAttentionHeader extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 4),
             decoration: BoxDecoration(
               color: design.accent,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: design.corners(12, 20),
             ),
             alignment: Alignment.center,
             child: CargoIcon(
@@ -415,127 +417,133 @@ class _PayableInvoiceRow extends StatelessWidget {
     final ink = useDarkAmber ? const Color(0xFFFFD794) : statusInk;
     final fill = useDarkAmber ? const Color(0xFF412A14) : statusFill;
 
-    return Material(
-      key: ValueKey('home-payable-invoice-${item.id}'),
-      color: design.dark ? _invoiceRowFill(design) : Colors.white,
-      borderOnForeground: false,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: design.border),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(13, 12, 13, 7),
-              child: LayoutBuilder(
-                builder: (context, constraints) => Row(
-                  spacing: 13,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        item.invoiceNumber,
-                        style: design.text(
-                          narrow ? 17 : 19,
-                          FontWeight.w800,
-                          lineHeight: 24,
-                        ),
-                      ),
-                    ),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: constraints.maxWidth * .52,
-                      ),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: fill,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: 5,
-                            children: [
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: ink,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const SizedBox.square(dimension: 6),
-                              ),
-                              Flexible(
-                                child: Text(
-                                  label,
-                                  style: design.text(
-                                    narrow ? 11 : 12.5,
-                                    FontWeight.w800,
-                                    color: ink,
-                                    lineHeight: 17,
-                                  ),
-                                ),
-                              ),
-                            ],
+    return design.withCardShadow(
+      Material(
+        key: ValueKey('home-payable-invoice-${item.id}'),
+        color: design.bubble
+            ? design.surface
+            : design.dark
+            ? _invoiceRowFill(design)
+            : Colors.white,
+        borderOnForeground: false,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: design.corners(16, 24),
+          side: BorderSide(color: design.border),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(13, 12, 13, 7),
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Row(
+                    spacing: 13,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          item.invoiceNumber,
+                          style: design.text(
+                            narrow ? 17 : 19,
+                            FontWeight.w800,
+                            lineHeight: 24,
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            CargoPerforation(
-              background: design.surface,
-              height: 10,
-              lineInset: 12,
-              strokeWidth: 1,
-              dashLength: 4,
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(13, 8, 12, 9),
-              child: LayoutBuilder(
-                builder: (context, constraints) => Row(
-                  spacing: 12,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        cargoInvoiceListDate(context, item),
-                        style: design.text(
-                          13,
-                          FontWeight.w600,
-                          color: design.secondary,
-                          lineHeight: 18,
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth * .52,
+                        ),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: fill,
+                            borderRadius: design.corners(8, 20),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 5,
+                              children: [
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: ink,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const SizedBox.square(dimension: 6),
+                                ),
+                                Flexible(
+                                  child: Text(
+                                    label,
+                                    style: design.text(
+                                      narrow ? 11 : 12.5,
+                                      FontWeight.w800,
+                                      color: ink,
+                                      lineHeight: 17,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: constraints.maxWidth * .62,
-                      ),
-                      child: Text(
-                        cargoInvoiceUsdAmount(item.totalCostUsd),
-                        textAlign: TextAlign.right,
-                        style: design.text(
-                          narrow ? 24 : 27,
-                          FontWeight.w800,
-                          lineHeight: 34,
-                        ),
-                      ),
-                    ),
-                    CargoIcon(
-                      'payableInvoiceNext',
-                      color: design.secondary,
-                      width: 13,
-                      height: 13,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+              CargoPerforation(
+                background: design.surface,
+                height: 10,
+                lineInset: 12,
+                strokeWidth: 1,
+                dashLength: 4,
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(13, 8, 12, 9),
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Row(
+                    spacing: 12,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          cargoInvoiceListDate(context, item),
+                          style: design.text(
+                            13,
+                            FontWeight.w600,
+                            color: design.secondary,
+                            lineHeight: 18,
+                          ),
+                        ),
+                      ),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth * .62,
+                        ),
+                        child: Text(
+                          cargoInvoiceUsdAmount(item.totalCostUsd),
+                          textAlign: TextAlign.right,
+                          style: design.text(
+                            narrow ? 24 : 27,
+                            FontWeight.w800,
+                            lineHeight: 34,
+                          ),
+                        ),
+                      ),
+                      CargoIcon(
+                        'payableInvoiceNext',
+                        color: design.secondary,
+                        width: 13,
+                        height: 13,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -581,7 +589,7 @@ class _PayableListMessage extends StatelessWidget {
         decoration: BoxDecoration(
           color: fill,
           border: error ? null : Border.all(color: design.border),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: design.corners(16, 24),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -709,7 +717,7 @@ class _PayableInvoicePlaceholder extends StatelessWidget {
 
     return Container(
       height: 81,
-      decoration: design.box(color: fill, radius: 15),
+      decoration: design.box(color: fill, radius: 15, bubbleRadius: 24),
       padding: const EdgeInsets.fromLTRB(13, 13, 15, 14),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,

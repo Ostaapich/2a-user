@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/ui/cargo_design.dart';
+import '../../../core/ui/bubble_press_feedback.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/utils/clipboard_helper.dart';
@@ -26,43 +27,431 @@ class CargoHomeIdentity extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
+    if (design.bubble) {
+      return _BubbleHomeIdentity(name: name, onProfile: onProfile);
+    }
     return Semantics(
       button: true,
       label: tr(context, ru: 'Открыть профиль', zh: '打开个人资料'),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onProfile,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 58),
-            child: Padding(
-              padding: const EdgeInsets.only(top: 8, bottom: 7),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 2,
-                children: [
-                  Text(
-                    tr(context, ru: 'Доставка из Китая', zh: '中国发货'),
-                    style: design.text(
-                      11.5,
-                      FontWeight.w600,
-                      color: design.secondary,
-                      lineHeight: 14,
-                    ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth <= 320;
+          final textInset = compact ? 11.0 : 15.0;
+          final arrowInset = compact ? 24.68 : 33.68;
+          return CustomPaint(
+            painter: _StrictHomeParcel(
+              outline: design.border,
+              face: design.muted,
+              roof:
+                  design.palette?.assemblyTop ??
+                  (design.dark ? design.border : design.inset),
+              side:
+                  design.palette?.assemblyEnd ??
+                  (design.dark ? design.surface : design.border),
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: onProfile,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 90),
+                  child: Stack(
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          textInset,
+                          compact ? 15 : 16,
+                          compact ? 41 : 45,
+                          compact ? 10 : 6,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: compact ? 1 : 2,
+                          children: [
+                            Padding(
+                              padding: EdgeInsets.only(right: compact ? 3 : 12),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 20,
+                                ),
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    tr(context, ru: 'Добрый день', zh: '您好'),
+                                    style: design
+                                        .text(
+                                          compact ? 13 : 14,
+                                          FontWeight.w600,
+                                          color: design.secondary,
+                                          lineHeight: 19,
+                                        )
+                                        .copyWith(letterSpacing: 0),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: compact ? 44 : 46,
+                              ),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: design
+                                      .text(
+                                        compact ? 21 : 25,
+                                        FontWeight.w800,
+                                        lineHeight: compact ? 22 : 27,
+                                      )
+                                      .copyWith(letterSpacing: 0),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Positioned(
+                        top: 44.65,
+                        right: arrowInset,
+                        child: CargoIcon(
+                          'chevron',
+                          color:
+                              design.palette?.secondaryActionForeground ??
+                              design.ink,
+                          width: 6.32,
+                          height: 10.69,
+                        ),
+                      ),
+                    ],
                   ),
-                  Text(
-                    name,
-                    style: design.text(22, FontWeight.w800, lineHeight: 27),
-                  ),
-                ],
+                ),
               ),
             ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _StrictHomeParcel extends CustomPainter {
+  const _StrictHomeParcel({
+    required this.outline,
+    required this.face,
+    required this.roof,
+    required this.side,
+  });
+
+  final Color outline;
+  final Color face;
+  final Color roof;
+  final Color side;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final width = size.width;
+    final height = size.height;
+    final proportion = ((width - 288) / 120).clamp(0.0, 1.0);
+    final roofDepth = 8 + 2 * proportion;
+    final roofSlope = 12 + 5 * proportion;
+    final sideWidth = 10 + 8 * proportion;
+    final sideSlope = 8 + 2 * proportion;
+    final paint = Paint();
+
+    void polygon(Color color, List<Offset> points) {
+      final path = Path()..addPolygon(points, true);
+      canvas.drawPath(path, paint..color = color);
+    }
+
+    polygon(outline, [
+      Offset(roofSlope, 0),
+      Offset(width, 0),
+      Offset(width, height - sideSlope),
+      Offset(width - sideWidth, height),
+      Offset(0, height),
+      Offset(0, roofDepth),
+    ]);
+    canvas.drawRect(
+      Rect.fromLTRB(1, roofDepth + 1, width - sideWidth - .5, height - 1),
+      paint..color = face,
+    );
+    polygon(roof, [
+      Offset(roofSlope + .6, 1),
+      Offset(width - 2.5, 1),
+      Offset(width - sideWidth - .3, roofDepth - .5),
+      Offset(2.7, roofDepth - .5),
+    ]);
+    polygon(side, [
+      Offset(width - 1, 1.4),
+      Offset(width - 1, height - sideSlope - .5),
+      Offset(width - sideWidth + .5, height - 1.4),
+      Offset(width - sideWidth + .5, roofDepth + .7),
+    ]);
+
+    final ribs = (4 + 2 * proportion).round();
+    final ribDepth = 2.3 + 2 * proportion;
+    final firstRib = 32 + 5 * proportion;
+    final lastRib = width - 43 - 8 * proportion;
+    final ribSpacing = (lastRib - firstRib) / (ribs - 1);
+    for (var i = 0; i < ribs; i++) {
+      final x = firstRib + i * ribSpacing;
+      polygon(face, [
+        Offset(x + 7, 2.6),
+        Offset(x + 9, 2.6),
+        Offset(x + 2, 2.6 + ribDepth),
+        Offset(x, 2.6 + ribDepth),
+      ]);
+    }
+
+    final fasteners = proportion >= .5 ? 2 : 1;
+    final fastenerTop = 16.4 + 2 * proportion;
+    final fastenerBottom = height - 16.4 - 2 * proportion;
+    final fastenerStart = width - 5.8 - 4.64 * proportion;
+    for (var i = 0; i < fasteners; i++) {
+      final x = fastenerStart + i * 4.86;
+      polygon(roof, [
+        Offset(x + 1, fastenerTop),
+        Offset(x + 1, fastenerBottom - .6),
+        Offset(x, fastenerBottom),
+        Offset(x, fastenerTop + .6),
+      ]);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StrictHomeParcel oldDelegate) =>
+      outline != oldDelegate.outline ||
+      face != oldDelegate.face ||
+      roof != oldDelegate.roof ||
+      side != oldDelegate.side;
+}
+
+class _BubbleHomeIdentity extends StatelessWidget {
+  const _BubbleHomeIdentity({required this.name, required this.onProfile});
+
+  final String name;
+  final VoidCallback onProfile;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final letterSpacing = AppLayout.useSideNavigation(context) ? 0.0 : null;
+    final radius = BorderRadius.circular(26);
+    final onAccent = design.onAccent;
+    return Semantics(
+      button: true,
+      label: tr(context, ru: 'Открыть профиль', zh: '打开个人资料'),
+      child: design.withCardShadow(
+        Material(
+          color: design.brandSurface,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth <= 320;
+              final arrowInset = compact ? 13.84 : 22.84;
+              return Stack(
+                children: [
+                  Positioned.fill(
+                    child: _BubbleHomeDecoration(
+                      onAccent: onAccent,
+                      accentDetail: design.decorativeAccent,
+                    ),
+                  ),
+                  Positioned(
+                    top: 36,
+                    right: arrowInset,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: onAccent.withValues(alpha: .14),
+                      ),
+                      child: SizedBox.square(
+                        dimension: 28,
+                        child: Center(
+                          child: CargoIcon(
+                            'chevron',
+                            width: 6.323,
+                            height: 10.691,
+                            color: onAccent,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(onTap: onProfile),
+                    ),
+                  ),
+                  IgnorePointer(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        compact ? 11 : 15,
+                        compact ? 15 : 16,
+                        arrowInset + 32,
+                        compact ? 10 : 6,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: compact ? 2 : 3,
+                        children: [
+                          Text(
+                            tr(context, ru: 'Добрый день', zh: '您好'),
+                            style: design
+                                .text(
+                                  compact ? 13 : 14,
+                                  FontWeight.w600,
+                                  color: onAccent,
+                                  lineHeight: 19,
+                                )
+                                .copyWith(letterSpacing: letterSpacing),
+                          ),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: compact ? 44 : 46,
+                            ),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                name,
+                                style: design
+                                    .text(
+                                      compact ? 21 : 25,
+                                      FontWeight.w800,
+                                      color: onAccent,
+                                      lineHeight: compact ? 22 : 27,
+                                    )
+                                    .copyWith(letterSpacing: letterSpacing),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
+        ),
+        radius: 26,
+      ),
+    );
+  }
+}
+
+const _heroCircles = [
+  (size: 133.0, right: -28.0, top: -59.0, drift: Offset(-8, 6)),
+  (size: 93.0, right: -20.0, top: 34.0, drift: Offset(-6, -5)),
+  (size: 35.0, right: 69.0, top: 63.0, drift: Offset(4, -6)),
+];
+
+class _BubbleHomeDecoration extends StatefulWidget {
+  const _BubbleHomeDecoration({
+    required this.onAccent,
+    required this.accentDetail,
+  });
+
+  final Color onAccent;
+  final Color accentDetail;
+
+  @override
+  State<_BubbleHomeDecoration> createState() => _BubbleHomeDecorationState();
+}
+
+class _BubbleHomeDecorationState extends State<_BubbleHomeDecoration>
+    with SingleTickerProviderStateMixin {
+  late final _progress = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 850),
+  );
+  bool _entranceStarted = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (reduceMotion || !visible) {
+      if (reduceMotion) _entranceStarted = true;
+      if (_progress.isAnimating) _progress.value = 1;
+      return;
+    }
+    if (_entranceStarted) return;
+    _entranceStarted = true;
+    _progress.forward();
+  }
+
+  @override
+  void dispose() {
+    _progress.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = [
+      widget.onAccent.withValues(alpha: .075),
+      widget.accentDetail.withValues(alpha: .15),
+      widget.onAccent.withValues(alpha: .085),
+    ];
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: Flow(
+          clipBehavior: Clip.none,
+          delegate: _BubbleHomeDecorationFlow(_progress),
+          children: [
+            for (final color in colors)
+              DecoratedBox(
+                decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+              ),
+          ],
         ),
       ),
     );
   }
+}
+
+class _BubbleHomeDecorationFlow extends FlowDelegate {
+  _BubbleHomeDecorationFlow(this.progress) : super(repaint: progress);
+
+  final Animation<double> progress;
+
+  @override
+  BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
+      BoxConstraints.tightFor(
+        width: _heroCircles[i].size,
+        height: _heroCircles[i].size,
+      );
+
+  @override
+  void paintChildren(FlowPaintingContext context) {
+    // A finite excursion returns to the exact Pixso positions.
+    final wave = Curves.easeInOut.transform(1 - (2 * progress.value - 1).abs());
+    for (final (index, circle) in _heroCircles.indexed) {
+      context.paintChild(
+        index,
+        transform: Matrix4.translationValues(
+          context.size.width -
+              circle.right -
+              circle.size +
+              circle.drift.dx * wave,
+          circle.top + circle.drift.dy * wave,
+          0,
+        ),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BubbleHomeDecorationFlow oldDelegate) =>
+      oldDelegate.progress != progress;
 }
 
 class CargoHomeSectionError extends StatelessWidget {
@@ -83,7 +472,7 @@ class CargoHomeSectionError extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(minHeight: 58),
       padding: const EdgeInsets.only(left: 14, right: 6),
-      decoration: design.box(color: design.inset, radius: 12),
+      decoration: design.box(color: design.inset, radius: 12, bubbleRadius: 20),
       child: Row(
         children: [
           Icon(Icons.sync_problem_rounded, size: 19, color: design.ink),
@@ -121,81 +510,279 @@ class CargoHomeStages extends StatelessWidget {
     required this.title,
     required this.stages,
     this.assembly = false,
+    this.trackActions,
   });
 
   final String title;
   final List<CargoStage> stages;
   final bool assembly;
+  final CargoHomeTrackActions? trackActions;
 
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
+    final wide = AppLayout.useSideNavigation(context);
+    final heading = Text(
+      title,
+      style: design
+          .text(21, FontWeight.w800, lineHeight: design.bubble ? 27 : 25)
+          .copyWith(letterSpacing: design.bubble && !wide ? null : 0),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: assembly ? 6 : 5,
+      spacing: assembly || (design.bubble && !wide) ? 7 : 8,
       children: [
-        Text(title, style: design.text(19, FontWeight.w800, lineHeight: 24)),
+        if (design.bubble)
+          heading
+        else
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 1),
+            child: heading,
+          ),
         LayoutBuilder(
           builder: (context, constraints) {
             final compact = constraints.maxWidth <= (assembly ? 340 : 320);
-            return Container(
-              decoration: design.box(
-                color: assembly ? design.inset : design.muted,
-                radius: assembly ? 13 : 12,
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Stack(
-                children: [
-                  if (assembly)
+            final actions = trackActions;
+            if (!assembly && actions != null) {
+              return _HomeTrackCards(
+                stages: stages,
+                actions: actions,
+                compact: compact,
+              );
+            }
+            final labelHeight = assembly
+                ? MediaQuery.textScalerOf(
+                    context,
+                  ).scale(22).clamp(22, double.infinity).toDouble()
+                : null;
+            final content = Stack(
+              children: [
+                if (labelHeight != null)
+                  if (design.bubble)
                     Positioned(
-                      left: 19,
-                      right: 19,
-                      top: 16,
+                      left: 15,
+                      right: 15,
+                      top: 15 + labelHeight,
                       height: 1,
-                      child: ColoredBox(color: design.border),
+                      child: ColoredBox(color: design.divider),
+                    )
+                  else
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 11 + labelHeight,
+                      child: _HomeReceiptPerforation(
+                        background: design.background,
+                      ),
                     ),
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (final (index, stage) in stages.indexed)
-                          Expanded(
-                            child: Material(
-                              type: MaterialType.transparency,
-                              child: InkWell(
-                                onTap: stage.count == null ? null : stage.onTap,
-                                child: Stack(
-                                  fit: StackFit.passthrough,
-                                  children: [
-                                    if (index > 0)
-                                      Positioned(
-                                        left: 0,
-                                        top: assembly ? 24 : 10,
-                                        bottom: assembly ? 9 : 10,
-                                        width: 1,
-                                        child: ColoredBox(color: design.border),
-                                      ),
-                                    assembly
-                                        ? _AssemblySummary(
-                                            stage: stage,
-                                            compact: compact,
-                                          )
-                                        : _TrackSummary(
-                                            stage: stage,
-                                            compact: compact,
-                                          ),
-                                  ],
-                                ),
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (index, stage) in stages.indexed)
+                        Expanded(
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: InkWell(
+                              onTap: stage.count == null ? null : stage.onTap,
+                              child: Stack(
+                                fit: StackFit.passthrough,
+                                children: [
+                                  if (index > 0)
+                                    Positioned(
+                                      left: 0,
+                                      top: labelHeight == null
+                                          ? 10
+                                          : (design.bubble ? 24 : 25) +
+                                                labelHeight,
+                                      bottom:
+                                          labelHeight != null && !design.bubble
+                                          ? 11
+                                          : 10,
+                                      width: 1,
+                                      child: ColoredBox(color: design.divider),
+                                    ),
+                                  if (labelHeight != null)
+                                    _AssemblySummary(
+                                      stage: stage,
+                                      compact: compact,
+                                      labelHeight: labelHeight,
+                                    )
+                                  else
+                                    _TrackSummary(
+                                      stage: stage,
+                                      compact: compact,
+                                    ),
+                                ],
                               ),
                             ),
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
-                ],
+                ),
+              ],
+            );
+            if (assembly && !design.bubble) {
+              return DecoratedBox(
+                decoration: _homeReceiptDecoration(design),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: content,
+                ),
+              );
+            }
+            return Container(
+              decoration: design.box(
+                color: design.bubble ? design.surface : design.muted,
+                radius: assembly ? 13 : 12,
+                bubbleRadius: 25,
+                raised: true,
               ),
+              clipBehavior: Clip.antiAlias,
+              child: content,
             );
           },
+        ),
+      ],
+    );
+  }
+}
+
+const _homeTrackCardGap = 10.0;
+
+BoxDecoration _homeReceiptDecoration(CargoDesign design) => BoxDecoration(
+  color: design.surface,
+  border: Border.all(color: design.border, width: 1.25),
+  borderRadius: BorderRadius.circular(16),
+);
+
+class _HomeReceiptPerforation extends StatelessWidget {
+  const _HomeReceiptPerforation({required this.background});
+
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) => CargoPerforation(
+    background: background,
+    height: 10,
+    strokeWidth: 1,
+    cutoutOffset: -1,
+  );
+}
+
+class _HomeTrackCards extends StatelessWidget {
+  const _HomeTrackCards({
+    required this.stages,
+    required this.actions,
+    required this.compact,
+  });
+
+  final List<CargoStage> stages;
+  final CargoHomeTrackActions actions;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final radius = design.bubble ? 25.0 : 16.0;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: _homeTrackCardGap,
+            children: [
+              for (var i = 0; i < stages.length; i++)
+                Expanded(
+                  child: DecoratedBox(
+                    decoration: design.bubble
+                        ? design.box(radius: 25, raised: true)
+                        : _homeReceiptDecoration(design),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TrainingTarget(
+              id: 'home.tracks',
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: _homeTrackCardGap,
+                  children: [
+                    for (final stage in stages)
+                      Expanded(
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: InkWell(
+                            borderRadius: BorderRadius.vertical(
+                              top: Radius.circular(radius),
+                            ),
+                            onTap: stage.count == null ? null : stage.onTap,
+                            child: _TrackSummary(
+                              stage: stage,
+                              compact: compact,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (design.bubble)
+              Padding(
+                padding: const EdgeInsets.only(top: 2, bottom: 5),
+                child: Row(
+                  spacing: _homeTrackCardGap,
+                  children: [
+                    for (var i = 0; i < stages.length; i++)
+                      Expanded(
+                        child: Divider(
+                          color: design.divider,
+                          height: 1,
+                          thickness: 1,
+                          indent: 16,
+                          endIndent: 16,
+                        ),
+                      ),
+                  ],
+                ),
+              )
+            else
+              SizedBox(
+                height: 9,
+                child: Row(
+                  spacing: _homeTrackCardGap,
+                  children: [
+                    for (var i = 0; i < stages.length; i++)
+                      Expanded(
+                        child: IgnorePointer(
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Positioned(
+                                top: -3,
+                                left: 0,
+                                right: 0,
+                                child: _HomeReceiptPerforation(
+                                  background: design.background,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            actions,
+            SizedBox(height: design.bubble ? 10 : 9),
+          ],
         ),
       ],
     );
@@ -212,10 +799,69 @@ class _TrackSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
     final count = stage.count;
+    if (!design.bubble) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 70),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(13, 10, 16.5, 2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 2,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 23),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    CargoIcon(stage.icon, width: 16, color: design.ink),
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          stage.title,
+                          maxLines: 1,
+                          softWrap: false,
+                          style: design
+                              .text(
+                                compact ? 14 : 15,
+                                FontWeight.w700,
+                                color: design.secondary,
+                                lineHeight: compact ? 17 : 18,
+                              )
+                              .copyWith(letterSpacing: 0),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 33),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _SummaryCount(count: count, color: design.ink),
+                    ),
+                    if (count != null)
+                      CargoIcon(
+                        'chevron',
+                        width: 6.5,
+                        height: 11,
+                        color: design.secondary,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 64),
+      constraints: const BoxConstraints(minHeight: 70),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(compact ? 10 : 13, 10, 11, 4),
+        padding: const EdgeInsets.fromLTRB(16, 12, 7, 2),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 3,
@@ -228,23 +874,26 @@ class _TrackSummary extends StatelessWidget {
                   child: Text(
                     stage.title,
                     style: design.text(
-                      13.5,
+                      compact ? 14 : 15,
                       FontWeight.w700,
                       color: design.secondary,
-                      lineHeight: 17,
+                      lineHeight: 20,
                     ),
                   ),
                 ),
               ],
             ),
-            Row(
-              children: [
-                Expanded(
-                  child: _SummaryCount(count: count, color: design.ink),
-                ),
-                if (count != null)
-                  CargoIcon('chevron', width: 6, color: design.ink),
-              ],
+            Padding(
+              padding: const EdgeInsets.only(right: 9),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _SummaryCount(count: count, color: design.ink),
+                  ),
+                  if (count != null)
+                    CargoIcon('chevron', width: 6, color: design.ink),
+                ],
+              ),
             ),
           ],
         ),
@@ -254,79 +903,97 @@ class _TrackSummary extends StatelessWidget {
 }
 
 class _AssemblySummary extends StatelessWidget {
-  const _AssemblySummary({required this.stage, required this.compact});
+  const _AssemblySummary({
+    required this.stage,
+    required this.compact,
+    required this.labelHeight,
+  });
 
   final CargoStage stage;
   final bool compact;
+  final double labelHeight;
 
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
-    final marker = SizedBox.square(
-      dimension: 8,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: stage.count == null ? design.border : design.strongAccent,
-          shape: BoxShape.circle,
-          border: Border.all(color: design.border, width: 1.5),
-        ),
-      ),
-    );
     final icon = CargoIcon(
-      stage.icon,
+      design.bubble
+          ? stage.icon
+          : switch (stage.icon) {
+              'homeAssemblyWarehouse' => 'warehouse',
+              'homeAssemblyTruck' => 'truck',
+              'homeAssemblyArrived' => 'arrived',
+              _ => stage.icon,
+            },
       width: 15,
-      height: 15,
+      height: design.bubble ? 15 : null,
       color: design.ink,
     );
     final title = FittedBox(
       fit: BoxFit.scaleDown,
-      alignment: compact ? Alignment.center : Alignment.centerLeft,
+      alignment: Alignment.centerLeft,
       child: Text(
         stage.title,
         maxLines: 1,
         softWrap: false,
-        style: design.text(
-          compact ? 13 : 14,
-          FontWeight.w800,
-          lineHeight: compact ? 16 : 17,
-        ),
+        style: design
+            .text(
+              compact ? 13.2 : 14.8,
+              FontWeight.w700,
+              color: design.secondary,
+              lineHeight: design.bubble ? 22 : 20,
+            )
+            .copyWith(letterSpacing: design.bubble ? null : 0),
       ),
     );
-    return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: compact ? 107 : 87),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(compact ? 4 : 11, 12, compact ? 4 : 8, 8),
-        child: Column(
-          crossAxisAlignment: compact
-              ? CrossAxisAlignment.center
-              : CrossAxisAlignment.start,
-          children: [
-            if (compact)
-              marker
-            else
-              Padding(padding: const EdgeInsets.only(left: 3), child: marker),
-            const SizedBox(height: 6),
-            if (compact) ...[
-              icon,
-              const SizedBox(height: 5),
-              title,
-            ] else
-              Row(
-                spacing: 6,
+    return Padding(
+      padding: design.bubble
+          ? EdgeInsets.fromLTRB(compact ? 10 : 15, 10, compact ? 9 : 12, 8)
+          : EdgeInsets.fromLTRB(compact ? 8 : 13, 9, 6, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: labelHeight,
+            child: compact
+                ? title
+                : Row(
+                    spacing: 6,
+                    children: [
+                      icon,
+                      Expanded(child: title),
+                    ],
+                  ),
+          ),
+          SizedBox(height: design.bubble ? 12 : 14),
+          Padding(
+            padding: EdgeInsets.only(
+              right: design.bubble ? 0 : (compact ? 3.5 : 7.5),
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: design.bubble ? 34 : 35),
+              child: Row(
                 children: [
-                  icon,
-                  Flexible(child: title),
+                  Expanded(
+                    child: _SummaryCount(
+                      count: stage.count,
+                      color: design.ink,
+                      assembly: true,
+                      compact: compact,
+                    ),
+                  ),
+                  if (stage.count != null)
+                    CargoIcon(
+                      'chevron',
+                      width: 6.5,
+                      height: 11,
+                      color: design.ink,
+                    ),
                 ],
               ),
-            const SizedBox(height: 5),
-            _SummaryCount(
-              count: stage.count,
-              color: design.ink,
-              assembly: true,
-              compact: compact,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -351,7 +1018,7 @@ class _SummaryCount extends StatelessWidget {
     final value = count;
     if (value == null) {
       return Align(
-        alignment: compact ? Alignment.center : Alignment.centerLeft,
+        alignment: Alignment.centerLeft,
         child: Container(
           width: 35,
           height: 12,
@@ -363,17 +1030,24 @@ class _SummaryCount extends StatelessWidget {
         ),
       );
     }
-    return Text(
+    final label = Text(
       NumberFormat.decimalPattern(
         Localizations.localeOf(context).toLanguageTag(),
       ).format(value),
-      textAlign: compact ? TextAlign.center : TextAlign.start,
-      style: design.text(
-        compact ? 23 : 24,
-        assembly ? FontWeight.w800 : FontWeight.w900,
-        color: color,
-        lineHeight: 30,
-      ),
+      textAlign: TextAlign.start,
+      style: design
+          .text(
+            assembly ? (compact ? 27 : 29) : 28,
+            assembly && design.bubble ? FontWeight.w800 : FontWeight.w900,
+            color: color,
+            lineHeight: assembly ? (design.bubble ? 34 : 35) : 33,
+          )
+          .copyWith(letterSpacing: design.bubble ? null : 0),
+    );
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: label,
     );
   }
 }
@@ -394,32 +1068,51 @@ class CargoHomeTrackActions extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth <= 320;
-        final heading = design.text(
-          compact ? 12.5 : 14,
-          FontWeight.w800,
-          lineHeight: compact ? 16 : 17,
-        );
+        final bubbleTablet =
+            design.bubble &&
+            constraints.maxWidth <= 360 &&
+            AppLayout.useSideNavigation(context);
+        const height = 44.0;
+        final heading = design
+            .text(
+              compact ? (design.bubble ? 12.5 : 13) : 14,
+              FontWeight.w800,
+              lineHeight: compact ? (design.bubble ? 16 : 15) : 17,
+            )
+            .copyWith(letterSpacing: design.bubble ? null : 0);
         Widget label(String icon, String title, Color color) => Row(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
-          spacing: compact ? 6 : 8,
+          spacing: design.bubble ? (compact ? 6 : 8) : 6,
           children: [
-            CargoIcon(icon, width: 16, height: 16, color: color),
+            if (!compact) CargoIcon(icon, width: 15, height: 15, color: color),
             Flexible(child: Text(title, textAlign: TextAlign.center)),
           ],
         );
         final padding = WidgetStatePropertyAll(
-          EdgeInsets.symmetric(horizontal: compact ? 7 : 10, vertical: 8),
+          EdgeInsets.symmetric(
+            horizontal: compact ? 7 : (bubbleTablet ? 6 : 10),
+            vertical: 8,
+          ),
+        );
+        Widget buttonSlot(Widget button, {bool enabled = true}) => Expanded(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: design.bubble ? 12 : 8),
+            child: design.bubble
+                ? BubblePressFeedback(enabled: enabled, child: button)
+                : button,
+          ),
         );
         return Row(
-          spacing: 8,
+          spacing: _homeTrackCardGap,
           children: [
-            Expanded(
-              child: OutlinedButton(
+            buttonSlot(
+              OutlinedButton(
                 onPressed: onAddTrack,
                 style: design
-                    .outline(height: 48, radius: 12)
+                    .outline(height: height, radius: 12)
                     .copyWith(
+                      visualDensity: VisualDensity.standard,
                       textStyle: WidgetStatePropertyAll(heading),
                       padding: padding,
                     ),
@@ -430,20 +1123,17 @@ class CargoHomeTrackActions extends StatelessWidget {
                 ),
               ),
             ),
-            Expanded(
-              child: FilledButton(
+            buttonSlot(
+              FilledButton(
                 onPressed: onCreateAssembly,
                 style: design
-                    .filled(height: 48)
+                    .filled(height: height)
                     .copyWith(
+                      visualDensity: VisualDensity.standard,
                       textStyle: WidgetStatePropertyAll(heading),
                       padding: padding,
                       backgroundColor: WidgetStatePropertyAll(
-                        onCreateAssembly == null
-                            ? design.muted
-                            : design.dark
-                            ? design.strongAccent
-                            : design.accent,
+                        onCreateAssembly == null ? design.muted : design.accent,
                       ),
                       foregroundColor: WidgetStatePropertyAll(
                         onCreateAssembly == null
@@ -457,6 +1147,7 @@ class CargoHomeTrackActions extends StatelessWidget {
                   onCreateAssembly == null ? design.secondary : design.onAccent,
                 ),
               ),
+              enabled: onCreateAssembly != null,
             ),
           ],
         );
@@ -503,7 +1194,7 @@ class CargoHomeAction extends StatelessWidget {
             : tablet
             ? 28.0
             : 32.0;
-        final radius = BorderRadius.circular(13);
+        final radius = design.corners(13, 24);
         return Material(
           color: fill,
           shape: RoundedRectangleBorder(
@@ -529,7 +1220,7 @@ class CargoHomeAction extends StatelessWidget {
                       height: badge,
                       decoration: BoxDecoration(
                         color: iconFill,
-                        borderRadius: BorderRadius.circular(9),
+                        borderRadius: design.corners(9, badge / 2),
                       ),
                       alignment: Alignment.center,
                       child: CargoIcon(
@@ -635,127 +1326,166 @@ class CargoWarehouseLabel extends StatelessWidget {
   ) {
     final completeAddress = '$address$marking';
 
-    return Container(
-      decoration: design.box(),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) => Row(
-              children: [
-                const SizedBox(width: 13),
-                Container(
-                  width: 32,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: design.muted,
-                    borderRadius: BorderRadius.circular(8),
+    final decoration = design.box(bubbleRadius: 25, raised: true);
+    final inset = design.bubble ? 13.0 : 14.0;
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) => Row(
+            children: [
+              SizedBox(width: inset),
+              Container(
+                width: 32,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: design.muted,
+                  borderRadius: design.corners(8, 12),
+                ),
+                child: Center(
+                  child: CargoIcon(
+                    'warehouseLabel',
+                    width: 18,
+                    color: design.ink,
                   ),
-                  child: Center(
-                    child: CargoIcon(
-                      'warehouseLabel',
-                      width: 18,
-                      color: design.ink,
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    tr(context, ru: 'Адрес склада в Китае', zh: '中国仓库地址'),
+                    style: _homeText(
+                      design,
+                      constraints.maxWidth < 350 ? 15.5 : 18,
+                      constraints.maxWidth < 350
+                          ? FontWeight.w800
+                          : FontWeight.w900,
                     ),
                   ),
                 ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(
-                      tr(context, ru: 'Адрес склада в Китае', zh: '中国仓库地址'),
-                      style: design.text(
-                        constraints.maxWidth < 350 ? 15.5 : 18,
-                        constraints.maxWidth < 350
-                            ? FontWeight.w800
-                            : FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                SizedBox(
-                  width: ((constraints.maxWidth + 2) / 3).clamp(94.0, 136.0),
+              ),
+              const SizedBox(width: 6),
+              SizedBox(
+                width: ((constraints.maxWidth + 2) / 3).clamp(94.0, 136.0),
+                child: Padding(
+                  padding: design.bubble
+                      ? const EdgeInsets.only(top: 7, right: 9)
+                      : EdgeInsets.zero,
                   child: _codeBadge(context, design, compact: false),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          CargoPerforation(background: design.background, height: 21),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(13, 0, 13, 9),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (address.isNotEmpty) ...[
-                  Container(
-                    constraints: const BoxConstraints(minHeight: 52),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 13,
-                      vertical: 6,
+        ),
+        CargoPerforation(
+          background: design.background,
+          height: 21,
+          lineInset: inset,
+          strokeWidth: design.bubble ? 0 : 1,
+          cutoutOffset: design.bubble ? 0 : -1,
+        ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(inset, 0, inset, 9),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (address.isNotEmpty) ...[
+                Container(
+                  constraints: const BoxConstraints(minHeight: 52),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: design.inset,
+                    borderRadius: design.corners(8, 18),
+                  ),
+                  child: Text.rich(
+                    TextSpan(
+                      text: address,
+                      children: [
+                        TextSpan(
+                          text: design.bubble ? marking : '\n$marking',
+                          style: _homeText(
+                            design,
+                            13,
+                            FontWeight.w500,
+                            color: design.secondary,
+                            lineHeight: design.bubble ? null : 16,
+                          ),
+                        ),
+                      ],
                     ),
-                    decoration: BoxDecoration(
-                      color: design.inset,
-                      borderRadius: BorderRadius.circular(8),
+                    style: _homeText(
+                      design,
+                      14.5,
+                      FontWeight.w500,
+                      lineHeight: design.bubble ? null : 18,
                     ),
-                    child: Text.rich(
-                      TextSpan(
-                        text: address,
+                  ),
+                ),
+                const SizedBox(height: 9),
+                _addressActions(context, design, completeAddress, phone),
+              ],
+              if (phone.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Divider(height: 1, thickness: 1, color: design.divider),
+                if (!design.bubble) const SizedBox(height: 2),
+                Row(
+                  children: [
+                    SizedBox(width: design.bubble ? 5 : 6),
+                    CargoIcon('warehousePhone', width: 15, color: design.ink),
+                    SizedBox(width: design.bubble ? 10 : 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: design.bubble ? 0 : 2,
                         children: [
-                          TextSpan(
-                            text: marking,
-                            style: design.text(
-                              13,
-                              FontWeight.w500,
+                          Text(
+                            tr(context, ru: 'Телефон склада', zh: '仓库电话'),
+                            style: _homeText(
+                              design,
+                              11.5,
+                              FontWeight.w700,
                               color: design.secondary,
+                              lineHeight: design.bubble ? null : 14,
+                            ),
+                          ),
+                          Text(
+                            phone,
+                            style: _homeText(
+                              design,
+                              14,
+                              FontWeight.w800,
+                              lineHeight: design.bubble ? null : 17,
                             ),
                           ),
                         ],
                       ),
-                      style: design.text(14.5, FontWeight.w500),
                     ),
-                  ),
-                  const SizedBox(height: 9),
-                  _addressActions(context, design, completeAddress, phone),
-                ],
-                if (phone.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Divider(height: 1, color: design.border),
-                  Row(
-                    children: [
-                      const SizedBox(width: 5),
-                      CargoIcon('warehousePhone', width: 15, color: design.ink),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tr(context, ru: 'Телефон склада', zh: '仓库电话'),
-                              style: design.text(
-                                11.5,
-                                FontWeight.w700,
-                                color: design.secondary,
-                              ),
-                            ),
-                            Text(
-                              phone,
-                              style: design.text(14, FontWeight.w800),
-                            ),
-                          ],
-                        ),
-                      ),
-                      _copyPhoneButton(context, design, phone, compact: false),
-                    ],
-                  ),
-                ],
+                    _copyPhoneButton(context, design, phone, compact: false),
+                  ],
+                ),
               ],
-            ),
+            ],
           ),
-        ],
+        ),
+      ],
+    );
+    if (design.bubble) {
+      return Container(
+        decoration: decoration,
+        clipBehavior: Clip.antiAlias,
+        child: content,
+      );
+    }
+    return DecoratedBox(
+      decoration: decoration.copyWith(
+        border: Border.all(color: design.border, width: 1.25),
       ),
+      child: ClipRRect(borderRadius: BorderRadius.circular(16), child: content),
     );
   }
 
@@ -766,8 +1496,28 @@ class CargoWarehouseLabel extends StatelessWidget {
     String marking,
     String phone,
   ) {
+    final phoneLabel = Text(
+      tr(context, ru: 'Телефон склада', zh: '仓库电话'),
+      style: _homeText(
+        design,
+        11,
+        FontWeight.w600,
+        color: design.secondary,
+        lineHeight: design.bubble ? null : 14,
+      ),
+    );
+    final phoneNumber = Text(
+      phone,
+      style: _homeText(design, 14, FontWeight.w700),
+    );
+    final phoneActionsTogether = !design.bubble && address.isNotEmpty;
     return Container(
-      decoration: design.box(color: design.inset, radius: 15),
+      decoration: design.box(
+        color: design.bubble ? design.surface : design.inset,
+        radius: 15,
+        bubbleRadius: 24,
+        raised: true,
+      ),
       padding: const EdgeInsets.fromLTRB(11, 10, 11, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -784,13 +1534,13 @@ class CargoWarehouseLabel extends StatelessWidget {
               Expanded(
                 child: Text(
                   tr(context, ru: 'Адрес склада в Китае', zh: '中国仓库地址'),
-                  style: design.text(15, FontWeight.w800, lineHeight: 19),
+                  style: _homeText(design, 15, FontWeight.w800, lineHeight: 19),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 14),
-          Divider(height: 1, color: design.border),
+          Divider(height: 1, color: design.divider),
           const SizedBox(height: 3),
           Align(
             alignment: Alignment.centerRight,
@@ -803,12 +1553,13 @@ class CargoWarehouseLabel extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               address,
-              style: design.text(13, FontWeight.w700, lineHeight: 17),
+              style: _homeText(design, 13, FontWeight.w700, lineHeight: 17),
             ),
-            const SizedBox(height: 6),
+            SizedBox(height: design.bubble ? 6 : 21),
             Text(
               marking,
-              style: design.text(
+              style: _homeText(
+                design,
                 12,
                 FontWeight.w600,
                 lineHeight: 16,
@@ -832,21 +1583,16 @@ class CargoWarehouseLabel extends StatelessWidget {
               spacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr(context, ru: 'Телефон склада', zh: '仓库电话'),
-                      style: design.text(
-                        11,
-                        FontWeight.w600,
-                        color: design.secondary,
-                      ),
-                    ),
-                    Text(phone, style: design.text(14, FontWeight.w700)),
-                  ],
-                ),
-                _copyPhoneButton(context, design, phone, compact: true),
+                if (phoneActionsTogether) ...[
+                  phoneLabel,
+                  phoneNumber,
+                ] else ...[
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [phoneLabel, phoneNumber],
+                  ),
+                  _copyPhoneButton(context, design, phone, compact: true),
+                ],
               ],
             ),
           ],
@@ -861,28 +1607,37 @@ class CargoWarehouseLabel extends StatelessWidget {
     required bool compact,
   }) {
     return Container(
-      constraints: BoxConstraints(minHeight: compact ? 47 : 66),
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 9 : 12,
-        vertical: compact ? 5 : 10,
+      constraints: BoxConstraints(
+        minHeight: compact ? 47 : (design.bubble ? 58 : 66),
       ),
+      padding: !compact && !design.bubble
+          ? const EdgeInsets.fromLTRB(13, 12, 13, 10)
+          : EdgeInsets.symmetric(
+              horizontal: compact ? 9 : 12,
+              vertical: compact ? 5 : 10,
+            ),
       decoration: BoxDecoration(
         color: design.accent,
-        borderRadius: compact
+        borderRadius: design.bubble
+            ? BorderRadius.circular(16)
+            : compact
             ? BorderRadius.circular(9)
-            : const BorderRadius.only(bottomLeft: Radius.circular(14)),
+            : const BorderRadius.only(bottomLeft: Radius.circular(13)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             tr(context, ru: 'Код клиента', zh: '客户代码'),
-            style: design.text(
+            style: _homeText(
+              design,
               compact ? 11 : 12,
               FontWeight.w700,
               color: design.onAccent,
+              lineHeight: design.bubble ? null : (compact ? 14 : 15),
             ),
           ),
+          if (!design.bubble) const SizedBox(height: 2),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -890,10 +1645,12 @@ class CargoWarehouseLabel extends StatelessWidget {
               clientCode,
               maxLines: 1,
               softWrap: false,
-              style: design.text(
-                compact ? 16 : 21,
-                FontWeight.w800,
+              style: _homeText(
+                design,
+                compact ? 16 : (design.bubble ? 21 : 22),
+                design.bubble || compact ? FontWeight.w800 : FontWeight.w900,
                 color: design.onAccent,
+                lineHeight: design.bubble ? null : (compact ? 20 : 27),
               ),
             ),
           ),
@@ -909,20 +1666,47 @@ class CargoWarehouseLabel extends StatelessWidget {
     required bool compact,
   }) {
     final label = Text(tr(context, ru: 'Скопировать', zh: '复制'));
+    final actionInk = design.palette?.secondaryActionForeground;
     return TrainingTarget(
       id: 'warehouse.copy-phone',
       child: compact
           ? OutlinedButton(
-              style: design.outline(height: 44, fill: design.inset, radius: 10),
+              style: design
+                  .outline(
+                    fill: design.inset,
+                    foreground: actionInk,
+                    radius: design.bubble ? 10 : 11,
+                  )
+                  .copyWith(
+                    visualDensity: design.bubble
+                        ? null
+                        : VisualDensity.standard,
+                    textStyle: design.bubble
+                        ? null
+                        : WidgetStatePropertyAll(
+                            _homeText(
+                              design,
+                              12.5,
+                              FontWeight.w800,
+                              lineHeight: 16,
+                            ),
+                          ),
+                  ),
               onPressed: () => _copy(context, phone),
               child: label,
             )
           : TextButton(
               style: TextButton.styleFrom(
-                foregroundColor: design.ink,
+                visualDensity: design.bubble ? null : VisualDensity.standard,
+                foregroundColor: actionInk ?? design.ink,
                 minimumSize: const Size(0, 44),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                textStyle: design.text(13.5, FontWeight.w800, lineHeight: 17),
+                textStyle: _homeText(
+                  design,
+                  13.5,
+                  FontWeight.w800,
+                  lineHeight: 17,
+                ),
               ),
               onPressed: () => _copy(context, phone),
               child: label,
@@ -937,26 +1721,65 @@ class CargoWarehouseLabel extends StatelessWidget {
     String phone, {
     bool compact = false,
   }) {
-    final copyLabel = tr(context, ru: 'Скопировать адрес', zh: '复制地址');
-    final checkLabel = tr(context, ru: 'Проверить', zh: '核对');
+    final copyLabel = design.bubble
+        ? tr(context, ru: 'Скопировать адрес', zh: '复制地址')
+        : tr(context, ru: 'Скопировать адрес с кодом', zh: '复制地址和代码');
+    final checkLabel = design.bubble
+        ? tr(context, ru: 'Проверить', zh: '核对')
+        : tr(context, ru: 'Проверить адрес', zh: '核对地址');
     final emphasis = compact || highlightCopy;
-    final labelStyle = design.text(13.5, FontWeight.w800);
+    final strictCompact = compact && !design.bubble;
+    final actionInk = design.palette?.secondaryActionForeground;
+    final labelStyle = _homeText(
+      design,
+      design.bubble ? 13.5 : (compact ? 14 : 13.4),
+      FontWeight.w800,
+      lineHeight: design.bubble ? null : 17,
+    );
     final copyStyle =
         (emphasis
-                ? design.filled(height: 44)
-                : design.outline(fill: design.muted, radius: 10))
+                ? design.filled(
+                    height: 44,
+                    radius: design.bubble ? 12 : (compact ? 11 : 10),
+                  )
+                : design.outline(
+                    fill: design.muted,
+                    foreground: actionInk,
+                    radius: 10,
+                  ))
             .copyWith(
+              visualDensity: design.bubble ? null : VisualDensity.standard,
               textStyle: WidgetStatePropertyAll(labelStyle),
               padding: WidgetStatePropertyAll(
                 EdgeInsets.symmetric(horizontal: 7, vertical: emphasis ? 8 : 6),
               ),
             );
     final checkStyle = design
-        .outline(radius: 10)
+        .outline(
+          fill: strictCompact ? design.inset : null,
+          foreground: actionInk,
+          radius: strictCompact ? 11 : 10,
+        )
         .copyWith(
+          visualDensity: design.bubble ? null : VisualDensity.standard,
           padding: WidgetStatePropertyAll(
-            EdgeInsets.symmetric(horizontal: compact ? 8 : 13, vertical: 6),
+            EdgeInsets.symmetric(
+              horizontal: design.bubble && !compact ? 13 : 8,
+              vertical: 6,
+            ),
           ),
+          textStyle: design.bubble
+              ? null
+              : WidgetStatePropertyAll(
+                  strictCompact
+                      ? _homeText(design, 12.5, FontWeight.w800, lineHeight: 16)
+                      : _homeText(
+                          design,
+                          13.5,
+                          FontWeight.w700,
+                          lineHeight: 17,
+                        ),
+                ),
         );
 
     final copyButton = TrainingTarget(
@@ -964,18 +1787,20 @@ class CargoWarehouseLabel extends StatelessWidget {
       child: OutlinedButton(
         style: copyStyle,
         onPressed: () => _copy(context, address, address: true),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CargoIcon(
-              'copy',
-              width: 14,
-              color: emphasis ? design.onAccent : design.ink,
-            ),
-            const SizedBox(width: 6),
-            Flexible(child: Text(copyLabel, textAlign: TextAlign.center)),
-          ],
-        ),
+        child: strictCompact
+            ? Text(copyLabel, textAlign: TextAlign.center)
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  CargoIcon(
+                    'copy',
+                    width: 14,
+                    color: emphasis ? design.onAccent : actionInk ?? design.ink,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(child: Text(copyLabel, textAlign: TextAlign.center)),
+                ],
+              ),
       ),
     );
     final checkButton = TrainingTarget(
@@ -994,13 +1819,41 @@ class CargoWarehouseLabel extends StatelessWidget {
       ),
     );
 
+    if (strictCompact) {
+      return Column(
+        spacing: 10,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          copyButton,
+          IntrinsicHeight(
+            child: Row(
+              spacing: 8,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: checkButton),
+                if (phone.isNotEmpty)
+                  Expanded(
+                    child: _copyPhoneButton(
+                      context,
+                      design,
+                      phone,
+                      compact: true,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,
         children: [
-          Expanded(flex: 2, child: copyButton),
-          Expanded(child: checkButton),
+          Expanded(flex: design.bubble ? 2 : 17, child: copyButton),
+          Expanded(flex: design.bubble ? 1 : 10, child: checkButton),
         ],
       ),
     );
@@ -1040,65 +1893,226 @@ class CargoHomeRates extends StatelessWidget {
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
     final data = rate.value;
-    return Container(
-      decoration: design.box(radius: 15),
+    final quotes = [
+      (tr(context, ru: 'Юань', zh: '人民币'), '¥', data?.rubPerCny),
+      (tr(context, ru: 'Доллар', zh: '美元'), '\$', data?.rubPerUsd),
+    ];
+    if (!design.bubble) return _strictRates(context, quotes);
+
+    final rates = Container(
+      decoration: design.box(radius: 15, bubbleRadius: 22, raised: true),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final compact = constraints.maxWidth <= 320;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (design.bubble) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 4),
+                  child: Row(
+                    children: [
+                      for (final (label, _, _) in quotes)
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 15),
+                            child: ExcludeSemantics(
+                              child: Text(
+                                label,
+                                style: design.text(
+                                  13,
+                                  FontWeight.w600,
+                                  color: design.secondary,
+                                  lineHeight: 20,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  indent: 15,
+                  endIndent: 15,
+                  color: design.divider,
+                ),
+              ],
               IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: _quote(
-                        context,
-                        tr(context, ru: 'Юань', zh: '人民币'),
-                        '¥',
-                        data?.rubPerCny,
-                        compact,
+                    for (final (index, (label, symbol, amount))
+                        in quotes.indexed) ...[
+                      if (index > 0)
+                        VerticalDivider(
+                          width: 1,
+                          color: design.divider,
+                          indent: design.bubble ? 5 : 13,
+                          endIndent: design.bubble ? 8 : 13,
+                        ),
+                      Expanded(
+                        child: _quote(context, label, symbol, amount, compact),
                       ),
-                    ),
-                    VerticalDivider(
-                      width: 1,
-                      color: design.border,
-                      indent: 13,
-                      endIndent: 13,
-                    ),
-                    Expanded(
-                      child: _quote(
-                        context,
-                        tr(context, ru: 'Доллар', zh: '美元'),
-                        '\$',
-                        data?.rubPerUsd,
-                        compact,
-                      ),
-                    ),
+                    ],
                   ],
                 ),
               ),
-              if (rate.hasError)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
-                  child: TextButton(
-                    onPressed: onRetry,
-                    child: Text(
-                      tr(
-                        context,
-                        ru: 'Повторить загрузку курсов',
-                        zh: '重新加载汇率',
-                      ),
-                    ),
-                  ),
-                ),
+              if (rate.hasError) _retryRates(context),
             ],
           );
         },
       ),
     );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 7,
+      children: [
+        Text(
+          tr(context, ru: 'Курс валют', zh: '汇率'),
+          style: design.text(21, FontWeight.w800, lineHeight: 27),
+        ),
+        rates,
+      ],
+    );
   }
+
+  Widget _strictRates(
+    BuildContext context,
+    List<(String, String, double?)> quotes,
+  ) {
+    final design = CargoDesign(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 7,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 27),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              tr(context, ru: 'Курс валют', zh: '汇率'),
+              style: design
+                  .text(21, FontWeight.w800, lineHeight: 25)
+                  .copyWith(letterSpacing: 0),
+            ),
+          ),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: design.surface,
+            border: Border.all(color: design.border, width: 1.25),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth <= 320;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      for (final (label, _, _) in quotes)
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 0, 11, 0),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 20),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: ExcludeSemantics(
+                                  child: Text(
+                                    label,
+                                    style: design
+                                        .text(
+                                          compact ? 13 : 12,
+                                          FontWeight.w600,
+                                          color: design.secondary,
+                                          lineHeight: 15,
+                                        )
+                                        .copyWith(letterSpacing: 0),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  SizedBox(
+                    height: 11,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned(
+                          top: 2,
+                          left: 0,
+                          right: 0,
+                          child: CargoPerforation(
+                            background: design.background,
+                            height: 10,
+                            strokeWidth: 1,
+                            cutoutOffset: -1,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Stack(
+                    children: [
+                      Row(
+                        children: [
+                          for (final (label, symbol, amount) in quotes)
+                            Expanded(
+                              child: _quote(
+                                context,
+                                label,
+                                symbol,
+                                amount,
+                                compact,
+                              ),
+                            ),
+                        ],
+                      ),
+                      Positioned.fill(
+                        top: 2,
+                        bottom: 2,
+                        child: IgnorePointer(
+                          child: Align(
+                            alignment: const Alignment(0, -1),
+                            child: Transform.translate(
+                              offset: const Offset(.5, 0),
+                              child: ColoredBox(
+                                color: design.divider,
+                                child: const SizedBox(width: 1, height: 26),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 7),
+                  if (rate.hasError) _retryRates(context),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _retryRates(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
+    child: TextButton(
+      onPressed: onRetry,
+      child: Text(tr(context, ru: 'Повторить загрузку курсов', zh: '重新加载汇率')),
+    ),
+  );
 
   Widget _quote(
     BuildContext context,
@@ -1116,6 +2130,21 @@ class CargoHomeRates extends StatelessWidget {
             decimalDigits: 2,
           ).format(value);
     final date = rate.value?.date;
+    final amountStyle = design.text(
+      compact ? 20 : 21,
+      FontWeight.w800,
+      lineHeight: design.bubble ? 30 : (compact ? 24 : 26),
+    );
+    final amount = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        number == null ? '$symbol —' : '1 $symbol = $number ₽',
+        style: design.bubble
+            ? amountStyle
+            : amountStyle.copyWith(letterSpacing: 0),
+      ),
+    );
     return Semantics(
       label: currency,
       value: date != null && number != null
@@ -1126,21 +2155,12 @@ class CargoHomeRates extends StatelessWidget {
               zh: rate.isLoading ? '正在更新汇率' : '汇率不可用',
             ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
+        constraints: BoxConstraints(minHeight: design.bubble ? 39 : 30),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(13, 10, 9, 10),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              number == null ? '$symbol —' : '1 $symbol = $number ₽',
-              style: design.text(
-                compact ? 19 : 21,
-                FontWeight.w800,
-                lineHeight: compact ? 24 : 26,
-              ),
-            ),
-          ),
+          padding: design.bubble
+              ? const EdgeInsets.fromLTRB(15, 3, 8, 6)
+              : const EdgeInsets.fromLTRB(14, 0, 11, 0),
+          child: amount,
         ),
       ),
     );
@@ -1148,34 +2168,49 @@ class CargoHomeRates extends StatelessWidget {
 }
 
 class CargoHomeCatalog extends StatelessWidget {
-  const CargoHomeCatalog({super.key, required this.onOpen});
+  const CargoHomeCatalog({
+    super.key,
+    required this.onOpen,
+    this.wideLayout = false,
+  });
 
   final VoidCallback onOpen;
+  final bool wideLayout;
 
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
-    return Material(
+    final bubbleWide = design.bubble && wideLayout;
+    final material = Material(
       color: design.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: design.corners(14, bubbleWide ? 17 : 30),
         side: BorderSide(color: design.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onOpen,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 15, 12),
+          padding: EdgeInsets.fromLTRB(bubbleWide ? 16 : 12, 12, 15, 12),
           child: Row(
-            spacing: 12,
+            spacing: bubbleWide ? 8 : 12,
             children: [
               Container(
                 width: 36,
                 height: 36,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: design.accent,
-                  borderRadius: BorderRadius.circular(10),
+                  color: design.brandSurface,
+                  borderRadius: design.corners(10, 18),
+                  boxShadow: bubbleWide
+                      ? [
+                          BoxShadow(
+                            color: design.bubbleShadowColor,
+                            blurRadius: 13,
+                            offset: const Offset(0, 5),
+                          ),
+                        ]
+                      : null,
                 ),
                 child: CargoIcon(
                   'menuStore',
@@ -1193,7 +2228,12 @@ class CargoHomeCatalog extends StatelessWidget {
                     children: [
                       Text(
                         tr(context, ru: 'Каталог', zh: '商品目录'),
-                        style: design.text(16, FontWeight.w800, lineHeight: 19),
+                        style: _homeText(
+                          design,
+                          16,
+                          FontWeight.w800,
+                          lineHeight: 19,
+                        ),
                       ),
                       Text(
                         tr(
@@ -1201,7 +2241,8 @@ class CargoHomeCatalog extends StatelessWidget {
                           ru: '1688, Таобао, Пойзон',
                           zh: '1688、淘宝、得物',
                         ),
-                        style: design.text(
+                        style: _homeText(
+                          design,
                           13.5,
                           FontWeight.w600,
                           color: design.secondary,
@@ -1229,6 +2270,10 @@ class CargoHomeCatalog extends StatelessWidget {
         ),
       ),
     );
+    final card = bubbleWide
+        ? material
+        : design.withCardShadow(material, radius: 30);
+    return design.bubble ? BubblePressFeedback(child: card) : card;
   }
 }
 
@@ -1237,26 +2282,31 @@ class CargoHomeServices extends StatelessWidget {
     super.key,
     required this.onSelfBuyout,
     required this.onTariffs,
+    this.wideLayout = false,
   });
 
   final VoidCallback? onSelfBuyout;
   final VoidCallback onTariffs;
+  final bool wideLayout;
 
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
+    final showDetails = design.bubble && !wideLayout;
     Widget tile(
-      String icon,
       String title,
-      String subtitle,
-      VoidCallback onTap,
-    ) => Expanded(
+      VoidCallback onTap, {
+      String? icon,
+      String? subtitle,
+    }) => Expanded(
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 68),
+          constraints: BoxConstraints(minHeight: showDetails ? 68 : 51),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            padding: showDetails
+                ? const EdgeInsets.symmetric(horizontal: 12, vertical: 9)
+                : const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1265,29 +2315,47 @@ class CargoHomeServices extends StatelessWidget {
                 Row(
                   spacing: 7,
                   children: [
-                    CargoIcon(icon, width: 15, color: design.ink),
+                    if (icon != null)
+                      CargoIcon(icon, width: 15, color: design.ink),
                     Expanded(
                       child: Text(
                         title,
-                        style: design.text(
-                          14.5,
+                        style: _homeText(
+                          design,
+                          showDetails ? 14.5 : 14,
                           FontWeight.w800,
-                          lineHeight: 18,
+                          lineHeight: showDetails ? 18 : 17,
                         ),
                       ),
                     ),
-                    CargoIcon('chevron', width: 6, color: design.ink),
+                    if (showDetails)
+                      CargoIcon('chevron', width: 6, color: design.ink)
+                    else
+                      SizedBox(
+                        width: 13,
+                        height: 13,
+                        child: Center(
+                          child: CargoIcon(
+                            'chevron',
+                            width: 4,
+                            height: 8,
+                            color: design.secondary,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
-                Text(
-                  subtitle,
-                  style: design.text(
-                    11.5,
-                    FontWeight.w600,
-                    color: design.secondary,
-                    lineHeight: 14,
+                if (subtitle != null)
+                  Text(
+                    subtitle,
+                    style: _homeText(
+                      design,
+                      11.5,
+                      FontWeight.w600,
+                      color: design.secondary,
+                      lineHeight: 14,
+                    ),
                   ),
-                ),
               ],
             ),
           ),
@@ -1297,7 +2365,7 @@ class CargoHomeServices extends StatelessWidget {
     return Material(
       color: design.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: design.corners(13, wideLayout ? 25.5 : 18),
         side: BorderSide(color: design.border),
       ),
       clipBehavior: Clip.antiAlias,
@@ -1307,27 +2375,31 @@ class CargoHomeServices extends StatelessWidget {
           children: [
             if (onSelfBuyout case final openSelfBuyout?) ...[
               tile(
-                'selfBuyout',
                 tr(context, ru: 'Самовыкуп', zh: '自助采购'),
-                tr(
-                  context,
-                  ru: 'Помощь с Alipay и WeChat',
-                  zh: '协助使用 Alipay 和微信',
-                ),
                 openSelfBuyout,
+                icon: showDetails ? 'selfBuyout' : null,
+                subtitle: showDetails
+                    ? tr(
+                        context,
+                        ru: 'Помощь с Alipay и WeChat',
+                        zh: '协助使用 Alipay 和微信',
+                      )
+                    : null,
               ),
               VerticalDivider(
                 width: 1,
-                color: design.border,
+                color: design.divider,
                 indent: 10,
                 endIndent: 9,
               ),
             ],
             tile(
-              'tariffs',
               tr(context, ru: 'Тарифы', zh: '运费'),
-              tr(context, ru: 'Цены и калькулятор', zh: '价格与运费计算器'),
               onTariffs,
+              icon: showDetails ? 'tariffs' : null,
+              subtitle: showDetails
+                  ? tr(context, ru: 'Цены и калькулятор', zh: '价格与运费计算器')
+                  : null,
             ),
           ],
         ),
@@ -1362,76 +2434,119 @@ class CargoHomeUpdates extends StatelessWidget {
   final VoidCallback onNotifications;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final wide = AppLayout.useSideNavigation(context);
+      final scale = wide ? (constraints.maxWidth / 408).clamp(.84, 1.0) : 1.0;
+      return _buildUpdates(context, wide: wide, scale: scale);
+    },
+  );
+
+  Widget _buildUpdates(
+    BuildContext context, {
+    required bool wide,
+    required double scale,
+  }) {
     final design = CargoDesign(context);
     final locale = Localizations.localeOf(context).toLanguageTag();
+    final mobileBubble = design.bubble && !wide;
+    TextStyle type(
+      double size,
+      FontWeight weight, {
+      required double lineHeight,
+      Color? color,
+    }) => _homeText(
+      design,
+      size * scale,
+      weight,
+      lineHeight: lineHeight * scale,
+      color: color,
+    ).copyWith(letterSpacing: wide ? 0 : null);
+
+    final viewAllStyle = design.outline(
+      foreground: design.bubble
+          ? null
+          : design.palette?.secondaryActionForeground,
+      radius: (mobileBubble ? 10 : 11) * scale,
+      height: 44 * scale,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
           tr(context, ru: 'Последние обновления', zh: '最新动态'),
-          style: design.text(19, FontWeight.w800, lineHeight: 24),
+          style: type(19, FontWeight.w800, lineHeight: 24),
         ),
-        const SizedBox(height: 11),
+        SizedBox(height: 11 * scale),
         Stack(
           children: [
             if (updates.length > 1)
               Positioned(
-                top: 25,
-                bottom: 25,
-                left: 15,
-                width: 1,
+                top: 25 * scale,
+                bottom: 25 * scale,
+                left: 15 * scale,
+                width: scale,
                 child: ColoredBox(color: design.border),
               ),
             Column(
               children: [
                 for (final (index, update) in updates.indexed) ...[
                   if (index > 0)
-                    Divider(indent: 44, color: design.border, height: 1),
+                    Divider(
+                      indent: 44 * scale,
+                      color: design.divider,
+                      height: scale,
+                    ),
                   update.buildTrigger(
                     (onTap) => InkWell(
                       onTap: onTap,
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 53),
+                        constraints: BoxConstraints(minHeight: 53 * scale),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          padding: EdgeInsets.symmetric(vertical: 6 * scale),
                           child: Row(
                             children: [
                               Container(
-                                width: 30,
-                                height: 30,
+                                width: (mobileBubble ? 30 : 29) * scale,
+                                height: (mobileBubble ? 30 : 29) * scale,
+                                margin: mobileBubble
+                                    ? null
+                                    : EdgeInsets.only(left: scale),
                                 decoration: design.box(
                                   color: design.muted,
-                                  radius: 9,
+                                  radius: 9 * scale,
+                                  bubbleRadius: wide
+                                      ? (scale < 1 ? 9 * scale : 14.5)
+                                      : 15,
                                 ),
                                 child: Center(
                                   child: CargoIcon(
                                     update.icon,
-                                    width: 15,
+                                    width: 15 * scale,
                                     color: design.ink,
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 14),
+                              SizedBox(width: 14 * scale),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
                                       update.title,
-                                      style: design.text(
+                                      style: type(
                                         14.5,
                                         FontWeight.w800,
                                         lineHeight: 18,
                                       ),
                                     ),
-                                    const SizedBox(height: 3),
+                                    SizedBox(height: 3 * scale),
                                     Row(
                                       children: [
                                         Expanded(
                                           child: Text(
                                             update.detail,
-                                            style: design.text(
+                                            style: type(
                                               12.5,
                                               FontWeight.w600,
                                               color: design.secondary,
@@ -1439,13 +2554,13 @@ class CargoHomeUpdates extends StatelessWidget {
                                             ),
                                           ),
                                         ),
-                                        const SizedBox(width: 6),
+                                        SizedBox(width: 6 * scale),
                                         Text(
                                           DateFormat(
                                             'd MMM, HH:mm',
                                             locale,
                                           ).format(update.date.toLocal()),
-                                          style: design.text(
+                                          style: type(
                                             11.5,
                                             FontWeight.w600,
                                             color: design.secondary,
@@ -1458,13 +2573,13 @@ class CargoHomeUpdates extends StatelessWidget {
                                 ),
                               ),
                               Padding(
-                                padding: const EdgeInsets.only(
-                                  left: 16,
-                                  right: 5,
+                                padding: EdgeInsets.only(
+                                  left: 16 * scale,
+                                  right: 5 * scale,
                                 ),
                                 child: CargoIcon(
                                   'chevron',
-                                  width: 6,
+                                  width: 6 * scale,
                                   color: design.ink,
                                 ),
                               ),
@@ -1479,13 +2594,29 @@ class CargoHomeUpdates extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        SizedBox(height: 10 * scale),
         OutlinedButton(
           onPressed: onNotifications,
-          style: design.outline(height: 44, radius: 10),
+          style: wide
+              ? viewAllStyle.copyWith(
+                  textStyle: WidgetStatePropertyAll(
+                    type(14, FontWeight.w800, lineHeight: 17),
+                  ),
+                )
+              : viewAllStyle,
           child: Text(tr(context, ru: 'Все уведомления', zh: '所有通知')),
         ),
       ],
     );
   }
 }
+
+TextStyle _homeText(
+  CargoDesign design,
+  double size,
+  FontWeight weight, {
+  Color? color,
+  double? lineHeight,
+}) => design
+    .text(size, weight, color: color, lineHeight: lineHeight)
+    .copyWith(letterSpacing: design.bubble ? null : 0);
