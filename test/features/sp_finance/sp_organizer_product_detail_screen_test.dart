@@ -1,7 +1,4 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_keyboard_dismiss.dart';
 import '../keyboard/keyboard_form_probe.dart';
 import '../../helpers/keyboard_acceptance.dart';
@@ -10,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:twoalogisticcabineuser/src/features/sp_finance/data/sp_organizer_models.dart';
 import 'package:twoalogisticcabineuser/src/features/sp_finance/data/sp_organizer_provider.dart';
-import 'package:twoalogisticcabineuser/src/features/sp_finance/data/sp_organizer_repository.dart';
 import 'package:twoalogisticcabineuser/src/features/sp_finance/presentation/sp_organizer_product_detail_screen.dart';
 
 const _capabilities = SpOrganizerCapabilities(
@@ -99,7 +95,6 @@ Future<void> _pumpDetail(
   required Size size,
   required Locale locale,
   TargetPlatform platform = TargetPlatform.android,
-  _CatalogEditRepository? repository,
 }) async {
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.binding.setSurfaceSize(size);
@@ -109,19 +104,9 @@ Future<void> _pumpDetail(
         spOrganizerCapabilitiesProvider.overrideWith(
           (ref) async => _capabilities,
         ),
-        if (repository != null)
-          spOrganizerRepositoryProvider.overrideWithValue(repository),
         spOrganizerProductDetailProvider.overrideWith((ref, query) async {
           expect(query.productId, 7);
-          final product = repository?.savedProduct;
-          return product == null
-              ? _detail
-              : SpOrganizerProductDetail(
-                  product: product,
-                  summary: _detail.summary,
-                  history: _detail.history,
-                  statusOptions: _detail.statusOptions,
-                );
+          return _detail;
         }),
       ],
       child: MaterialApp(
@@ -134,41 +119,14 @@ Future<void> _pumpDetail(
           GlobalWidgetsLocalizations.delegate,
         ],
         supportedLocales: const [Locale('ru'), Locale('zh')],
-        home: Scaffold(
-          body: SpOrganizerProductDetailScreen(
-            productId: 7,
-            compact: repository != null,
-          ),
+        home: const Scaffold(
+          body: SpOrganizerProductDetailScreen(productId: 7),
         ),
       ),
     ),
   );
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 300));
-}
-
-class _CatalogEditRepository extends SpOrganizerRepository {
-  _CatalogEditRepository() : super(ApiClient());
-
-  final pendingCatalog = Completer<SpOrganizerProductPage>();
-  SpOrganizerProduct? savedProduct;
-
-  @override
-  Future<SpOrganizerProduct> updateProduct(
-    int productId,
-    SpOrganizerProductInput input,
-  ) async =>
-      savedProduct = SpOrganizerProduct(id: productId, title: input.title);
-
-  @override
-  Future<SpOrganizerProductPage> getProducts({
-    String? query,
-    int page = 1,
-    int limit = 40,
-    bool includeArchived = false,
-    String sortBy = 'title',
-    String sortDirection = 'asc',
-  }) => pendingCatalog.future;
 }
 
 void main() {
@@ -221,39 +179,4 @@ void main() {
     expect(find.text('采购使用历史'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
-
-  testWidgets(
-    'catalog edit closes and displays the saved title before list reload',
-    (tester) async {
-      final repository = _CatalogEditRepository();
-      await _pumpDetail(
-        tester,
-        size: const Size(390, 850),
-        locale: const Locale('ru'),
-        platform: TargetPlatform.iOS,
-        repository: repository,
-      );
-      await tester.tap(find.byTooltip('Ещё'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Изменить товар'));
-      await tester.pumpAndSettle();
-
-      final title = find.byType(TextFormField).first;
-      expect(
-        tester.widget<TextFormField>(title).controller?.text,
-        _detail.product.title,
-      );
-      await tester.enterText(title, 'Куртка обновлённая');
-      await tester.tap(find.text('Сохранить'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Сохранить'), findsNothing);
-      expect(find.text('Куртка обновлённая'), findsOneWidget);
-      expect(find.text('Товар обновлён'), findsOneWidget);
-      expect(repository.pendingCatalog.isCompleted, isFalse);
-      repository.pendingCatalog.complete(const SpOrganizerProductPage());
-      await tester.pump(const Duration(seconds: 4));
-      expect(tester.takeException(), isNull);
-    },
-  );
 }

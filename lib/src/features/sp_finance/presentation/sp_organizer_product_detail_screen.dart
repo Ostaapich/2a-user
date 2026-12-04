@@ -384,7 +384,6 @@ class _SpOrganizerProductDetailScreenState
     String t(String ru, String zh) => tr(context, ru: ru, zh: zh);
     final action = await showSpFinanceModalSheet<String>(
       context: context,
-      waitForExit: true,
       builder: (sheet) => CargoProfileSheet(
         title: t('Товар', '商品'),
         child: CargoProfileCard(
@@ -459,7 +458,6 @@ class _SpOrganizerProductDetailScreenState
     final saved = await showSpCatalogProductEditor(context, product);
     if (mounted && saved == true) {
       ref.invalidate(spOrganizerProductDetailProvider(_query));
-      AppToast.show(context, tr(context, ru: 'Товар обновлён', zh: '商品已更新'));
     }
   }
 

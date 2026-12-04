@@ -334,9 +334,7 @@ class SpOrganizerProductsState {
       totalPages: totalPages ?? this.totalPages,
       limit: limit ?? this.limit,
       query: query ?? this.query,
-      category: identical(category, _notSet)
-          ? this.category
-          : category as String?,
+      category: identical(category, _notSet) ? this.category : category as String?,
       includeArchived: includeArchived ?? this.includeArchived,
       sortBy: sortBy ?? this.sortBy,
       sortDirection: sortDirection ?? this.sortDirection,
@@ -366,9 +364,7 @@ class SpOrganizerProductsController extends Notifier<SpOrganizerProductsState> {
     String? sortDirection,
   }) {
     final nextQuery = query ?? state.query;
-    final nextCategory = identical(category, _notSet)
-        ? state.category
-        : category as String?;
+    final nextCategory = identical(category, _notSet) ? state.category : category as String?;
     final nextIncludeArchived = includeArchived ?? state.includeArchived;
     final nextSortBy = sortBy ?? state.sortBy;
     final nextSortDirection = sortDirection ?? state.sortDirection;
@@ -454,7 +450,7 @@ class SpOrganizerProductsController extends Notifier<SpOrganizerProductsState> {
     final product = await ref
         .read(spOrganizerRepositoryProvider)
         .createProduct(input);
-    _refreshAfterProductWrite();
+    await load(silent: true);
     return product;
   }
 
@@ -465,15 +461,8 @@ class SpOrganizerProductsController extends Notifier<SpOrganizerProductsState> {
     final product = await ref
         .read(spOrganizerRepositoryProvider)
         .updateProduct(productId, input);
-    _refreshAfterProductWrite();
+    await load(silent: true);
     return product;
-  }
-
-  void _refreshAfterProductWrite() {
-    if (!ref.mounted) return;
-    // An in-flight list request can contain a snapshot from before the write.
-    _loadFuture = null;
-    unawaited(load(silent: true));
   }
 
   Future<void> archiveProduct(int productId) async {
@@ -529,7 +518,7 @@ class SpOrganizerProductsController extends Notifier<SpOrganizerProductsState> {
             sortBy: sortBy,
             sortDirection: sortDirection,
           );
-      if (!ref.mounted || revision != _loadRevision) return;
+      if (revision != _loadRevision) return;
       state = state.copyWith(
         products: page.items,
         total: page.total,
@@ -546,7 +535,7 @@ class SpOrganizerProductsController extends Notifier<SpOrganizerProductsState> {
         error: null,
       );
     } catch (error) {
-      if (!ref.mounted || revision != _loadRevision) return;
+      if (revision != _loadRevision) return;
       state = state.copyWith(
         query: query,
         category: category,

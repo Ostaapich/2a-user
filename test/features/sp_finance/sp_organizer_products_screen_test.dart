@@ -66,20 +66,6 @@ class _ProductsController extends SpOrganizerProductsController {
   }) async {}
 }
 
-class _RetryProductController extends _ProductsController {
-  var attempts = 0;
-
-  @override
-  Future<SpOrganizerProduct> createProduct(
-    SpOrganizerProductInput input,
-  ) async {
-    if (++attempts == 1) throw StateError('internal server error');
-    final saved = SpOrganizerProduct(id: 13, title: input.title);
-    state = state.copyWith(products: [...state.products, saved], total: 3);
-    return saved;
-  }
-}
-
 Future<void> _pumpProducts(
   WidgetTester tester, {
   required Size size,
@@ -87,7 +73,6 @@ Future<void> _pumpProducts(
   bool embedded = false,
   NavigatorObserver? observer,
   TargetPlatform platform = TargetPlatform.android,
-  SpOrganizerProductsController Function()? controller,
 }) async {
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.binding.setSurfaceSize(size);
@@ -98,7 +83,7 @@ Future<void> _pumpProducts(
           (ref) async => _capabilities,
         ),
         spOrganizerProductsControllerProvider.overrideWith(
-          controller ?? _ProductsController.new,
+          _ProductsController.new,
         ),
       ],
       child: MaterialApp(
@@ -279,41 +264,6 @@ void main() {
     expect(find.text('Новый товар'), findsOneWidget);
     expect(observer.pushes, pushesBefore + 2);
   });
-
-  testWidgets(
-    'new product preserves its title and shows a failed save inline',
-    (tester) async {
-      final controller = _RetryProductController();
-      await _pumpProducts(
-        tester,
-        size: const Size(320, 850),
-        locale: const Locale('ru'),
-        controller: () => controller,
-      );
-      await tester.tap(find.byTooltip('Добавить товар'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 450));
-      final title = find.byType(TextFormField).first;
-      await tester.enterText(title, 'Новый товар с сохранённым названием');
-      final add = find.widgetWithText(FilledButton, 'Добавить товар');
-      await tester.tap(add);
-      await tester.pump();
-
-      expect(find.text('Сохраняем…'), findsNothing);
-      expect(find.textContaining('Попробуйте позже.'), findsOneWidget);
-      expect(
-        tester.widget<TextFormField>(title).controller?.text,
-        'Новый товар с сохранённым названием',
-      );
-      await tester.tap(add);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 450));
-      expect(find.text('Товар добавлен'), findsOneWidget);
-      expect(controller.attempts, 2);
-      await tester.pump(const Duration(seconds: 4));
-      expect(tester.takeException(), isNull);
-    },
-  );
 
   testWidgets('Chinese product sheet keeps the QR-specific icon', (
     tester,
