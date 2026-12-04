@@ -851,6 +851,7 @@ class _ProductEditorSheetState extends ConsumerState<_ProductEditorSheet> {
   SpCatalogCategory? _category;
   bool _removePhoto = false;
   bool _saving = false;
+  String? _saveError;
 
   @override
   void initState() {
@@ -1016,15 +1017,29 @@ class _ProductEditorSheetState extends ConsumerState<_ProductEditorSheet> {
             ),
           ),
         ),
-        footer: ProcurementActions(
-          cancelLabel: label('Отмена', '取消'),
-          confirmLabel: _saving
-              ? label('Сохраняем…', '正在保存…')
-              : isCreating
-              ? label('Добавить товар', '添加商品')
-              : label('Сохранить', '保存'),
-          onCancel: _saving ? null : () => Navigator.of(context).maybePop(),
-          onConfirm: _saving ? null : _save,
+        footer: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            if (_saveError case final message?)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  message,
+                  style: TextStyle(color: cargoProfileDanger(context)),
+                ),
+              ),
+            ProcurementActions(
+              cancelLabel: label('Отмена', '取消'),
+              confirmLabel: _saving
+                  ? label('Сохраняем…', '正在保存…')
+                  : isCreating
+                  ? label('Добавить товар', '添加商品')
+                  : label('Сохранить', '保存'),
+              onCancel: _saving ? null : () => Navigator.of(context).maybePop(),
+              onConfirm: _saving ? null : _save,
+            ),
+          ],
         ),
       ),
     );
@@ -1033,9 +1048,14 @@ class _ProductEditorSheetState extends ConsumerState<_ProductEditorSheet> {
   Future<void> _save() async {
     if (_saving) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    setState(() => _saving = true);
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
     final mediaUrls = <String>[];
     var qrImageUrl = widget.product?.qrImageUrl;
+    var writingProduct = false;
     try {
       if (_pickedPhoto case final image?) {
         final uploaded = await _uploadProductImage(image);
@@ -1046,29 +1066,19 @@ class _ProductEditorSheetState extends ConsumerState<_ProductEditorSheet> {
         qrImageUrl = await _uploadProductImage(image);
         if (!mounted) return;
       }
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(ErrorUtils.getErrorInfo(error).getMessage(context)),
-        ),
+      final input = SpOrganizerProductInput(
+        title: _titleController.text.trim(),
+        sourceUrl: _sourceUrlController.text.trim(),
+        marketplaceCode: _marketplaceController.text.trim(),
+        barcode: _barcodeController.text.trim(),
+        qrImageUrl: qrImageUrl,
+        description: _descriptionController.text.trim(),
+        mediaUrls: mediaUrls,
+        categoryId: int.tryParse(_category?.value ?? ''),
+        updateCategory: true,
+        removePrimaryPhoto: _removePhoto && _pickedPhoto == null,
       );
-      return;
-    }
-    final input = SpOrganizerProductInput(
-      title: _titleController.text.trim(),
-      sourceUrl: _sourceUrlController.text.trim(),
-      marketplaceCode: _marketplaceController.text.trim(),
-      barcode: _barcodeController.text.trim(),
-      qrImageUrl: qrImageUrl,
-      description: _descriptionController.text.trim(),
-      mediaUrls: mediaUrls,
-      categoryId: int.tryParse(_category?.value ?? ''),
-      updateCategory: true,
-      removePrimaryPhoto: _removePhoto && _pickedPhoto == null,
-    );
-    try {
+      writingProduct = true;
       final controller = ref.read(
         spOrganizerProductsControllerProvider.notifier,
       );
@@ -1081,12 +1091,18 @@ class _ProductEditorSheetState extends ConsumerState<_ProductEditorSheet> {
       Navigator.of(context).pop(true);
     } catch (error) {
       if (!mounted) return;
-      setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(ErrorUtils.getErrorInfo(error).getMessage(context)),
-        ),
-      );
+      final detail = ErrorUtils.getErrorInfo(error).getMessage(context);
+      setState(() {
+        _saveError = writingProduct
+            ? detail
+            : tr(
+                context,
+                ru: 'Не удалось загрузить изображение. $detail',
+                zh: '无法上传图片。$detail',
+              );
+      });
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 

@@ -90,6 +90,49 @@ void main() {
 
     expect(repository.productRequestCount('same'), 1);
   });
+
+  for (final updating in [false, true]) {
+    test(
+      'catalog ${updating ? 'edit' : 'create'} confirms before refreshing',
+      () async {
+        final repository = _DeferredOrganizerRepository();
+        final container = ProviderContainer(
+          overrides: [
+            spOrganizerRepositoryProvider.overrideWithValue(repository),
+          ],
+        );
+        addTearDown(container.dispose);
+        final controller = container.read(
+          spOrganizerProductsControllerProvider.notifier,
+        );
+        final pendingRead = controller.load();
+        const input = SpOrganizerProductInput(title: 'Сохранённый товар');
+        final save = updating
+            ? controller.updateProduct(7, input)
+            : controller.createProduct(input);
+        final saved = await save.timeout(const Duration(seconds: 1));
+        expect(saved.title, input.title);
+
+        repository.completeProduct('', id: 6, title: 'Устаревший ответ');
+        await pendingRead;
+        expect(
+          container.read(spOrganizerProductsControllerProvider).products,
+          isEmpty,
+        );
+
+        repository.completeProduct('', id: 7, title: input.title);
+        await controller.load();
+        expect(
+          container
+              .read(spOrganizerProductsControllerProvider)
+              .products
+              .single
+              .id,
+          7,
+        );
+      },
+    );
+  }
 }
 
 class _DeferredOrganizerRepository extends SpOrganizerRepository {
@@ -98,6 +141,17 @@ class _DeferredOrganizerRepository extends SpOrganizerRepository {
   final _customerRequests =
       <String, List<Completer<SpOrganizerCustomerPage>>>{};
   final _productRequests = <String, List<Completer<SpOrganizerProductPage>>>{};
+
+  @override
+  Future<SpOrganizerProduct> createProduct(
+    SpOrganizerProductInput input,
+  ) async => SpOrganizerProduct(id: 7, title: input.title);
+
+  @override
+  Future<SpOrganizerProduct> updateProduct(
+    int productId,
+    SpOrganizerProductInput input,
+  ) async => SpOrganizerProduct(id: productId, title: input.title);
 
   @override
   Future<SpOrganizerCustomerPage> getCustomersDirectory({
