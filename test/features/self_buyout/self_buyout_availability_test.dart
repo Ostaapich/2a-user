@@ -2,33 +2,38 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:twoalogisticcabineuser/src/features/self_buyout/data/self_buyout_models.dart';
 
 void main() {
-  test(
-    'managed exchange keeps the section accessible during access denial',
-    () {
-      for (final reason in [
-        'exchange_approval_required',
-        'exchange_inactivity_blocked',
-        'client_disabled',
-      ]) {
-        final availability = SelfBuyoutAvailability.fromJson({
-          'available': false,
-          'canCreate': false,
-          'reason': reason,
-          'exchangeAccessManaged': true,
-        });
-        expect(availability.exchangeAccessNeedsManager, isTrue);
-        expect(availability.canOpenSection, isTrue);
-        expect(availability.available, isFalse);
-      }
-      expect(
-        const SelfBuyoutAvailability(
-          available: false,
-          reason: 'client_disabled',
-        ).canOpenSection,
-        isFalse,
-      );
-    },
-  );
+  test('managed exchange denial requires a manager and disables creation', () {
+    for (final reason in [
+      'exchange_approval_required',
+      'exchange_inactivity_blocked',
+      'client_disabled',
+    ]) {
+      final availability = SelfBuyoutAvailability.fromJson({
+        'available': false,
+        'canCreate': false,
+        'reason': reason,
+        'exchangeAccessManaged': true,
+      });
+      expect(availability.exchangeAccessNeedsManager, isTrue);
+      expect(availability.canCreate, isFalse);
+    }
+    expect(
+      const SelfBuyoutAvailability(
+        available: false,
+        reason: 'client_disabled',
+      ).exchangeAccessNeedsManager,
+      isFalse,
+    );
+  });
+
+  test('canCreate honors an explicit denial on an available service', () {
+    final availability = SelfBuyoutAvailability.fromJson({
+      'available': true,
+      'canCreate': false,
+    });
+    expect(availability.available, isTrue);
+    expect(availability.canCreate, isFalse);
+  });
 
   test('availability parses minimum in CNY and has no upper limit', () {
     final availability = SelfBuyoutAvailability.fromJson({
@@ -156,6 +161,7 @@ void main() {
   test('legacy availability without verification remains compatible', () {
     final availability = SelfBuyoutAvailability.fromJson({'available': true});
 
+    expect(availability.canCreate, isTrue);
     expect(availability.verification.required, isFalse);
     expect(availability.verification.status, 'not_required');
     expect(availability.verification.isApproved, isTrue);

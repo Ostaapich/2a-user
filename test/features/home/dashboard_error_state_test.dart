@@ -611,7 +611,7 @@ void main() {
             photosRecentProvider.overrideWith((ref, arg) async => []),
             currentCnyRateProvider.overrideWith((ref) async => null),
             selfBuyoutAvailabilityProvider.overrideWithValue(
-              const AsyncData(SelfBuyoutAvailability(available: true)),
+              const AsyncData(SelfBuyoutAvailability(available: false)),
             ),
             referralProvider.overrideWith(
               (ref) async => throw StateError('unused'),
@@ -642,6 +642,10 @@ void main() {
         expect(container.read(homeTracksCountProvider('TEST')).requireValue, 7);
         final bubble = style == AppInterfaceStyle.bubble;
         final serviceFinder = find.byType(CargoHomeServices);
+        expect(
+          tester.widget<CargoHomeServices>(serviceFinder).onSelfBuyout,
+          isNotNull,
+        );
         final warehouseFinder = find.byType(CargoWarehouseLabel);
         final scrollable = find.byType(Scrollable).first;
         Future<void> expectMobileServiceOrder() async {

@@ -64,6 +64,7 @@ class _Service extends SelfBuyoutService {
   Completer<SelfBuyoutPaymentInfo>? pending;
   bool existingPayment = false;
   SelfBuyoutAvailability availability = _availability;
+  Object? availabilityError;
 
   SelfBuyoutPaymentInfo get payment => SelfBuyoutPaymentInfo(
     paymentId: 18,
@@ -75,7 +76,10 @@ class _Service extends SelfBuyoutService {
   );
 
   @override
-  Future<SelfBuyoutAvailability> getAvailability() async => availability;
+  Future<SelfBuyoutAvailability> getAvailability() async {
+    if (availabilityError case final error?) throw error;
+    return availability;
+  }
 
   @override
   Future<List<SelfBuyoutRequest>> getRequests() async => [
@@ -158,36 +162,78 @@ void main() {
   if (!kIsWeb) setUpAll(loadPixsoFonts);
 
   for (final (reason, language, title, text) in [
-    ('exchange_approval_required', 'ru', 'Доступ к обмену закрыт', 'больше 10'),
+    (
+      'exchange_approval_required',
+      'ru',
+      'Доступ к обмену закрыт',
+      '60 дней после отправки',
+    ),
+    ('exchange_approval_required', 'zh', '兑换权限已关闭', '最近 60 天内'),
     ('exchange_inactivity_blocked', 'zh', '兑换权限已关闭', '14 个自然日'),
+    ('client_disabled', 'ru', 'Доступ к обмену закрыт', 'Менеджер ограничил'),
+    (
+      'agent_disabled',
+      'ru',
+      'Самовыкуп недоступен',
+      'отключён для вашего агента',
+    ),
+    ('missing_requisite:rcBIC', 'zh', '自助代购不可用', '收款信息'),
   ]) {
-    testWidgets('exchange denial $reason keeps request history readable', (
-      tester,
-    ) async {
-      final service = _Service()
-        ..availability = SelfBuyoutAvailability(
-          available: false,
-          reason: reason,
-          exchangeAccessManaged: true,
+    testWidgets(
+      'exchange denial $reason in $language keeps request history readable',
+      (tester) async {
+        final service = _Service()
+          ..availability = SelfBuyoutAvailability(
+            available: false,
+            reason: reason,
+            exchangeAccessManaged: const {
+              'exchange_approval_required',
+              'client_disabled',
+            }.contains(reason),
+          );
+        await _pump(
+          tester,
+          service: service,
+          locale: Locale(language),
+          size: Size(language == 'ru' ? 360 : 900, 956),
+          child: const SelfBuyoutScreen(),
         );
-      await _pump(
-        tester,
-        service: service,
-        locale: Locale(language),
-        size: Size(language == 'ru' ? 360 : 900, 956),
-        child: const SelfBuyoutScreen(),
-      );
 
-      expect(find.text(title), findsOneWidget);
-      expect(find.textContaining(text), findsOneWidget);
-      expect(find.text('SB-DEMO-001'), findsOneWidget);
+        expect(find.text(title), findsOneWidget);
+        expect(find.textContaining(text), findsOneWidget);
+        expect(find.text('SB-DEMO-001'), findsOneWidget);
+        expect(
+          find.text(language == 'ru' ? 'Создать заявку' : '创建申请'),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'availability retry restores creation and keeps request history',
+    (tester) async {
+      final service = _Service()
+        ..availabilityError = StateError('Internal availability failure');
+      await _pump(tester, service: service, child: const SelfBuyoutScreen());
+
+      expect(find.text('Не удалось проверить доступность'), findsOneWidget);
       expect(
-        find.text(language == 'ru' ? 'Создать заявку' : '创建申请'),
+        find.textContaining('Internal availability failure'),
         findsNothing,
       );
-      expect(tester.takeException(), isNull);
-    });
-  }
+      expect(find.text('SB-DEMO-001'), findsOneWidget);
+      expect(find.text('Создать заявку'), findsNothing);
+
+      service.availabilityError = null;
+      await tester.tap(find.text('Повторить'));
+      await tester.pumpAndSettle();
+      expect(find.text('Создать заявку'), findsOneWidget);
+      expect(find.text('Не удалось проверить доступность'), findsNothing);
+      expect(find.text('SB-DEMO-001'), findsOneWidget);
+    },
+  );
 
   testWidgets('request list adapts to the available width beside navigation', (
     tester,

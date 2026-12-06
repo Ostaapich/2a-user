@@ -103,12 +103,9 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
       MenuSearchEntry.marketplace =>
         _confirmed(ref.read(shopAvailabilityProvider))?.otcommerceAvailable ==
             true,
-      MenuSearchEntry.selfBuyout =>
-        _confirmed(ref.read(selfBuyoutAvailabilityProvider))?.canOpenSection ==
-            true,
       MenuSearchEntry.partner =>
         _confirmed(ref.read(clientPartnerProgramProvider))?.active == true,
-      MenuSearchEntry.referral =>
+      MenuSearchEntry.selfBuyout || MenuSearchEntry.referral =>
         menuClientSession(ref.read(authProvider)) != null,
       _ => true,
     };

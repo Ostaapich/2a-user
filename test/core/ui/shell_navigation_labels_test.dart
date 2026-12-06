@@ -150,6 +150,10 @@ void main() {
           builder: (_, _) =>
               const AppScaffold(title: 'Профиль', child: Text('Profile page')),
         ),
+        GoRoute(
+          path: '/self-buyout',
+          builder: (_, _) => const Scaffold(body: Text('Self-buyout page')),
+        ),
         StatefulShellRoute.indexedStack(
           builder: (context, state, shell) => AppShell(navigationShell: shell),
           branches: [
@@ -275,6 +279,12 @@ void main() {
     expect(find.text('Магазин временно недоступен'), findsOneWidget);
     expect(router.routeInformationProvider.value.uri.path, '/tracks');
     await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Самовыкуп'));
+    await tester.pumpAndSettle();
+    expect(find.text('Self-buyout page'), findsOneWidget);
+    router.go('/tracks');
     await tester.pumpAndSettle();
 
     viewport(tester, const Size(1120, 470));

@@ -5,6 +5,7 @@ import '../../../core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../training/presentation/training_target.dart';
+import '../data/self_buyout_models.dart';
 
 const _sheetRadius = BorderRadius.vertical(top: Radius.circular(29));
 
@@ -14,13 +15,13 @@ String? selfBuyoutExchangeAccessMessage(
 ) => switch (reason) {
   'exchange_approval_required' => tr(
     context,
-    ru: 'Доступ к обмену открывает менеджер. Если на складе больше 10 ваших товаров, напишите в поддержку.',
-    zh: '兑换权限由经理开通。如果您的在库货物超过 10 件，请联系在线客服。',
+    ru: 'Обмен открывается, когда на складе есть хотя бы 5 ваших треков. Доступ также действует 60 дней после отправки сборки или отдельной посылки. Для индивидуального доступа напишите в поддержку.',
+    zh: '仓库内有至少 5 个运单，或最近 60 天内已发出集运或单件包裹，即可使用兑换功能。如需申请开通，请联系在线客服。',
   ),
   'exchange_inactivity_blocked' => tr(
     context,
-    ru: 'За 14 календарных дней после обмена на склад не поступил новый товар. Для восстановления доступа обратитесь к менеджеру.',
-    zh: '兑换后 14 个自然日内没有新货物入库。请联系经理恢复兑换权限。',
+    ru: 'За 14 дней после завершения обмена на склад не поступил ни один новый трек. Доступ может восстановить менеджер.',
+    zh: '兑换完成后的 14 个自然日内没有新包裹入库。请联系经理恢复兑换权限。',
   ),
   'client_disabled' => tr(
     context,
@@ -29,6 +30,52 @@ String? selfBuyoutExchangeAccessMessage(
   ),
   _ => null,
 };
+
+String selfBuyoutUnavailableMessage(
+  BuildContext context,
+  SelfBuyoutAvailability availability,
+) {
+  final reason = availability.reason;
+  if (reason != 'client_disabled') {
+    final message = selfBuyoutExchangeAccessMessage(context, reason);
+    if (message != null) return message;
+  }
+  return switch (reason) {
+    'client_disabled' when availability.exchangeAccessManaged => tr(
+      context,
+      ru: 'Менеджер ограничил доступ к обмену. В поддержке можно уточнить причину и условия восстановления.',
+      zh: '经理已限制您的兑换权限。请联系客服了解原因和恢复条件。',
+    ),
+    'client_disabled' => switch (availability.disabledReason?.trim()) {
+      final String message when message.isNotEmpty => message,
+      _ => tr(
+        context,
+        ru: 'Доступ к самовыкупу ограничен для вашего аккаунта.',
+        zh: '您的账户已被限制使用自助代购。',
+      ),
+    },
+    'client_inactive' => tr(
+      context,
+      ru: 'Ваш аккаунт деактивирован.',
+      zh: '您的账户已停用。',
+    ),
+    'feature_disabled' => tr(
+      context,
+      ru: 'Сервис самовыкупа сейчас отключён.',
+      zh: '自助代购服务目前已停用。',
+    ),
+    'agent_disabled' => tr(
+      context,
+      ru: 'Самовыкуп отключён для вашего агента.',
+      zh: '您的代理当前未开通自助代购。',
+    ),
+    final String code
+        when code == 'missing_2a_requisites' ||
+            code.startsWith('missing_requisite:') =>
+      tr(context, ru: 'Реквизиты для оплаты пока недоступны.', zh: '收款信息暂不可用。'),
+    _ => tr(context, ru: 'Новые заявки сейчас недоступны.', zh: '目前无法创建新申请。'),
+  };
+}
 
 Future<T?> showSelfBuyoutSheet<T>(
   BuildContext context,

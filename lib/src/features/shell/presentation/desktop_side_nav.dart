@@ -22,7 +22,6 @@ import '../../notifications/application/notifications_controller.dart';
 import '../../notifications/presentation/notifications_bell_button.dart';
 import '../../partner_program/data/client_partner_program_provider.dart';
 import '../../screen_translation/presentation/screen_translation_section.dart';
-import '../../self_buyout/data/self_buyout_service.dart';
 import '../../shop/data/shop_availability_provider.dart';
 import '../../training/presentation/training_target.dart';
 import '../application/shell_branch_provider.dart';
@@ -214,7 +213,6 @@ class _DesktopSideNavState extends ConsumerState<DesktopSideNav> {
     }
     final service = switch (entry.menu) {
       MenuSearchEntry.marketplace ||
-      MenuSearchEntry.selfBuyout ||
       MenuSearchEntry.partner ||
       MenuSearchEntry.referral ||
       MenuSearchEntry.translator => entry.menu,
@@ -239,9 +237,6 @@ class _DesktopSideNavState extends ConsumerState<DesktopSideNav> {
           MenuSearchEntry.marketplace => (await ref.read(
             shopAvailabilityProvider.future,
           )).otcommerceAvailable,
-          MenuSearchEntry.selfBuyout => (await ref.read(
-            selfBuyoutAvailabilityProvider.future,
-          )).canOpenSection,
           MenuSearchEntry.partner =>
             session != null &&
                 (await ref.read(clientPartnerProgramProvider.future))?.active ==

@@ -74,6 +74,7 @@ class SelfBuyoutVerification {
 
 class SelfBuyoutAvailability {
   final bool available;
+  final bool? _canCreate;
   final String? reason;
   final String? disabledReason;
   final bool exchangeAccessManaged;
@@ -96,6 +97,7 @@ class SelfBuyoutAvailability {
 
   const SelfBuyoutAvailability({
     required this.available,
+    bool? canCreate,
     this.reason,
     this.disabledReason,
     this.exchangeAccessManaged = false,
@@ -115,7 +117,7 @@ class SelfBuyoutAvailability {
     this.operatorStatusUpdatedAt,
     this.operatorStatusCheckedAt,
     this.verification = const SelfBuyoutVerification(),
-  });
+  }) : _canCreate = canCreate;
 
   factory SelfBuyoutAvailability.fromJson(Map<String, dynamic> json) {
     final rate = json['rate'] as Map<String, dynamic>?;
@@ -127,6 +129,10 @@ class SelfBuyoutAvailability {
     final legacyMinRub = (limits?['minRub'] as num?)?.toDouble();
     return SelfBuyoutAvailability(
       available: json['available'] == true,
+      canCreate: switch (json['canCreate']) {
+        final bool value => value,
+        _ => null,
+      },
       reason: json['reason']?.toString(),
       disabledReason: json['disabledReason']?.toString(),
       exchangeAccessManaged: json['exchangeAccessManaged'] == true,
@@ -164,16 +170,14 @@ class SelfBuyoutAvailability {
 
   bool get operatorWorking => operatorSleeping != true;
 
-  bool get exchangeAccessNeedsManager =>
-      exchangeAccessManaged &&
-      switch (reason) {
-        'exchange_approval_required' ||
-        'exchange_inactivity_blocked' ||
-        'client_disabled' => true,
-        _ => false,
-      };
+  bool get exchangeAccessNeedsManager => switch (reason) {
+    'exchange_approval_required' || 'exchange_inactivity_blocked' => true,
+    'client_disabled' => exchangeAccessManaged,
+    _ => false,
+  };
 
-  bool get canOpenSection => available || exchangeAccessNeedsManager;
+  bool get canCreate =>
+      available && verification.isApproved && (_canCreate ?? true);
 
   bool isBelowMinimum(double cnyAmount) =>
       minCny != null && minCny! > 0 && cnyAmount < minCny!;

@@ -33,7 +33,6 @@ import '../../photos/domain/photo_item.dart';
 import '../../photos/presentation/photo_viewer_screen.dart';
 import '../../profile/data/profile_provider.dart';
 import '../../notifications/presentation/notifications_bell_button.dart';
-import '../../self_buyout/data/self_buyout_service.dart';
 import '../../tracks/data/tracks_provider.dart';
 import '../../training/presentation/training_target.dart';
 import '../../tracks/domain/track_item.dart';
@@ -349,9 +348,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final rate = shouldLoadDashboardData
         ? ref.watch(currentCnyRateProvider)
         : const AsyncValue<CurrentCnyRate?>.loading();
-    final selfBuyout = shouldLoadDashboardData
-        ? ref.watch(selfBuyoutAvailabilityProvider).value
-        : null;
     final agent = clientProfile.value?.agent;
     final design = CargoDesign(context);
     final tracksHaveError = warehouseCount.hasError || pendingCount.hasError;
@@ -411,7 +407,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         pending,
         ...assemblyProviders.values,
         currentCnyRateProvider,
-        selfBuyoutAvailabilityProvider,
       ];
       await Future.wait(
         providers.map((provider) async {
@@ -439,13 +434,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       rate: rate,
       onRetry: () => ref.invalidate(currentCnyRateProvider),
     );
-    final canOpenSelfBuyout =
-        selfBuyout?.available == true ||
-        const {
-          'rate_stale',
-          'no_rate',
-          'rate_invalid',
-        }.contains(selfBuyout?.reason);
     final identity = CargoHomeIdentity(
       name: clientName,
       onProfile: () => context.push('/profile'),
@@ -609,7 +597,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             final available = constraints.maxWidth - 2 * gutter;
             final grid = wide && available >= 700;
             final services = CargoHomeServices(
-              onSelfBuyout: canOpenSelfBuyout
+              onSelfBuyout: shouldLoadDashboardData
                   ? () => context.push('/self-buyout')
                   : null,
               onTariffs: () => context.push('/tariffs'),
