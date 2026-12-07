@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/app/theme/app_theme.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/services/agent_domain_resolver.dart';
+import 'package:twoalogisticcabineuser/src/core/services/analytics_service.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_interface_style.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
@@ -116,9 +117,21 @@ class _Api implements ApiClient {
 
 class _Auth extends AuthNotifier {
   int completed = 0;
+  String? loginScope;
 
   @override
   AuthState build() => const AuthState(isLoading: false);
+
+  @override
+  Future<bool> login({
+    required String email,
+    required String domain,
+    required String password,
+    Future<void> Function(Map<String, dynamic> userData)? beforeComplete,
+  }) async {
+    loginScope = domain;
+    return true;
+  }
 
   @override
   Future<bool> loginWithData({
@@ -204,6 +217,7 @@ Future<void> _mount(
   ThemeData? theme,
   _Auth? auth,
   _Biometrics? biometrics,
+  String? agentDomain,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = Size(width, 956);
@@ -216,7 +230,7 @@ Future<void> _mount(
         authProvider.overrideWith(() => auth ?? _Auth()),
         partnerLinkProvider.overrideWith(_Partner.new),
         clientPartnerInviteProvider.overrideWith(_Invite.new),
-        currentAgentDomainProvider.overrideWithValue(null),
+        currentAgentDomainProvider.overrideWithValue(agentDomain),
         passkeyAuthServiceProvider.overrideWithValue(
           biometrics ?? _Biometrics(api, false),
         ),
@@ -290,7 +304,97 @@ Future<void> _assertTicket(
 }
 
 void main() {
-  setUpAll(loadPixsoFonts);
+  if (!kIsWeb) setUpAll(loadPixsoFonts);
+  setUp(() => AnalyticsService.funnelReporterOverride = (_, _) async {});
+  tearDown(() => AnalyticsService.funnelReporterOverride = null);
+
+  for (final platform
+      in kIsWeb
+          ? [TargetPlatform.macOS]
+          : [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('cabinet domain is locked only on web (${platform.name})', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final auth = _Auth();
+      const domain = 'partner.example';
+      await _mount(
+        tester,
+        GlobalKey(),
+        const LoginScreen(),
+        _Api(),
+        auth: auth,
+        agentDomain: domain,
+      );
+
+      final scope = find.byType(TextField).first;
+      final field = tester.widget<TextField>(scope);
+      expect(field.controller!.text, kIsWeb ? domain : isEmpty);
+      expect(field.readOnly, kIsWeb);
+      const alternateScope = 'another.example';
+      if (!kIsWeb) await tester.enterText(scope, alternateScope);
+
+      await tester.enterText(
+        _field('Email или номер телефона'),
+        'client@example.com',
+      );
+      await tester.enterText(_field('Введите пароль'), 'fixture-password');
+      await _tap(tester, 'Войти');
+      expect(auth.loginScope, kIsWeb ? domain : alternateScope);
+      await tester.pump(const Duration(seconds: 1));
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
+  testWidgets('cabinet domain stays editable without a recognized host', (
+    tester,
+  ) async {
+    await _mount(tester, GlobalKey(), const LoginScreen(), _Api());
+    final scope = find.byType(TextField).first;
+    expect(tester.widget<TextField>(scope).readOnly, isFalse);
+    await tester.enterText(scope, '2A-DEMO-01');
+    expect(tester.widget<TextField>(scope).controller!.text, '2A-DEMO-01');
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  for (final (screen, scope) in [
+    (const LoginScreen(invitationDomain: 'invite.example'), 'invite.example'),
+    (
+      const LoginScreen(
+        recoveredScope: '2A-DEMO-01',
+        recoveredPhone: '79000000001',
+      ),
+      '2A-DEMO-01',
+    ),
+  ]) {
+    testWidgets('cabinet domain preserves the auth scope from $scope', (
+      tester,
+    ) async {
+      final auth = _Auth();
+      await _mount(
+        tester,
+        GlobalKey(),
+        screen,
+        _Api(),
+        auth: auth,
+        agentDomain: 'partner.example',
+      );
+      final field = tester.widget<TextField>(find.byType(TextField).first);
+      expect(field.controller!.text, scope);
+      expect(field.readOnly, kIsWeb || screen.invitationDomain != null);
+      if (screen.recoveredPhone == null) {
+        await tester.enterText(
+          _field('Email или номер телефона'),
+          'client@example.com',
+        );
+      }
+      await tester.enterText(_field('Введите пароль'), 'fixture-password');
+      await _tap(tester, 'Войти');
+      expect(auth.loginScope, scope);
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
 
   for (final dark in [false, true]) {
     testWidgets('Bubble login keeps the tariff and form on $dark', (
