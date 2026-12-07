@@ -45,6 +45,7 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
+  late final String? _webDomain;
   final _domainCtrl = TextEditingController();
   final _loginCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
@@ -66,8 +67,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void initState() {
     super.initState();
     AnalyticsService.trackFunnel(WorkflowAction.login, WorkflowStage.viewed);
-    _domainCtrl.text =
-        widget.recoveredScope ?? AgentDomainResolver.currentAgentDomain ?? '';
+    _webDomain = kIsWeb ? ref.read(currentAgentDomainProvider) : null;
+    _domainCtrl.text = widget.recoveredScope ?? _webDomain ?? '';
     _loginCtrl.text = widget.recoveredPhone ?? '';
     if (_domainCtrl.text.isEmpty) unawaited(_restoreLastCompany());
     if (_supportsQuickLoginSurface) unawaited(_loadPasskeyAvailability());
@@ -369,11 +370,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final link = ref.watch(partnerLinkProvider);
     final invite = ref.watch(clientPartnerInviteProvider);
     final invitedDomain = _invitedDomain(link, invite);
-    final scope = invitedDomain ?? _domainCtrl.text.trim();
-    if (invitedDomain != null && _domainCtrl.text != invitedDomain) {
+    final fixedScope =
+        invitedDomain ??
+        (_webDomain == null ? null : widget.recoveredScope ?? _webDomain);
+    final scope = fixedScope ?? _domainCtrl.text.trim();
+    if (fixedScope != null && _domainCtrl.text != fixedScope) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _domainCtrl.text != invitedDomain) {
-          _domainCtrl.text = invitedDomain;
+        if (mounted && _domainCtrl.text != fixedScope) {
+          _domainCtrl.text = fixedScope;
         }
       });
     }
@@ -445,7 +449,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     zh: 'cargo.example 或 2A-DEMO-01',
                   ),
                   icon: 'idcard',
-                  readOnly: invitedDomain != null,
+                  readOnly: fixedScope != null,
                   error: scopeError,
                   onChanged: _changed,
                 ),

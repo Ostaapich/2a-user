@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +10,7 @@ import 'package:phone_form_field/phone_form_field.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../../core/services/agent_domain_resolver.dart';
 import '../../../core/ui/phone_input_field.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/auth_input_safety.dart';
@@ -34,6 +36,7 @@ class ForgotPasswordScreen extends ConsumerStatefulWidget {
 
 class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
     with WidgetsBindingObserver {
+  late final String? _webDomain;
   final _phone = PhoneController(
     initialValue: const PhoneNumber(isoCode: IsoCode.RU, nsn: ''),
   );
@@ -65,6 +68,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
   @override
   void initState() {
     super.initState();
+    _webDomain = kIsWeb ? ref.read(currentAgentDomainProvider) : null;
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -263,9 +267,18 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
           domain: row['domain'] as String?,
         );
       }).toList();
+      final domainMatches = _webDomain == null
+          ? const <_RecoveryAccount>[]
+          : rows
+                .where((row) => row.domain?.trim().toLowerCase() == _webDomain)
+                .toList();
       setState(() {
         _accounts = rows;
-        _selected = rows.length == 1 ? rows.single : null;
+        _selected = rows.length == 1
+            ? rows.single
+            : domainMatches.length == 1
+            ? domainMatches.single
+            : null;
       });
     } catch (error) {
       if (!mounted || _requestId != id) return;
@@ -527,6 +540,16 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
               color: palette.muted,
             ),
           ),
+          if (_webDomain case final domain?)
+            AuthDatumCard(
+              values: [
+                (
+                  label: tr(context, ru: 'Домен партнёра', zh: '合作伙伴域名'),
+                  value: domain,
+                  icon: 'globe',
+                ),
+              ],
+            ),
           AuthPhoneField(
             controller: _phone,
             error: _phoneError,

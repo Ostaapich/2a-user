@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -35,6 +36,7 @@ class RegisterScreen extends ConsumerStatefulWidget {
 class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   late final RegistrationDraftStore _draftStore;
   late final AuthFormExitGuards _exitGuards;
+  late final String? _webDomain;
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
@@ -75,8 +77,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     final draft = _draftStore.value;
     _name.text = draft?.name ?? '';
     _email.text = draft?.email ?? '';
-    _domain.text =
-        draft?.agentCode ?? ref.read(currentAgentDomainProvider) ?? '';
+    final currentDomain = ref.read(currentAgentDomainProvider);
+    _webDomain = kIsWeb ? currentDomain : null;
+    _domain.text = _webDomain ?? draft?.agentCode ?? currentDomain ?? '';
     _referral.text = draft?.referralCode ?? '';
     _phone = PhoneController(
       initialValue:
@@ -261,7 +264,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       return;
     }
     final hasInvite = invite.hasPendingInvite || partner.hasPendingToken;
-    final domain = hasInvite ? '' : _domain.text.trim();
+    final domain = hasInvite ? '' : _webDomain ?? _domain.text.trim();
     if (domain.isNotEmpty && !isAuthCabinetDomain(domain)) {
       setState(
         () => _domainError = tr(
@@ -640,6 +643,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               icon: 'globe',
               error: _domainError,
               enabled: !status.isLoading,
+              readOnly: _webDomain != null,
               keyboardType: TextInputType.url,
               onChanged: (_) => setState(() {
                 _domainError = null;

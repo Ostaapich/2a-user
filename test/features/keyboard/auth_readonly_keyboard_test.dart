@@ -11,6 +11,7 @@ import 'package:twoalogisticcabineuser/src/core/ui/app_keyboard_dismiss.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/client_partner_invite_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/partner_link_provider.dart';
+import 'package:twoalogisticcabineuser/src/features/auth/presentation/auth_pixso.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/presentation/login_screen.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/presentation/register_screen.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/presentation/forgot_password_screen.dart';
@@ -36,6 +37,13 @@ class _Invite extends ClientPartnerInviteNotifier {
 // Fake proof responses only expose later existing UI steps; account operations
 // and call launch controls must never be used by these keyboard fixtures.
 class _Api implements ApiClient {
+  _Api({
+    this.recoveryAccounts = const [
+      {'id': 1, 'code': '2A-DEMO-01', 'domain': 'example.test'},
+    ],
+  });
+
+  final List<Map<String, Object?>> recoveryAccounts;
   final posts = <String>[];
   @override
   Future<Response<T>> get<T>(
@@ -79,11 +87,7 @@ class _Api implements ApiClient {
             .toIso8601String(),
       },
       '/password-reset/phone/verify' => {'confirmed': true},
-      '/password-reset/phone/accounts' => {
-        'accounts': [
-          {'id': 1, 'code': '2A-DEMO-01', 'domain': 'example.test'},
-        ],
-      },
+      '/password-reset/phone/accounts' => {'accounts': recoveryAccounts},
       _ => throw StateError(
         'Forbidden account submit or unmocked request: $path',
       ),
@@ -106,7 +110,12 @@ Future<void> _frames(WidgetTester tester) async {
   await tester.pump();
 }
 
-Future<void> _open(WidgetTester tester, Widget screen, _Api api) async {
+Future<void> _open(
+  WidgetTester tester,
+  Widget screen,
+  _Api api, {
+  String? agentDomain,
+}) async {
   SharedPreferences.setMockInitialValues({});
   await tester.pumpWidget(
     ProviderScope(
@@ -115,7 +124,7 @@ Future<void> _open(WidgetTester tester, Widget screen, _Api api) async {
         authProvider.overrideWith(_Auth.new),
         partnerLinkProvider.overrideWith(_Partner.new),
         clientPartnerInviteProvider.overrideWith(_Invite.new),
-        currentAgentDomainProvider.overrideWithValue(null),
+        currentAgentDomainProvider.overrideWithValue(agentDomain),
       ],
       child: MaterialApp(
         builder: (_, child) => AppKeyboardDismissRegion(child: child!),
@@ -179,7 +188,69 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
-  setUpAll(loadKeyboardAcceptanceFonts);
+  if (!kIsWeb) setUpAll(loadKeyboardAcceptanceFonts);
+
+  for (final matchingAccounts in [0, 1, 2]) {
+    testWidgets('recovery with $matchingAccounts cabinet-domain matches', (
+      tester,
+    ) async {
+      const domain = 'partner.example';
+      const differentAccount = 'XX-DEMO-03';
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final api = _Api(
+        recoveryAccounts: [
+          {'id': 3, 'code': differentAccount, 'domain': 'other.example'},
+          for (var index = 1; index <= matchingAccounts; index++)
+            {'id': index, 'code': '2A-DEMO-0$index', 'domain': domain},
+          if (matchingAccounts == 0)
+            {'id': 4, 'code': 'YY-DEMO-04', 'domain': 'another.example'},
+        ],
+      );
+      await _open(
+        tester,
+        const ForgotPasswordScreen(),
+        api,
+        agentDomain: domain,
+      );
+      expect(find.text(domain), kIsWeb ? findsOneWidget : findsNothing);
+      final editor = find.byWidgetPredicate(
+        (widget) => widget is EditableText && !widget.readOnly,
+      );
+      expect(editor, findsOneWidget);
+      await tester.ensureVisible(editor);
+      await tester.enterText(editor, '9991234567');
+      await _tap(tester, find.text('Получить номер для звонка'));
+      await _tap(tester, find.text('Я позвонил'));
+
+      final continueButton = find.widgetWithText(AuthButton, 'Продолжить');
+      final autoSelect = kIsWeb && matchingAccounts == 1;
+      expect(
+        tester.widget<AuthButton>(continueButton).onPressed != null,
+        autoSelect,
+      );
+      if (autoSelect) {
+        await _tap(tester, continueButton);
+        expect(find.text('2A-DEMO-01'), findsOneWidget);
+        await _tap(tester, find.text('Выбрать другой аккаунт'));
+      }
+
+      await _tap(tester, find.text(differentAccount));
+      await _tap(tester, continueButton);
+      expect(find.text('Пароль для аккаунта'), findsOneWidget);
+      expect(find.text(differentAccount), findsOneWidget);
+      expect(api.posts, [
+        '/password-reset/phone/request',
+        '/password-reset/phone/verify',
+        '/password-reset/phone/accounts',
+      ]);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     for (final page in ['login', 'register', 'recovery']) {
       testWidgets('read-only $page all existing input steps ${platform.name}', (

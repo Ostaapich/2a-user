@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,7 @@ import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/presentation/auth_pixso.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/client_partner_invite_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/partner_link_provider.dart';
+import 'package:twoalogisticcabineuser/src/features/auth/data/registration_draft.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/presentation/register_screen.dart';
 
 class _PartnerLink extends PartnerLinkNotifier {
@@ -71,7 +73,11 @@ Future<void> _tap(WidgetTester tester, String text) async {
   await tester.pumpAndSettle();
 }
 
-Future<_Api> _openCodes(WidgetTester tester, String? domain) async {
+Future<_Api> _openCodes(
+  WidgetTester tester,
+  String? domain, {
+  String? draftDomain,
+}) async {
   tester.view.physicalSize = const Size(1200, 1800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -81,6 +87,11 @@ Future<_Api> _openCodes(WidgetTester tester, String? domain) async {
     ProviderScope(
       overrides: [
         currentAgentDomainProvider.overrideWithValue(domain),
+        if (draftDomain != null)
+          registrationDraftStoreProvider.overrideWithValue(
+            RegistrationDraftStore()
+              ..value = RegistrationContactDraft(agentCode: draftDomain),
+          ),
         apiClientProvider.overrideWithValue(api),
         brandColorsProvider.overrideWithValue(BrandColors.defaultColors),
         partnerLinkProvider.overrideWith(_PartnerLink.new),
@@ -116,30 +127,37 @@ Future<_Api> _openCodes(WidgetTester tester, String? domain) async {
 }
 
 void main() {
-  testWidgets('cabinet agent is prefilled and sent with registration', (
-    tester,
-  ) async {
-    final api = await _openCodes(tester, 'keshadostavka.ru');
-    expect(
-      tester.widget<TextField>(_field('Необязательно').first).controller!.text,
-      'keshadostavka.ru',
-    );
-    await _tap(tester, 'Создать аккаунт');
-    expect(api.registration?['agentCode'], 'keshadostavka.ru');
-    expect(api.registration?['phoneVerificationToken'], 'verified-test-phone');
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
-  });
+  testWidgets(
+    'cabinet agent is prefilled, locked on web and sent with registration',
+    (tester) async {
+      final api = await _openCodes(
+        tester,
+        'keshadostavka.ru',
+        draftDomain: 'saved.example',
+      );
+      final field = tester.widget<TextField>(_field('Необязательно').first);
+      final expectedDomain = kIsWeb ? 'keshadostavka.ru' : 'saved.example';
+      expect(field.controller!.text, expectedDomain);
+      expect(field.readOnly, kIsWeb);
+      await _tap(tester, 'Создать аккаунт');
+      expect(api.registration?['agentCode'], expectedDomain);
+      expect(
+        api.registration?['phoneVerificationToken'],
+        'verified-test-phone',
+      );
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    },
+  );
 
   testWidgets('native or unknown host leaves the agent optional', (
     tester,
   ) async {
     final api = await _openCodes(tester, null);
-    expect(
-      tester.widget<TextField>(_field('Необязательно').first).controller!.text,
-      isEmpty,
-    );
+    final field = tester.widget<TextField>(_field('Необязательно').first);
+    expect(field.controller!.text, isEmpty);
+    expect(field.readOnly, isFalse);
     await _tap(tester, 'Создать аккаунт');
     expect(api.registration, isNotNull);
     expect(api.registration!.containsKey('agentCode'), isFalse);
@@ -148,7 +166,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('manual override survives going back and forward', (
+  testWidgets('native manual override survives going back and forward', (
     tester,
   ) async {
     final api = await _openCodes(tester, 'keshadostavka.ru');
@@ -165,5 +183,5 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
-  });
+  }, skip: kIsWeb);
 }
