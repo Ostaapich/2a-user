@@ -144,6 +144,7 @@ class OtcommerceStoreApi {
     final r = await api.get('/shop/otcommerce/favorites');
     return ((r.data as Map<String, dynamic>)['items'] as List)
         .map((v) => OtcommerceProduct.fromJson(v as Map<String, dynamic>))
+        .where((product) => !product.expired)
         .toList(growable: false);
   }
 

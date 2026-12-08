@@ -72,6 +72,25 @@ class _Api implements ApiClient {
 }
 
 void main() {
+  test('expired search items stay hidden when reading the cache', () async {
+    final api = _Api();
+    api.response['items'] = [
+      {'id': '123', 'provider': 'taobao', 'expired': true},
+      {'id': '456', 'provider': 'taobao'},
+    ];
+    final catalog = OtcommerceCatalog(api);
+    for (var read = 0; read < 2; read++) {
+      final result = await catalog.searchMarketplaces(
+        query: 'bags',
+        sort: 'default',
+      );
+      expect(result.items.map((item) => item.id), ['456']);
+      expect(result.hasMore, isTrue);
+      expect(result.nextCursor, 'opaque-next');
+    }
+    expect(api.calls, hasLength(1));
+  });
+
   test(
     'all suppliers retain identity and server cursor; filters stay RUB',
     () async {

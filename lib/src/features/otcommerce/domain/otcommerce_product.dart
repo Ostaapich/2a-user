@@ -305,9 +305,10 @@ class OtcommerceSearchPage {
 
   factory OtcommerceSearchPage.fromJson(Map<String, dynamic> json) =>
       OtcommerceSearchPage(
-        items: _records(
-          json['items'],
-        ).map(OtcommerceProduct.fromJson).toList(growable: false),
+        items: _records(json['items'])
+            .map(OtcommerceProduct.fromJson)
+            .where((product) => !product.expired)
+            .toList(growable: false),
         hasMore: json['hasMore'] == true,
         partial: json['partial'] == true,
         unavailableReason: json['unavailableReason'] is String

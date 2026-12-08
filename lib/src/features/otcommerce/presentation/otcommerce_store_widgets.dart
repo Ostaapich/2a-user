@@ -143,6 +143,22 @@ class OtcommerceProductCard extends StatelessWidget {
   }
 }
 
+const otcommerceMaxEmptyAutoPages = 2;
+
+class OtcommerceContinueBrowsing extends StatelessWidget {
+  const OtcommerceContinueBrowsing({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: TextButton(
+      onPressed: onPressed,
+      child: Text(tr(context, ru: 'Показать ещё', zh: '加载更多')),
+    ),
+  );
+}
+
 class OtcommerceStoreNotice extends StatelessWidget {
   const OtcommerceStoreNotice({
     super.key,

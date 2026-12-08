@@ -51,7 +51,7 @@ class _SellerBodyState extends ConsumerState<_SellerBody> {
   final _items = <OtcommerceProduct>[];
   final _favoriteBusy = <String>{};
   bool _loading = false, _hasMore = true;
-  int _page = 0;
+  int _page = 0, _emptyPages = 0;
   Object? _error;
   @override
   void initState() {
@@ -67,6 +67,7 @@ class _SellerBodyState extends ConsumerState<_SellerBody> {
         _scroll.position.extentAfter < 500 &&
         !_loading &&
         _hasMore &&
+        _emptyPages < otcommerceMaxEmptyAutoPages &&
         _error == null) {
       _load();
     }
@@ -95,7 +96,10 @@ class _SellerBodyState extends ConsumerState<_SellerBody> {
         final previous = _items.length;
         _items.addAll(result.items.where((p) => ids.add(p.identity)));
         _page++;
-        _hasMore = result.hasMore && _items.length > previous;
+        _hasMore =
+            result.hasMore &&
+            (_items.length > previous || result.items.isEmpty);
+        _emptyPages = result.items.isEmpty ? _emptyPages + 1 : 0;
         _loading = false;
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -233,7 +237,12 @@ class _SellerBodyState extends ConsumerState<_SellerBody> {
                   onRetry: () => _load(refresh: true),
                 ),
               ),
-            if (!_loading && _error == null && _items.isEmpty)
+            if (!_loading &&
+                _error == null &&
+                _hasMore &&
+                _emptyPages >= otcommerceMaxEmptyAutoPages)
+              block(OtcommerceContinueBrowsing(onPressed: _load)),
+            if (!_loading && _error == null && !_hasMore && _items.isEmpty)
               block(
                 OtcommerceStoreNotice(
                   title: tr(context, ru: 'Товаров пока нет', zh: '暂无商品'),

@@ -14,12 +14,20 @@ import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otco
 
 import '../../helpers/pixso_render.dart';
 
-OtcommerceCartLine line(int quantity) => OtcommerceCartLine.fromJson({
-  'id': 'line-1',
+OtcommerceCartLine line(int quantity) =>
+    OtcommerceCartLine.fromJson(cartLine(quantity));
+
+Map<String, dynamic> cartLine(
+  int quantity, {
+  String id = 'line-1',
+  String title = 'Товар в корзине',
+}) => {
+  'id': id,
   'product': {
     'id': '123',
     'provider': '1688',
-    'title': 'Товар в корзине',
+    'title': title,
+    'expired': false,
     'priceCny': 20,
     'imageUrls': <String>[],
     'configuredItems': <dynamic>[],
@@ -28,18 +36,26 @@ OtcommerceCartLine line(int quantity) => OtcommerceCartLine.fromJson({
   'quantity': quantity,
   'selected': true,
   'revision': quantity,
-});
+};
 
 class _Store implements OtcommerceStoreApi {
   var quantity = 1;
   var reads = 0, writes = 0, removes = 0, quotes = 0;
+  bool checkStaleProduct = false;
+  final removedIds = <String>[];
   Completer<void>? updatePending;
   Completer<List<OtcommerceCartLine>>? refreshPending;
   @override
   Future<List<OtcommerceCartLine>> cart(int codeId) async {
     reads++;
     if (reads > 1 && refreshPending != null) return refreshPending!.future;
-    return [line(quantity)];
+    return [
+      line(quantity),
+      if (checkStaleProduct && !removedIds.contains('stale-line'))
+        OtcommerceCartLine.fromJson(
+          cartLine(1, id: 'stale-line', title: 'Устаревшая сумка'),
+        ),
+    ];
   }
 
   @override
@@ -57,11 +73,41 @@ class _Store implements OtcommerceStoreApi {
   @override
   Future<void> remove(int codeId, OtcommerceCartLine line) async {
     removes++;
+    removedIds.add(line.id);
   }
 
   @override
   Future<Map<String, dynamic>> quote(int codeId) async {
     quotes++;
+    if (checkStaleProduct) {
+      final stale = !removedIds.contains('stale-line');
+      return {
+        'groups': [
+          {
+            'provider': '1688',
+            'items': [
+              {
+                ...cartLine(quantity),
+                'pricing': {'totalRub': '20.00'},
+              },
+              if (stale)
+                cartLine(1, id: 'stale-line', title: 'Устаревшая сумка'),
+            ],
+            'subtotalRub': stale ? null : '20.00',
+            'commissionRub': stale ? null : '0.00',
+            'totalRub': stale ? null : '20.00',
+          },
+        ],
+        'issues': [
+          if (stale) {'lineId': 'stale-line', 'reason': 'product_stale'},
+        ],
+        'canSubmit': !stale,
+        'quoteToken': stale ? null : 'verified-quote',
+        'subtotalRub': stale ? null : '20.00',
+        'commissionRub': stale ? null : '0.00',
+        'totalRub': stale ? null : '20.00',
+      };
+    }
     return {
       'groups': <dynamic>[],
       'issues': <dynamic>[],
@@ -267,6 +313,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.removes, 1);
   });
+
+  testWidgets(
+    'quote marks only a newly expired line and checkout continues after removal',
+    (tester) async {
+      final api = _Store()..checkStaleProduct = true;
+      const marker = ValueKey('cart-unavailable-stale-line');
+      const submit = ValueKey('otcommerce-submit-order');
+      await mount(tester, api, size: const Size(440, 1000));
+      expect(find.text('Устаревшая сумка'), findsOneWidget);
+      expect(find.byKey(marker), findsNothing);
+      await tester.ensureVisible(find.text('Оформить заказ'));
+      await tester.tap(find.text('Оформить заказ'));
+      await tester.pumpAndSettle();
+      expect(find.text('Устаревшая сумка × 1'), findsOneWidget);
+      expect(find.text('Товар недоступен'), findsWidgets);
+      expect(find.byKey(submit), findsNothing);
+      await tester.tap(find.text('Вернуться в корзину'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(marker), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('cart-unavailable-line-1')),
+        findsNothing,
+      );
+      expect(api.removedIds, isEmpty);
+      final remove = find.byKey(const ValueKey('cart-remove-stale-line'));
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Убрать'));
+      await tester.pumpAndSettle();
+      expect(api.removedIds, ['stale-line']);
+      expect(find.byKey(marker), findsNothing);
+      expect(find.text('Товар в корзине'), findsOneWidget);
+      await tester.ensureVisible(find.text('Оформить заказ'));
+      await tester.tap(find.text('Оформить заказ'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<FilledButton>(find.byKey(submit)).onPressed,
+        isNotNull,
+      );
+      expect(api.quotes, 2);
+    },
+  );
 
   testWidgets('cart removal sheet matches Pixso button layout at 440 dp', (
     tester,

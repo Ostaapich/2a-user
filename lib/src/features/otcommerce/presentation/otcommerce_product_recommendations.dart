@@ -12,6 +12,7 @@ import '../domain/otcommerce_product.dart';
 import 'otcommerce_product_media.dart';
 import 'otcommerce_store_design.dart';
 import 'otcommerce_cached_image.dart';
+import 'otcommerce_store_widgets.dart';
 
 /// Slivers share the detail page's vertical scroll; seller goods stay horizontal.
 class OtcommerceProductRecommendations extends StatelessWidget {
@@ -99,7 +100,7 @@ class _DiscoverySectionState extends ConsumerState<_DiscoverySection> {
   ScrollPosition? _outer;
   bool _loading = false, _hasMore = false, _scheduled = false;
   bool _partial = false;
-  int _page = 0;
+  int _page = 0, _emptyPages = 0;
   Object? _error;
   String? _unavailableReason;
   bool get _similar => widget.kind == 'similar';
@@ -137,15 +138,22 @@ class _DiscoverySectionState extends ConsumerState<_DiscoverySection> {
     _scheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scheduled = false;
-      if (!mounted || _loading || !_hasMore || _error != null) return;
+      if (!mounted ||
+          _loading ||
+          !_hasMore ||
+          _error != null ||
+          _emptyPages >= otcommerceMaxEmptyAutoPages) {
+        return;
+      }
       final position = _similar
           ? _outer
           : _horizontal.hasClients
           ? _horizontal.position
           : null;
-      if (position != null &&
-          position.hasContentDimensions &&
-          position.extentAfter < (_similar ? 500 : 220)) {
+      if (_items.isEmpty ||
+          (position != null &&
+              position.hasContentDimensions &&
+              position.extentAfter < (_similar ? 500 : 220))) {
         _load();
       }
     });
@@ -182,7 +190,9 @@ class _DiscoverySectionState extends ConsumerState<_DiscoverySection> {
         }
         _page++;
         // A provider repeating the current page cannot trigger an endless loop.
-        _hasMore = result.hasMore && _items.length > before;
+        _hasMore =
+            result.hasMore && (_items.length > before || result.items.isEmpty);
+        _emptyPages = result.items.isEmpty ? _emptyPages + 1 : 0;
         _partial = result.partial;
         _unavailableReason = result.unavailableReason;
         _loading = false;
@@ -218,7 +228,12 @@ class _DiscoverySectionState extends ConsumerState<_DiscoverySection> {
           padding: EdgeInsets.only(bottom: 16),
           child: OtcommerceProductLoading(cards: true),
         ),
-      if (!_loading && _items.isEmpty && _error == null)
+      if (!_loading &&
+          _hasMore &&
+          _error == null &&
+          _emptyPages >= otcommerceMaxEmptyAutoPages)
+        OtcommerceContinueBrowsing(onPressed: _load),
+      if (!_loading && !_hasMore && _items.isEmpty && _error == null)
         Text(
           tr(
             context,

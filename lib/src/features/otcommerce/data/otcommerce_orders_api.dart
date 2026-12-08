@@ -89,6 +89,7 @@ class OtcommerceOrdersApi {
     'cart_revision_conflict',
     'idempotency_conflict',
     'order_price_unavailable',
+    'product_stale',
     'marketplace_unavailable',
     'client_code_not_found',
   };

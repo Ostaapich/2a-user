@@ -4,10 +4,18 @@ import 'package:flutter/widgets.dart';
 import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
 
-String otcommerceOrderError(BuildContext context, Object error) {
+String? otcommerceOrderErrorReason(Object error) {
   final data = error is DioException ? error.response?.data : null;
-  final reason = data is Map ? data['reason']?.toString() : null;
-  return switch (reason) {
+  return data is Map ? data['reason']?.toString() : null;
+}
+
+String otcommerceOrderError(BuildContext context, Object error) {
+  return switch (otcommerceOrderErrorReason(error)) {
+    'product_stale' => tr(
+      context,
+      ru: 'Товар недоступен. Проверьте корзину перед оформлением.',
+      zh: '商品暂不可用，请检查购物车后再下单。',
+    ),
     'quote_expired' || 'quote_required' => tr(
       context,
       ru: 'Срок подтверждения истёк. Повторите проверку заказа.',

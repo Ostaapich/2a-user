@@ -717,6 +717,63 @@ void main() {
     await tester.pumpAndSettle();
     await finish(tester);
   });
+
+  testWidgets('search continues past expired-only pages', (tester) async {
+    final api = _Api();
+    await _mount(tester, api);
+    await tester.enterText(find.byType(TextField), 'сумка');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump();
+    api.searches.single.result.complete({
+      ...page('Просроченная сумка', '1688'),
+      'items': [
+        {...product('Просроченная сумка'), 'expired': true},
+      ],
+      'hasMore': true,
+      'nextCursor': 'search-next',
+    });
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Просроченная сумка'), findsNothing);
+    expect(api.searches, hasLength(2));
+    expect(api.searches.last.query['cursor'], 'search-next');
+    api.searches.last.result.complete({
+      'items': [],
+      'hasMore': true,
+      'nextCursor': 'search-third',
+    });
+    await tester.pumpAndSettle();
+    expect(api.searches, hasLength(2));
+    expect(find.text('Товары не найдены'), findsNothing);
+    await tester.tap(find.text('Показать ещё'));
+    await tester.pump();
+    expect(api.searches.last.query['cursor'], 'search-third');
+    api.searches.last.result.complete(page('Доступная сумка', '1688'));
+    await tester.pumpAndSettle();
+    expect(find.text('Доступная сумка'), findsOneWidget);
+    expect(find.text('Просроченная сумка'), findsNothing);
+    await finish(tester);
+  });
+
+  testWidgets('expired favorites are hidden without deleting them', (
+    tester,
+  ) async {
+    final api = _Api()
+      ..saved = [
+        {...product('Недоступный товар'), 'id': '321', 'expired': true},
+        product('Доступный товар'),
+      ];
+    await _mount(tester, api);
+    ProviderScope.containerOf(tester.element(find.byType(OtcommerceShopScreen)))
+        .read(otcommerceStoreTabProvider.notifier)
+        .select(OtcommerceStoreTab.favorites);
+    await tester.pumpAndSettle();
+    expect(find.text('Доступный товар'), findsOneWidget);
+    expect(find.text('Недоступный товар'), findsNothing);
+    expect(api.mutations, isEmpty);
+    await finish(tester);
+  });
+
   testWidgets(
     'home feed appends by cursor near scroll end and ignores old provider page',
     (tester) async {

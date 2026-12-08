@@ -159,8 +159,13 @@ class _ImageSearchState extends ConsumerState<OtcommerceImageSearchSheet> {
       }
       if (!mounted || !_active) return;
       if (identity != ref.read(otcommerceIdentityProvider)) return;
+      final canContinue =
+          result.hasMore &&
+          result.nextCursor != null &&
+          result.photoToken != null;
       if (result.items.isEmpty &&
-          (result.partial || result.unavailableReason != null)) {
+          (result.unavailableReason != null ||
+              result.partial && !canContinue)) {
         setState(() {
           _busy = false;
           _error = tr(

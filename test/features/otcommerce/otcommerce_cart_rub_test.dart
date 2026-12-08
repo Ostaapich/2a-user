@@ -51,6 +51,8 @@ OtcommerceCartLine _line(
 
 class _Api implements ApiClient {
   Map<String, dynamic> quote = {};
+  bool rejectExpiredProduct = false;
+  int quoteReads = 0;
   final submitted = <Map<String, dynamic>>[];
   @override
   Future<Response<T>> post<T>(
@@ -61,11 +63,24 @@ class _Api implements ApiClient {
   }) async {
     if (path.endsWith('/orders')) {
       submitted.add(Map<String, dynamic>.from(data as Map));
+      if (rejectExpiredProduct) {
+        final request = RequestOptions(path: path);
+        throw DioException.badResponse(
+          statusCode: 409,
+          requestOptions: request,
+          response: Response<Map<String, dynamic>>(
+            statusCode: 409,
+            requestOptions: request,
+            data: {'reason': 'product_stale'},
+          ),
+        );
+      }
       throw DioException(
         requestOptions: RequestOptions(path: path),
         type: DioExceptionType.connectionError,
       );
     }
+    if (path.endsWith('/quote')) quoteReads++;
     return Response<T>(
       data: quote as T,
       statusCode: 200,
@@ -136,20 +151,11 @@ Future<void> _mount(
 
 void main() {
   testWidgets(
-    'expired Poizon snapshot keeps selected SKU price and commission',
+    'available Poizon snapshot keeps selected SKU price and commission',
     (tester) async {
       await _mount(
         tester,
-        [
-          _line(
-            'poizon',
-            999,
-            provider: 'poizon',
-            sku: true,
-            expired: true,
-            skuPrice: 2487,
-          ),
-        ],
+        [_line('poizon', 999, provider: 'poizon', sku: true, skuPrice: 2487)],
         rate: 10,
         policy: const OtcommerceCommissionPolicy(
           mode: 'flat',
@@ -171,30 +177,36 @@ void main() {
     },
   );
 
-  testWidgets('expired Poizon with unknown SKU price keeps total unknown', (
-    tester,
-  ) async {
-    await _mount(tester, [
-      _line(
-        'poizon',
-        999,
-        provider: 'poizon',
-        sku: true,
-        expired: true,
-        unknownSkuPrice: true,
-      ),
-    ], rate: 10);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('cart-preview-total')),
-        matching: find.text('Уточняется'),
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('9\u00a0990,00 ₽'), findsNothing);
-    expect(find.text('0,00 ₽'), findsNothing);
-    await tester.pumpWidget(const SizedBox());
-  });
+  testWidgets(
+    'expired Poizon keeps the row and never advertises its old price',
+    (tester) async {
+      await _mount(tester, [
+        _line(
+          'poizon',
+          999,
+          provider: 'poizon',
+          sku: true,
+          expired: true,
+          skuPrice: 2487,
+        ),
+      ], rate: 10);
+      expect(
+        find.byKey(const ValueKey('cart-unavailable-poizon')),
+        findsOneWidget,
+      );
+      expect(find.text('24\u00a0870,00 ₽'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('cart-preview-total')),
+          matching: find.text('Уточняется'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('9\u00a0990,00 ₽'), findsNothing);
+      expect(find.text('0,00 ₽'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('cart order commission uses selected basket across providers', (
     tester,
@@ -398,6 +410,57 @@ void main() {
         find.byKey(const ValueKey('otcommerce-submit-order')),
         findsNothing,
       );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'new expiry at submission refreshes the quote without retrying the order',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final api = _Api()
+        ..rejectExpiredProduct = true
+        ..quote = {
+          'canSubmit': true,
+          'quoteToken': 'server-quote',
+          'groups': <dynamic>[],
+          'issues': <dynamic>[],
+          'subtotalRub': '20.00',
+          'commissionRub': '0.00',
+          'totalRub': '20.00',
+        };
+      await _mount(tester, [_line('one', 20)], review: true, api: api);
+      const submit = ValueKey('otcommerce-submit-order');
+      api.quote = {
+        'canSubmit': false,
+        'issues': [
+          {'lineId': 'one', 'reason': 'product_stale'},
+        ],
+        'groups': [
+          {
+            'provider': '1688',
+            'items': [
+              {
+                'id': 'one',
+                'quantity': 1,
+                'revision': 1,
+                'product': {
+                  'provider': '1688',
+                  'id': '123',
+                  'title': 'Товар one',
+                },
+              },
+            ],
+          },
+        ],
+      };
+      await tester.tap(find.byKey(submit));
+      await tester.pumpAndSettle();
+      expect(api.submitted, hasLength(1));
+      expect(api.quoteReads, 2);
+      expect(find.text('Товар недоступен'), findsOneWidget);
+      expect(find.byKey(submit), findsNothing);
+      expect((await SharedPreferences.getInstance()).getKeys(), isEmpty);
       await tester.pumpWidget(const SizedBox());
     },
   );
