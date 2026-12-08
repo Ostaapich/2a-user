@@ -31,6 +31,7 @@ class OtcommerceCartView extends ConsumerStatefulWidget {
 
 class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
   final Set<String> _busy = {};
+  final Map<String, bool> _lineAvailability = {};
   bool _confirmingRemoval = false;
   Future<void> _change(
     OtcommerceCartLine line, {
@@ -55,6 +56,7 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
       }
       if (!mounted) return;
       if (scope != ref.read(otcommerceCartScopeProvider)) return;
+      if (remove) _lineAvailability.remove(line.id);
       ref.invalidate(otcommerceCartProvider);
       // Keep this row disabled until its fresh revision is available.
       await ref.read(otcommerceCartProvider.future);
@@ -62,15 +64,26 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
     } catch (error) {
       if (!mounted) return;
       if (scope != ref.read(otcommerceCartScopeProvider)) return;
+      final stale = otcommerceOrderErrorReason(error) == 'product_stale';
+      if (stale) setState(() => _lineAvailability[line.id] = false);
       ref.invalidate(otcommerceCartProvider);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(ErrorUtils.getErrorInfo(error).getMessage(context)),
+          content: Text(
+            stale
+                ? _unavailableProductLabel(context)
+                : ErrorUtils.getErrorInfo(error).getMessage(context),
+          ),
         ),
       );
     } finally {
       if (mounted) setState(() => _busy.remove(line.id));
     }
+  }
+
+  bool _isUnavailable(OtcommerceCartLine line) {
+    final available = _lineAvailability[line.id];
+    return available == null ? line.product.expired : !available;
   }
 
   void _openProduct(OtcommerceProduct product) => context.pushNamed(
@@ -223,6 +236,9 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
       minimumSize: const Size.square(44),
     );
     final scope = ref.watch(otcommerceCartScopeProvider);
+    ref.listen(otcommerceCartScopeProvider, (previous, next) {
+      if (previous != next) _lineAvailability.clear();
+    });
     if (scope == null) {
       return _page(
         Column(
@@ -293,6 +309,7 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
           selected,
           pricing,
           OtcommercePricingScope.policyKnown(context),
+          _isUnavailable,
         );
         checkout = FilledButton(
           style: design.filled(),
@@ -306,7 +323,15 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                   mobileBorderRadius: const BorderRadius.vertical(
                     top: Radius.circular(29),
                   ),
-                  builder: (_) => const OtcommerceCheckoutReview(),
+                  builder: (_) => OtcommerceCheckoutReview(
+                    onAvailabilityChecked: (availability) {
+                      if (!mounted ||
+                          scope != ref.read(otcommerceCartScopeProvider)) {
+                        return;
+                      }
+                      setState(() => _lineAvailability.addAll(availability));
+                    },
+                  ),
                 ),
           child: Text(tr(context, ru: 'Оформить заказ', zh: '提交订单')),
         );
@@ -464,21 +489,36 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                                             color: context.appSecondaryInk,
                                           ),
                                         ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        otcommercePrice(
-                                          context,
-                                          _effectiveCartPrice(line),
-                                        ),
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w700,
-                                          color: context.appForeground(
-                                            const Color(0xFF202024),
+                                      if (_isUnavailable(line))
+                                        Text(
+                                          _unavailableProductLabel(context),
+                                          key: ValueKey(
+                                            'cart-unavailable-${line.id}',
+                                          ),
+                                          style: design.text(
+                                            12,
+                                            FontWeight.w700,
+                                            color: design.dangerInk,
                                           ),
                                         ),
-                                      ),
-                                      if (line.selected) ...[
+                                      if (!_isUnavailable(line)) ...[
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          otcommercePrice(
+                                            context,
+                                            _effectiveCartPrice(line),
+                                          ),
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w700,
+                                            color: context.appForeground(
+                                              const Color(0xFF202024),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                      if (line.selected &&
+                                          !_isUnavailable(line)) ...[
                                         const SizedBox(height: 4),
                                         Text(
                                           tr(
@@ -515,6 +555,7 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                               mainAxisAlignment: MainAxisAlignment.end,
                               children: [
                                 IconButton.outlined(
+                                  key: ValueKey('cart-remove-${line.id}'),
                                   style: iconStyle,
                                   tooltip: tr(context, ru: 'Удалить', zh: '删除'),
                                   onPressed: _busy.contains(line.id)
@@ -535,6 +576,7 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                                   ),
                                   onPressed:
                                       _busy.contains(line.id) ||
+                                          _isUnavailable(line) ||
                                           line.quantity <=
                                               (line.product.minOrderQuantity ??
                                                   1)
@@ -550,7 +592,9 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                                 ),
                                 TextButton(
                                   key: ValueKey('cart-quantity-${line.id}'),
-                                  onPressed: _busy.contains(line.id)
+                                  onPressed:
+                                      _busy.contains(line.id) ||
+                                          _isUnavailable(line)
                                       ? null
                                       : () => _editQuantity(line),
                                   style: TextButton.styleFrom(
@@ -581,6 +625,7 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                                   ),
                                   onPressed:
                                       _busy.contains(line.id) ||
+                                          _isUnavailable(line) ||
                                           line.quantity +
                                                   (line
                                                           .product
@@ -742,7 +787,9 @@ class _RemoveCartItemSheet extends StatelessWidget {
 }
 
 class OtcommerceCheckoutReview extends ConsumerStatefulWidget {
-  const OtcommerceCheckoutReview({super.key});
+  const OtcommerceCheckoutReview({super.key, this.onAvailabilityChecked});
+
+  final ValueChanged<Map<String, bool>>? onAvailabilityChecked;
   @override
   ConsumerState<OtcommerceCheckoutReview> createState() =>
       _OtcommerceCheckoutReviewState();
@@ -751,6 +798,7 @@ class OtcommerceCheckoutReview extends ConsumerStatefulWidget {
 class _OtcommerceCheckoutReviewState
     extends ConsumerState<OtcommerceCheckoutReview> {
   Map<String, dynamic>? _quote;
+  Set<String> _unavailableLines = {};
   Object? _error;
   bool _submitting = false;
   List<Map<String, dynamic>>? _pendingRevision;
@@ -773,7 +821,27 @@ class _OtcommerceCheckoutReviewState
       final q = await ref.read(otcommerceStoreApiProvider).quote(scope.codeId);
       if (!mounted) return;
       if (scope != ref.read(otcommerceCartScopeProvider)) return;
-      setState(() => _quote = q);
+      final issueReasons = {
+        for (final issue in (q['issues'] as List? ?? []).whereType<Map>())
+          if (issue['lineId'] is String)
+            issue['lineId'] as String: issue['reason'],
+      };
+      final unavailable = issueReasons.entries
+          .where((entry) => entry.value == 'product_stale')
+          .map((entry) => entry.key)
+          .toSet();
+      setState(() {
+        _quote = q;
+        _unavailableLines = unavailable;
+      });
+      widget.onAvailabilityChecked?.call({
+        for (final lineId in unavailable) lineId: false,
+        for (final group in (q['groups'] as List? ?? []).whereType<Map>())
+          for (final item in (group['items'] as List? ?? []).whereType<Map>())
+            if (item['id'] case final String id
+                when !issueReasons.containsKey(id))
+              id: true,
+      });
       ref.invalidate(otcommerceCartProvider);
     } catch (error) {
       if (!mounted) return;
@@ -835,6 +903,7 @@ class _OtcommerceCheckoutReviewState
             _pendingRevision = null;
           }
         });
+        if (otcommerceOrderErrorReason(error) == 'product_stale') await _load();
       }
     } finally {
       if (isCurrent()) setState(() => _submitting = false);
@@ -989,16 +1058,23 @@ class _OtcommerceCheckoutReviewState
                                     final line = OtcommerceCartLine.fromJson(
                                       value,
                                     );
+                                    final unavailable = _unavailableLines
+                                        .contains(line.id);
                                     return _MoneyLine(
                                       label:
                                           '${line.product.title} × ${line.quantity}',
-                                      value: _serverMoney(
-                                        context,
-                                        value['pricing'] is Map
-                                            ? (value['pricing']
-                                                  as Map)['totalRub']
-                                            : null,
-                                      ),
+                                      value: unavailable
+                                          ? _unavailableProductLabel(context)
+                                          : _serverMoney(
+                                              context,
+                                              value['pricing'] is Map
+                                                  ? (value['pricing']
+                                                        as Map)['totalRub']
+                                                  : null,
+                                            ),
+                                      valueColor: unavailable
+                                          ? design.dangerInk
+                                          : null,
                                     );
                                   }),
                               const SizedBox(height: 8),
@@ -1093,9 +1169,13 @@ class _OtcommerceCheckoutReviewState
                                 ? (_quote?['canSubmit'] == true
                                       ? 'Заявка и счёт будут созданы после подтверждения. Доставка оплачивается отдельно.'
                                       : 'Оформление заказа пока недоступно. Повторите проверку.')
+                                : _unavailableLines.isNotEmpty
+                                ? 'Вернитесь в корзину, уберите недоступные товары из заказа и повторите проверку.'
                                 : 'У некоторых товаров изменились цена, наличие или варианты. Проверьте корзину перед заказом.',
                             zh: issues.isEmpty
                                 ? '确认后将创建订单和付款账单，运费另付。'
+                                : _unavailableLines.isNotEmpty
+                                ? '请返回购物车，移除订单中的不可用商品后重新核对。'
                                 : '部分商品的价格、库存或规格需要确认，请检查购物车。',
                           ),
                         ),
@@ -1151,6 +1231,9 @@ typedef _LineRubQuote = ({
   BigInt totalRub,
   int percent,
 });
+
+String _unavailableProductLabel(BuildContext context) =>
+    tr(context, ru: 'Товар недоступен', zh: '商品暂不可用');
 typedef _CartRubPreview = ({
   BigInt? subtotal,
   BigInt? fee,
@@ -1185,6 +1268,7 @@ _CartRubPreview _cartPreview(
   List<OtcommerceCartLine> selected,
   OtcommercePricingMetadata? pricing,
   bool policyKnown,
+  bool Function(OtcommerceCartLine) isUnavailable,
 ) {
   BigInt? subtotal;
   if (selected.isNotEmpty && pricing != null) {
@@ -1192,7 +1276,7 @@ _CartRubPreview _cartPreview(
     var known = true;
     for (final line in selected) {
       final base = pricing.baseRub(
-        _effectiveCartPrice(line),
+        isUnavailable(line) ? null : _effectiveCartPrice(line),
         quantity: line.quantity,
       );
       if (base == null) {
@@ -1205,7 +1289,7 @@ _CartRubPreview _cartPreview(
   }
   final quotes = <String, _LineRubQuote?>{};
   for (final line in selected) {
-    quotes[line.id] = policyKnown
+    quotes[line.id] = policyKnown && !isUnavailable(line)
         ? pricing?.quote(
             _effectiveCartPrice(line),
             quantity: line.quantity,
@@ -1276,9 +1360,11 @@ class _MoneyLine extends StatelessWidget {
     required this.label,
     required this.value,
     this.emphasis = false,
+    this.valueColor,
   });
   final String label, value;
   final bool emphasis;
+  final Color? valueColor;
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
@@ -1297,7 +1383,11 @@ class _MoneyLine extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.right,
-              style: design.text(emphasis ? 21 : 14, FontWeight.w800),
+              style: design.text(
+                emphasis ? 21 : 14,
+                FontWeight.w800,
+                color: valueColor,
+              ),
             ),
           ),
         ],

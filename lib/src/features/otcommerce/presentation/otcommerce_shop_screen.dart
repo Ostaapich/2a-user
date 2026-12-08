@@ -60,6 +60,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
   OtcommerceStorefront? _home;
   List<OtcommerceProduct> _items = [];
   int _generation = 0, _homeGeneration = 0;
+  int _emptySearchPages = 0;
   bool _loading = false,
       _hasMore = false,
       _partial = false,
@@ -214,9 +215,6 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
         if (result.unavailableReason != null) {
           _feedError = StateError(result.unavailableReason!);
         }
-        if (_emptyFeedPages >= 2 && _feedHasMore) {
-          _feedError = StateError('feed_has_no_new_items');
-        }
         _feedLoading = false;
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -247,11 +245,13 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     if (_tab == OtcommerceStoreTab.home &&
         !_feedLoading &&
         _feedHasMore &&
+        _emptyFeedPages < otcommerceMaxEmptyAutoPages &&
         _feedError == null) {
       _loadHomeFeed();
     } else if (_tab == OtcommerceStoreTab.catalog &&
         !_loading &&
         _hasMore &&
+        _emptySearchPages < otcommerceMaxEmptyAutoPages &&
         _error == null) {
       _load(reset: false);
     }
@@ -294,6 +294,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
         _hasMore = false;
         _partial = false;
         _searchCursor = null;
+        _emptySearchPages = 0;
       }
     });
     try {
@@ -325,6 +326,9 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
             result.hasMore &&
             result.nextCursor != null &&
             result.nextCursor != previousCursor;
+        _emptySearchPages = _items.length > previousCount
+            ? 0
+            : _emptySearchPages + 1;
         if (_items.length == previousCount &&
             result.unavailableReason != null) {
           _error = StateError(result.unavailableReason!);
@@ -449,6 +453,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       _search.clear();
       _path = [];
       _items = result.items;
+      _emptySearchPages = _items.isEmpty ? 1 : 0;
       _catalogStarted = true;
       _loading = false;
       _error = null;
@@ -459,6 +464,9 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       _partial = result.partial;
     });
     _selectTab(OtcommerceStoreTab.catalog);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadNearEnd();
+    });
   }
 
   void _openProduct(OtcommerceProduct product) => context.pushNamed(
@@ -900,7 +908,12 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
                 ),
               ),
             );
-          } else if (_homeItems.isEmpty) {
+          } else if (_feedHasMore &&
+              _emptyFeedPages >= otcommerceMaxEmptyAutoPages) {
+            widgets.add(
+              block(OtcommerceContinueBrowsing(onPressed: _loadHomeFeed)),
+            );
+          } else if (_homeItems.isEmpty && !_feedHasMore) {
             widgets.add(
               block(
                 OtcommerceStoreNotice(
@@ -991,6 +1004,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
           if (_catalogStarted &&
               !_loading &&
               _error == null &&
+              !_hasMore &&
               _items.isEmpty) {
             widgets.add(
               block(
@@ -1020,6 +1034,18 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
             );
           }
           widgets.add(grid(_items));
+          if (!_loading &&
+              _error == null &&
+              _hasMore &&
+              _emptySearchPages >= otcommerceMaxEmptyAutoPages) {
+            widgets.add(
+              block(
+                OtcommerceContinueBrowsing(
+                  onPressed: () => _load(reset: false),
+                ),
+              ),
+            );
+          }
           if (_loading && _items.isNotEmpty) {
             widgets.add(
               block(

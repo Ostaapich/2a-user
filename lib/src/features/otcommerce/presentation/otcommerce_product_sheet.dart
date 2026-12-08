@@ -19,6 +19,7 @@ import 'otcommerce_product_reviews.dart';
 import 'otcommerce_cached_image.dart';
 import 'otcommerce_product_gallery.dart';
 import 'otcommerce_product_identity.dart';
+import 'otcommerce_product_loading.dart';
 import 'otcommerce_pricing_scope.dart';
 import 'otcommerce_product_variants.dart';
 import 'otcommerce_product_surface.dart';
@@ -50,7 +51,7 @@ class _OtcommerceProductSheetState
     extends ConsumerState<OtcommerceProductSheet> {
   OtcommerceProduct? _product;
   Object? _error;
-  bool _loading = true, _busy = false;
+  bool _loading = true, _busy = false, _unavailable = false;
   final Map<String, String> _selection = {};
   int _quantity = 1, _image = 0;
   String? _selectedImageUrl;
@@ -81,6 +82,7 @@ class _OtcommerceProductSheetState
       setState(() {
         _product = product;
         _loading = false;
+        _unavailable = false;
         _quantity = (product.minOrderQuantity ?? 1).clamp(1, 1000000);
         _selection.clear();
         if (product.configuredItems.length == 1) {
@@ -96,6 +98,7 @@ class _OtcommerceProductSheetState
       setState(() {
         _error = error;
         _loading = false;
+        if (error is OtcommerceProductUnavailable) _unavailable = true;
       });
     }
   }
@@ -272,6 +275,38 @@ class _OtcommerceProductSheetState
       }
     });
     final item = _product ?? widget.preview;
+    if (_unavailable || item.expired) {
+      return _detailsScroll(
+        Column(
+          children: [
+            if (widget.pageMode)
+              OtcommerceGalleryActions(
+                product: item,
+                favorite: false,
+                onFavorite: null,
+                showProductActions: false,
+              ),
+            const SizedBox(height: 14),
+            if (_loading)
+              const OtcommerceProductLoading(cards: true)
+            else
+              OtcommerceStoreNotice(
+                title: tr(context, ru: 'Товар недоступен', zh: '商品暂不可用'),
+                message:
+                    _error != null && _error is! OtcommerceProductUnavailable
+                    ? ErrorUtils.getErrorInfo(_error).getMessage(context)
+                    : tr(
+                        context,
+                        ru: 'Обновите карточку или вернитесь в каталог.',
+                        zh: '请刷新商品详情或返回目录。',
+                      ),
+                onRetry: _load,
+              ),
+          ],
+        ),
+        item,
+      );
+    }
     final sku = resolveOtcommerceSku(item.configuredItems, _selection);
     final scope = ref.watch(otcommerceCartScopeProvider);
     if (widget.pageMode &&

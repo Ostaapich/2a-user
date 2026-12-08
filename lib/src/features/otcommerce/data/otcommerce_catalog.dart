@@ -16,6 +16,10 @@ final otcommerceCatalogProvider = Provider<OtcommerceCatalog>((ref) {
   );
 });
 
+class OtcommerceProductUnavailable implements Exception {
+  const OtcommerceProductUnavailable();
+}
+
 class OtcommerceCatalog {
   OtcommerceCatalog(this._api, {OtcommerceReadCache? cache})
     : _cache = cache ?? OtcommerceReadCache();
@@ -232,33 +236,37 @@ class OtcommerceCatalog {
       'itemId': id,
       'language': language,
     };
-    OtcommerceProduct parse(Map<String, dynamic> data) =>
-        OtcommerceProduct.fromJson({
-          ...data['item'] as Map<String, dynamic>,
-          'partial': data['partial'] == true,
-        });
+    OtcommerceProduct parse(Map<String, dynamic> data) {
+      final product = OtcommerceProduct.fromJson({
+        ...data['item'] as Map<String, dynamic>,
+        'partial': data['partial'] == true,
+      });
+      if (product.expired) throw const OtcommerceProductUnavailable();
+      return product;
+    }
+
     final data = await _cache.read(
       key: OtcommerceReadCache.requestKey(path, query),
       ttl: const Duration(seconds: 30),
       forceRefresh: forceRefresh,
       shouldCache: (data) => data['partial'] != true,
       load: () async {
-        final response = await _api.get(
-          path,
-          queryParameters: query,
-          options: Options(
-            receiveTimeout: Duration(
-              seconds: path.endsWith('/search')
-                  ? 110
-                  : path.endsWith('/photo')
-                  ? 95
-                  : 55,
-            ),
-          ),
-        );
-        final data = response.data as Map<String, dynamic>;
-        parse(data);
-        return data;
+        try {
+          final response = await _api.get(
+            path,
+            queryParameters: query,
+            options: Options(receiveTimeout: const Duration(seconds: 55)),
+          );
+          final data = response.data as Map<String, dynamic>;
+          parse(data);
+          return data;
+        } on DioException catch (error) {
+          final body = error.response?.data;
+          if (body is Map && body['reason'] == 'product_stale') {
+            throw const OtcommerceProductUnavailable();
+          }
+          rethrow;
+        }
       },
     );
     return parse(data);

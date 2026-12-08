@@ -39,6 +39,7 @@ class OtcommerceSection {
         kind: json['kind'] as String? ?? '',
         items: (json['items'] as List? ?? [])
             .map((v) => OtcommerceProduct.fromJson(v as Map<String, dynamic>))
+            .where((product) => !product.expired)
             .toList(growable: false),
       );
 }

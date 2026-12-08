@@ -74,6 +74,7 @@ class _Api implements ApiClient {
   Map<String, dynamic>? added;
   bool failSimilar = false;
   bool paginateSimilar = false;
+  bool productStale = false;
   int productLoads = 0;
   int cartWrites = 0;
   Map<String, dynamic>? productOverride;
@@ -141,6 +142,18 @@ class _Api implements ApiClient {
       }
     } else {
       productLoads++;
+      if (productStale) {
+        final request = RequestOptions(path: path);
+        throw DioException.badResponse(
+          statusCode: 404,
+          requestOptions: request,
+          response: Response<Map<String, dynamic>>(
+            statusCode: 404,
+            requestOptions: request,
+            data: {'reason': 'product_stale'},
+          ),
+        );
+      }
       data = {
         'item':
             productOverride ??
@@ -577,6 +590,37 @@ void main() {
     expect(api.discoveryCalls.length, before);
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final legacyResponse in [false, true]) {
+    testWidgets(
+      'expired product from a saved card is unavailable ($legacyResponse)',
+      (tester) async {
+        final api = _Api()
+          ..productStale = !legacyResponse
+          ..productOverride = {
+            ..._product('123', 'Старая карточка'),
+            'expired': true,
+          };
+        final router = await _mount(tester, api);
+        router.pushNamed(
+          'otcommerce-product',
+          pathParameters: {'provider': '1688', 'itemId': '123'},
+          extra: OtcommerceProduct.fromJson(_product('123', 'Старая карточка')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Товар недоступен'), findsOneWidget);
+        expect(find.text('Старая карточка'), findsNothing);
+        expect(
+          find.byKey(const ValueKey('otcommerce-add-to-cart')),
+          findsNothing,
+        );
+        expect(find.byTooltip('Назад'), findsOneWidget);
+        expect(api.contentCalls, isEmpty);
+        expect(api.discoveryCalls, isEmpty);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
 
   testWidgets('seller tile navigates to another product page', (tester) async {
     final api = _Api();

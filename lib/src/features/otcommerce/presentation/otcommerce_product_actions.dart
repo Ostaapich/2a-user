@@ -18,10 +18,12 @@ class OtcommerceGalleryActions extends StatelessWidget {
     required this.product,
     required this.favorite,
     required this.onFavorite,
+    this.showProductActions = true,
   });
   final OtcommerceProduct product;
   final bool favorite;
   final VoidCallback? onFavorite;
+  final bool showProductActions;
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
@@ -44,20 +46,24 @@ class OtcommerceGalleryActions extends StatelessWidget {
             style: design.text(18, FontWeight.w800),
           ),
         ),
-        _surface(
-          design,
-          IconButton(
-            tooltip: tr(context, ru: 'Избранное', zh: '收藏'),
-            onPressed: onFavorite,
-            icon: Icon(
-              favorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-              color: design.ink,
-              size: 21,
+        if (showProductActions) ...[
+          _surface(
+            design,
+            IconButton(
+              tooltip: tr(context, ru: 'Избранное', zh: '收藏'),
+              onPressed: onFavorite,
+              icon: Icon(
+                favorite
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+                color: design.ink,
+                size: 21,
+              ),
             ),
           ),
-        ),
-        const SizedBox(width: 8),
-        _surface(design, OtcommerceProductShareButton(product: product)),
+          const SizedBox(width: 8),
+          _surface(design, OtcommerceProductShareButton(product: product)),
+        ],
       ],
     );
   }
