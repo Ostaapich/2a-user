@@ -1605,11 +1605,13 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     if (!assembly.canEditDelivery) {
       _showStyledSnackBar(
         context,
-        tr(
-          context,
-          ru: 'Доставленная сборка доступна только для просмотра',
-          zh: '已送达的集运单仅可查看',
-        ),
+        assembly.status == 'delivered'
+            ? tr(
+                context,
+                ru: 'Доставленная сборка доступна только для просмотра',
+                zh: '已送达的集运单仅可查看',
+              )
+            : _assemblyDeliveryMethodLockedMessage(context),
         isError: true,
       );
       return;
@@ -1639,6 +1641,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     );
 
     var savingDelivery = false;
+    var needsReopen = false;
     String? declaredValueError;
     await showCargoTrackSheet<void>(
       context: context,
@@ -1653,9 +1656,13 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                 : tr(context, ru: 'Не выбран', zh: '未选择');
 
             Future<void> submit() async {
-              if (savingDelivery) return;
               final method = selectedMethod;
-              if (method == null) return;
+              if (savingDelivery ||
+                  needsReopen ||
+                  method == null ||
+                  !assembly.canSaveDeliveryMethod(method)) {
+                return;
+              }
               int? declaredValueKopeks;
 
               if (method == 'transport_company') {
@@ -1684,25 +1691,38 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
 
               setSheetState(() => savingDelivery = true);
               final isTransport = method == 'transport_company';
-              final saved = await _saveAssemblyDeliveryInline(
+              final result = await _saveAssemblyDeliveryInline(
                 sheetContext,
                 assembly,
                 deliveryMethod: method,
-                recipientName: isTransport ? nameController.text.trim() : null,
-                recipientPhone: isTransport
-                    ? phoneController.value.international
+                previousDeclaredValueKopeks: hasSavedTransport
+                    ? assembly.deliveryDeclaredValueKopeks
                     : null,
-                recipientCity: isTransport ? cityController.text.trim() : null,
-                transportCompanyName: isTransport
-                    ? transportCompanyController.text.trim()
-                    : null,
-                deliveryDeclaredValueKopeks: declaredValueKopeks,
+                details: (
+                  declaredValueKopeks: declaredValueKopeks,
+                  recipientName: isTransport
+                      ? nameController.text.trim()
+                      : null,
+                  recipientPhone: isTransport
+                      ? phoneController.value.international
+                      : null,
+                  recipientCity: isTransport
+                      ? cityController.text.trim()
+                      : null,
+                  transportCompanyName: isTransport
+                      ? transportCompanyController.text.trim()
+                      : null,
+                ),
               );
               if (!sheetContext.mounted) return;
-              if (saved) {
+              if (result == AssemblyDeliveryUpdateResult.saved) {
                 Navigator.of(sheetContext).pop();
               } else {
-                setSheetState(() => savingDelivery = false);
+                setSheetState(() {
+                  savingDelivery = false;
+                  needsReopen =
+                      result == AssemblyDeliveryUpdateResult.methodLocked;
+                });
               }
             }
 
@@ -1715,11 +1735,13 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                 zh: '设置集运单 ${assembly.number} 的收货方式',
               ),
               keyboardAware: true,
-              pinnedChild: _TrackSheetMetaCard(
-                icon: Icons.inventory_2_rounded,
-                title: tr(context, ru: 'Текущий выбор', zh: '当前选择'),
-                value: selectedDeliveryLabel,
-              ),
+              pinnedChild: needsReopen
+                  ? null
+                  : _TrackSheetMetaCard(
+                      icon: Icons.inventory_2_rounded,
+                      title: tr(context, ru: 'Текущий выбор', zh: '当前选择'),
+                      value: selectedDeliveryLabel,
+                    ),
               footer: Row(
                 children: [
                   Expanded(
@@ -1737,7 +1759,10 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                           ? tr(context, ru: 'Сохраняем…', zh: '正在保存…')
                           : tr(context, ru: 'Сохранить', zh: '保存'),
                       icon: Icons.check_rounded,
-                      onTap: selectedMethod == null || savingDelivery
+                      onTap:
+                          selectedMethod == null ||
+                              savingDelivery ||
+                              needsReopen
                           ? null
                           : submit,
                     ),
@@ -1747,45 +1772,54 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _TrackFilterSectionCard(
-                    icon: Icons.delivery_dining_rounded,
-                    title: tr(context, ru: 'Вариант получения', zh: '收货方式'),
-                    child: Column(
-                      children: [
-                        _DeliveryOptionCard(
-                          title: tr(context, ru: 'Самовывоз', zh: '自提'),
-                          subtitle: tr(
-                            context,
-                            ru: 'Забрать груз на терминале склада',
-                            zh: '前往仓库站点提货',
+                  if (!assembly.canChangeDeliveryMethod || needsReopen)
+                    _TrackSheetNoticeCard(
+                      icon: Icons.lock_outline_rounded,
+                      text: needsReopen
+                          ? _assemblyDeliveryMethodRefreshMessage(context)
+                          : _assemblyDeliveryMethodLockedMessage(context),
+                      color: context.brandPrimary,
+                    )
+                  else
+                    _TrackFilterSectionCard(
+                      icon: Icons.delivery_dining_rounded,
+                      title: tr(context, ru: 'Вариант получения', zh: '收货方式'),
+                      child: Column(
+                        children: [
+                          _DeliveryOptionCard(
+                            title: tr(context, ru: 'Самовывоз', zh: '自提'),
+                            subtitle: tr(
+                              context,
+                              ru: 'Забрать груз на терминале склада',
+                              zh: '前往仓库站点提货',
+                            ),
+                            icon: Icons.storefront_rounded,
+                            isSelected: selectedMethod == 'self_pickup',
+                            onTap: () => setSheetState(
+                              () => selectedMethod = 'self_pickup',
+                            ),
                           ),
-                          icon: Icons.storefront_rounded,
-                          isSelected: selectedMethod == 'self_pickup',
-                          onTap: () => setSheetState(
-                            () => selectedMethod = 'self_pickup',
+                          const SizedBox(height: 10),
+                          _DeliveryOptionCard(
+                            title: tr(
+                              context,
+                              ru: 'Транспортная компания',
+                              zh: '物流公司',
+                            ),
+                            subtitle: tr(
+                              context,
+                              ru: 'Передадим груз выбранной ТК',
+                              zh: '将货物交给您选择的物流公司',
+                            ),
+                            icon: Icons.local_shipping_rounded,
+                            isSelected: selectedMethod == 'transport_company',
+                            onTap: () => setSheetState(
+                              () => selectedMethod = 'transport_company',
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 10),
-                        _DeliveryOptionCard(
-                          title: tr(
-                            context,
-                            ru: 'Транспортная компания',
-                            zh: '物流公司',
-                          ),
-                          subtitle: tr(
-                            context,
-                            ru: 'Передадим груз выбранной ТК',
-                            zh: '将货物交给您选择的物流公司',
-                          ),
-                          icon: Icons.local_shipping_rounded,
-                          isSelected: selectedMethod == 'transport_company',
-                          onTap: () => setSheetState(
-                            () => selectedMethod = 'transport_company',
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
                   if (selectedMethod == 'self_pickup') ...[
                     const SizedBox(height: 12),
                     _TrackSheetNoticeCard(
@@ -1830,19 +1864,31 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                         children: [
                           _AssemblyDeliveryHistoryButton(
                             assemblyId: assembly.id,
-                            enabled: !savingDelivery,
-                            onSelected: (entry) => setSheetState(() {
-                              selectedMethod = entry.method;
-                              if (entry.method == 'transport_company') {
-                                nameController.text = entry.recipientName;
-                                cityController.text = entry.recipientCity;
-                                transportCompanyController.text =
-                                    entry.transportCompanyName;
-                                phoneController.value = _assemblyDeliveryPhone(
-                                  entry.recipientPhone,
-                                );
+                            enabled: !savingDelivery && !needsReopen,
+                            allowedMethod: assembly.canChangeDeliveryMethod
+                                ? null
+                                : assembly.deliveryMethod,
+                            onSelected: (entry) {
+                              if (needsReopen ||
+                                  !assembly.canSaveDeliveryMethod(
+                                    entry.method,
+                                  )) {
+                                return;
                               }
-                            }),
+                              setSheetState(() {
+                                selectedMethod = entry.method;
+                                if (entry.method == 'transport_company') {
+                                  nameController.text = entry.recipientName;
+                                  cityController.text = entry.recipientCity;
+                                  transportCompanyController.text =
+                                      entry.transportCompanyName;
+                                  phoneController.value =
+                                      _assemblyDeliveryPhone(
+                                        entry.recipientPhone,
+                                      );
+                                }
+                              });
+                            },
                           ),
                           _outlinedInput(
                             context,
@@ -1892,7 +1938,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                           const SizedBox(height: 10),
                           _AssemblyDeclaredValueField(
                             controller: declaredValueController,
-                            enabled: !savingDelivery,
+                            enabled: !savingDelivery && !needsReopen,
                             error: declaredValueError,
                             onChanged: (_) {
                               if (declaredValueError != null) {
@@ -1921,42 +1967,34 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     ]);
   }
 
-  Future<bool> _saveAssemblyDeliveryInline(
+  Future<AssemblyDeliveryUpdateResult> _saveAssemblyDeliveryInline(
     BuildContext context,
     TrackAssembly assembly, {
     required String deliveryMethod,
-    required int? deliveryDeclaredValueKopeks,
-    String? recipientName,
-    String? recipientPhone,
-    String? recipientCity,
-    String? transportCompanyName,
+    required int? previousDeclaredValueKopeks,
+    required _AssemblyDeliveryDetails details,
   }) async {
-    if (!assembly.canEditDelivery) {
-      _showStyledSnackBar(
-        context,
-        tr(
-          context,
-          ru: 'Нельзя изменить способ получения доставленной сборки',
-          zh: '已送达的集运单无法修改收货方式',
-        ),
-        isError: true,
-      );
-      return false;
+    if (!assembly.canSaveDeliveryMethod(deliveryMethod)) {
+      return AssemblyDeliveryUpdateResult.methodLocked;
     }
 
-    final success = await ref
+    final declaredValueKopeks = details.declaredValueKopeks;
+    final result = await ref
         .read(assembliesApiServiceProvider)
         .updateAssemblyDelivery(
           assemblyId: assembly.id,
           deliveryMethod: deliveryMethod,
-          deliveryDeclaredValueKopeks: deliveryDeclaredValueKopeks,
-          recipientName: recipientName,
-          recipientPhone: recipientPhone,
-          recipientCity: recipientCity,
-          transportCompanyName: transportCompanyName,
+          declaredValueUpdate:
+              declaredValueKopeks == previousDeclaredValueKopeks
+              ? null
+              : (kopeks: declaredValueKopeks),
+          recipientName: details.recipientName,
+          recipientPhone: details.recipientPhone,
+          recipientCity: details.recipientCity,
+          transportCompanyName: details.transportCompanyName,
         );
-    if (!context.mounted) return success;
-    if (success) {
+    if (!context.mounted) return result;
+    if (result == AssemblyDeliveryUpdateResult.saved) {
       final methodLabel = deliveryMethod == 'self_pickup'
           ? tr(context, ru: 'Самовывоз', zh: '自提')
           : tr(context, ru: 'Транспортная компания', zh: '物流公司');
@@ -1969,6 +2007,8 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         ),
       );
       _refreshTracks();
+    } else if (result == AssemblyDeliveryUpdateResult.methodLocked) {
+      _refreshTracks();
     } else {
       _showStyledSnackBar(
         context,
@@ -1976,7 +2016,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         isError: true,
       );
     }
-    return success;
+    return result;
   }
 
   Future<bool> _confirmAssemblyReceipt(
@@ -4240,20 +4280,14 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
           (
             assembly, {
             required deliveryMethod,
-            required deliveryDeclaredValueKopeks,
-            recipientName,
-            recipientPhone,
-            recipientCity,
-            transportCompanyName,
+            required previousDeclaredValueKopeks,
+            required details,
           }) => _saveAssemblyDeliveryInline(
             context,
             assembly,
             deliveryMethod: deliveryMethod,
-            deliveryDeclaredValueKopeks: deliveryDeclaredValueKopeks,
-            recipientName: recipientName,
-            recipientPhone: recipientPhone,
-            recipientCity: recipientCity,
-            transportCompanyName: transportCompanyName,
+            previousDeclaredValueKopeks: previousDeclaredValueKopeks,
+            details: details,
           ),
       onConfirmAssemblyReceipt: (assembly) =>
           _confirmAssemblyReceipt(context, assembly),
@@ -6666,14 +6700,11 @@ class _FiltersNewState extends State<_FiltersNew> {
 }
 
 typedef _AssemblyDeliverySaver =
-    Future<bool> Function(
+    Future<AssemblyDeliveryUpdateResult> Function(
       TrackAssembly assembly, {
       required String deliveryMethod,
-      required int? deliveryDeclaredValueKopeks,
-      String? recipientName,
-      String? recipientPhone,
-      String? recipientCity,
-      String? transportCompanyName,
+      required int? previousDeclaredValueKopeks,
+      required _AssemblyDeliveryDetails details,
     });
 
 class _TrackGroupCard extends StatefulWidget {
@@ -8117,6 +8148,15 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     final updatedAt = _assemblyUpdatedAt();
     final dateFormat = DateFormat('dd.MM.yyyy', 'ru');
     var isConfirmingReceipt = false;
+    final saveDelivery = widget.onSaveDelivery;
+    var savedDeliveryMethod = assembly.deliveryMethod;
+    _AssemblyDeliveryDetails savedDelivery = (
+      declaredValueKopeks: assembly.deliveryDeclaredValueKopeks,
+      recipientName: assembly.recipientName,
+      recipientPhone: assembly.recipientPhone,
+      recipientCity: assembly.recipientCity,
+      transportCompanyName: assembly.transportCompanyName,
+    );
 
     await showCargoTrackSheet<void>(
       context: context,
@@ -8162,23 +8202,27 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
 
           Widget deliveryTab() => _AssemblyDeliveryEditor(
             assembly: assembly,
-            onSave:
-                ({
-                  required deliveryMethod,
-                  required deliveryDeclaredValueKopeks,
-                  recipientName,
-                  recipientPhone,
-                  recipientCity,
-                  transportCompanyName,
-                }) => widget.onSaveDelivery(
-                  assembly,
-                  deliveryMethod: deliveryMethod,
-                  deliveryDeclaredValueKopeks: deliveryDeclaredValueKopeks,
-                  recipientName: recipientName,
-                  recipientPhone: recipientPhone,
-                  recipientCity: recipientCity,
-                  transportCompanyName: transportCompanyName,
-                ),
+            deliveryMethod: savedDeliveryMethod,
+            details: savedDelivery,
+            onSave: (method, details) async {
+              final result = await saveDelivery(
+                assembly,
+                deliveryMethod: method,
+                previousDeclaredValueKopeks:
+                    savedDeliveryMethod == 'transport_company'
+                    ? savedDelivery.declaredValueKopeks
+                    : null,
+                details: details,
+              );
+              if (result == AssemblyDeliveryUpdateResult.saved &&
+                  sheetContext.mounted) {
+                setSheetState(() {
+                  savedDeliveryMethod = method;
+                  savedDelivery = details;
+                });
+              }
+              return result;
+            },
           );
 
           Widget boxesTab() => assembly.boxes.isEmpty

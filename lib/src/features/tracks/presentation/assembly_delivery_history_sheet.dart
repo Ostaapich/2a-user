@@ -5,11 +5,13 @@ class _AssemblyDeliveryHistoryButton extends ConsumerWidget {
     required this.assemblyId,
     required this.enabled,
     required this.onSelected,
+    this.allowedMethod,
   });
 
   final int assemblyId;
   final bool enabled;
   final ValueChanged<AssemblyDeliveryHistoryEntry> onSelected;
+  final String? allowedMethod;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -38,6 +40,7 @@ class _AssemblyDeliveryHistoryButton extends ConsumerWidget {
                       clientId: clientId,
                       generation: generation,
                       assemblyId: assemblyId,
+                      allowedMethod: allowedMethod,
                     ),
                   );
               if (!context.mounted ||
@@ -56,11 +59,13 @@ class _AssemblyDeliveryHistorySheet extends ConsumerStatefulWidget {
     required this.assemblyId,
     required this.clientId,
     required this.generation,
+    required this.allowedMethod,
   });
 
   final int assemblyId;
   final int clientId;
   final int generation;
+  final String? allowedMethod;
 
   @override
   ConsumerState<_AssemblyDeliveryHistorySheet> createState() =>
@@ -118,17 +123,24 @@ class _AssemblyDeliveryHistorySheetState
   Widget _choice(BuildContext context, AssemblyDeliveryHistoryEntry entry) {
     final pickup = entry.method == 'self_pickup';
     final design = CargoDesign(context);
+    final compatible =
+        widget.allowedMethod == null || entry.method == widget.allowedMethod;
     return ListTile(
       key: ValueKey('assembly-delivery-history-${entry.assemblyNumber}'),
+      enabled: compatible,
       leading: Icon(
         pickup ? Icons.storefront_rounded : Icons.local_shipping_outlined,
-        color: design.ink,
+        color: compatible ? design.ink : design.secondary,
       ),
       title: Text(
         pickup
             ? tr(context, ru: 'Самовывоз', zh: '自提')
             : entry.transportCompanyName,
-        style: design.text(15, FontWeight.w800),
+        style: design.text(
+          15,
+          FontWeight.w800,
+          color: compatible ? design.ink : design.secondary,
+        ),
       ),
       subtitle: Text(
         [
@@ -141,10 +153,14 @@ class _AssemblyDeliveryHistorySheetState
         ].join(' · '),
         style: design.text(13, FontWeight.w600, color: design.secondary),
       ),
-      trailing: Icon(Icons.chevron_right_rounded, color: design.secondary),
-      onTap: () {
-        if (_sessionIsCurrent) Navigator.of(context).pop(entry);
-      },
+      trailing: compatible
+          ? Icon(Icons.chevron_right_rounded, color: design.secondary)
+          : null,
+      onTap: compatible
+          ? () {
+              if (_sessionIsCurrent) Navigator.of(context).pop(entry);
+            }
+          : null,
     );
   }
 

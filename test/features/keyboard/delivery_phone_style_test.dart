@@ -38,6 +38,7 @@ class _NoNetworkApi extends ApiClient {
 class _DeliveryApi extends _NoNetworkApi {
   final historyRequests = <Map<String, dynamic>>[];
   final updates = <Map<String, dynamic>>[];
+  bool methodLocked = false;
 
   @override
   Future<Response<T>> get<T>(
@@ -93,6 +94,18 @@ class _DeliveryApi extends _NoNetworkApi {
   }) async {
     expect(path, '/assemblies/43');
     updates.add(Map<String, dynamic>.from(data as Map));
+    if (methodLocked) {
+      final request = RequestOptions(path: path);
+      throw DioException(
+        requestOptions: request,
+        type: DioExceptionType.badResponse,
+        response: Response<dynamic>(
+          requestOptions: request,
+          statusCode: 409,
+          data: {'code': 'ASSEMBLY_DELIVERY_METHOD_LOCKED'},
+        ),
+      );
+    }
     return Response<T>(
       requestOptions: RequestOptions(path: path),
       statusCode: 200,
@@ -120,6 +133,7 @@ Future<void> _pumpTrack(
   double width = 390,
   ApiClient? api,
   bool signedIn = false,
+  Locale locale = const Locale('ru'),
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, width == 320 ? 640 : 844);
@@ -167,8 +181,8 @@ Future<void> _pumpTrack(
       ],
       child: MaterialApp(
         theme: ThemeData(fontFamily: 'Gilroy', platform: platform),
-        locale: const Locale('ru'),
-        supportedLocales: const [Locale('ru')],
+        locale: locale,
+        supportedLocales: const [Locale('ru'), Locale('zh')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         builder: (context, child) => AppKeyboardDismissRegion(child: child!),
         home: Scaffold(
@@ -242,7 +256,7 @@ const _historyKey = ValueKey('assembly-delivery-history');
 const _assemblyWithoutDelivery = TrackAssembly(
   id: 43,
   number: 'ASM-PHONE',
-  status: 'ready_for_pickup',
+  status: 'shipped',
   trackCount: 1,
 );
 
@@ -385,7 +399,6 @@ void main() {
         'recipientName': 'Анна Получатель',
         'recipientPhone': '+79997654321',
         'recipientCity': 'Казань',
-        'deliveryDeclaredValueKopeks': null,
       });
       expect(tester.takeException(), isNull);
       AppToast.hide();
@@ -453,6 +466,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(api.updates.single['transportCompanyName'], 'СДЭК');
         expect(api.updates.single['recipientCity'], 'Москва, ул. Тестовая, 1');
+        expect(
+          api.updates.single,
+          isNot(contains('deliveryDeclaredValueKopeks')),
+        );
         expect(tester.takeException(), isNull);
         AppToast.hide();
       },
@@ -493,8 +510,139 @@ void main() {
       await tester.tap(save);
       await tester.pumpAndSettle();
       expect(api.updates.single['deliveryDeclaredValueKopeks'], 1234567);
+      if (inline) {
+        await tester.tap(find.text('Места').hitTestable());
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Доставка').hitTestable().last);
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<TextField>(amount).controller!.text,
+          endsWith('345,67'),
+        );
+      }
       AppToast.hide();
     });
+
+    testWidgets('first pickup can be saved after arrival, inline=$inline', (
+      tester,
+    ) async {
+      final api = _DeliveryApi();
+      await _pumpTrack(
+        tester,
+        TargetPlatform.iOS,
+        assembly: TrackAssembly(
+          id: 43,
+          number: 'ASM-PHONE',
+          status: inline ? 'ready_for_pickup' : 'arrived_terminal',
+        ),
+        api: api,
+      );
+      if (inline) {
+        await _openInlineDelivery(tester);
+      } else {
+        await _openAction(tester, 'Доставка');
+      }
+      await _selectDeliveryMethod(tester, inline: inline, transport: true);
+      await _selectDeliveryMethod(tester, inline: inline, transport: false);
+      final save = find.text(inline ? 'Сохранить доставку' : 'Сохранить');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(api.updates.single, {'deliveryMethod': 'self_pickup'});
+      expect(save, findsNothing);
+      if (inline) {
+        expect(find.text('Самовывоз'), findsWidgets);
+        expect(
+          find.byKey(
+            const ValueKey('assembly-delivery-option-transport_company'),
+          ),
+          findsNothing,
+        );
+      }
+      expect(tester.takeException(), isNull);
+      AppToast.hide();
+    });
+
+    testWidgets(
+      'terminal delivery history keeps its saved method, inline=$inline',
+      (tester) async {
+        final api = _DeliveryApi();
+        await _pumpTrack(
+          tester,
+          TargetPlatform.iOS,
+          assembly: _assembly(status: 'arrived_terminal'),
+          api: api,
+          signedIn: true,
+        );
+        if (inline) {
+          await _openInlineDelivery(tester);
+        } else {
+          await _openAction(tester, 'Доставка');
+        }
+        expect(
+          find.text(
+            'После прибытия на терминал способ получения менять нельзя.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('assembly-delivery-option-self_pickup')),
+          findsNothing,
+        );
+        expect(find.text('Забрать груз на терминале склада'), findsNothing);
+        final history = find.byKey(_historyKey);
+        await tester.ensureVisible(history);
+        await tester.tap(history);
+        await tester.pumpAndSettle();
+        final transport = find.byKey(
+          const ValueKey('assembly-delivery-history-ASM-TRANSPORT'),
+        );
+        expect(transport, findsOneWidget);
+        final pickup = find.byKey(
+          const ValueKey('assembly-delivery-history-ASM-PICKUP'),
+        );
+        expect(tester.widget<ListTile>(pickup).enabled, isFalse);
+        expect(tester.widget<ListTile>(pickup).onTap, isNull);
+        await tester.tap(transport);
+        await tester.pumpAndSettle();
+        final save = find.text(inline ? 'Сохранить доставку' : 'Сохранить');
+        await tester.ensureVisible(save);
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(api.updates.single['deliveryMethod'], 'transport_company');
+        expect(api.updates.single['transportCompanyName'], 'ПЭК');
+        AppToast.hide();
+      },
+    );
+
+    testWidgets(
+      'stale delivery editor stops after server locks the method, inline=$inline',
+      (tester) async {
+        final api = _DeliveryApi()..methodLocked = true;
+        await _pumpTrack(
+          tester,
+          TargetPlatform.iOS,
+          assembly: _assembly(status: 'shipped'),
+          api: api,
+        );
+        if (inline) {
+          await _openInlineDelivery(tester);
+        } else {
+          await _openAction(tester, 'Доставка');
+        }
+        await _selectDeliveryMethod(tester, inline: inline, transport: false);
+        final save = find.text(inline ? 'Сохранить доставку' : 'Сохранить');
+        await tester.ensureVisible(save);
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(api.updates.single['deliveryMethod'], 'self_pickup');
+        expect(find.textContaining('Откройте сборку заново'), findsOneWidget);
+        await tester.ensureVisible(save);
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(api.updates, hasLength(1));
+      },
+    );
   }
   testWidgets('delivery history can select self-pickup without saving', (
     tester,
@@ -542,16 +690,19 @@ void main() {
       tester.widget<TextField>(amount).controller!.text,
       contains('345,67'),
     );
-    await tester.ensureVisible(amount);
-    await tester.enterText(amount, '');
     final save = find.text('Сохранить доставку');
     await tester.ensureVisible(save);
     await tester.tap(save);
     await tester.pumpAndSettle();
-    expect(
-      api.updates.single,
-      containsPair('deliveryDeclaredValueKopeks', null),
-    );
+    expect(api.updates.single, isNot(contains('deliveryDeclaredValueKopeks')));
+
+    await tester.ensureVisible(amount);
+    await tester.enterText(amount, '');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(api.updates, hasLength(2));
+    expect(api.updates.last, containsPair('deliveryDeclaredValueKopeks', null));
     AppToast.hide();
   });
   testWidgets('self-pickup does not submit delivery declared value', (
@@ -562,6 +713,7 @@ void main() {
       tester,
       TargetPlatform.iOS,
       assembly: _assembly(
+        status: 'shipped',
         declaredValueKopeks: 1234567,
         transportCompanyName: null,
       ),
@@ -597,6 +749,28 @@ void main() {
     expect(find.textContaining('345,67'), findsOneWidget);
     expect(find.byKey(_declaredValueKey), findsNothing);
     expect(find.text('Сохранить доставку'), findsNothing);
+  });
+  testWidgets('terminal pickup is read-only in the Chinese delivery tab', (
+    tester,
+  ) async {
+    await _pumpTrack(
+      tester,
+      TargetPlatform.android,
+      assembly: const TrackAssembly(
+        id: 43,
+        number: 'ASM-PHONE',
+        status: 'ready_for_pickup',
+        deliveryMethod: 'self_pickup',
+      ),
+      locale: const Locale('zh'),
+      width: 320,
+    );
+    await tester.tap(find.byKey(const ValueKey('client-track-indicator-2')));
+    await tester.pumpAndSettle();
+    expect(find.text('货物到达站点后无法更改收货方式。'), findsOneWidget);
+    expect(find.text('已到达站点'), findsOneWidget);
+    expect(find.text('已在仓库站点自提。'), findsNothing);
+    expect(find.text('保存收货方式'), findsNothing);
   });
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     for (final width in [320.0, 390.0]) {

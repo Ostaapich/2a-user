@@ -134,10 +134,75 @@ void main() {
     expect(assembly('arrived_terminal').canConfirmReceipt, isTrue);
     expect(assembly('ready_for_pickup').canConfirmReceipt, isTrue);
     expect(assembly('delivered').canConfirmReceipt, isFalse);
-
-    expect(assembly('ready_for_pickup').canEditDelivery, isTrue);
-    expect(assembly('delivered').canEditDelivery, isFalse);
   });
+
+  test('delivery method locks once the assembly arrives at the terminal', () {
+    for (final status in [
+      'shipped',
+      'arrived_terminal',
+      'ready_for_pickup',
+      'delivered',
+    ]) {
+      final assembly = TrackAssembly(
+        id: 7,
+        number: 'ASM-7',
+        status: status,
+        deliveryMethod: 'transport_company',
+      );
+      expect(assembly.canChangeDeliveryMethod, status == 'shipped');
+      expect(
+        assembly.canSaveDeliveryMethod('self_pickup'),
+        status == 'shipped',
+      );
+      expect(
+        assembly.canSaveDeliveryMethod('transport_company'),
+        status != 'delivered',
+      );
+    }
+    final pickup = TrackAssembly(
+      id: 7,
+      number: 'ASM-7',
+      status: 'ready_for_pickup',
+      deliveryMethod: 'self_pickup',
+    );
+    expect(pickup.canEditDelivery, isFalse);
+  });
+
+  test(
+    'first delivery choice is available until the assembly is delivered',
+    () {
+      for (final status in [
+        'arrived_terminal',
+        'ready_for_pickup',
+        'delivered',
+      ]) {
+        final assembly = TrackAssembly.fromJson({
+          'id': 7,
+          'number': 'ASM-7',
+          'status': status,
+          'deliveryMethod': status == 'ready_for_pickup' ? '' : null,
+        });
+        final canChoose = status != 'delivered';
+        expect(assembly.canEditDelivery, canChoose);
+        expect(assembly.canSaveDeliveryMethod('self_pickup'), canChoose);
+        expect(assembly.canSaveDeliveryMethod('transport_company'), canChoose);
+        expect(
+          assembly.canSaveDeliveryMethod(
+            'self_pickup',
+            savedMethod: 'transport_company',
+          ),
+          isFalse,
+        );
+        expect(
+          assembly.canSaveDeliveryMethod(
+            'transport_company',
+            savedMethod: 'transport_company',
+          ),
+          canChoose,
+        );
+      }
+    },
+  );
 
   test('a delivered assembly can still need personal confirmation', () {
     TrackAssembly assembly(String status, bool confirmed) =>

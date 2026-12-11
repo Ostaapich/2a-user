@@ -485,10 +485,10 @@ class AssembliesApiService {
   }
 
   /// Обновить способ доставки сборки
-  Future<bool> updateAssemblyDelivery({
+  Future<AssemblyDeliveryUpdateResult> updateAssemblyDelivery({
     required int assemblyId,
     required String deliveryMethod,
-    required int? deliveryDeclaredValueKopeks,
+    ({int? kopeks})? declaredValueUpdate,
     String? recipientName,
     String? recipientPhone,
     String? recipientCity,
@@ -499,8 +499,9 @@ class AssembliesApiService {
         '/assemblies/$assemblyId',
         data: {
           'deliveryMethod': deliveryMethod,
-          if (deliveryMethod == 'transport_company')
-            'deliveryDeclaredValueKopeks': deliveryDeclaredValueKopeks,
+          if (deliveryMethod == 'transport_company' &&
+              declaredValueUpdate != null)
+            'deliveryDeclaredValueKopeks': declaredValueUpdate.kopeks,
           if (recipientName != null) 'recipientName': recipientName,
           if (recipientPhone != null) 'recipientPhone': recipientPhone,
           if (recipientCity != null) 'recipientCity': recipientCity,
@@ -508,10 +509,14 @@ class AssembliesApiService {
             'transportCompanyName': transportCompanyName,
         },
       );
-      return response.statusCode == 200;
+      return response.statusCode == 200
+          ? AssemblyDeliveryUpdateResult.saved
+          : _assemblyDeliveryUpdateError(response);
     } on DioException catch (e) {
-      debugPrint('Error updating assembly delivery: $e');
-      return false;
+      debugPrint(
+        'Error updating assembly delivery: ${e.type} (${e.response?.statusCode})',
+      );
+      return _assemblyDeliveryUpdateError(e.response);
     }
   }
 
@@ -528,6 +533,17 @@ class AssembliesApiService {
       return false;
     }
   }
+}
+
+enum AssemblyDeliveryUpdateResult { saved, methodLocked, failed }
+
+AssemblyDeliveryUpdateResult _assemblyDeliveryUpdateError(Response? response) {
+  final data = response?.data;
+  return response?.statusCode == 409 &&
+          data is Map &&
+          data['code'] == 'ASSEMBLY_DELIVERY_METHOD_LOCKED'
+      ? AssemblyDeliveryUpdateResult.methodLocked
+      : AssemblyDeliveryUpdateResult.failed;
 }
 
 /// Провайдер для API сервиса сборок
