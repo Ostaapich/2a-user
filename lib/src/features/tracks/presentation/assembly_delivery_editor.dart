@@ -1,20 +1,29 @@
 part of 'tracks_screen.dart';
 
-typedef _InlineAssemblyDeliverySaver =
-    Future<bool> Function({
-      required String deliveryMethod,
-      required int? deliveryDeclaredValueKopeks,
-      String? recipientName,
-      String? recipientPhone,
-      String? recipientCity,
-      String? transportCompanyName,
-    });
+typedef _AssemblyDeliveryDetails = ({
+  String? recipientName,
+  String? recipientPhone,
+  String? recipientCity,
+  String? transportCompanyName,
+  int? declaredValueKopeks,
+});
 
 class _AssemblyDeliveryEditor extends StatefulWidget {
   final TrackAssembly assembly;
-  final _InlineAssemblyDeliverySaver onSave;
+  final String? deliveryMethod;
+  final _AssemblyDeliveryDetails details;
+  final Future<AssemblyDeliveryUpdateResult> Function(
+    String method,
+    _AssemblyDeliveryDetails details,
+  )
+  onSave;
 
-  const _AssemblyDeliveryEditor({required this.assembly, required this.onSave});
+  const _AssemblyDeliveryEditor({
+    required this.assembly,
+    required this.deliveryMethod,
+    required this.details,
+    required this.onSave,
+  });
 
   @override
   State<_AssemblyDeliveryEditor> createState() =>
@@ -29,37 +38,40 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
   late final TextEditingController _declaredValueController;
   late final PhoneController _phoneController;
   bool _saving = false;
+  bool _needsReopen = false;
   String? _declaredValueError;
 
   @override
   void initState() {
     super.initState();
-    _selectedMethod = widget.assembly.deliveryMethod;
+    _selectedMethod = widget.deliveryMethod;
     final hasSavedTransport = _selectedMethod == 'transport_company';
+    final details = widget.details;
     _nameController = TextEditingController(
-      text: hasSavedTransport ? widget.assembly.recipientName : null,
+      text: hasSavedTransport ? details.recipientName : null,
     );
     _cityController = TextEditingController(
-      text: hasSavedTransport ? widget.assembly.recipientCity : null,
+      text: hasSavedTransport ? details.recipientCity : null,
     );
     _transportCompanyController = TextEditingController(
-      text: hasSavedTransport ? widget.assembly.transportCompanyName : null,
+      text: hasSavedTransport ? details.transportCompanyName : null,
     );
     _declaredValueController = TextEditingController(
       text: hasSavedTransport
-          ? _formatDeliveryDeclaredValue(
-              widget.assembly.deliveryDeclaredValueKopeks,
-            )
+          ? _formatDeliveryDeclaredValue(details.declaredValueKopeks)
           : null,
     );
     _phoneController = PhoneController(
       initialValue: _assemblyDeliveryPhone(
-        hasSavedTransport ? widget.assembly.recipientPhone : null,
+        hasSavedTransport ? details.recipientPhone : null,
       ),
     );
   }
 
   void _applyHistory(AssemblyDeliveryHistoryEntry entry) {
+    if (_needsReopen || !_canSaveMethod(entry.method)) {
+      return;
+    }
     setState(() {
       _selectedMethod = entry.method;
       if (entry.method == 'transport_company') {
@@ -85,9 +97,16 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
     _showStyledSnackBar(context, message, isError: true);
   }
 
+  bool _canSaveMethod(String method) => widget.assembly.canSaveDeliveryMethod(
+    method,
+    savedMethod: widget.deliveryMethod,
+  );
+
   Future<void> _save() async {
     final method = _selectedMethod;
-    if (!widget.assembly.canEditDelivery || method == null || _saving) return;
+    if (method == null || _saving || _needsReopen || !_canSaveMethod(method)) {
+      return;
+    }
     final isTransport = method == 'transport_company';
     int? declaredValueKopeks;
     if (isTransport) {
@@ -114,24 +133,27 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
 
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _saving = true);
-    await widget.onSave(
-      deliveryMethod: method,
-      deliveryDeclaredValueKopeks: declaredValueKopeks,
+    final result = await widget.onSave(method, (
+      declaredValueKopeks: declaredValueKopeks,
       recipientName: isTransport ? _nameController.text.trim() : null,
       recipientPhone: isTransport ? _phoneController.value.international : null,
       recipientCity: isTransport ? _cityController.text.trim() : null,
       transportCompanyName: isTransport
           ? _transportCompanyController.text.trim()
           : null,
-    );
+    ));
     if (!mounted) return;
-    setState(() => _saving = false);
+    setState(() {
+      _saving = false;
+      _needsReopen = result == AssemblyDeliveryUpdateResult.methodLocked;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
-    final canEditDelivery = widget.assembly.canEditDelivery;
+    final assembly = widget.assembly;
+    final canEditDelivery = assembly.canEditDeliveryFor(widget.deliveryMethod);
     final isTransport = _selectedMethod == 'transport_company';
     if (!canEditDelivery) {
       final deliveryLabel = switch (_selectedMethod) {
@@ -143,7 +165,8 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
         ),
         _ => tr(context, ru: 'Способ получения не указан', zh: '未填写收货方式'),
       };
-      final statusInk = design.statusInk('delivered');
+      final delivered = assembly.status == 'delivered';
+      final statusInk = design.statusInk(assembly.status);
       return _CargoPanel(
         inset: true,
         children: [
@@ -166,7 +189,9 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
                       vertical: 5,
                     ),
                     child: Text(
-                      tr(context, ru: 'Доставлена', zh: '已送达'),
+                      delivered
+                          ? tr(context, ru: 'Доставлена', zh: '已送达')
+                          : tr(context, ru: 'На терминале', zh: '已到达站点'),
                       style: design.text(
                         13,
                         FontWeight.w800,
@@ -188,7 +213,7 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
             height: 10,
             lineInset: 12,
           ),
-          if (_selectedMethod == 'self_pickup')
+          if (_selectedMethod == 'self_pickup' && delivered)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 11),
               child: Text(
@@ -205,6 +230,18 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
                 ),
               ),
             )
+          else if (!delivered)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 11),
+              child: Text(
+                _assemblyDeliveryMethodLockedMessage(context),
+                style: design.text(
+                  13,
+                  FontWeight.w600,
+                  color: design.secondary,
+                ),
+              ),
+            )
           else if (isTransport)
             for (final (label, value) in [
               (
@@ -217,10 +254,10 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
               ),
               (
                 tr(context, ru: 'Телефон', zh: '电话'),
-                widget.assembly.recipientPhone ?? '',
+                widget.details.recipientPhone ?? '',
               ),
               (_assemblyDeliveryAddressLabel(context), _cityController.text),
-              if (widget.assembly.deliveryDeclaredValueKopeks case final value?)
+              if (widget.details.declaredValueKopeks case final value?)
                 (
                   _deliveryDeclaredValueLabel(context),
                   _formatDeliveryDeclaredValue(value),
@@ -230,6 +267,11 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
         ],
       );
     }
+
+    final canChangeMethod =
+        assembly.canChooseDeliveryMethod(widget.deliveryMethod) &&
+        !_needsReopen;
+    final canEditForm = !_saving && !_needsReopen;
 
     Widget method(String code, String title, String description, String icon) {
       final selected = _selectedMethod == code;
@@ -245,7 +287,7 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
           size: 20,
           color: selected ? design.ink : design.border,
         ),
-        onTap: canEditDelivery && !_saving
+        onTap: canChangeMethod && canEditForm
             ? () => setState(() => _selectedMethod = code)
             : null,
       );
@@ -258,30 +300,40 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
           controller: controller,
           onChanged: null,
           singleLine: true,
-          enabled: canEditDelivery,
+          enabled: canEditForm,
         );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        _CargoPanel(
-          children: [
-            method(
-              'self_pickup',
-              tr(context, ru: 'Самовывоз', zh: '自提'),
-              tr(context, ru: 'Забрать на терминале', zh: '在站点提货'),
-              'assemblyDetailBox',
-            ),
-            const _CargoDivider(),
-            method(
-              'transport_company',
-              tr(context, ru: 'Транспортная компания', zh: '物流公司'),
-              tr(context, ru: 'Доставка через выбранную ТК', zh: '由所选物流公司配送'),
-              'assemblyDetailTruck',
-            ),
-          ],
-        ),
+        if (!_needsReopen)
+          _CargoPanel(
+            children: [
+              if (canChangeMethod) ...[
+                method(
+                  'self_pickup',
+                  tr(context, ru: 'Самовывоз', zh: '自提'),
+                  tr(context, ru: 'Забрать на терминале', zh: '在站点提货'),
+                  'assemblyDetailBox',
+                ),
+                const _CargoDivider(),
+              ],
+              method(
+                'transport_company',
+                tr(context, ru: 'Транспортная компания', zh: '物流公司'),
+                tr(context, ru: 'Доставка через выбранную ТК', zh: '由所选物流公司配送'),
+                'assemblyDetailTruck',
+              ),
+            ],
+          ),
+        if (!canChangeMethod)
+          Text(
+            _needsReopen
+                ? _assemblyDeliveryMethodRefreshMessage(context)
+                : _assemblyDeliveryMethodLockedMessage(context),
+            style: design.text(13, FontWeight.w600, color: design.secondary),
+          ),
         if (_selectedMethod == 'self_pickup')
           CargoModalNotice(
             icon: Icons.info_outline_rounded,
@@ -300,7 +352,8 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
           ),
           _AssemblyDeliveryHistoryButton(
             assemblyId: widget.assembly.id,
-            enabled: !_saving,
+            enabled: canEditForm,
+            allowedMethod: canChangeMethod ? null : assembly.deliveryMethod,
             onSelected: _applyHistory,
           ),
           field(
@@ -326,7 +379,7 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
               ),
               PhoneInputField(
                 controller: _phoneController,
-                enabled: canEditDelivery,
+                enabled: canEditForm,
                 isRequired: true,
                 hintText: tr(context, ru: 'Телефон получателя', zh: '收货人电话'),
                 decoration:
@@ -346,7 +399,7 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
           field(_assemblyDeliveryAddressLabel(context), _cityController),
           _AssemblyDeclaredValueField(
             controller: _declaredValueController,
-            enabled: !_saving,
+            enabled: canEditForm,
             error: _declaredValueError,
             onChanged: (_) {
               if (_declaredValueError != null) {
@@ -355,20 +408,31 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
             },
           ),
         ],
-        if (canEditDelivery)
-          FilledButton(
-            onPressed: _selectedMethod == null || _saving ? null : _save,
-            style: cargoAssemblyPrimary(design),
-            child: Text(
-              _saving
-                  ? tr(context, ru: 'Сохраняем…', zh: '正在保存…')
-                  : tr(context, ru: 'Сохранить доставку', zh: '保存收货方式'),
-            ),
+        FilledButton(
+          onPressed: _selectedMethod == null || !canEditForm ? null : _save,
+          style: cargoAssemblyPrimary(design),
+          child: Text(
+            _saving
+                ? tr(context, ru: 'Сохраняем…', zh: '正在保存…')
+                : tr(context, ru: 'Сохранить доставку', zh: '保存收货方式'),
           ),
+        ),
       ],
     );
   }
 }
+
+String _assemblyDeliveryMethodLockedMessage(BuildContext context) => tr(
+  context,
+  ru: 'После прибытия на терминал способ получения менять нельзя.',
+  zh: '货物到达站点后无法更改收货方式。',
+);
+
+String _assemblyDeliveryMethodRefreshMessage(BuildContext context) => tr(
+  context,
+  ru: 'Сборка уже на терминале или доставлена. Откройте сборку заново, чтобы увидеть актуальный способ получения.',
+  zh: '集运单已到达站点或已送达。请重新打开集运单，查看当前收货方式。',
+);
 
 PhoneNumber _assemblyDeliveryPhone(String? value) =>
     PhoneInputField.parse(value) ??

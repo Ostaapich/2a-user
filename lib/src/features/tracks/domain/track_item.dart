@@ -428,7 +428,24 @@ class TrackAssembly {
     }.contains(status);
   }
 
-  bool get canEditDelivery => status != 'delivered';
+  bool get canChangeDeliveryMethod => canChooseDeliveryMethod(deliveryMethod);
+
+  bool canChooseDeliveryMethod(String? savedMethod) =>
+      status != 'delivered' &&
+      (savedMethod?.trim().isNotEmpty != true ||
+          !const {'arrived_terminal', 'ready_for_pickup'}.contains(status));
+
+  bool get canEditDelivery => canEditDeliveryFor(deliveryMethod);
+
+  bool canEditDeliveryFor(String? savedMethod) =>
+      canChooseDeliveryMethod(savedMethod) ||
+      (status != 'delivered' && savedMethod == 'transport_company');
+
+  bool canSaveDeliveryMethod(String method, {String? savedMethod}) {
+    final currentMethod = savedMethod ?? deliveryMethod;
+    return canChooseDeliveryMethod(currentMethod) ||
+        (method == currentMethod && canEditDeliveryFor(currentMethod));
+  }
 
   factory TrackAssembly.fromJson(Map<String, dynamic> json) {
     // Парсим типы упаковки (API может возвращать packagingTypes или packagingNames)
