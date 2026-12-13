@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:twoalogistic_shared/twoalogistic_shared.dart';
 import '../../helpers/keyboard_acceptance.dart';
+import '../../helpers/pixso_render.dart';
+import 'package:twoalogisticcabineuser/src/features/shell/presentation/desktop_side_nav.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/data/tracks_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/invoices/data/invoices_provider.dart';
 import 'package:go_router/go_router.dart';
@@ -14,6 +17,7 @@ import 'package:twoalogisticcabineuser/src/features/clients/application/client_c
 import 'package:twoalogisticcabineuser/src/features/clients/domain/client_codes_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_skeleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/persistence/shared_preferences_provider.dart';
@@ -24,6 +28,7 @@ import 'package:twoalogisticcabineuser/src/features/notifications/application/no
 import 'package:twoalogisticcabineuser/src/features/notifications/domain/notification_item.dart';
 import 'package:twoalogisticcabineuser/src/features/payment_chat/data/payment_chat_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/payment_chat/presentation/payment_chat_screen.dart';
+import 'package:twoalogisticcabineuser/src/features/post/presentation/post_design.dart';
 import 'package:twoalogisticcabineuser/src/features/support/data/chat_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/support/presentation/support_chat_screen.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_support_screen.dart';
@@ -62,11 +67,13 @@ class _Payment extends PaymentChatController {
   @override
   Future<void> loadConversation() async {}
   @override
-  void setRealtimeActive(bool active) {}
+  void setRealtimeActive(bool active) => activity.add(active);
+  final activity = <bool>[];
 }
 
 class _PaymentWithHistory extends _Payment {
-  _PaymentWithHistory({this.withReceipt = false});
+  _PaymentWithHistory({this.withReceipt = false, this.post = false});
+  final bool post;
   final bool withReceipt;
   int? quotedId;
   int? editedId;
@@ -85,6 +92,14 @@ class _PaymentWithHistory extends _Payment {
           senderName: fromClient ? 'Анна' : 'Менеджер',
           contentType: 'text',
           content: content,
+          metadata: post && fromClient
+              ? const {
+                  'type': 'invoice_payment_request',
+                  'invoiceId': '44',
+                  'invoiceNumber': 'POST-0248',
+                  'totalCostRub': 1490,
+                }
+              : null,
           channel: 'app',
           isRead: !fromClient,
           isEdited: false,
@@ -265,10 +280,90 @@ class _Notifications extends NotificationsController {
 
 void main() {
   setUpAll(() async {
-    await loadKeyboardAcceptanceFonts();
+    if (!kIsWeb) await loadKeyboardAcceptanceFonts();
     await initializeDateFormatting('ru');
     await initializeDateFormatting('zh');
   });
+
+  testWidgets('payment chat pauses when hidden and preserves the draft', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({'tutorial_payment_chat': true});
+    final prefs = await SharedPreferences.getInstance();
+    final payment = _Payment();
+    final presence = _Presence();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          paymentChatControllerProvider.overrideWith(() => payment),
+          chatPresenceServiceProvider.overrideWithValue(presence),
+          pushNotificationServiceProvider.overrideWithValue(_Push()),
+          notificationsControllerProvider.overrideWith(_Notifications.new),
+        ],
+        child: const MaterialApp(home: PaymentChatScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'draft');
+    final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+    lifecycle(AppLifecycleState.inactive);
+    lifecycle(AppLifecycleState.hidden);
+    lifecycle(AppLifecycleState.paused);
+    await tester.pump();
+    expect(payment.activity, [true, false]);
+    expect(presence.opens, 1);
+    lifecycle(AppLifecycleState.hidden);
+    lifecycle(AppLifecycleState.inactive);
+    lifecycle(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(payment.activity, [true, false, true]);
+    expect(presence.opens, 2);
+    expect(find.text('draft'), findsOneWidget);
+  });
+
+  testWidgets(
+    'POST manager chat shows only the matching invoice and keeps the input above the keyboard',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({'tutorial_payment_chat': true});
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            paymentChatControllerProvider.overrideWith(
+              () => _PaymentWithHistory(post: true),
+            ),
+            invoiceByIdProvider.overrideWith((_, id) async => null),
+            chatPresenceServiceProvider.overrideWithValue(_Presence()),
+            pushNotificationServiceProvider.overrideWithValue(_Push()),
+            notificationsControllerProvider.overrideWith(_Notifications.new),
+          ],
+          child: const MaterialApp(
+            locale: Locale('ru'),
+            supportedLocales: [Locale('ru'), Locale('zh')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            home: PostPage(
+              child: PaymentChatScreen(postDelivery: true, invoiceId: '44'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Чат по оплате'), findsOneWidget);
+      expect(find.text('Счёт № POST-0248'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'1\s490 ₽')), findsOneWidget);
+      final input = find.byType(EditableText);
+      await tester.enterText(input, 'Уточните, пожалуйста');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 310);
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(input).dy, lessThanOrEqualTo(534));
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final (size, dark, locale) in [
     (const Size(440, 956), false, const Locale('ru')),
@@ -446,6 +541,7 @@ void main() {
   testWidgets(
     'store support retains menu and only activates the foreground current route',
     (tester) async {
+      await tester.runAsync(loadPixsoFonts);
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
       addTearDown(tester.view.reset);
@@ -454,13 +550,14 @@ void main() {
       final loadPending = Completer<void>();
       final support = _Support(loadPending: loadPending);
       final presence = _Presence();
+      final boundary = GlobalKey();
       final router = GoRouter(
         initialLocation: '/shop/support',
         routes: [
           GoRoute(
             path: '/shop/support',
             builder: (_, _) => const AppScaffold(
-              title: 'Чат',
+              title: 'Поддержка магазина',
               child: OtcommerceSupportScreen(),
             ),
           ),
@@ -486,7 +583,7 @@ void main() {
             pushNotificationServiceProvider.overrideWithValue(_Push()),
             notificationsControllerProvider.overrideWith(_Notifications.new),
             otcommerceIdentityProvider.overrideWithValue('test:1'),
-            otcommerceFavoritesProvider.overrideWith((ref) async => []),
+            otcommerceFavoritesProvider.overrideWithBuild((_, _) async => []),
             otcommerceCartProvider.overrideWith((ref) async => []),
             currentCnyRateProvider.overrideWith((ref) async => null),
             otcommercePricingProvider.overrideWith(
@@ -498,13 +595,24 @@ void main() {
               }),
             ),
           ],
-          child: MaterialApp.router(
-            routerConfig: router,
-            builder: (_, child) => AppKeyboardDismissRegion(child: child!),
+          child: RepaintBoundary(
+            key: boundary,
+            child: MaterialApp.router(
+              debugShowCheckedModeBanner: false,
+              theme: ThemeData(
+                fontFamily: 'Gilroy',
+                colorScheme: ColorScheme.fromSeed(
+                  seedColor: const Color(0xFFFA7139),
+                ).copyWith(primary: const Color(0xFFFA7139)),
+              ),
+              routerConfig: router,
+              builder: (_, child) => AppKeyboardDismissRegion(child: child!),
+            ),
           ),
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.byType(AppSkeleton), findsOneWidget);
       final container = ProviderScope.containerOf(
         tester.element(find.byType(OtcommerceSupportScreen)),
       );
@@ -548,6 +656,7 @@ void main() {
       router.pop();
       await tester.pumpAndSettle();
       expect(support.activity.last, isFalse);
+      expect(find.byType(AppSkeleton), findsNothing);
       for (final lifecycle in [
         AppLifecycleState.hidden,
         AppLifecycleState.inactive,
@@ -564,6 +673,26 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expect(support.activity.last, isTrue);
+      for (final width in [1512.0, 768.0]) {
+        if (width == 768) {
+          container
+              .read(sideNavigationExpandedProvider.notifier)
+              .setExpanded(true);
+        }
+        tester.view.physicalSize = Size(width, 815);
+        await tester.pumpAndSettle();
+        final header = find.byType(WideNavigationHeader);
+        final help = find.byKey(const ValueKey('store-nav-4'));
+        expect(find.text('Поддержка магазина'), findsOneWidget);
+        expect(find.byKey(const ValueKey('store-nav-0')), findsNothing);
+        expect(find.descendant(of: header, matching: help), findsOneWidget);
+        expect(tester.widget<IconButton>(help).isSelected, isTrue);
+        expect(
+          tester.getTopLeft(find.byType(SupportChatScreen)).dy,
+          lessThan(110),
+        );
+        await savePixsoRender(tester, boundary, 'support-${width.toInt()}');
+      }
       await tester.tap(find.byKey(const ValueKey('store-section-back')));
       await tester.pumpAndSettle();
       expect(router.routeInformationProvider.value.uri.path, '/shop');

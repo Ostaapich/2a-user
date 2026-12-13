@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
@@ -11,6 +12,10 @@ import '../network/api_config.dart';
 import 'media_image_byte_cache.dart';
 
 final _imageByteCaches = Expando<MediaImageByteCache>();
+
+void releaseCachedMediaBytes(ApiClient api) {
+  _imageByteCaches[api]?.releaseMemory();
+}
 
 /// Return a relative API path only for an exact trusted origin and media path.
 /// External images, look-alike domains and arbitrary URLs never receive tokens.
@@ -156,18 +161,45 @@ class _AuthenticatedImageCompleter extends MultiFrameImageStreamCompleter {
   }
 }
 
+/// Physical tile size and the existing upper bound on the longer source edge.
+typedef MediaCoverDecode = ({int width, int height, int maxSide});
+
+extension MediaCoverSizing on MediaCoverDecode {
+  ui.TargetImageSize targetSize(int sourceWidth, int sourceHeight) {
+    // BoxFit.cover needs both dimensions. Fitting a portrait into a square
+    // bounding box alone can make it narrower than the tile.
+    final coverScale = math.max(width / sourceWidth, height / sourceHeight);
+    final longest = math.max(sourceWidth, sourceHeight);
+    final limit = math.min(1.0, maxSide / longest);
+    // Match ResizeImagePolicy.fit at the cap, including its rounding.
+    int pixels(int side) => coverScale >= limit
+        ? math.max(1, (side * limit).floor())
+        : (side * coverScale).ceil();
+    return ui.TargetImageSize(
+      width: pixels(sourceWidth),
+      height: pixels(sourceHeight),
+    );
+  }
+}
+
 /// Cache identity includes the API client and authentication session epoch.
 /// Logout and login cannot reuse decoded images from an older session.
 class AuthenticatedMediaImage extends ImageProvider<AuthenticatedMediaImage> {
-  const AuthenticatedMediaImage(this.url, this.api, {this.scale = 1})
-    : _sessionIdentity = null;
+  const AuthenticatedMediaImage(
+    this.url,
+    this.api, {
+    this.scale = 1,
+    this.coverDecode,
+  }) : _sessionIdentity = null;
   const AuthenticatedMediaImage._key(
     this.url,
     this.api,
     this.scale,
     this._sessionIdentity,
+    this.coverDecode,
   );
   final String? _sessionIdentity;
+  final MediaCoverDecode? coverDecode;
   final String url;
   final ApiClient api;
   final double scale;
@@ -180,6 +212,7 @@ class AuthenticatedMediaImage extends ImageProvider<AuthenticatedMediaImage> {
     api,
     scale,
     await api.getMediaCacheIdentity(),
+    coverDecode,
   );
 
   @override
@@ -240,7 +273,10 @@ class AuthenticatedMediaImage extends ImageProvider<AuthenticatedMediaImage> {
       if (await api.getMediaCacheIdentity() != _sessionIdentity) {
         throw StateError('Media session changed');
       }
-      return await decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+      return await decode(
+        await ui.ImmutableBuffer.fromUint8List(bytes),
+        getTargetSize: coverDecode?.targetSize,
+      );
     } catch (_) {
       if (downloaded != null && _sessionIdentity != null) {
         _imageByteCaches[api]?.evict(_sessionIdentity, cachePath, downloaded);
@@ -256,10 +292,16 @@ class AuthenticatedMediaImage extends ImageProvider<AuthenticatedMediaImage> {
       other.url == url &&
       identical(other.api, api) &&
       other.scale == scale &&
+      other.coverDecode == coverDecode &&
       other._sessionIdentity == _sessionIdentity;
   @override
-  int get hashCode =>
-      Object.hash(url, identityHashCode(api), scale, _sessionIdentity);
+  int get hashCode => Object.hash(
+    url,
+    identityHashCode(api),
+    scale,
+    _sessionIdentity,
+    coverDecode,
+  );
 }
 
 ImageProvider _boundedImageProvider(
@@ -346,6 +388,7 @@ class AuthenticatedCachedImage extends StatelessWidget {
     this.progressIndicatorBuilder,
     this.errorWidget,
     this.imageBuilder,
+    this.coverDecode,
     this.memCacheWidth,
     this.memCacheHeight,
     this.maxWidthDiskCache,
@@ -364,6 +407,7 @@ class AuthenticatedCachedImage extends StatelessWidget {
   progressIndicatorBuilder;
   final Widget Function(BuildContext, String, Object)? errorWidget;
   final Widget Function(BuildContext, ImageProvider)? imageBuilder;
+  final MediaCoverDecode? coverDecode;
   final int? memCacheWidth,
       memCacheHeight,
       maxWidthDiskCache,
@@ -371,12 +415,20 @@ class AuthenticatedCachedImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final image = _boundedImageProvider(
-      context,
-      imageUrl,
-      width: memCacheWidth,
-      height: memCacheHeight,
-    );
+    final cover = coverDecode;
+    final ImageProvider image =
+        cover != null && authenticatedMediaPath(imageUrl) != null
+        ? AuthenticatedMediaImage(
+            imageUrl,
+            mediaApiClient(context),
+            coverDecode: cover,
+          )
+        : _boundedImageProvider(
+            context,
+            imageUrl,
+            width: memCacheWidth ?? cover?.maxSide,
+            height: memCacheHeight ?? cover?.maxSide,
+          );
     return Image(
       image: image,
       filterQuality: filterQuality,

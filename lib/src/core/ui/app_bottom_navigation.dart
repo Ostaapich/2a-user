@@ -79,45 +79,40 @@ class _BubbleBottomNavItemState extends State<BubbleBottomNavItem>
         children: [
           Positioned(
             top: selected ? -1 : 5,
-            child: AnimatedBuilder(
-              animation: selection,
-              builder: (context, child) => Transform.translate(
-                offset: Offset(
-                  0,
-                  selected
-                      ? 4 * (1 - Curves.easeOutBack.transform(selection.value))
-                      : 0,
+            width: diameter,
+            height: diameter,
+            child: Flow(
+              clipBehavior: Clip.none,
+              delegate: _BubbleLift(selection),
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: selected ? design.accent : design.surface,
+                        shape: BoxShape.circle,
+                        border: selected
+                            ? null
+                            : Border.all(color: design.border),
+                        boxShadow: [
+                          BoxShadow(
+                            color: design.bubbleShadowColor,
+                            blurRadius: selected ? 13 : 10,
+                            offset: Offset(0, selected ? 5 : 3),
+                          ),
+                        ],
+                      ),
+                      child: SizedBox.square(
+                        dimension: diameter,
+                        child: Center(child: widget.icon),
+                      ),
+                    ),
+                    if (widget.badge case final indicator?)
+                      Positioned(right: -4, top: -2, child: indicator),
+                  ],
                 ),
-                transformHitTests: false,
-                child: child,
-              ),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: selected ? design.accent : design.surface,
-                      shape: BoxShape.circle,
-                      border: selected
-                          ? null
-                          : Border.all(color: design.border),
-                      boxShadow: [
-                        BoxShadow(
-                          color: design.bubbleShadowColor,
-                          blurRadius: selected ? 13 : 10,
-                          offset: Offset(0, selected ? 5 : 3),
-                        ),
-                      ],
-                    ),
-                    child: SizedBox.square(
-                      dimension: diameter,
-                      child: Center(child: widget.icon),
-                    ),
-                  ),
-                  if (widget.badge case final indicator?)
-                    Positioned(right: -4, top: -2, child: indicator),
-                ],
-              ),
+              ],
             ),
           ),
           Positioned(
@@ -145,6 +140,22 @@ class _BubbleBottomNavItemState extends State<BubbleBottomNavItem>
       ),
     );
   }
+}
+
+// Move the already laid out icon and badge without rebuilding on every tick.
+class _BubbleLift extends FlowDelegate {
+  _BubbleLift(this.selection) : super(repaint: selection);
+  final Animation<double> selection;
+
+  @override
+  void paintChildren(FlowPaintingContext context) {
+    final dy = 4 * (1 - Curves.easeOutBack.transform(selection.value));
+    context.paintChild(0, transform: Matrix4.translationValues(0, dy, 0));
+  }
+
+  @override
+  bool shouldRepaint(_BubbleLift oldDelegate) =>
+      oldDelegate.selection != selection;
 }
 
 class BubbleBottomNavBackdrop extends StatelessWidget {

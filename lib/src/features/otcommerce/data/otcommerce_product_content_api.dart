@@ -13,16 +13,16 @@ final otcommerceProductContentApiProvider =
         ref.watch(otcommerceReadCacheProvider),
       );
     });
-final otcommerceProductOverviewProvider =
-    FutureProvider.family<OtcommerceProductOverview, OtcommerceContentRequest>(
+
+// Keep parsed sections only while a product or seller page needs them.
+// OtcommerceReadCache owns reuse across visits, including expiry and eviction.
+final otcommerceProductOverviewProvider = FutureProvider.autoDispose
+    .family<OtcommerceProductOverview, OtcommerceContentRequest>(
       (ref, request) =>
           ref.watch(otcommerceProductContentApiProvider).overview(request),
     );
-final otcommerceProductDescriptionProvider =
-    FutureProvider.family<
-      OtcommerceProductDescription,
-      OtcommerceContentRequest
-    >(
+final otcommerceProductDescriptionProvider = FutureProvider.autoDispose
+    .family<OtcommerceProductDescription, OtcommerceContentRequest>(
       (ref, request) =>
           ref.watch(otcommerceProductContentApiProvider).description(request),
     );
@@ -31,59 +31,66 @@ class OtcommerceProductContentApi {
   OtcommerceProductContentApi(this.api, this.cache);
   final ApiClient api;
   final OtcommerceReadCache cache;
-  Future<Map<String, dynamic>> _read(
+  Future<T> _read<T extends Object>(
     OtcommerceContentRequest request,
-    String section, {
+    String section,
+    T Function(Map<String, dynamic>) parse, {
     int page = 1,
     bool forceRefresh = false,
-  }) => cache.read(
-    key: OtcommerceReadCache.requestKey('/shop/otcommerce/product-content', {
+  }) {
+    const path = '/shop/otcommerce/product-content';
+    final query = {
       'provider': request.provider.code,
       'itemId': request.itemId,
       'language': request.language,
       'section': section,
       if (section == 'reviews') 'page': page,
-    }),
-    ttl: Duration(minutes: section == 'overview' ? 2 : 60),
-    forceRefresh: forceRefresh,
-    shouldCache: (value) =>
-        value['available'] == true && value['partial'] != true,
-    load: () async {
-      final response = await api.get(
-        '/shop/otcommerce/product-content',
-        queryParameters: {
-          'provider': request.provider.code,
-          'itemId': request.itemId,
-          'language': request.language,
-          'section': section,
-          if (section == 'reviews') 'page': page,
-        },
-        options: Options(receiveTimeout: const Duration(seconds: 55)),
-      );
-      final data = response.data as Map<String, dynamic>;
-      if (section == 'description') OtcommerceProductDescription.fromJson(data);
-      if (section == 'overview') OtcommerceProductOverview.fromJson(data);
-      if (section == 'reviews') OtcommerceReviewsPage.fromJson(data);
-      return data;
-    },
-  );
+    };
+    return cache.readParsed(
+      key: OtcommerceReadCache.requestKey(path, query),
+      parse: parse,
+      ttl: Duration(minutes: section == 'overview' ? 2 : 60),
+      forceRefresh: forceRefresh,
+      shouldCache: (value) =>
+          value['available'] == true && value['partial'] != true,
+      load: () async {
+        final response = await api.get(
+          path,
+          queryParameters: query,
+          options: Options(receiveTimeout: const Duration(seconds: 55)),
+        );
+        return response.data as Map<String, dynamic>;
+      },
+    );
+  }
+
   Future<OtcommerceProductOverview> overview(
     OtcommerceContentRequest request, {
     bool forceRefresh = false,
-  }) async => OtcommerceProductOverview.fromJson(
-    await _read(request, 'overview', forceRefresh: forceRefresh),
+  }) => _read(
+    request,
+    'overview',
+    OtcommerceProductOverview.fromJson,
+    forceRefresh: forceRefresh,
   );
   Future<OtcommerceProductDescription> description(
     OtcommerceContentRequest request, {
     bool forceRefresh = false,
-  }) async => OtcommerceProductDescription.fromJson(
-    await _read(request, 'description', forceRefresh: forceRefresh),
+  }) => _read(
+    request,
+    'description',
+    OtcommerceProductDescription.fromJson,
+    forceRefresh: forceRefresh,
   );
   Future<OtcommerceReviewsPage> reviews(
     OtcommerceContentRequest request, {
     int page = 1,
     bool forceRefresh = false,
-  }) async => OtcommerceReviewsPage.fromJson(
-    await _read(request, 'reviews', page: page, forceRefresh: forceRefresh),
+  }) => _read(
+    request,
+    'reviews',
+    OtcommerceReviewsPage.fromJson,
+    page: page,
+    forceRefresh: forceRefresh,
   );
 }

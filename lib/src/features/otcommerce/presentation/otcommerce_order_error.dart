@@ -44,6 +44,11 @@ String otcommerceOrderError(BuildContext context, Object error) {
       zh: '商城订单功能正在准备上线，请稍后重试。',
     ),
     'order_cancelled' => tr(context, ru: 'Заказ отменён.', zh: '订单已取消。'),
+    'order_review_required' => tr(
+      context,
+      ru: 'После проверки заказа вы сможете его оплатить.',
+      zh: '审核通过后即可支付订单。',
+    ),
     _ => ErrorUtils.getErrorInfo(error).getMessage(context),
   };
 }

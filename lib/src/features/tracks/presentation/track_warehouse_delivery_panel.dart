@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
@@ -97,6 +98,9 @@ class _TrackWarehouseDeliveryPanelState
   Timer? _pollTimer;
   bool _loading = true;
   bool _requesting = false;
+  bool _reading = false;
+  int _generation = 0;
+  int _requestSequence = 0;
   bool _automaticAttempted = false;
   String? _errorCode;
 
@@ -113,7 +117,12 @@ class _TrackWarehouseDeliveryPanelState
   void didUpdateWidget(covariant TrackWarehouseDeliveryPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.track.id != widget.track.id ||
-        oldWidget.track.statusCode != widget.track.statusCode) {
+        oldWidget.track.statusCode != widget.track.statusCode ||
+        oldWidget.track.status != widget.track.status ||
+        oldWidget.track.code != widget.track.code) {
+      _generation++;
+      _reading = false;
+      _requesting = false;
       _pollTimer?.cancel();
       _delivery = null;
       _automaticAttempted = false;
@@ -130,13 +139,18 @@ class _TrackWarehouseDeliveryPanelState
 
   Future<void> _load({bool initial = false}) async {
     final trackId = widget.track.id;
-    if (trackId == null) return;
-    if (initial && mounted) setState(() => _loading = true);
+    if (!mounted || _reading || _requesting || trackId == null) return;
+    final generation = _generation;
+    final sequence = _requestSequence;
+    bool current() =>
+        mounted && generation == _generation && sequence == _requestSequence;
+    _reading = true;
+    if (initial) setState(() => _loading = true);
     try {
       final delivery = await ref
           .read(trackWarehouseDeliveryRepositoryProvider)
           .get(trackId);
-      if (!mounted) return;
+      if (!current()) return;
       setState(() {
         _delivery = delivery;
         _loading = false;
@@ -146,6 +160,7 @@ class _TrackWarehouseDeliveryPanelState
 
       if (_isPending &&
           delivery.configured &&
+          delivery.automatic &&
           !_automaticAttempted &&
           delivery.subscriptionStatus != 'active' &&
           delivery.subscriptionStatus != 'subscribing') {
@@ -153,17 +168,21 @@ class _TrackWarehouseDeliveryPanelState
         await _request(automatic: true);
       }
     } on TrackWarehouseDeliveryException catch (error) {
-      if (!mounted) return;
+      if (!current()) return;
       setState(() {
         _loading = false;
         _errorCode = error.code ?? 'UNKNOWN';
       });
+    } finally {
+      if (_generation == generation) _reading = false;
     }
   }
 
   Future<void> _request({required bool automatic}) async {
     final trackId = widget.track.id;
-    if (trackId == null || _requesting) return;
+    if (!mounted || trackId == null || _requesting) return;
+    final generation = _generation;
+    _requestSequence++;
     setState(() {
       _requesting = true;
       _errorCode = null;
@@ -172,14 +191,16 @@ class _TrackWarehouseDeliveryPanelState
       final delivery = await ref
           .read(trackWarehouseDeliveryRepositoryProvider)
           .request(trackId, automatic: automatic);
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() => _delivery = delivery);
       _configurePolling(delivery);
     } on TrackWarehouseDeliveryException catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() => _errorCode = error.code ?? 'UNKNOWN');
     } finally {
-      if (mounted) setState(() => _requesting = false);
+      if (mounted && generation == _generation) {
+        setState(() => _requesting = false);
+      }
     }
   }
 
@@ -198,11 +219,9 @@ class _TrackWarehouseDeliveryPanelState
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
     if (_loading) {
-      return _MessageCard(
-        icon: Icons.local_shipping_outlined,
-        color: design.accentInk,
-        text: tr(context, ru: 'Загружаем историю доставки…', zh: '正在加载物流记录…'),
-        loading: true,
+      return AppSkeleton(
+        kind: SkeletonKind.summary,
+        label: tr(context, ru: 'Загружаем историю доставки…', zh: '正在加载物流记录…'),
       );
     }
 
@@ -462,13 +481,11 @@ class _MessageCard extends StatelessWidget {
     required this.icon,
     required this.color,
     required this.text,
-    this.loading = false,
   });
 
   final IconData icon;
   final Color color;
   final String text;
-  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -485,17 +502,7 @@ class _MessageCard extends StatelessWidget {
               color: design.muted,
               borderRadius: BorderRadius.circular(9),
             ),
-            child: loading
-                ? Center(
-                    child: SizedBox.square(
-                      dimension: 17,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: color,
-                      ),
-                    ),
-                  )
-                : Icon(icon, color: color, size: 18),
+            child: Icon(icon, color: color, size: 18),
           ),
           Expanded(
             child: Text(

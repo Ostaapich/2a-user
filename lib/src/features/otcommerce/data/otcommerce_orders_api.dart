@@ -39,10 +39,19 @@ class OtcommerceOrdersApi {
   OtcommerceOrdersApi(this.api);
   final ApiClient api;
 
-  Future<Map<String, dynamic>> list(int codeId, {int page = 1}) async {
+  Future<Map<String, dynamic>> list(
+    int codeId, {
+    int page = 1,
+    bool postDelivery = false,
+  }) async {
     final r = await api.get(
       '/shop/otcommerce/orders',
-      queryParameters: {'clientCodeId': codeId, 'page': page, 'limit': 20},
+      queryParameters: {
+        'clientCodeId': codeId,
+        'page': page,
+        'limit': 20,
+        if (postDelivery) 'serviceDirection': 'post',
+      },
     );
     return otcommerceMap(r.data);
   }
@@ -60,11 +69,12 @@ class OtcommerceOrdersApi {
   static String _cartFingerprint(
     String owner,
     int codeId,
-    List<Map<String, dynamic>> revision,
-  ) {
+    List<Map<String, dynamic>> revision, {
+    bool postDelivery = false,
+  }) {
     final ordered = [...revision]
       ..sort((a, b) => a['id'].toString().compareTo(b['id'].toString()));
-    return _fingerprint([owner, codeId, ordered]);
+    return _fingerprint([owner, codeId, ordered, if (postDelivery) 'post']);
   }
 
   static Map<String, dynamic>? _readIntention(String? saved) {
@@ -114,9 +124,15 @@ class OtcommerceOrdersApi {
     required int codeId,
     required String quoteToken,
     required List<Map<String, dynamic>> cartRevision,
+    bool postDelivery = false,
     bool Function()? isCurrent,
   }) async {
-    final fingerprint = _cartFingerprint(owner, codeId, cartRevision);
+    final fingerprint = _cartFingerprint(
+      owner,
+      codeId,
+      cartRevision,
+      postDelivery: postDelivery,
+    );
     final preferences = await SharedPreferences.getInstance();
     if (isCurrent?.call() == false) throw StateError('order_scope_changed');
 
@@ -138,6 +154,7 @@ class OtcommerceOrdersApi {
           'clientCodeId': codeId,
           'idempotencyKey': intention['idempotencyKey'],
           'quoteToken': intention['quoteToken'],
+          if (postDelivery) 'serviceDirection': 'post',
         },
       );
       final data = response.data;
@@ -168,6 +185,7 @@ class OtcommerceOrdersApi {
     required int codeId,
     required bool Function() isCurrent,
     List<Map<String, dynamic>>? cartRevision,
+    bool postDelivery = false,
   }) async {
     final preferences = await SharedPreferences.getInstance();
     final prefix = _pendingPrefix(owner, codeId);
@@ -175,7 +193,9 @@ class OtcommerceOrdersApi {
     var pending = false;
     final keys = cartRevision == null
         ? preferences.getKeys().where((key) => key.startsWith(prefix))
-        : ['$prefix${_cartFingerprint(owner, codeId, cartRevision)}'];
+        : [
+            '$prefix${_cartFingerprint(owner, codeId, cartRevision, postDelivery: postDelivery)}',
+          ];
     for (final key in keys) {
       if (!isCurrent()) break;
       final intention = _readIntention(preferences.getString(key));

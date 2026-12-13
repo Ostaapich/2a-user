@@ -20,6 +20,11 @@ import urllib.error
 import urllib.request
 import zipfile
 
+if __package__:
+    from .verify_mobile_release_engine import verify_android_engine
+else:
+    from verify_mobile_release_engine import verify_android_engine
+
 API = 'https://public-api-m.rustore.ru'
 CA_BUNDLE = pathlib.Path(__file__).resolve().parent / 'certs/rustore-request-ca.pem'
 # Public certificates from the URLs in RuStore's migration documentation.
@@ -225,6 +230,7 @@ def main():
         digest = sha256_file(args.aab)
         if digest != args.expected_sha256: fail('ARTIFACT_SHA256_MISMATCH')
         if manifest_version(args.aab) != (PACKAGE, args.version_name, args.version_code): fail('AAB_MANIFEST_VERSION_MISMATCH')
+        verify_android_engine(args.aab)
         notes = args.whats_new_file.read_text().strip()
         if not notes or len(notes) > 5000: fail('INVALID_WHATS_NEW')
         token = authorize(args.private_key)

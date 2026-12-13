@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/otcommerce_category_cache.dart';
 
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/app_search_field.dart';
 import '../../../core/ui/app_layout.dart';
@@ -277,7 +278,10 @@ class _CategorySheetState extends State<OtcommerceCategorySheet> {
                       ),
                     )
                   : _roots == null
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Align(
+                      alignment: Alignment.topCenter,
+                      child: AppSkeleton(kind: SkeletonKind.row, count: 6),
+                    )
                   : rows.isEmpty
                   ? SingleChildScrollView(
                       child: OtcommerceStoreNotice(

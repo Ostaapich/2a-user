@@ -1,7 +1,49 @@
 import '../../../core/ui/cargo_design.dart';
+import '../../../core/ui/app_skeleton.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/utils/locale_text.dart';
+
+class StoreProductDetailSkeleton extends StatelessWidget {
+  const StoreProductDetailSkeleton({super.key, this.postDelivery = false});
+
+  final bool postDelivery;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final wide = constraints.maxWidth >= 660;
+      final gallery = AppSkeleton(
+        kind: SkeletonKind.bar,
+        height: wide
+            ? 410
+            : constraints.maxWidth.clamp(200.0, 410.0).toDouble(),
+        post: postDelivery,
+      );
+      final details = ExcludeSemantics(
+        child: Column(
+          children: [
+            AppSkeleton(kind: SkeletonKind.summary, post: postDelivery),
+            const SizedBox(height: 16),
+            AppSkeleton(kind: SkeletonKind.detail, post: postDelivery),
+            const SizedBox(height: 14),
+            AppSkeleton(kind: SkeletonKind.bar, height: 44, post: postDelivery),
+          ],
+        ),
+      );
+      return wide
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: gallery),
+                const SizedBox(width: 20),
+                Expanded(child: details),
+              ],
+            )
+          : Column(children: [gallery, const SizedBox(height: 12), details]);
+    },
+  );
+}
 
 /// Section-shaped placeholders; only the placeholder surface catches the light.
 class OtcommerceProductLoading extends StatefulWidget {
@@ -32,7 +74,7 @@ class _ProductLoadingState extends State<OtcommerceProductLoading>
     if (MediaQuery.disableAnimationsOf(context)) {
       _animation.stop();
     } else if (!_animation.isAnimating) {
-      _animation.repeat();
+      _animation.repeat(count: 2);
     }
   }
 

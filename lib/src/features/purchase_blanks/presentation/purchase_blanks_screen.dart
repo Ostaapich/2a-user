@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
@@ -108,17 +109,19 @@ class _PurchaseBlanksScreenState extends ConsumerState<PurchaseBlanksScreen> {
       children: [
         ProcurementHeader(tr(context, ru: 'Выкуп по бланку', zh: '表单代购')),
         const SizedBox(height: 17),
-        if (loading || failed || empty)
+        if (loading) ...[
+          const AppSkeleton(kind: SkeletonKind.tiles, count: 1, height: 46),
+          const SizedBox(height: 17),
+          AppSkeleton(
+            label: tr(context, ru: 'Загружаем бланки', zh: '正在加载表单'),
+          ),
+        ] else if (failed || empty)
           HelpStateCard(
             icon: 'procurementBlank',
-            title: loading
-                ? tr(context, ru: 'Загружаем бланки', zh: '正在加载表单')
-                : failed
+            title: failed
                 ? tr(context, ru: 'Не удалось загрузить бланки', zh: '无法加载表单')
                 : tr(context, ru: 'Бланков пока нет', zh: '暂无表单'),
-            message: loading
-                ? null
-                : failed
+            message: failed
                 ? tr(
                     context,
                     ru: 'Проверьте подключение к интернету.',
@@ -129,7 +132,6 @@ class _PurchaseBlanksScreenState extends ConsumerState<PurchaseBlanksScreen> {
                     ru: 'Создайте бланк, чтобы передать менеджеру ссылки на товары.',
                     zh: '创建表单，将商品链接发送给客服。',
                   ),
-            loading: loading,
             onRetry: failed ? _reload : null,
           )
         else ...[

@@ -157,7 +157,6 @@ class NotificationsController extends AsyncNotifier<List<NotificationItem>> {
   String? _clientCode;
   Timer? _refreshDebounce;
   bool _isRefreshing = false;
-  bool _disposeRegistered = false;
   int _serverUnread = 0;
   int _page = 1;
   int _total = 0;
@@ -192,10 +191,9 @@ class NotificationsController extends AsyncNotifier<List<NotificationItem>> {
   @override
   Future<List<NotificationItem>> build() async {
     final generation = ++_generation;
-    if (!_disposeRegistered) {
-      ref.onDispose(() => _refreshDebounce?.cancel());
-      _disposeRegistered = true;
-    }
+    ref.onDispose(() => _refreshDebounce?.cancel());
+    _loadingMore = false;
+    _isRefreshing = false;
 
     // В Riverpod 3.x family notifier получает arg через специальный механизм
     // Мы используем workaround через активный clientCode
@@ -252,17 +250,11 @@ class NotificationsController extends AsyncNotifier<List<NotificationItem>> {
     final intId = int.tryParse(id);
     if (intId == null) return;
 
-    if (current == null) {
+    final idx = current?.indexWhere((e) => e.id == id) ?? -1;
+    if (current == null || idx == -1) {
       final repo = ref.read(notificationsRepositoryProvider);
       await repo.markAsRead([intId]);
-      refreshDebounced();
-      return;
-    }
-
-    final idx = current.indexWhere((e) => e.id == id);
-    if (idx == -1) {
-      final repo = ref.read(notificationsRepositoryProvider);
-      await repo.markAsRead([intId]);
+      if (!ref.mounted || generation != _generation) return;
       refreshDebounced();
       return;
     }
@@ -352,7 +344,11 @@ class NotificationsController extends AsyncNotifier<List<NotificationItem>> {
     }
   }
 
-  Future<void> refresh() => _serialize(_refresh);
+  Future<void> refresh() {
+    // An immediate read also covers any earlier, still queued resume or WS event.
+    _refreshDebounce?.cancel();
+    return _serialize(_refresh);
+  }
 
   Future<void> _refresh() async {
     final generation = _generation;
@@ -372,6 +368,7 @@ class NotificationsController extends AsyncNotifier<List<NotificationItem>> {
       final merged = [...page.items];
       var lastPage = page;
       for (var index = 2; index <= _page && lastPage.hasMore; index++) {
+        if (!ref.mounted || generation != _generation) return;
         lastPage = await repo.fetchPage(
           clientCode: _clientCode!,
           page: index,

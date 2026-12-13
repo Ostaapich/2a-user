@@ -1,4 +1,5 @@
 import '../../../core/utils/locale_text.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/unsaved_changes_guard.dart';
 import 'package:twoalogisticcabineuser/src/core/media/authenticated_media.dart';
 import 'package:flutter/material.dart';
@@ -340,7 +341,7 @@ class _GarageRequestFormScreenState
             GaragePageHeader(title: title),
           const SizedBox(height: 12),
           if (_loading)
-            const GarageCard(child: Center(child: CircularProgressIndicator()))
+            const AppSkeleton(kind: SkeletonKind.form)
           else
             GarageEmptyState(
               icon: Icons.error_outline_rounded,
@@ -413,7 +414,11 @@ class _GarageRequestFormScreenState
                 zh: '选择车辆并填写备注',
               ),
               child: vehicles.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
+                loading: () => const AppSkeleton(
+                  kind: SkeletonKind.row,
+                  count: 2,
+                  framed: false,
+                ),
                 error: (error, _) => GarageSecondaryButton(
                   label: tr(
                     context,

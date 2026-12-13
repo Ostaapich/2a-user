@@ -2,31 +2,115 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/bubble_press_feedback.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/utils/clipboard_helper.dart';
 import '../../../core/utils/locale_text.dart';
+import '../../post/presentation/post_design.dart';
 import '../../profile/data/profile_provider.dart';
 import '../../training/presentation/training_target.dart';
 import '../data/current_cny_rate_provider.dart';
 import 'warehouse_address_checker.dart';
 import 'warehouse_address_copy_banner.dart';
 
+part 'cargo_post_home.dart';
+
+// These small icons scroll together at a fixed size. Let flutter_svg reuse
+// their pixels at the device scale instead of replaying every path per frame.
+CargoIcon _homeIcon(
+  String name, {
+  required double width,
+  double? height,
+  required Color color,
+}) => CargoIcon(
+  name,
+  width: width,
+  height: height,
+  color: color,
+  rasterize: true,
+);
+
+/// Width is measured after the shell reserves space for the current sidebar.
+({double inset, int columns}) cargoHomeLayout(
+  BuildContext context,
+  double width,
+) {
+  if (!AppLayout.useSideNavigation(context)) {
+    return (inset: width > 680 ? (width - 648) / 2 : 16.0, columns: 1);
+  }
+  final inset = AppLayout.useExpandedSideNavigation(context) ? 28.0 : 22.0;
+  final columns = switch (width - 2 * inset) {
+    >= 1120 => 3,
+    >= 700 => 2,
+    _ => 1,
+  };
+  return (inset: inset, columns: columns);
+}
+
+class CargoHomeSkeleton extends StatelessWidget {
+  const CargoHomeSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final wide = AppLayout.useSideNavigation(context);
+      final layout = cargoHomeLayout(context, constraints.maxWidth);
+      const stages = AppSkeleton(kind: SkeletonKind.tiles, count: 2);
+      const services = AppSkeleton(kind: SkeletonKind.summary, count: 2);
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: layout.inset),
+        child: ListView(
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.only(
+            top: wide ? 15 : AppLayout.topBarTotalHeight(context) - 4,
+          ),
+          children: [
+            const AppSkeleton(kind: SkeletonKind.row, count: 1, framed: false),
+            const SizedBox(height: 12),
+            const AppSkeleton(kind: SkeletonKind.tiles, count: 1, height: 70),
+            const SizedBox(height: 16),
+            if (layout.columns > 1)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 18,
+                children: [
+                  const Expanded(child: stages),
+                  const Expanded(child: services),
+                  if (layout.columns == 3)
+                    const Expanded(child: AppSkeleton(kind: SkeletonKind.row)),
+                ],
+              )
+            else ...[
+              stages,
+              const SizedBox(height: 16),
+              services,
+            ],
+          ],
+        ),
+      );
+    },
+  );
+}
+
 class CargoHomeIdentity extends StatelessWidget {
   const CargoHomeIdentity({
     super.key,
     required this.name,
     required this.onProfile,
+    this.postLayout = false,
   });
 
   final String name;
   final VoidCallback onProfile;
+  final bool postLayout;
 
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
+    if (postLayout) return _postHomeIdentity(context, name, onProfile);
     if (design.bubble) {
       return _BubbleHomeIdentity(name: name, onProfile: onProfile);
     }
@@ -116,7 +200,7 @@ class CargoHomeIdentity extends StatelessWidget {
                       Positioned(
                         top: 44.65,
                         right: arrowInset,
-                        child: CargoIcon(
+                        child: _homeIcon(
                           'chevron',
                           color:
                               design.palette?.secondaryActionForeground ??
@@ -272,7 +356,7 @@ class _BubbleHomeIdentity extends StatelessWidget {
                       child: SizedBox.square(
                         dimension: 28,
                         child: Center(
-                          child: CargoIcon(
+                          child: _homeIcon(
                             'chevron',
                             width: 6.323,
                             height: 10.691,
@@ -511,16 +595,21 @@ class CargoHomeStages extends StatelessWidget {
     required this.stages,
     this.assembly = false,
     this.trackActions,
+    this.postLayout = false,
   });
 
   final String title;
   final List<CargoStage> stages;
   final bool assembly;
   final CargoHomeTrackActions? trackActions;
+  final bool postLayout;
 
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
+    if (postLayout) {
+      return _postHomeStages(context, title, stages, trackActions);
+    }
     final wide = AppLayout.useSideNavigation(context);
     final heading = Text(
       title,
@@ -813,7 +902,7 @@ class _TrackSummary extends StatelessWidget {
                 child: Row(
                   spacing: 8,
                   children: [
-                    CargoIcon(stage.icon, width: 16, color: design.ink),
+                    _homeIcon(stage.icon, width: 16, color: design.ink),
                     Expanded(
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
@@ -844,7 +933,7 @@ class _TrackSummary extends StatelessWidget {
                       child: _SummaryCount(count: count, color: design.ink),
                     ),
                     if (count != null)
-                      CargoIcon(
+                      _homeIcon(
                         'chevron',
                         width: 6.5,
                         height: 11,
@@ -869,7 +958,7 @@ class _TrackSummary extends StatelessWidget {
             Row(
               spacing: 9,
               children: [
-                CargoIcon(stage.icon, width: 15, height: 15, color: design.ink),
+                _homeIcon(stage.icon, width: 15, height: 15, color: design.ink),
                 Flexible(
                   child: Text(
                     stage.title,
@@ -891,7 +980,7 @@ class _TrackSummary extends StatelessWidget {
                     child: _SummaryCount(count: count, color: design.ink),
                   ),
                   if (count != null)
-                    CargoIcon('chevron', width: 6, color: design.ink),
+                    _homeIcon('chevron', width: 6, color: design.ink),
                 ],
               ),
             ),
@@ -916,7 +1005,7 @@ class _AssemblySummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
-    final icon = CargoIcon(
+    final icon = _homeIcon(
       design.bubble
           ? stage.icon
           : switch (stage.icon) {
@@ -983,7 +1072,7 @@ class _AssemblySummary extends StatelessWidget {
                     ),
                   ),
                   if (stage.count != null)
-                    CargoIcon(
+                    _homeIcon(
                       'chevron',
                       width: 6.5,
                       height: 11,
@@ -1085,7 +1174,7 @@ class CargoHomeTrackActions extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           spacing: design.bubble ? (compact ? 6 : 8) : 6,
           children: [
-            if (!compact) CargoIcon(icon, width: 15, height: 15, color: color),
+            if (!compact) _homeIcon(icon, width: 15, height: 15, color: color),
             Flexible(child: Text(title, textAlign: TextAlign.center)),
           ],
         );
@@ -1223,7 +1312,7 @@ class CargoHomeAction extends StatelessWidget {
                         borderRadius: design.corners(9, badge / 2),
                       ),
                       alignment: Alignment.center,
-                      child: CargoIcon(
+                      child: _homeIcon(
                         icon,
                         width: tablet || compact ? 18 : 19,
                         color: design.onAccent,
@@ -1272,7 +1361,7 @@ class CargoHomeAction extends StatelessWidget {
                     ),
                     Padding(
                       padding: EdgeInsets.only(right: compact ? 0 : 6),
-                      child: CargoIcon(
+                      child: _homeIcon(
                         'homeServiceNext',
                         width: compact ? 16 : 13,
                         height: compact ? 16 : 13,
@@ -1343,7 +1432,7 @@ class CargoWarehouseLabel extends StatelessWidget {
                   borderRadius: design.corners(8, 12),
                 ),
                 child: Center(
-                  child: CargoIcon(
+                  child: _homeIcon(
                     'warehouseLabel',
                     width: 18,
                     color: design.ink,
@@ -1436,7 +1525,7 @@ class CargoWarehouseLabel extends StatelessWidget {
                 Row(
                   children: [
                     SizedBox(width: design.bubble ? 5 : 6),
-                    CargoIcon('warehousePhone', width: 15, color: design.ink),
+                    _homeIcon('warehousePhone', width: 15, color: design.ink),
                     SizedBox(width: design.bubble ? 10 : 11),
                     Expanded(
                       child: Column(
@@ -1525,7 +1614,7 @@ class CargoWarehouseLabel extends StatelessWidget {
           Row(
             spacing: 8,
             children: [
-              CargoIcon(
+              _homeIcon(
                 'homeAssemblyWarehouse',
                 width: 15,
                 height: 15,
@@ -1792,7 +1881,7 @@ class CargoWarehouseLabel extends StatelessWidget {
             : Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  CargoIcon(
+                  _homeIcon(
                     'copy',
                     width: 14,
                     color: emphasis ? design.onAccent : actionInk ?? design.ink,
@@ -1885,7 +1974,13 @@ class CargoWarehouseLabel extends StatelessWidget {
 }
 
 class CargoHomeRates extends StatelessWidget {
-  const CargoHomeRates({super.key, required this.rate, required this.onRetry});
+  const CargoHomeRates({
+    super.key,
+    required this.rate,
+    required this.onRetry,
+    this.postLayout = false,
+  });
+  final bool postLayout;
   final AsyncValue<CurrentCnyRate?> rate;
   final VoidCallback onRetry;
 
@@ -1897,6 +1992,7 @@ class CargoHomeRates extends StatelessWidget {
       (tr(context, ru: 'Юань', zh: '人民币'), '¥', data?.rubPerCny),
       (tr(context, ru: 'Доллар', zh: '美元'), '\$', data?.rubPerUsd),
     ];
+    if (postLayout) return _postHomeRates(context, quotes);
     if (!design.bubble) return _strictRates(context, quotes);
 
     final rates = Container(
@@ -2131,20 +2227,36 @@ class CargoHomeRates extends StatelessWidget {
           ).format(value);
     final date = rate.value?.date;
     final amountStyle = design.text(
-      compact ? 20 : 21,
+      postLayout
+          ? 17
+          : compact
+          ? 20
+          : 21,
       FontWeight.w800,
-      lineHeight: design.bubble ? 30 : (compact ? 24 : 26),
+      lineHeight: postLayout
+          ? 20
+          : design.bubble
+          ? 30
+          : (compact ? 24 : 26),
     );
-    final amount = FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: Alignment.centerLeft,
-      child: Text(
-        number == null ? '$symbol —' : '1 $symbol = $number ₽',
-        style: design.bubble
-            ? amountStyle
-            : amountStyle.copyWith(letterSpacing: 0),
-      ),
-    );
+    final amount = rate.isLoading && !rate.hasValue
+        ? const Align(
+            alignment: Alignment.centerLeft,
+            child: SizedBox(
+              width: 102,
+              child: AppSkeleton(kind: SkeletonKind.bar),
+            ),
+          )
+        : FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              number == null ? '$symbol —' : '1 $symbol = $number ₽',
+              style: design.bubble
+                  ? amountStyle
+                  : amountStyle.copyWith(letterSpacing: 0),
+            ),
+          );
     return Semantics(
       label: currency,
       value: date != null && number != null
@@ -2154,126 +2266,18 @@ class CargoHomeRates extends StatelessWidget {
               ru: rate.isLoading ? 'Обновляем курс' : 'Курс недоступен',
               zh: rate.isLoading ? '正在更新汇率' : '汇率不可用',
             ),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: design.bubble ? 39 : 30),
-        child: Padding(
-          padding: design.bubble
-              ? const EdgeInsets.fromLTRB(15, 3, 8, 6)
-              : const EdgeInsets.fromLTRB(14, 0, 11, 0),
-          child: amount,
-        ),
-      ),
+      child: postLayout
+          ? amount
+          : ConstrainedBox(
+              constraints: BoxConstraints(minHeight: design.bubble ? 39 : 30),
+              child: Padding(
+                padding: design.bubble
+                    ? const EdgeInsets.fromLTRB(15, 3, 8, 6)
+                    : const EdgeInsets.fromLTRB(14, 0, 11, 0),
+                child: amount,
+              ),
+            ),
     );
-  }
-}
-
-class CargoHomeCatalog extends StatelessWidget {
-  const CargoHomeCatalog({
-    super.key,
-    required this.onOpen,
-    this.wideLayout = false,
-  });
-
-  final VoidCallback onOpen;
-  final bool wideLayout;
-
-  @override
-  Widget build(BuildContext context) {
-    final design = CargoDesign(context);
-    final bubbleWide = design.bubble && wideLayout;
-    final material = Material(
-      color: design.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: design.corners(14, bubbleWide ? 17 : 30),
-        side: BorderSide(color: design.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onOpen,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(bubbleWide ? 16 : 12, 12, 15, 12),
-          child: Row(
-            spacing: bubbleWide ? 8 : 12,
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: design.brandSurface,
-                  borderRadius: design.corners(10, 18),
-                  boxShadow: bubbleWide
-                      ? [
-                          BoxShadow(
-                            color: design.bubbleShadowColor,
-                            blurRadius: 13,
-                            offset: const Offset(0, 5),
-                          ),
-                        ]
-                      : null,
-                ),
-                child: CargoIcon(
-                  'menuStore',
-                  width: 18.54,
-                  height: 16.69,
-                  color: design.onAccent,
-                ),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 1,
-                    children: [
-                      Text(
-                        tr(context, ru: 'Каталог', zh: '商品目录'),
-                        style: _homeText(
-                          design,
-                          16,
-                          FontWeight.w800,
-                          lineHeight: 19,
-                        ),
-                      ),
-                      Text(
-                        tr(
-                          context,
-                          ru: '1688, Таобао, Пойзон',
-                          zh: '1688、淘宝、得物',
-                        ),
-                        style: _homeText(
-                          design,
-                          13.5,
-                          FontWeight.w600,
-                          color: design.secondary,
-                          lineHeight: 16,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 15,
-                height: 20,
-                child: Center(
-                  child: CargoIcon(
-                    'chevron',
-                    width: 6.32,
-                    height: 10.69,
-                    color: design.secondary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    final card = bubbleWide
-        ? material
-        : design.withCardShadow(material, radius: 30);
-    return design.bubble ? BubblePressFeedback(child: card) : card;
   }
 }
 
@@ -2316,7 +2320,7 @@ class CargoHomeServices extends StatelessWidget {
                   spacing: 7,
                   children: [
                     if (icon != null)
-                      CargoIcon(icon, width: 15, color: design.ink),
+                      _homeIcon(icon, width: 15, color: design.ink),
                     Expanded(
                       child: Text(
                         title,
@@ -2329,13 +2333,13 @@ class CargoHomeServices extends StatelessWidget {
                       ),
                     ),
                     if (showDetails)
-                      CargoIcon('chevron', width: 6, color: design.ink)
+                      _homeIcon('chevron', width: 6, color: design.ink)
                     else
                       SizedBox(
                         width: 13,
                         height: 13,
                         child: Center(
-                          child: CargoIcon(
+                          child: _homeIcon(
                             'chevron',
                             width: 4,
                             height: 8,
@@ -2520,7 +2524,7 @@ class CargoHomeUpdates extends StatelessWidget {
                                       : 15,
                                 ),
                                 child: Center(
-                                  child: CargoIcon(
+                                  child: _homeIcon(
                                     update.icon,
                                     width: 15 * scale,
                                     color: design.ink,
@@ -2577,7 +2581,7 @@ class CargoHomeUpdates extends StatelessWidget {
                                   left: 16 * scale,
                                   right: 5 * scale,
                                 ),
-                                child: CargoIcon(
+                                child: _homeIcon(
                                   'chevron',
                                   width: 6 * scale,
                                   color: design.ink,

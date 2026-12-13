@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/tutorial_card.dart';
 import '../../../core/ui/app_colors.dart';
@@ -24,11 +25,15 @@ class _SpAssembliesScreenState extends ConsumerState<SpAssembliesScreen> {
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _assembliesListKey = GlobalKey();
   final GlobalKey _firstAssemblyKey = GlobalKey();
+  bool _loadScheduled = true;
+
   @override
   void initState() {
     super.initState();
     // Загружаем сборки сразу при инициализации
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _loadScheduled = false);
       ref.read(spAssembliesControllerProvider.notifier).loadAssemblies();
     });
   }
@@ -38,11 +43,9 @@ class _SpAssembliesScreenState extends ConsumerState<SpAssembliesScreen> {
     final state = ref.watch(spAssembliesControllerProvider);
     final bottomPad = AppLayout.bottomScrollPadding(context);
 
-    if (state.isLoading && state.assemblies.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    if (state.error != null && state.assemblies.isEmpty) {
+    final loading =
+        (_loadScheduled || state.isLoading) && state.assemblies.isEmpty;
+    if (!loading && state.error != null && state.assemblies.isEmpty) {
       return EmptyState(
         icon: Icons.error_outline,
         title: 'Ошибка загрузки',
@@ -98,7 +101,9 @@ class _SpAssembliesScreenState extends ConsumerState<SpAssembliesScreen> {
                 const SizedBox(height: 12),
                 const _SpAssembliesHero(),
                 const SizedBox(height: 14),
-                if (state.assemblies.isEmpty)
+                if (loading)
+                  const AppSkeleton()
+                else if (state.assemblies.isEmpty)
                   const _SpEmptyCard()
                 else
                   ...state.assemblies.asMap().entries.map((entry) {

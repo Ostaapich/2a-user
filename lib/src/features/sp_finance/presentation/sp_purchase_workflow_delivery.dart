@@ -469,12 +469,7 @@ extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
                   future: results,
                   builder: (context, snap) {
                     if (snap.connectionState != ConnectionState.done) {
-                      return const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(12),
-                          child: CircularProgressIndicator(),
-                        ),
-                      );
+                      return const AppSkeleton(kind: SkeletonKind.row);
                     }
                     if (snap.hasError) return _error(_message(snap.error!));
                     final assemblies = snap.data ?? const [];

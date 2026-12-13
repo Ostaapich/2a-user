@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/ui/cargo_design.dart';
+import '../../../../core/ui/app_skeleton.dart';
 import '../../../../core/utils/error_utils.dart';
 import '../../../../core/utils/locale_text.dart';
 import '../../domain/photo_report_options.dart';
@@ -354,14 +355,7 @@ class _AddTracksPhotoFlowState extends State<AddTracksPhotoFlow> {
         return _section(
           title: tr(context, ru: 'Фотоотчёты для треков', zh: '运单拍照报告'),
           subtitle: tr(context, ru: 'Загружаем варианты', zh: '正在加载可用选项'),
-          children: [
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: CircularProgressIndicator(),
-              ),
-            ),
-          ],
+          children: const [AppSkeleton(kind: SkeletonKind.row, count: 2)],
         );
       }
       _options = snapshot.data;

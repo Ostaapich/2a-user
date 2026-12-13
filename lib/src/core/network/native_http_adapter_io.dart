@@ -13,7 +13,13 @@ HttpClientAdapter? createNativeHttpAdapter() {
   return _NativeHttpAdapter();
 }
 
+@visibleForTesting
+HttpClientAdapter createNativeHttpAdapterForTest(http.Client client) =>
+    _NativeHttpAdapter(client);
+
 class _NativeHttpAdapter implements HttpClientAdapter {
+  _NativeHttpAdapter([this._client]);
+
   http.Client? _client;
   String? _clientKind;
   bool _closed = false;
@@ -41,43 +47,38 @@ class _NativeHttpAdapter implements HttpClientAdapter {
 
     final client = _ensureClient();
     _activeRequests++;
-    var completionDeferredToNativeFuture = false;
-
+    final abort = Completer<void>();
+    Future<http.StreamedResponse>? pending;
     try {
-      final request = http.StreamedRequest(options.method, options.uri)
-        ..followRedirects = options.followRedirects
-        ..maxRedirects = options.maxRedirects
-        ..persistentConnection = options.persistentConnection;
+      final bodyBytes = await _collectRequestBody(
+        options,
+        requestStream,
+        cancelFuture,
+      );
+      final request =
+          http.AbortableStreamedRequest(
+              options.method,
+              options.uri,
+              abortTrigger: abort.future,
+            )
+            ..followRedirects = options.followRedirects
+            ..maxRedirects = options.maxRedirects
+            ..persistentConnection = options.persistentConnection;
 
       _copyHeaders(options, request);
       options.extra['native_http_client'] = _clientKind;
-
-      final bodyBytes = await _collectRequestBody(options, requestStream);
       request.contentLength = bodyBytes.length;
-      if (bodyBytes.isNotEmpty) {
-        request.sink.add(bodyBytes);
-      }
+      if (bodyBytes.isNotEmpty) request.sink.add(bodyBytes);
       unawaited(request.sink.close());
 
-      final sendFuture = _withRequestStartTimeout(
-        client.send(request),
+      pending = client.send(request);
+      // send() waits for headers. Even a bodyless mutation may already have
+      // committed when this timer fires.
+      final response = await _withRequestStartTimeout(
+        _withCancel(pending, cancelFuture, options),
         options,
-        hasBody: bodyBytes.isNotEmpty,
+        mayHaveSentData: bodyBytes.isNotEmpty || options.method != 'GET',
       );
-      final response = await _withCancel(
-        sendFuture,
-        cancelFuture,
-        options,
-        onCancel: () {
-          completionDeferredToNativeFuture = true;
-          // CupertinoClient/CronetClient не умеют безопасно закрываться, пока
-          // нативный запрос ещё выполняется. Поэтому при отмене Dio ждём
-          // завершения underlying future и только потом считаем запрос
-          // законченным для deferred close.
-          unawaited(sendFuture.whenComplete(_markRequestComplete));
-        },
-      );
-
       return ResponseBody(
         _trackResponseStream(
           _withReceiveTimeout(response.stream, options).map(_asUint8List),
@@ -88,19 +89,35 @@ class _NativeHttpAdapter implements HttpClientAdapter {
         statusMessage: response.reasonPhrase,
       );
     } on DioException {
-      if (!completionDeferredToNativeFuture) {
+      if (pending == null) {
         _markRequestComplete();
+      } else {
+        abort.complete();
+        unawaited(_finishAbortedRequest(pending));
       }
       rethrow;
     } catch (error) {
-      if (!completionDeferredToNativeFuture) {
-        _markRequestComplete();
-      }
+      _markRequestComplete();
       throw DioException.connectionError(
         requestOptions: options,
         reason: error.toString(),
         error: error,
       );
+    }
+  }
+
+  Future<void> _finishAbortedRequest(
+    Future<http.StreamedResponse> pending,
+  ) async {
+    try {
+      // Cancellation can race a successful response. Release its stream even
+      // though Dio has already received the cancellation or timeout.
+      final response = await pending;
+      await response.stream.listen(null, onError: (Object _) {}).cancel();
+    } catch (_) {
+      // The native abort also rejects send(). The caller already has the error.
+    } finally {
+      _markRequestComplete();
     }
   }
 
@@ -174,8 +191,11 @@ class _NativeHttpAdapter implements HttpClientAdapter {
   Future<Uint8List> _collectRequestBody(
     RequestOptions options,
     Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
   ) async {
-    if (requestStream == null) return Uint8List(0);
+    if (requestStream == null) {
+      return _withCancel(Future.value(Uint8List(0)), cancelFuture, options);
+    }
 
     final chunks = <int>[];
     Stream<Uint8List> stream = requestStream;
@@ -195,18 +215,27 @@ class _NativeHttpAdapter implements HttpClientAdapter {
       );
     }
 
-    await for (final chunk in stream) {
-      chunks.addAll(chunk);
+    final iterator = StreamIterator(stream);
+    Future<Uint8List> collect() async {
+      while (await iterator.moveNext()) {
+        chunks.addAll(iterator.current);
+      }
+      return Uint8List.fromList(chunks);
     }
-    return Uint8List.fromList(chunks);
+
+    try {
+      return await _withCancel(collect(), cancelFuture, options);
+    } finally {
+      await iterator.cancel();
+    }
   }
 
   Future<http.StreamedResponse> _withRequestStartTimeout(
     Future<http.StreamedResponse> future,
     RequestOptions options, {
-    required bool hasBody,
+    required bool mayHaveSentData,
   }) {
-    final timeout = hasBody
+    final timeout = mayHaveSentData
         ? (options.sendTimeout ?? options.connectTimeout)
         : options.connectTimeout;
     if (timeout == null || timeout <= Duration.zero) {
@@ -215,7 +244,7 @@ class _NativeHttpAdapter implements HttpClientAdapter {
     return future.timeout(
       timeout,
       onTimeout: () {
-        if (hasBody) {
+        if (mayHaveSentData) {
           throw DioException.sendTimeout(
             timeout: timeout,
             requestOptions: options,
@@ -254,35 +283,17 @@ class _NativeHttpAdapter implements HttpClientAdapter {
   Future<T> _withCancel<T>(
     Future<T> future,
     Future<void>? cancelFuture,
-    RequestOptions options, {
-    void Function()? onCancel,
-  }) {
+    RequestOptions options,
+  ) {
     if (cancelFuture == null) return future;
-    var settled = false;
-    final guardedFuture = future.then<T>(
-      (value) {
-        settled = true;
-        return value;
-      },
-      onError: (Object error, StackTrace stackTrace) {
-        settled = true;
-        Error.throwWithStackTrace(error, stackTrace);
-      },
-    );
-
     return Future.any<T>([
-      guardedFuture,
       cancelFuture.then<T>((_) {
-        if (settled) {
-          return guardedFuture;
-        }
-        settled = true;
-        onCancel?.call();
         throw DioException.requestCancelled(
           requestOptions: options,
           reason: 'request cancelled',
         );
       }),
+      future,
     ]);
   }
 

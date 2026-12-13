@@ -35,6 +35,21 @@ function fixture(base = 'https://cabinet.synthetic.test/') {
   };
 }
 
+test('the loading scene can start from a subdirectory before Flutter loads', () => {
+  const splash = html.split('<div id="flutter-splash">')[1].split('<script')[0];
+  const sources = [...splash.matchAll(/(?:srcset|src)="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(sources.length, 3);
+  const base = new URL('https://cabinet.synthetic.test/sub/');
+  for (const source of sources) {
+    assert.ok(new URL(source, base).href.startsWith(base.href));
+    const frame = readFileSync(new URL('../../web/' + source, import.meta.url));
+    assert.equal(frame.toString('ascii', 8, 12), 'WEBP');
+  }
+  assert.match(splash, /Загрузка кабинета…/);
+  assert.match(splash, /正在加载个人中心…/);
+  assert.doesNotMatch(splash, /2[AА]/i);
+});
+
 test('splash uses the saved language and theme before Flutter starts', () => {
   const root = { lang: 'ru', dataset: {} };
   const saved = { 'flutter.app_language': 'zh', 'flutter.app_theme_mode': 'light' };

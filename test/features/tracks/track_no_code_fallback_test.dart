@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:twoalogisticcabineuser/src/core/cache/stale_data_cache.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/cargo_design.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/presentation/tracks_screen.dart';
@@ -95,6 +96,31 @@ Future<void> _search(WidgetTester tester, String value) async {
 }
 
 void main() {
+  testWidgets(
+    'desktop search stays centered when typing and clearing on both tabs',
+    (tester) async {
+      await _pumpDirectory(tester, _Api());
+      final field = find.byType(TextField);
+      final icon = find.descendant(of: field, matching: find.byType(CargoIcon));
+      void expectCentered(Finder text) {
+        final center = tester.getCenter(field).dy;
+        expect(tester.getCenter(icon).dy, closeTo(center, 0.5));
+        expect(tester.getCenter(text).dy, closeTo(center, 0.5));
+      }
+
+      expectCentered(find.text('Трек или товар'));
+      await _search(tester, '12');
+      expectCentered(find.byType(EditableText));
+      await tester.tap(find.byTooltip('Очистить поиск'));
+      await tester.pumpAndSettle();
+      expectCentered(find.text('Трек или товар'));
+      await tester.tap(find.text('Сборки'));
+      await tester.pumpAndSettle();
+      expectCentered(find.text('Найти сборку'));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
   testWidgets('shows searchable NOCODE cards and binding in the track list', (
     tester,
   ) async {

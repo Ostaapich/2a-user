@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../utils/safe_url_launcher.dart';
+import 'app_skeleton.dart';
 
 /// Виджет для отображения Quill Delta JSON контента
 class QuillDeltaViewer extends StatelessWidget {
@@ -352,13 +353,8 @@ class QuillDeltaViewer extends StatelessWidget {
           child: AuthenticatedCachedImage(
             imageUrl: url,
             fit: BoxFit.cover,
-            placeholder: (_, _) => Container(
-              height: 150,
-              color: const Color(0xFFF5F5F5),
-              child: const Center(
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
+            placeholder: (_, _) =>
+                const AppSkeleton(kind: SkeletonKind.bar, height: 150),
             errorWidget: (_, _, _) => Container(
               height: 150,
               color: const Color(0xFFF5F5F5),

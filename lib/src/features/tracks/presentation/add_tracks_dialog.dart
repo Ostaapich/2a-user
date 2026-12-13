@@ -757,7 +757,7 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
   }
 }
 
-class _AddTracksInputCard extends StatelessWidget {
+class _AddTracksInputCard extends StatefulWidget {
   const _AddTracksInputCard({
     required this.controller,
     required this.enabled,
@@ -767,17 +767,39 @@ class _AddTracksInputCard extends StatelessWidget {
   final bool enabled;
   final VoidCallback onChanged;
 
-  Future<void> _paste(BuildContext context) async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    if (!context.mounted || !enabled) return;
+  @override
+  State<_AddTracksInputCard> createState() => _AddTracksInputCardState();
+}
+
+class _AddTracksInputCardState extends State<_AddTracksInputCard> {
+  Future<void> _paste() async {
+    final ClipboardData? data;
+    try {
+      data = await Clipboard.getData(Clipboard.kTextPlain);
+    } on PlatformException catch (error) {
+      if (error.code != 'paste_fail') rethrow;
+      if (!mounted || !widget.enabled) return;
+      AppToast.showCargo(
+        context,
+        tr(
+          context,
+          ru: 'Не удалось прочитать буфер обмена. Вставьте номера в поле вручную.',
+          zh: '无法读取剪贴板。请在输入框中手动粘贴运单号。',
+        ),
+        isError: true,
+      );
+      return;
+    }
+    if (!mounted || !widget.enabled) return;
     final value = data?.text?.trim();
     if (value == null || value.isEmpty) return;
+    final controller = widget.controller;
     final existing = controller.text.trimRight();
     controller.text = existing.isEmpty ? value : '$existing\n$value';
     controller.selection = TextSelection.collapsed(
       offset: controller.text.length,
     );
-    onChanged();
+    widget.onChanged();
   }
 
   @override
@@ -821,7 +843,7 @@ class _AddTracksInputCard extends StatelessWidget {
                 ),
                 OutlinedButton.icon(
                   style: design.outline(radius: 10),
-                  onPressed: enabled ? () => _paste(context) : null,
+                  onPressed: widget.enabled ? _paste : null,
                   icon: CargoIcon(
                     'copy',
                     width: 16,
@@ -849,13 +871,13 @@ class _AddTracksInputCard extends StatelessWidget {
                   fillColor: design.surface,
                   borderColor: design.border,
                   focusedBorderColor: design.accent,
-                  enabled: enabled,
+                  enabled: widget.enabled,
                   builder: (context, focusNode) => TextField(
                     focusNode: focusNode,
-                    controller: controller,
+                    controller: widget.controller,
                     minLines: 2,
                     maxLines: 6,
-                    enabled: enabled,
+                    enabled: widget.enabled,
                     textCapitalization: TextCapitalization.characters,
                     style: design.text(15, FontWeight.w600, lineHeight: 20),
                     decoration: InputDecoration(
@@ -880,7 +902,7 @@ class _AddTracksInputCard extends StatelessWidget {
                         vertical: 16.5,
                       ),
                     ),
-                    onChanged: (_) => onChanged(),
+                    onChanged: (_) => widget.onChanged(),
                   ),
                 ),
                 const SizedBox(height: 8),

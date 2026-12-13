@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_skeleton.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/cargo_design.dart';
 import 'package:twoalogisticcabineuser/src/app/theme/app_theme.dart';
 import 'package:twoalogisticcabineuser/src/features/purchase_blanks/data/purchase_blank_model.dart';
@@ -48,8 +49,43 @@ class _BlankListFixture extends PurchaseBlanksNotifier {
   Future<void> reload() async {}
 }
 
+class _EmptyBlankListFixture extends PurchaseBlanksNotifier {
+  @override
+  Future<void> reload() async {
+    state = const PurchaseBlanksState(isLoading: true);
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    state = const PurchaseBlanksState();
+  }
+}
+
 void main() {
   setUpAll(loadPixsoFonts);
+
+  testWidgets(
+    'blank directory keeps the header and waits for an empty response',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            purchaseBlanksProvider.overrideWith(_EmptyBlankListFixture.new),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            home: const Scaffold(body: PurchaseBlanksScreen()),
+          ),
+        ),
+      );
+      expect(find.byType(ProcurementHeader), findsOneWidget);
+      expect(find.byType(AppSkeleton), findsNWidgets(2));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Бланков пока нет'), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppSkeleton), findsNothing);
+      expect(find.text('Бланков пока нет'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'blank directory matches reference width and applies or resets its filter',
@@ -77,6 +113,7 @@ void main() {
           ),
         ),
       );
+      expect(find.byType(AppSkeleton), findsNothing);
       await tester.pumpAndSettle();
       expect(
         tester.getTopLeft(find.byType(ProcurementHeader)),

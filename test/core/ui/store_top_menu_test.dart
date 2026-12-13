@@ -185,7 +185,7 @@ void main() {
             unreadNotificationsCountProvider.overrideWith(_Unread.new),
             otcommerceIdentityProvider.overrideWithValue('test:1'),
 
-            otcommerceFavoritesProvider.overrideWith((ref) async => []),
+            otcommerceFavoritesProvider.overrideWithBuild((_, _) async => []),
             otcommerceCartProvider.overrideWith((ref) async => []),
             apiClientProvider.overrideWithValue(api),
           ],
@@ -357,7 +357,7 @@ void main() {
             unreadNotificationsCountProvider.overrideWith(_Unread.new),
             otcommerceIdentityProvider.overrideWithValue('test:1'),
             apiClientProvider.overrideWithValue(_PreviewApi()),
-            otcommerceFavoritesProvider.overrideWith((ref) async => []),
+            otcommerceFavoritesProvider.overrideWithBuild((_, _) async => []),
             otcommerceCartProvider.overrideWith((ref) async => []),
             otcommerceCartScopeProvider.overrideWithValue((
               identity: 'test:1',

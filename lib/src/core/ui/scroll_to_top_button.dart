@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../utils/locale_text.dart';
 import 'app_keyboard_dismiss.dart';
 
 /// The page owner supplies its painted bottom navigation extent, including the
@@ -45,12 +46,14 @@ class ScrollToTopViewport extends InheritedWidget {
 class ScrollToTopButton extends StatefulWidget {
   final ScrollController controller;
   final double showAfterOffset;
+  final VoidCallback? onTap;
   final double? bottomOffset;
 
   const ScrollToTopButton({
     super.key,
     required this.controller,
     this.showAfterOffset = 300,
+    this.onTap,
     this.bottomOffset,
   });
 
@@ -107,13 +110,15 @@ class _ScrollToTopButtonState extends State<ScrollToTopButton> {
         child: IgnorePointer(
           ignoring: !visible,
           child: GestureDetector(
-            onTap: () {
-              widget.controller.animateTo(
-                0,
-                duration: const Duration(milliseconds: 400),
-                curve: Curves.easeOut,
-              );
-            },
+            onTap:
+                widget.onTap ??
+                () {
+                  widget.controller.animateTo(
+                    0,
+                    duration: const Duration(milliseconds: 400),
+                    curve: Curves.easeOut,
+                  );
+                },
             child: Container(
               width: 36,
               height: 36,
@@ -121,8 +126,9 @@ class _ScrollToTopButtonState extends State<ScrollToTopButton> {
                 color: Colors.black54,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.keyboard_arrow_up_rounded,
+                semanticLabel: tr(context, ru: 'Наверх', zh: '返回顶部'),
                 color: Colors.white,
                 size: 22,
               ),

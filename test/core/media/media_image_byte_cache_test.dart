@@ -4,6 +4,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:twoalogisticcabineuser/src/core/media/media_image_byte_cache.dart';
 
 void main() {
+  test('memory pressure keeps downloads shared but drops late bytes', () async {
+    final cache = MediaImageByteCache();
+    final pending = Completer<Uint8List>();
+    var reads = 0;
+    Future<Uint8List> load() => cache.load('account', '/image', () {
+      reads++;
+      return pending.future;
+    });
+    final first = load();
+    cache.releaseMemory();
+    final second = load();
+    expect(reads, 1);
+    pending.complete(Uint8List.fromList([1, 2, 3]));
+    expect(await first, [1, 2, 3]);
+    expect(await second, [1, 2, 3]);
+    await load();
+    await load();
+    expect(reads, 2);
+  });
+
   test(
     'different decoded variants share one in-flight download and cached bytes',
     () async {

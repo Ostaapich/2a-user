@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_skeleton.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_config.dart';
 import 'dart:ui' as ui;
@@ -342,7 +343,11 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text(loading), findsOneWidget);
+      expect(find.byType(AppSkeleton), findsOneWidget);
+      expect(
+        tester.widget<AppSkeleton>(find.byType(AppSkeleton)).label,
+        loading,
+      );
       await savePixsoRender(tester, boundary, loadingFrame);
       pending.completeError(StateError('synthetic transport failure'));
       await tester.pumpAndSettle();

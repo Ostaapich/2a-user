@@ -42,6 +42,7 @@ class _GalleryApi extends ApiClient {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test(
     'gallery applies server filters to every page and retries same failed offset',
     () async {

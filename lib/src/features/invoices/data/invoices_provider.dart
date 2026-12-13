@@ -397,29 +397,33 @@ final invoicesWeeklyCountProvider = FutureProvider.family<int, String>((
   }
 });
 
-/// Провайдер для получения одного счёта по ID (для актуальных данных в чате)
-final invoiceByIdProvider = FutureProvider.family<InvoiceItem?, String>((
-  ref,
-  id,
-) async {
-  if (ref.watch(demoModeProvider)) return null;
-  final apiClient = ref.read(apiClientProvider);
+/// Share a live snapshot between the open sheet and chat. Once both close,
+/// a later visit must not override a newer directory row with an old balance.
+final invoiceByIdProvider = FutureProvider.autoDispose
+    .family<InvoiceItem?, String>((ref, id) async {
+      if (ref.watch(demoModeProvider)) return null;
+      final apiClient = ref.read(apiClientProvider);
 
-  try {
-    final response = await apiClient.get('/invoices/$id');
+      // Bonus reconciliation can await .future without a widget
+      // watching the invoice. Retain that read only while the request is pending.
+      final request = ref.keepAlive();
+      try {
+        final response = await apiClient.get('/invoices/$id');
 
-    if (response.statusCode == 200 && response.data != null) {
-      final data = response.data as Map<String, dynamic>;
-      final invoiceJson = data['data'] as Map<String, dynamic>?;
-      if (invoiceJson == null) return null;
-      return InvoiceItem.fromJson(invoiceJson);
-    }
-    return null;
-  } on DioException catch (e) {
-    debugPrint('Error loading invoice by id: $e');
-    return null;
-  }
-});
+        if (response.statusCode == 200 && response.data != null) {
+          final data = response.data as Map<String, dynamic>;
+          final invoiceJson = data['data'] as Map<String, dynamic>?;
+          if (invoiceJson == null) return null;
+          return InvoiceItem.fromJson(invoiceJson);
+        }
+        return null;
+      } on DioException catch (e) {
+        debugPrint('Error loading invoice by id: $e');
+        return null;
+      } finally {
+        request.close();
+      }
+    });
 
 final invoiceAssemblyTrackCountProvider = FutureProvider.autoDispose
     .family<int?, int>((ref, assemblyId) async {

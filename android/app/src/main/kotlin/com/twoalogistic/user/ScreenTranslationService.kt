@@ -324,6 +324,11 @@ class ScreenTranslationService : Service() {
                     return@addOnCompleteListener
                 }
                 val blocks = collectText(task.result, frame.width, frame.height)
+                if (blocks == null) {
+                    invalidateCapture()
+                    notifyUser(words.tooMuchText)
+                    return@addOnCompleteListener
+                }
                 if (blocks.isEmpty()) {
                     invalidateCapture()
                     notifyUser(words.noText)
@@ -342,18 +347,17 @@ class ScreenTranslationService : Service() {
         }
     }
 
-    private fun collectText(recognized: Text, width: Int, height: Int): List<ScreenTextBlock> {
+    private fun collectText(recognized: Text, width: Int, height: Int): List<ScreenTextBlock>? {
         val found = mutableListOf<ScreenTextBlock>()
         var remaining = 6000
         for (block in recognized.textBlocks) {
             val value = block.text.trim()
             val bounds = Rect(block.boundingBox ?: continue)
-            if (found.size >= 50 || remaining == 0) break
-            if (value.none { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN } ||
+            if (value.codePoints().noneMatch { Character.UnicodeScript.of(it) == Character.UnicodeScript.HAN } ||
                 !bounds.intersect(0, 0, width, height)
             ) continue
             val count = value.codePointCount(0, value.length)
-            if (count > minOf(1000, remaining)) continue
+            if (found.size >= 50 || count > minOf(1000, remaining)) return null
             found.add(ScreenTextBlock("b${found.size + 1}", value, bounds))
             remaining -= count
         }
@@ -363,7 +367,7 @@ class ScreenTranslationService : Service() {
     private fun completeTranslation(
         frame: Bitmap,
         obstacles: List<Rect>,
-        result: Result<ScreenTranslation>,
+        result: Result<List<ScreenTextBlock>>,
     ) {
         busy = false
         updateControlsVisibility()
@@ -378,17 +382,18 @@ class ScreenTranslationService : Service() {
                     endSession()
                 }
                 "RATE_LIMITED" -> notifyUser(words.limited)
+                "TIMEOUT" -> notifyUser(words.timeout)
                 else -> notifyUser(words.failed)
             }
             return
         }
-        if (translated.blocks.isEmpty()) {
+        if (translated.isEmpty()) {
             notifyUser(words.failed)
             return
         }
         try {
-            val view = ScreenTranslationOverlay(windowContext, frame, translated.blocks, obstacles) {
-                notifyUser(words.layoutPartial)
+            val view = ScreenTranslationOverlay(windowContext, frame, translated, obstacles) { unplaced ->
+                showTextOverlay(unplaced, translated)
             }.apply {
                 contentDescription = words.hide
                 isFocusable = true
@@ -397,7 +402,22 @@ class ScreenTranslationService : Service() {
             val size = WindowManager.LayoutParams.MATCH_PARENT
             windows.addView(view, overlayParams(size, size))
             overlay = view
-            if (translated.partial) notifyUser(words.partial)
+        } catch (_: Exception) {
+            notifyUser(words.failed)
+        }
+    }
+
+    private fun showTextOverlay(unplaced: ScreenTranslationOverlay, blocks: List<ScreenTextBlock>) {
+        if (overlay !== unplaced) return
+        dismissTranslation()
+        try {
+            val close = control("×", words.hide, 0xFF382822.toInt()).apply {
+                setOnClickListener { dismissTranslation() }
+            }
+            val view = screenTranslationTextOverlay(windowContext, words, blocks, close)
+            val size = WindowManager.LayoutParams.MATCH_PARENT
+            windows.addView(view, overlayParams(size, size))
+            overlay = view
         } catch (_: Exception) {
             notifyUser(words.failed)
         }

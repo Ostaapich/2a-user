@@ -14,6 +14,7 @@ import 'package:twoalogisticcabineuser/src/features/training/presentation/traini
 import 'package:go_router/go_router.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/services/update_service.dart';
@@ -44,6 +45,7 @@ class _MenuApi implements ApiClient {
   int tokenReads = 0;
   int translationAccessReads = 0;
   Future<bool>? pendingTranslationAccess;
+  String? translationDeniedReason;
   @override
   String get activeBaseUrl => 'https://synthetic.test/api';
   @override
@@ -67,7 +69,13 @@ class _MenuApi implements ApiClient {
     return Response<T>(
       requestOptions: RequestOptions(path: path),
       statusCode: 200,
-      data: {'available': allowed} as T,
+      data:
+          {
+                'available': allowed,
+                if (!allowed && translationDeniedReason != null)
+                  'reason': translationDeniedReason,
+              }
+              as T,
     );
   }
 
@@ -478,6 +486,71 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     skip: kIsWeb,
   );
+
+  for (final (language, title, message) in [
+    (
+      'ru',
+      'Переводчик',
+      'Пробный доступ закончился. Переводчик снова станет доступен после поступления товара на наш склад.',
+    ),
+    ('zh', '翻译器', '试用期已结束。您的货物入库后，翻译器将重新开放。'),
+  ]) {
+    testWidgets(
+      'translator explains warehouse activity requirement in $language',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(430, 1100));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final api = _MenuApi()
+          ..pendingTranslationAccess = Future.value(false)
+          ..translationDeniedReason = 'warehouse_activity_required';
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              screenTranslationIOSVersionProvider.overrideWith(
+                (ref) async => '27.0',
+              ),
+              apiClientProvider.overrideWithValue(api),
+              authProvider.overrideWith(_MenuAuth.new),
+              activeClientCodeProvider.overrideWithValue(null),
+              clientProfileProvider.overrideWithValue(const AsyncData(null)),
+              shopAvailabilityProvider.overrideWithValue(const AsyncLoading()),
+              selfBuyoutAvailabilityProvider.overrideWithValue(
+                const AsyncLoading(),
+              ),
+              garageAvailabilityProvider.overrideWithValue(
+                const AsyncLoading(),
+              ),
+              clientPartnerProgramProvider.overrideWithValue(
+                const AsyncData(null),
+              ),
+            ],
+            child: MaterialApp(
+              locale: Locale(language),
+              supportedLocales: const [Locale('ru'), Locale('zh')],
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              home: const Scaffold(
+                body: MoreSheet(screenTranslationEnabled: true),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final translator = find.text(title);
+        await tester.ensureVisible(translator);
+        await tester.tap(translator);
+        await tester.pumpAndSettle();
+
+        expect(find.text(message), findsOneWidget);
+        expect(find.byType(MoreSheet), findsOneWidget);
+        expect(api.translationAccessReads, 1);
+        expect(api.tokenReads, 0);
+        AppToast.hide();
+        await tester.pump(const Duration(seconds: 10));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+      skip: kIsWeb,
+    );
+  }
 
   testWidgets(
     'unsupported Android translator shows a toast without auth API or session access',

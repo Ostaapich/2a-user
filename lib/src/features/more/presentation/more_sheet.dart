@@ -14,6 +14,8 @@ import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../auth/data/auth_provider.dart';
 import '../../partner_program/data/client_partner_program_provider.dart';
+import '../../post/presentation/cargo_post_entry.dart';
+import '../../shell/presentation/cargo_navigation_icons.dart';
 import '../../screen_translation/presentation/screen_translation_section.dart';
 import '../../self_buyout/data/self_buyout_service.dart';
 import '../../shop/data/shop_availability_provider.dart';
@@ -32,18 +34,32 @@ import '../domain/menu_search.dart';
   _ => null,
 };
 
-Future<bool> menuTranslationAllowed(ApiClient api) async {
+enum MenuTranslationAccess { allowed, warehouseActivityRequired, unavailable }
+
+Future<MenuTranslationAccess> menuTranslationAccess(ApiClient api) async {
   try {
     final response = await api.get<Map<String, dynamic>>(
       '/screen-translate/session',
     );
-    return response.statusCode == 200 && response.data?['available'] == true;
+    if (response.statusCode == 200) {
+      return switch (response.data) {
+        {'available': true} => MenuTranslationAccess.allowed,
+        {'available': false, 'reason': 'warehouse_activity_required'} =>
+          MenuTranslationAccess.warehouseActivityRequired,
+        _ => MenuTranslationAccess.unavailable,
+      };
+    }
   } catch (_) {
-    return false;
+    // Access requires a confirmed response from the server.
   }
+  return MenuTranslationAccess.unavailable;
 }
 
-void showMenuServiceUnavailable(BuildContext context, MenuSearchEntry entry) {
+void showMenuServiceUnavailable(
+  BuildContext context,
+  MenuSearchEntry entry, {
+  MenuTranslationAccess? translationAccess,
+}) {
   final (ru, zh) = switch (entry) {
     MenuSearchEntry.marketplace => ('Магазин временно недоступен', '商城暂不可用'),
     MenuSearchEntry.selfBuyout => ('Самовыкуп временно недоступен', '自助采购暂不可用'),
@@ -55,6 +71,13 @@ void showMenuServiceUnavailable(BuildContext context, MenuSearchEntry entry) {
       'Реферальная программа временно недоступна',
       '推荐奖励暂不可用',
     ),
+    MenuSearchEntry.translator
+        when translationAccess ==
+            MenuTranslationAccess.warehouseActivityRequired =>
+      (
+        'Пробный доступ закончился. Переводчик снова станет доступен после поступления товара на наш склад.',
+        '试用期已结束。您的货物入库后，翻译器将重新开放。',
+      ),
     MenuSearchEntry.translator => ('Переводчик временно недоступен', '翻译器暂不可用'),
     _ => ('Раздел временно недоступен', '此功能暂不可用'),
   };
@@ -65,9 +88,11 @@ class MoreSheet extends ConsumerStatefulWidget {
   const MoreSheet({
     super.key,
     this.screenTranslationEnabled = ScreenTranslationSection.featureEnabled,
+    this.onClosePage,
   });
 
   final bool screenTranslationEnabled;
+  final VoidCallback? onClosePage;
 
   @override
   ConsumerState<MoreSheet> createState() => _MoreSheetState();
@@ -87,7 +112,11 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
 
   void _go(String route) {
     final router = GoRouter.of(context);
-    Navigator.of(context).pop();
+    if (widget.onClosePage case final close?) {
+      close();
+    } else {
+      Navigator.of(context).pop();
+    }
     if (route == '/support') {
       router.go(route);
     } else {
@@ -103,12 +132,9 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
       MenuSearchEntry.marketplace =>
         _confirmed(ref.read(shopAvailabilityProvider))?.otcommerceAvailable ==
             true,
-      MenuSearchEntry.selfBuyout =>
-        _confirmed(ref.read(selfBuyoutAvailabilityProvider))?.canOpenSection ==
-            true,
       MenuSearchEntry.partner =>
         _confirmed(ref.read(clientPartnerProgramProvider))?.active == true,
-      MenuSearchEntry.referral =>
+      MenuSearchEntry.selfBuyout || MenuSearchEntry.referral =>
         menuClientSession(ref.read(authProvider)) != null,
       _ => true,
     };
@@ -132,9 +158,9 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
       (_, _) => sessionChanged = true,
     );
     setState(() => _checkingTranslationAccess = true);
-    var allowed = false;
+    final MenuTranslationAccess access;
     try {
-      allowed = await menuTranslationAllowed(ref.read(apiClientProvider));
+      access = await menuTranslationAccess(ref.read(apiClientProvider));
     } finally {
       sessionListener.close();
       if (mounted) setState(() => _checkingTranslationAccess = false);
@@ -145,10 +171,14 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
         route?.isCurrent == false) {
       return;
     }
-    if (allowed) {
+    if (access == MenuTranslationAccess.allowed) {
       launch();
     } else {
-      showMenuServiceUnavailable(context, MenuSearchEntry.translator);
+      showMenuServiceUnavailable(
+        context,
+        MenuSearchEntry.translator,
+        translationAccess: access,
+      );
     }
   }
 
@@ -166,6 +196,8 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
+    final page = widget.onClosePage != null;
+    final searching = _query.isNotEmpty;
     final availability = _confirmed(ref.watch(selfBuyoutAvailabilityProvider));
     final waitingForRates = const {
       'rate_stale',
@@ -178,14 +210,12 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
     ref.watch(clientPartnerProgramProvider);
 
     _MenuAction action(
-      MenuSearchEntry key,
-      IconData icon, {
+      MenuSearchEntry key, {
       String? subtitleRu,
       String? subtitleZh,
       String? training,
     }) => _MenuAction(
       key: key,
-      icon: icon,
       title: tr(context, ru: key.ru, zh: key.zh),
       subtitle: subtitleRu == null
           ? null
@@ -195,43 +225,38 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
     );
 
     final support = [
-      action(MenuSearchEntry.support, Icons.support_agent_rounded),
-      action(MenuSearchEntry.paymentChat, Icons.account_balance_wallet_rounded),
+      if (page) action(MenuSearchEntry.profile),
+      action(MenuSearchEntry.support),
+      action(MenuSearchEntry.paymentChat),
     ];
     final shipping = [
       action(
         MenuSearchEntry.tariffs,
-        Icons.price_change_rounded,
         subtitleRu: 'Стоимость услуг и доставки',
         subtitleZh: '服务与运输费用',
         training: 'menu.tariffs',
       ),
-      action(MenuSearchEntry.calculator, Icons.calculate_rounded),
+      action(MenuSearchEntry.calculator),
       action(
         MenuSearchEntry.unlinkedTrack,
-        Icons.manage_search_rounded,
         subtitleRu: 'Поиск по трек-номеру',
         subtitleZh: '按运单号搜索',
       ),
     ];
     final account = [
-      action(MenuSearchEntry.profile, Icons.person_rounded),
-      action(MenuSearchEntry.referral, Icons.card_giftcard_rounded),
-      action(MenuSearchEntry.partner, Icons.handshake_rounded),
+      if (!page) action(MenuSearchEntry.profile),
+      action(MenuSearchEntry.referral),
+      action(MenuSearchEntry.partner),
     ];
     final training = [
-      action(
-        MenuSearchEntry.training,
-        Icons.school_rounded,
-        training: 'menu.training',
-      ),
-      action(MenuSearchEntry.warehouseLesson, Icons.place_outlined),
-      action(MenuSearchEntry.tracksLesson, Icons.inventory_2_outlined),
-      action(MenuSearchEntry.assemblyLesson, Icons.layers_outlined),
+      action(MenuSearchEntry.training, training: 'menu.training'),
+      action(MenuSearchEntry.warehouseLesson),
+      action(MenuSearchEntry.tracksLesson),
+      action(MenuSearchEntry.assemblyLesson),
     ];
     final rulesAndNews = [
-      action(MenuSearchEntry.rules, Icons.rule_rounded),
-      action(MenuSearchEntry.news, Icons.newspaper_rounded),
+      action(MenuSearchEntry.rules),
+      action(MenuSearchEntry.news),
     ];
     final utilities = [
       if (!kIsWeb &&
@@ -241,7 +266,6 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
           ))
         _MenuAction(
           key: MenuSearchEntry.updates,
-          icon: Icons.system_update_rounded,
           title: tr(
             context,
             ru: _updateCheckRunning
@@ -254,7 +278,6 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
       if (SentryConfig.verifyButtonEnabled)
         _MenuAction(
           key: MenuSearchEntry.sentry,
-          icon: Icons.bug_report_rounded,
           title: 'Verify Sentry Setup',
           onTap: () => throw StateError('Sentry verify test exception'),
         ),
@@ -266,7 +289,6 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
         final shopping = [
           action(
             MenuSearchEntry.selfBuyout,
-            Icons.savings_rounded,
             subtitleRu: waitingForRates
                 ? 'Ожидаем курсы'
                 : 'Помощь с Alipay и WeChat Pay',
@@ -275,21 +297,18 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
           ),
           action(
             MenuSearchEntry.purchaseBlanks,
-            Icons.description_rounded,
             subtitleRu: 'Выкуп товаров по ссылкам',
             subtitleZh: '通过链接代购商品',
           ),
           action(
             MenuSearchEntry.marketplace,
-            Icons.storefront_rounded,
             subtitleRu: showStore ? '1688 · Taobao · Poizon' : null,
             subtitleZh: showStore ? '1688 · 淘宝 · 得物' : null,
           ),
-          action(MenuSearchEntry.jointPurchases, Icons.shopping_bag_rounded),
+          action(MenuSearchEntry.jointPurchases),
           if (!kIsWeb)
             _MenuAction(
               key: MenuSearchEntry.translator,
-              icon: Icons.translate_rounded,
               title: tr(
                 context,
                 ru: MenuSearchEntry.translator.ru,
@@ -313,7 +332,11 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
           (tr(context, ru: 'Инструкции', zh: '教程'), training),
           (tr(context, ru: 'Правила и новости', zh: '规则与新闻'), rulesAndNews),
         ];
-        final searching = _query.isNotEmpty;
+        final matchPost =
+            page &&
+            (!searching ||
+                '2a post почта почтовая доставка переключить режим 邮寄 切换模式'
+                    .contains(_query.toLowerCase()));
         final matches = searching
             ? [
                     ...support,
@@ -331,12 +354,14 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
                   .toList()
             : const <_MenuAction>[];
         final window = MediaQuery.sizeOf(context);
-        final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+        final keyboard = page ? 0.0 : MediaQuery.viewInsetsOf(context).bottom;
         return Padding(
           padding: EdgeInsets.only(bottom: keyboard),
           child: Container(
             constraints: BoxConstraints(
-              maxHeight: (window.height - keyboard) * 0.9,
+              maxHeight: page
+                  ? double.infinity
+                  : (window.height - keyboard) * 0.9,
             ),
             decoration: BoxDecoration(
               color: design.background,
@@ -347,7 +372,7 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const CargoSheetHandle(bottom: 15),
+                if (!page) const CargoSheetHandle(bottom: 15),
                 Flexible(
                   child: SingleChildScrollView(
                     keyboardDismissBehavior:
@@ -361,8 +386,21 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (page) ...[
+                          Text(
+                            tr(context, ru: 'Ещё', zh: '更多'),
+                            style: design.text(
+                              31,
+                              FontWeight.w800,
+                              lineHeight: 37,
+                            ),
+                          ),
+                          const SizedBox(height: 9),
+                        ],
                         AppSearchField(
                           key: const ValueKey('more-menu-search'),
+                          cargoIcon: 'helpSearch',
+                          cargoClearIcon: 'helpSearchClose',
                           cargo: true,
                           controller: _searchController,
                           hintText: tr(
@@ -374,7 +412,11 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
                               setState(() => _query = value.trim()),
                         ),
                         SizedBox(height: searching ? 14 : 12),
-                        if (searching)
+                        if (matchPost) ...[
+                          const CargoPostEntry(inMenu: true),
+                          const SizedBox(height: 8),
+                        ],
+                        if (searching && (!matchPost || matches.isNotEmpty))
                           ConstrainedBox(
                             constraints: const BoxConstraints(minHeight: 142),
                             child: Align(
@@ -435,38 +477,41 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
                                     ),
                             ),
                           )
-                        else ...[
-                          Container(
-                            decoration: design.box(
-                              color: design.muted,
-                              radius: 12,
-                              bubbleRadius: 27,
-                            ),
-                            child: IntrinsicHeight(
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: _MenuRow(
-                                      action: support.first,
-                                      compact: true,
+                        else if (!searching) ...[
+                          if (page)
+                            _MenuGroup(actions: support)
+                          else
+                            Container(
+                              decoration: design.box(
+                                color: design.muted,
+                                radius: 12,
+                                bubbleRadius: 27,
+                              ),
+                              child: IntrinsicHeight(
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: _MenuRow(
+                                        action: support.first,
+                                        compact: true,
+                                      ),
                                     ),
-                                  ),
-                                  VerticalDivider(
-                                    width: 1,
-                                    indent: 12,
-                                    endIndent: 12,
-                                    color: design.border,
-                                  ),
-                                  Expanded(
-                                    child: _MenuRow(
-                                      action: support.last,
-                                      compact: true,
+                                    VerticalDivider(
+                                      width: 1,
+                                      indent: 12,
+                                      endIndent: 12,
+                                      color: design.border,
                                     ),
-                                  ),
-                                ],
+                                    Expanded(
+                                      child: _MenuRow(
+                                        action: support.last,
+                                        compact: true,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
                           for (final (title, actions) in sections) ...[
                             const SizedBox(height: 18),
                             Text(
@@ -501,14 +546,12 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
 class _MenuAction {
   const _MenuAction({
     required this.key,
-    required this.icon,
     required this.title,
     required this.onTap,
     this.subtitle,
     this.training,
   });
   final MenuSearchEntry key;
-  final IconData icon;
   final String title;
   final String? subtitle;
   final String? training;
@@ -587,91 +630,11 @@ class _MenuRow extends StatelessWidget {
             ),
             child: Row(
               children: [
-                SizedBox(
-                  width: 19,
-                  child: Center(
-                    child: switch (action.key) {
-                      MenuSearchEntry.support => CargoIcon(
-                        'menuSupport',
-                        color: design.ink,
-                      ),
-                      MenuSearchEntry.paymentChat => CargoIcon(
-                        'menuPayment',
-                        color: design.ink,
-                      ),
-                      MenuSearchEntry.tariffs => CargoIcon(
-                        'menuTariffs',
-                        color: design.ink,
-                      ),
-                      MenuSearchEntry.calculator => CargoIcon(
-                        'menuCalculator',
-                        color: design.ink,
-                      ),
-                      MenuSearchEntry.unlinkedTrack => CargoIcon(
-                        'menuNocode',
-                        color: design.ink,
-                      ),
-                      MenuSearchEntry.selfBuyout => CargoIcon(
-                        'menuSelfBuyout',
-                        color: design.ink,
-                      ),
-                      MenuSearchEntry.purchaseBlanks => CargoIcon(
-                        'menuPurchase',
-                        color: design.ink,
-                      ),
-                      MenuSearchEntry.marketplace => CargoIcon(
-                        'menuStore',
-                        color: design.ink,
-                      ),
-                      MenuSearchEntry.jointPurchases => CargoIcon(
-                        'menuJoint',
-                        color: design.ink,
-                      ),
-                      MenuSearchEntry.translator => CargoIcon(
-                        'menuTranslator',
-                        color: design.ink,
-                        width: 19,
-                        height: 18,
-                      ),
-                      MenuSearchEntry.profile => CargoIcon(
-                        'menuProfile',
-                        color: design.ink,
-                      ),
-                      MenuSearchEntry.referral => CargoIcon(
-                        'menuReferral',
-                        color: design.ink,
-                      ),
-                      MenuSearchEntry.partner => CargoIcon(
-                        'menuPartner',
-                        color: design.ink,
-                      ),
-                      MenuSearchEntry.training => CargoIcon(
-                        'menuTraining',
-                        color: design.ink,
-                      ),
-                      MenuSearchEntry.rules => CargoIcon(
-                        'menuRules',
-                        color: design.ink,
-                      ),
-                      MenuSearchEntry.warehouseLesson => CargoIcon(
-                        'helpMarker',
-                        color: design.ink,
-                      ),
-                      MenuSearchEntry.tracksLesson => CargoIcon(
-                        'helpBox',
-                        color: design.ink,
-                      ),
-                      MenuSearchEntry.assemblyLesson => CargoIcon(
-                        'helpLayers',
-                        color: design.ink,
-                      ),
-                      MenuSearchEntry.news => CargoIcon(
-                        'menuNews',
-                        color: design.ink,
-                      ),
-                      _ => Icon(action.icon, size: 18, color: design.ink),
-                    },
-                  ),
+                CargoIcon(
+                  CargoNavigationIcons.menu(action.key),
+                  width: 20,
+                  height: 20,
+                  color: design.ink,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -701,14 +664,7 @@ class _MenuRow extends StatelessWidget {
                   ),
                 ),
                 if (!compact)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: CargoIcon(
-                      'chevron',
-                      width: 6,
-                      color: design.secondary,
-                    ),
-                  ),
+                  CargoIcon('helpNext', width: 17, color: design.secondary),
               ],
             ),
           ),

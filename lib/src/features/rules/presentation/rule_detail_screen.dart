@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:go_router/go_router.dart';
 import '../../help/presentation/help_ui.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/network/api_config.dart';
 import '../../../core/ui/app_colors.dart';
@@ -62,6 +63,7 @@ class _RuleDetailScreenState extends ConsumerState<RuleDetailScreen> {
                 : state.isLoading
                 ? tr(context, ru: 'Загружаем правило', zh: '正在加载内容')
                 : tr(context, ru: 'Правило не найдено', zh: '未找到内容'),
+            loadingKind: SkeletonKind.article,
             loading: state.isLoading && !state.hasError,
             onRetry: state.hasError ? () => ref.invalidate(provider) : null,
           )
@@ -271,16 +273,8 @@ class _RuleMarkdownImage extends StatelessWidget {
             child: AuthenticatedCachedImage(
               imageUrl: imageUrl,
               fit: BoxFit.cover,
-              placeholder: (_, _) => Container(
-                height: 170,
-                color: const Color(0xFFF5F5F5),
-                child: Center(
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: context.brandPrimary,
-                  ),
-                ),
-              ),
+              placeholder: (_, _) =>
+                  const AppSkeleton(kind: SkeletonKind.bar, height: 170),
               errorWidget: (_, _, _) => Container(
                 height: 170,
                 color: context.appInset(const Color(0xFFF8FAFC)),

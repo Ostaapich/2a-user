@@ -41,6 +41,13 @@ const _kTokenKey = 'auth_token';
 const _kClientIdKey = 'client_id';
 const _kClientNameKey = 'client_name';
 const _kClientDataKey = 'client_data';
+const _kLastCompanyDomainKey = 'last_company_domain';
+
+bool hasPreviouslySignedIn(SharedPreferences preferences) {
+  final lastCompany = preferences.get(_kLastCompanyDomainKey);
+  return preferences.get(_kIsLoggedInKey) == true ||
+      (lastCompany is String && lastCompany.trim().isNotEmpty);
+}
 
 @visibleForTesting
 Duration pushRegistrationRetryDelay(int attempt) {
@@ -1020,7 +1027,7 @@ class AuthNotifier extends Notifier<AuthState> {
         final lastCompany =
             state.userDomain ?? prefs.getString(_kUserDomainKey);
         if (lastCompany != null && lastCompany.trim().isNotEmpty) {
-          await prefs.setString('last_company_domain', lastCompany);
+          await prefs.setString(_kLastCompanyDomainKey, lastCompany);
         }
         await prefs.remove(_kUserDomainKey);
         await prefs.remove(_kTokenKey); // legacy cleanup
@@ -1156,6 +1163,7 @@ class AuthNotifier extends Notifier<AuthState> {
     inv(tracksSimpleListProvider);
     inv(tracksCountProvider);
     inv(homeTracksCountProvider);
+    inv(homePendingTracksCountProvider);
     inv(tracksWithoutAssemblyCountProvider);
     inv(trackStatusesProvider);
 

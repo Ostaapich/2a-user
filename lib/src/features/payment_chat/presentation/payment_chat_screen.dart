@@ -13,13 +13,16 @@ import 'package:file_picker/file_picker.dart';
 import '../../../core/ui/tutorial_card.dart';
 
 import '../../../core/ui/cargo_design.dart';
-import '../../../core/ui/app_refresh_indicator.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/app_keyboard_dismiss.dart';
+import '../../../core/services/app_foreground.dart';
 import '../../../core/services/push_notification_service.dart';
 import '../../../core/services/chat_presence_service.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../invoices/data/invoices_provider.dart';
+import '../../post/presentation/post_widgets.dart';
+import '../../post/presentation/post_payment.dart';
 import '../../invoices/presentation/cargo_invoice_design.dart';
 import '../../notifications/application/notifications_controller.dart';
 import '../../notifications/domain/notification_item.dart';
@@ -31,6 +34,7 @@ import '../../chat/presentation/cargo_chat_message_actions.dart';
 import '../../chat/presentation/cargo_chat_quick_send.dart';
 
 class PaymentChatScreen extends ConsumerStatefulWidget {
+  final bool postDelivery;
   final String? initialMessage;
   final String? invoiceId;
   final String? invoiceNumber;
@@ -43,6 +47,7 @@ class PaymentChatScreen extends ConsumerStatefulWidget {
   const PaymentChatScreen({
     super.key,
     this.initialMessage,
+    this.postDelivery = false,
     this.invoiceId,
     this.invoiceNumber,
     this.amount,
@@ -57,7 +62,7 @@ class PaymentChatScreen extends ConsumerStatefulWidget {
 }
 
 class _PaymentChatScreenState extends ConsumerState<PaymentChatScreen>
-    with WidgetsBindingObserver, CargoChatMessageActions<PaymentChatScreen> {
+    with CargoChatMessageActions<PaymentChatScreen> {
   final _scrollController = ScrollController();
 
   @override
@@ -74,6 +79,11 @@ class _PaymentChatScreenState extends ConsumerState<PaymentChatScreen>
 
   // Флаг защиты от вызова ref после disposal
   bool _isDisposed = false;
+  bool _started = false;
+  bool _opening = true;
+  bool _routeVisible = false;
+  bool _foreground = false;
+  bool _active = false;
   late final IsPaymentChatScreenOpenNotifier _screenOpenNotifier;
   late final ChatPresenceService _chatPresenceService;
   late final PushNotificationService _notificationService;
@@ -89,21 +99,20 @@ class _PaymentChatScreenState extends ConsumerState<PaymentChatScreen>
     _chatPresenceService = ref.read(chatPresenceServiceProvider);
     _notificationService = ref.read(pushNotificationServiceProvider);
     _paymentChatController = ref.read(paymentChatControllerProvider.notifier);
-    _paymentChatController.setRealtimeActive(true);
-    WidgetsBinding.instance.addObserver(this);
+    ref.listenManual(appForegroundProvider, (_, visible) {
+      _foreground = visible;
+      _syncActivity();
+    }, fireImmediately: true);
     _initNotifications();
 
     // Загружаем чат и открываем presence
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!chatIsMounted) return;
-      _screenOpenNotifier.set(true);
-      unawaited(
-        ref.read(notificationsControllerProvider.notifier).markTypesRead({
-          NotificationType.paymentChatMessage,
-        }),
-      );
+      _started = true;
+      _syncActivity(initial: true);
       await _paymentChatController.loadConversation();
       if (!chatIsMounted) return;
+      setState(() => _opening = false);
 
       // Если есть начальное сообщение об оплате счёта - отправляем его сразу
       if (widget.invoiceId != null && widget.initialMessage != null) {
@@ -127,7 +136,7 @@ class _PaymentChatScreenState extends ConsumerState<PaymentChatScreen>
 
   /// Уведомить сервер что чат открыт
   Future<void> _notifyServerChatOpened() async {
-    if (!chatIsMounted) return;
+    if (!chatIsMounted || !_active || !_foreground || !_routeVisible) return;
     final chatState = ref.read(paymentChatControllerProvider);
     final conversationId = chatState.conversation?.id;
     await _chatPresenceService.openChat(
@@ -150,25 +159,42 @@ class _PaymentChatScreenState extends ConsumerState<PaymentChatScreen>
       _chatPresenceService.closeChat(ChatType.payment);
     } catch (_) {}
 
-    WidgetsBinding.instance.removeObserver(this);
     chatTextController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!mounted || _isDisposed) return;
-    debugPrint('App lifecycle state changed to: $state');
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (_routeVisible == visible) return;
+    _routeVisible = visible;
+    if (_started) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _syncActivity());
+    }
+  }
 
-    if (state == AppLifecycleState.resumed) {
-      // Обновляем сообщения при возврате в приложение
-      _paymentChatController.refreshVisibleHistory();
-      // Уведомляем сервер что чат снова открыт
-      _notifyServerChatOpened();
-    } else if (state == AppLifecycleState.paused) {
-      // Уведомляем сервер что приложение ушло в фон
-      _chatPresenceService.onAppPaused();
+  void _syncActivity({bool initial = false}) {
+    if (!chatIsMounted || !_started) return;
+    final active = _foreground && _routeVisible;
+    if (_active == active) return;
+    _active = active;
+    _screenOpenNotifier.set(active);
+    _paymentChatController.setRealtimeActive(active);
+    if (active) {
+      unawaited(
+        ref.read(notificationsControllerProvider.notifier).markTypesRead({
+          NotificationType.paymentChatMessage,
+        }),
+      );
+      if (!initial && !ref.read(paymentChatControllerProvider).isLoading) {
+        unawaited(_notifyServerChatOpened());
+      }
+    } else if (_foreground) {
+      unawaited(_chatPresenceService.closeChat(ChatType.payment));
+    } else {
+      unawaited(_chatPresenceService.onAppPaused());
     }
   }
 
@@ -467,6 +493,28 @@ class _PaymentChatScreenState extends ConsumerState<PaymentChatScreen>
         _scrollToBottom();
       }
     });
+    if (widget.postDelivery) {
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: PostSectionTitle(
+              tr(context, ru: 'Чат по оплате', zh: '付款聊天'),
+              subtitle: tr(
+                context,
+                ru: 'Карта нероссийского банка',
+                zh: '非俄罗斯银行卡',
+              ),
+              onBack: () => Navigator.of(context).maybePop(),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Expanded(key: _messagesAreaKey, child: _buildMessagesList()),
+          _buildInputField(),
+          const SizedBox(height: 12),
+        ],
+      );
+    }
     final bottomSafeInset = MediaQuery.viewPaddingOf(context).bottom;
     final composerBottomInset =
         AppKeyboardDismissRegion.isKeyboardVisibleOf(context)
@@ -537,8 +585,15 @@ class _PaymentChatScreenState extends ConsumerState<PaymentChatScreen>
   Widget _buildMessagesList() {
     final chatState = ref.watch(paymentChatControllerProvider);
 
-    if (chatState.isLoading) {
-      return const Center(child: AppParcelLoadingIndicator());
+    if (chatState.messages.isEmpty && (_opening || chatState.isLoading)) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: AppSkeleton(
+          kind: SkeletonKind.chat,
+          post: widget.postDelivery,
+          label: tr(context, ru: 'Загружаем переписку', zh: '正在加载聊天记录'),
+        ),
+      );
     }
 
     if (chatState.error != null && chatState.messages.isEmpty) {
@@ -577,6 +632,7 @@ class _PaymentChatScreenState extends ConsumerState<PaymentChatScreen>
 
     // Older history is prepended; it must not send the reader to the bottom.
     if (!_scrollController.hasClients) _scrollToBottom();
+    final quotes = ChatMessageQuotes(messages);
 
     return ListView.builder(
       controller: _scrollController,
@@ -646,7 +702,7 @@ class _PaymentChatScreenState extends ConsumerState<PaymentChatScreen>
               onActionsChanged: (open) => setMessageActions(message, open),
               onReply: () => beginReply(message),
               actions: messageActions(message),
-              child: _buildMessageBubble(message, messages),
+              child: _buildMessageBubble(message, quotes),
             ),
           ],
         );
@@ -654,20 +710,23 @@ class _PaymentChatScreenState extends ConsumerState<PaymentChatScreen>
     );
   }
 
-  Widget _buildMessageBubble(ChatMessage message, List<ChatMessage> messages) {
+  Widget _buildMessageBubble(ChatMessage message, ChatMessageQuotes quotes) {
     final meta = message.metadata;
     if (meta != null && meta['type'] == 'invoice_payment_request') {
       final invoiceId = meta['invoiceId']?.toString();
       if (invoiceId != null) {
-        return _InvoicePaymentBubble(message: message, invoiceId: invoiceId);
+        return _InvoicePaymentBubble(
+          message: message,
+          invoiceId: invoiceId,
+          post: widget.postDelivery && invoiceId == widget.invoiceId,
+        );
       }
     }
 
     return CargoChatMessageBubble(
+      post: widget.postDelivery,
       message: message,
-      quotedMessage: messages
-          .where((item) => item.id == message.replyToMessageId)
-          .firstOrNull,
+      quotedMessage: quotes[message.replyToMessageId],
       staffIcon: 'invoiceWallet',
       bubbleKey: ValueKey('payment.chat.message.${message.id}'),
     );
@@ -714,6 +773,7 @@ class _PaymentChatScreenState extends ConsumerState<PaymentChatScreen>
   Widget _buildInputField() {
     final chatState = ref.watch(paymentChatControllerProvider);
     return CargoChatComposer(
+      post: widget.postDelivery,
       key: _inputAreaKey,
       controller: chatTextController,
       trainingTargetId: 'payment.message',
@@ -790,7 +850,12 @@ class _QuickActionButton extends StatelessWidget {
 }
 
 class _InvoicePaymentBubble extends ConsumerWidget {
-  const _InvoicePaymentBubble({required this.message, required this.invoiceId});
+  const _InvoicePaymentBubble({
+    required this.message,
+    required this.invoiceId,
+    required this.post,
+  });
+  final bool post;
 
   final ChatMessage message;
   final String invoiceId;
@@ -825,6 +890,14 @@ class _InvoicePaymentBubble extends ConsumerWidget {
     final yuanRate =
         invoice?.clientYuanRate ?? _metadataDouble(meta, 'clientYuanRate');
     final isMe = message.isFromClient;
+    if (post && isMe) {
+      return PostPaymentRequest(
+        number: number,
+        rub: totalRub,
+        usd: totalUsd,
+        status: code,
+      );
+    }
 
     Widget amount(String label, String value) => Row(
       spacing: 8,

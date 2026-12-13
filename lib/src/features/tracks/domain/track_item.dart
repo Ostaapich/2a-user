@@ -59,14 +59,18 @@ class TrackItem {
 
   // Последний активный фотозапрос (не отмененный)
   PhotoRequest? get activePhotoRequest {
-    final active = photoRequests.where((r) => r.status != 'cancelled').toList();
-    return active.isNotEmpty ? active.first : null;
+    for (final item in photoRequests) {
+      if (item.status != 'cancelled') return item;
+    }
+    return null;
   }
 
   // Последний активный вопрос (не отмененный)
   TrackQuestion? get activeQuestion {
-    final active = questions.where((q) => q.status != 'cancelled').toList();
-    return active.isNotEmpty ? active.first : null;
+    for (final item in questions) {
+      if (item.status != 'cancelled') return item;
+    }
+    return null;
   }
 
   // Есть ли активный запрос фотоотчета

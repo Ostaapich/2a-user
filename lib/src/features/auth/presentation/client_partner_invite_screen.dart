@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/auth_provider.dart';
 import '../data/client_partner_invite_provider.dart';
@@ -157,9 +158,11 @@ class _ClientPartnerInviteScreenState
       return [
         AuthNotice(
           tr(context, ru: 'Проверяем приглашение', zh: '正在验证邀请'),
-          icon: 'spin',
+          icon: 'idcard',
           tone: AuthTone.neutral,
         ),
+        const SizedBox(height: 12),
+        const ExcludeSemantics(child: AppSkeleton(kind: SkeletonKind.detail)),
       ];
     }
 

@@ -3,9 +3,14 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
+import 'package:twoalogisticcabineuser/src/core/network/api_config.dart';
+import 'package:twoalogisticcabineuser/src/core/services/websocket_provider.dart';
+import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
+import 'package:twoalogistic_shared/twoalogistic_shared.dart';
 
 String token(int age, {int uid = 17}) {
   final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
@@ -15,11 +20,13 @@ String token(int age, {int uid = 17}) {
 class _Script {
   final paths = <String>[];
   final auth = <String?>[];
+  final renewOrigins = <String>[];
   final started = Completer<void>();
   Completer<void>? gate;
   int status = 200;
   late String renewed;
   int renewCalls = 0;
+  bool failPrimaryLogin = false;
 }
 
 class _Adapter implements HttpClientAdapter {
@@ -33,10 +40,19 @@ class _Adapter implements HttpClientAdapter {
   ) async {
     script.paths.add(options.path);
     script.auth.add(options.headers['Authorization'] as String?);
+    if (script.failPrimaryLogin &&
+        options.path == '/login' &&
+        options.baseUrl == ApiConfig.baseUrl) {
+      throw DioException(
+        type: DioExceptionType.connectionTimeout,
+        requestOptions: options,
+      );
+    }
     if (options.path == '/auth/client/renew') {
       expect(options.followRedirects, false);
       expect(options.maxRedirects, 0);
       script.renewCalls++;
+      script.renewOrigins.add(options.baseUrl);
       if (!script.started.isCompleted) script.started.complete();
       if (script.gate != null) await script.gate!.future;
       return ResponseBody.fromString(
@@ -58,6 +74,64 @@ class _Adapter implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
+}
+
+class _SocketSpy extends WebSocketService {
+  _SocketSpy() : super(serverUrl: 'https://socket.example.test');
+
+  final tokens = <String>[];
+  final servers = <String?>[];
+  final firstConnect = Completer<void>();
+  int disconnects = 0;
+  SocketConnectionStatus status = SocketConnectionStatus.disconnected;
+
+  @override
+  SocketConnectionStatus get currentStatus => status;
+
+  @override
+  Future<void> connect(String token, {String? serverUrl}) async {
+    tokens.add(token);
+    servers.add(serverUrl);
+    status = SocketConnectionStatus.connected;
+    if (!firstConnect.isCompleted) firstConnect.complete();
+  }
+
+  @override
+  Future<void> disconnect() async {
+    disconnects++;
+    status = SocketConnectionStatus.disconnected;
+  }
+}
+
+class _SignedIn extends AuthNotifier {
+  @override
+  AuthState build() =>
+      const AuthState(isLoggedIn: true, isLoading: false, clientId: 17);
+}
+
+ProviderContainer _socketContainer(_Script script, _SocketSpy socket) {
+  final container = ProviderContainer(
+    overrides: [
+      authProvider.overrideWith(_SignedIn.new),
+      webSocketServiceProvider.overrideWithValue(socket),
+      apiClientProvider.overrideWith(
+        (ref) => ApiClient(
+          adapterFactory: () => _Adapter(script),
+          runtimeHeaders: () async => {},
+          onSocketCredentialChanged: () {
+            if (ref.mounted) {
+              ref
+                  .read(clientSocketCredentialRevisionProvider.notifier)
+                  .advance();
+            }
+          },
+        ),
+      ),
+    ],
+  );
+  addTearDown(container.dispose);
+  addTearDown(socket.dispose);
+  return container;
 }
 
 void main() {
@@ -174,6 +248,124 @@ void main() {
       await api.setToken(token(0, uid: 18));
       expect(await api.getMediaCacheIdentity(), isNot(before));
     },
+  );
+  test(
+    'socket and HTTP share renewal and publish its durable credential once',
+    () async {
+      final original = (await api.getToken())!;
+      final prefs = await SharedPreferences.getInstance();
+      final published = <String?>[];
+      api = ApiClient(
+        adapterFactory: () => _Adapter(script),
+        runtimeHeaders: () async => {},
+        onSocketCredentialChanged: () =>
+            published.add(prefs.getString('auth_token')),
+      );
+      script.gate = Completer<void>();
+      final http = api.get('/private');
+      await script.started.future;
+      final websocket = api.getWebSocketToken(rejectedToken: original);
+      script.gate!.complete();
+
+      await http;
+      expect(await websocket, script.renewed);
+      expect(
+        await api.getWebSocketToken(rejectedToken: original),
+        script.renewed,
+      );
+      expect(published, [script.renewed]);
+      expect(script.renewCalls, 1);
+      expect(
+        await api.getWebSocketToken(rejectedToken: script.renewed),
+        isNull,
+      );
+      expect(script.renewCalls, 1);
+    },
+  );
+
+  test(
+    'starting logout blocks socket recovery before HTTP cleanup clears the token',
+    () async {
+      final original = (await api.getToken())!;
+      script.gate = Completer<void>();
+      final recovery = api.getWebSocketToken(rejectedToken: original);
+      await script.started.future;
+      api.prepareForLogout();
+      expect(await api.getToken(), original);
+      expect(await api.getWebSocketToken(), isNull);
+      script.gate!.complete();
+      expect(await recovery, isNull);
+      expect(await api.getToken(), original);
+    },
+  );
+
+  test(
+    'HTTP renewal updates a running socket and logout clears disconnected recovery',
+    () async {
+      final socket = _SocketSpy();
+      final container = _socketContainer(script, socket);
+      api = container.read(apiClientProvider);
+      final fresh = script.renewed;
+      final state = container.read(authProvider);
+      final subscription = container.listen(
+        webSocketAutoConnectProvider,
+        (_, _) {},
+      );
+      addTearDown(subscription.close);
+      await socket.firstConnect.future.timeout(const Duration(seconds: 3));
+      await container.pump();
+      expect(socket.tokens, [fresh]);
+      expect(socket.currentStatus, SocketConnectionStatus.connected);
+
+      await api.setToken(token(2 * 86400));
+      // Ensure the renewed access token differs from the first one even when
+      // both requests are completed by this test in the same second.
+      script.renewed = token(1);
+      await api.get('/private');
+      await Future<void>.delayed(Duration.zero);
+      expect(socket.tokens, [fresh, script.renewed]);
+      expect(container.read(authProvider), same(state));
+
+      socket.status = SocketConnectionStatus.disconnected;
+      api.prepareForLogout();
+      await Future<void>.delayed(Duration.zero);
+      expect(socket.disconnects, 1);
+      expect(socket.tokens, hasLength(2));
+    },
+  );
+  test(
+    'fallback during socket renewal discards the old origin and connects the new one',
+    () async {
+      final fallback = ApiConfig.fallbackBaseUrl!;
+      final socket = _SocketSpy();
+      final container = _socketContainer(script, socket);
+      api = container.read(apiClientProvider);
+      final rejected = await api.getToken();
+      script.gate = Completer<void>();
+      script.failPrimaryLogin = true;
+
+      final subscription = container.listen(
+        webSocketAutoConnectProvider,
+        (_, _) {},
+      );
+      addTearDown(subscription.close);
+      await script.started.future;
+      final oldRecovery = api.getWebSocketToken(rejectedToken: rejected);
+      await api.post('/login');
+      expect(api.activeBaseUrl, fallback);
+      script.gate!.complete();
+
+      expect(await oldRecovery, isNull);
+      await socket.firstConnect.future.timeout(const Duration(seconds: 3));
+      await container.pump();
+      expect(script.renewOrigins, [ApiConfig.baseUrl, fallback]);
+      expect(socket.tokens, [script.renewed]);
+      expect(socket.servers, [fallback.replaceFirst(RegExp(r'/api/?$'), '')]);
+      expect(socket.disconnects, 0);
+    },
+    skip: ApiConfig.fallbackBaseUrl == null
+        ? 'Run with FALLBACK_API_BASE_URL to exercise a second ingress'
+        : false,
   );
   test(
     'logout during renewal cannot restore persisted credential or issue old request',

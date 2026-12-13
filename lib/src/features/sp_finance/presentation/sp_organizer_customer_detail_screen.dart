@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/branding/company_branding_provider.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/cargo_design.dart';
@@ -142,7 +143,7 @@ class _SpOrganizerCustomerDetailScreenState
               ),
               const SizedBox(height: 17),
               capabilitiesAsync.when(
-                loading: () => const _DetailLoadingCard(),
+                loading: () => const AppSkeleton(kind: SkeletonKind.detail),
                 error: (_, _) => _DetailUnavailableCard(
                   message: tr(
                     context,
@@ -177,7 +178,6 @@ class _SpOrganizerCustomerDetailScreenState
   ) {
     final companyName = ref.watch(companyNameProvider);
     final detail = _detail;
-    if (_isLoading && detail == null) return const _DetailLoadingCard();
     if (_error != null && detail == null) {
       return HelpStateCard(
         title: tr(context, ru: 'Карточка клиента недоступна', zh: '客户详情不可用'),
@@ -185,15 +185,7 @@ class _SpOrganizerCustomerDetailScreenState
         onRetry: _loadFirstPage,
       );
     }
-    if (detail == null) {
-      return _DetailUnavailableCard(
-        message: tr(
-          context,
-          ru: 'Данные клиента пока недоступны.',
-          zh: '客户数据暂不可用。',
-        ),
-      );
-    }
+    if (detail == null) return const AppSkeleton(kind: SkeletonKind.detail);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -788,19 +780,6 @@ class _LedgerGroup extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _DetailLoadingCard extends StatelessWidget {
-  const _DetailLoadingCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 160,
-      decoration: SpFinanceUi.cardDecoration(context),
-      child: const Center(child: CircularProgressIndicator()),
     );
   }
 }

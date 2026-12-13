@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_product_media.dart';
+import 'package:twoalogisticcabineuser/src/features/photos/presentation/photo_viewer_screen.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/domain/otcommerce_product.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/domain/otcommerce_store.dart';
@@ -33,6 +36,133 @@ OtcommerceProduct _product() => OtcommerceProduct.fromJson({
 });
 
 void main() {
+  testWidgets(
+    'zoom uses a separate image from the density-sized variant preview',
+    (tester) async {
+      tester.view.physicalSize = const Size(880, 1912);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      final product = OtcommerceProduct.fromJson({
+        'provider': '1688',
+        'id': '456',
+        'title': 'Модель',
+        'attributes': [
+          {
+            ..._option('color', 'Red'),
+            'imageUrl': 'https://example.org/red.jpg',
+          },
+        ],
+        'configuredItems': [
+          {
+            'id': 'red',
+            'priceCny': 10,
+            'options': [_option('color', 'Red')],
+          },
+        ],
+      });
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: OtcommerceVariantPicker(
+                product: product,
+                initialSelection: const {},
+                initialQuantity: 1,
+              ),
+            ),
+          ),
+        ),
+      );
+      final previews = tester.widgetList<OtcommerceProductImage>(
+        find.byType(OtcommerceProductImage),
+      );
+      expect(previews.map((image) => image.cacheWidth), [134, 134]);
+      await tester.tap(find.byKey(const ValueKey('variant-zoom-color-Red')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final full = tester.widget<OtcommerceProductImage>(
+        find.descendant(
+          of: find.byType(PhotoViewerScreen),
+          matching: find.byType(OtcommerceProductImage),
+        ),
+      );
+      expect(full.url, 'https://example.org/red.jpg');
+      expect(full.cacheWidth, isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'picker updates stock and price for a new snapshot of the same product',
+    (tester) async {
+      tester.view.physicalSize = const Size(440, 956);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Future<void> show(int stock, int price) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: OtcommerceVariantPicker(
+              product: OtcommerceProduct.fromJson({
+                'provider': '1688',
+                'id': '123',
+                'title': 'Кроссовки',
+                'configuredItems': [
+                  {
+                    'id': 'red',
+                    'priceCny': price,
+                    'quantity': stock,
+                    'options': [_option('color', 'Red')],
+                  },
+                ],
+              }),
+              initialSelection: const {},
+              initialQuantity: 1,
+            ),
+          ),
+        ),
+      );
+      FilledButton confirm() =>
+          tester.widget(find.byKey(const ValueKey('variant-confirm')));
+      await show(4, 30);
+      expect(find.text('¥ 30.00'), findsOneWidget);
+      expect(confirm().onPressed, isNotNull);
+      await show(0, 45);
+      expect(find.text('¥ 45.00'), findsOneWidget);
+      expect(confirm().onPressed, isNull);
+    },
+  );
+
+  testWidgets('quantity still changes the applicable price tier', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(440, 956);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: OtcommerceVariantPicker(
+            product: OtcommerceProduct.fromJson({
+              'provider': '1688',
+              'id': '456',
+              'priceCny': 12,
+              'configuredItems': [],
+              'priceTiers': [
+                {'minQuantity': 3, 'priceCny': 10},
+              ],
+            }),
+            initialSelection: const {},
+            initialQuantity: 2,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('¥ 12.00'), findsOneWidget);
+    await tester.tap(find.byTooltip('Увеличить количество'));
+    await tester.pump();
+    expect(find.text('¥ 10.00'), findsOneWidget);
+  });
+
   testWidgets(
     'model cards show their own variant prices and request the tapped model',
     (tester) async {

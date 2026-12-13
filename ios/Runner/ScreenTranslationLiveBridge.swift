@@ -66,6 +66,7 @@ enum ScreenTranslationLiveBridge {
     }
     let model = ProbeModel(halfScreenLayout: layout)
     model.pip.progressLabel = appearance.language == "zh" ? "翻译中…" : "Переводим…"
+    model.pip.previousFailureLabel = appearance.language == "zh" ? "上一画面 · 翻译失败" : "Предыдущий снимок • ошибка"
     model.configureLive { credentials.makeClient() }
     model.onUnauthorized = { credentials.clear() }
     var host: UIHostingController<ScreenTranslationLiveView>?
@@ -394,8 +395,8 @@ private struct ScreenTranslationLiveView: View {
           VStack(alignment: .leading, spacing: 14) {
             controls
             instructions
-            type(text("Первые 14 дней с первого запуска действует пробный доступ. Затем нужен хотя бы один приход на склад за последние 30 дней.",
-              "首次启动后可试用 14 天。之后，最近 30 天内需至少有一批货物入库。"), 13, 18, color: appearance.muted)
+            type(text("Первые 30 дней с первого запуска действует пробный доступ. Затем нужен хотя бы один приход на склад за последние 30 дней.",
+              "首次启动后可试用 30 天。之后，最近 30 天内需至少有一批货物入库。"), 13, 18, color: appearance.muted)
               .frame(minHeight: 54, alignment: .topLeading)
             if model.canRetryTranslation {
               button("Retry", text("Повторить перевод", "重试翻译")) { model.retryTranslation() }

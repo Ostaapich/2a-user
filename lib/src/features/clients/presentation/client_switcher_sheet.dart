@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/ui/cargo_design.dart';
@@ -95,12 +96,7 @@ class _ClientSwitcherSheetState extends ConsumerState<ClientSwitcherSheet> {
             child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(16, 0, 16, 22 + safeBottom),
               child: state.when(
-                loading: () => Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Center(
-                    child: CircularProgressIndicator(color: design.accent),
-                  ),
-                ),
+                loading: () => const AppSkeleton(count: 2),
                 error: (error, _) {
                   final info = ErrorUtils.getErrorInfo(error);
                   return EmptyState(

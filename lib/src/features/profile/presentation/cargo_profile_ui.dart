@@ -10,10 +10,16 @@ import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 
 class CargoProfileHeader extends StatelessWidget {
-  const CargoProfileHeader({super.key, required this.title, this.onBack});
+  const CargoProfileHeader({
+    super.key,
+    required this.title,
+    this.onBack,
+    this.rasterizeIcon = false,
+  });
 
   final String title;
   final VoidCallback? onBack;
+  final bool rasterizeIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -46,6 +52,7 @@ class CargoProfileHeader extends StatelessWidget {
                   ),
               icon: CargoIcon(
                 'profileBack',
+                rasterize: rasterizeIcon,
                 width: 20,
                 height: 20,
                 color: design.ink,
@@ -142,11 +149,13 @@ class CargoProfileIcon extends StatelessWidget {
     this.icon, {
     super.key,
     this.size = 34,
+    this.rasterize = false,
     this.fill,
     this.color,
   });
   final String icon;
   final double size;
+  final bool rasterize;
   final Color? fill;
   final Color? color;
 
@@ -161,7 +170,13 @@ class CargoProfileIcon extends StatelessWidget {
         color: fill ?? (design.bubble ? design.muted : design.inset),
         borderRadius: design.corners(9, size / 2),
       ),
-      child: CargoIcon(icon, width: 19, height: 19, color: color ?? design.ink),
+      child: CargoIcon(
+        icon,
+        rasterize: rasterize,
+        width: 19,
+        height: 19,
+        color: color ?? design.ink,
+      ),
     );
   }
 }
@@ -188,6 +203,7 @@ class CargoProfileRow extends StatelessWidget {
     this.onTap,
     this.trailing,
     this.danger = false,
+    this.rasterizeIcons = false,
   });
   final String title;
   final String icon;
@@ -195,6 +211,7 @@ class CargoProfileRow extends StatelessWidget {
   final VoidCallback? onTap;
   final Widget? trailing;
   final bool danger;
+  final bool rasterizeIcons;
 
   @override
   Widget build(BuildContext context) {
@@ -209,6 +226,7 @@ class CargoProfileRow extends StatelessWidget {
           children: [
             CargoProfileIcon(
               icon,
+              rasterize: rasterizeIcons,
               color: ink,
               fill: danger ? cargoProfileDangerFill(context) : null,
             ),
@@ -244,6 +262,7 @@ class CargoProfileRow extends StatelessWidget {
             else if (onTap != null)
               CargoIcon(
                 'profileNext',
+                rasterize: rasterizeIcons,
                 width: 17,
                 height: 17,
                 color: design.secondary,

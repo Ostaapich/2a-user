@@ -122,7 +122,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   }
 
   Future<bool> _confirmExit() async {
-    if (_leaving || ref.read(registrationProvider).isLoading) return false;
+    if (!mounted || _exitGuards.registration != _confirmExit) return true;
+    if (_leaving) return false;
     if (_password.text.isEmpty && _confirm.text.isEmpty) return true;
     _leaving = true;
     try {

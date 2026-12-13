@@ -1,3 +1,4 @@
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_search_field.dart';
 import 'dart:async';
 
@@ -176,10 +177,7 @@ class _SpOrganizerCatalogItemSheetState
                 const SizedBox(height: 12),
               ],
               if (_loading)
-                const Padding(
-                  padding: EdgeInsets.all(28),
-                  child: Center(child: CircularProgressIndicator()),
-                )
+                const AppSkeleton(count: 2)
               else if (_error != null)
                 _CatalogNotice(
                   icon: Icons.error_outline_rounded,
@@ -224,7 +222,7 @@ class _SpOrganizerCatalogItemSheetState
               if (widget.customer != null)
                 const SizedBox.shrink()
               else if (participantsAsync.isLoading)
-                const Center(child: CircularProgressIndicator())
+                const AppSkeleton(kind: SkeletonKind.row, count: 1)
               else if (participants.isEmpty)
                 _CatalogNotice(
                   icon: Icons.person_add_alt_rounded,

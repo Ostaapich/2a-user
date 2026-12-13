@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:twoalogisticcabineuser/src/core/persistence/shared_preferences_provider.dart';
@@ -116,6 +118,7 @@ Future<void> _pumpProfile(
   Future<ClientProfile?> Function()? loadProfile,
   ApiClient? api,
   bool applyInterfaceStyle = false,
+  ValueNotifier<bool>? visible,
   String? clientCode,
   AppInterfaceStyle initialStyle = AppInterfaceStyle.strict,
 }) async {
@@ -158,7 +161,16 @@ Future<void> _pumpProfile(
           }
           return MaterialApp(
             theme: ThemeData(brightness: brightness, fontFamily: 'Gilroy'),
-            home: const Scaffold(body: ProfileScreen()),
+            home: Scaffold(
+              body: visible == null
+                  ? const ProfileScreen()
+                  : ValueListenableBuilder<bool>(
+                      valueListenable: visible,
+                      builder: (_, shown, _) => shown
+                          ? const ProfileScreen()
+                          : const Text('Signed out'),
+                    ),
+            ),
           );
         },
       ),
@@ -168,6 +180,53 @@ Future<void> _pumpProfile(
 }
 
 void main() {
+  testWidgets(
+    'profile settings use raster icons only on native Android',
+    (tester) async {
+      await _pumpProfile(
+        tester,
+        _ProfileRepository(),
+        passkeys: _Passkeys(available: false),
+      );
+      final row = find.widgetWithText(CargoProfileRow, 'Уведомления');
+      final icons = find.descendant(of: row, matching: find.byType(SvgPicture));
+      expect(icons, findsNWidgets(2));
+      final android =
+          !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      for (final svg in tester.widgetList<SvgPicture>(icons)) {
+        expect(svg.renderingStrategy.name, android ? 'raster' : 'picture');
+      }
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
+  for (final action in ['Изменить', 'Безопасность']) {
+    testWidgets('logout closes the $action sheet with its owner', (
+      tester,
+    ) async {
+      final visible = ValueNotifier(true);
+      addTearDown(visible.dispose);
+      await _pumpProfile(
+        tester,
+        _ProfileRepository(),
+        passkeys: _Passkeys(available: false),
+        visible: visible,
+      );
+      await tester.ensureVisible(find.text(action));
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+      expect(find.byType(CargoProfileSheet), findsOneWidget);
+      visible.value = false;
+      await tester.pumpAndSettle();
+      expect(find.byType(CargoProfileSheet), findsNothing);
+      expect(find.text('Signed out'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   setUpAll(loadKeyboardAcceptanceFonts);
 
   testWidgets(

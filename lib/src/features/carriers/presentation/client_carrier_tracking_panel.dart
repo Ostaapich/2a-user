@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
@@ -318,7 +319,7 @@ class _CarrierHistorySheet extends ConsumerWidget {
         child: Text(tr(context, ru: 'Закрыть', zh: '关闭')),
       ),
       child: result.when(
-        loading: () => const SizedBox.shrink(),
+        loading: () => const AppSkeleton(kind: SkeletonKind.row),
         error: (error, _) =>
             _trackingError(context, error, result.isLoading ? null : refresh),
         data: (data) {

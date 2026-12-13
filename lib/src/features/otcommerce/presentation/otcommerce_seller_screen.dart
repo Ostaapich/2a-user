@@ -17,7 +17,9 @@ class OtcommerceSellerScreen extends ConsumerWidget {
     required this.provider,
     required this.itemId,
     this.preview,
+    this.postDelivery = false,
   });
+  final bool postDelivery;
   final OtcommerceMarketplace provider;
   final String itemId;
   final OtcommerceProduct? preview;
@@ -29,6 +31,7 @@ class OtcommerceSellerScreen extends ConsumerWidget {
     provider: provider,
     itemId: itemId,
     preview: preview,
+    postDelivery: postDelivery,
   );
 }
 
@@ -37,8 +40,10 @@ class _SellerBody extends ConsumerStatefulWidget {
     super.key,
     required this.provider,
     required this.itemId,
+    required this.postDelivery,
     this.preview,
   });
+  final bool postDelivery;
   final OtcommerceMarketplace provider;
   final String itemId;
   final OtcommerceProduct? preview;
@@ -49,7 +54,6 @@ class _SellerBody extends ConsumerStatefulWidget {
 class _SellerBodyState extends ConsumerState<_SellerBody> {
   final _scroll = ScrollController();
   final _items = <OtcommerceProduct>[];
-  final _favoriteBusy = <String>{};
   bool _loading = false, _hasMore = true;
   int _page = 0, _emptyPages = 0;
   Object? _error;
@@ -114,24 +118,6 @@ class _SellerBodyState extends ConsumerState<_SellerBody> {
     }
   }
 
-  Future<void> _favorite(OtcommerceProduct product, bool selected) async {
-    setState(() => _favoriteBusy.add(product.identity));
-    try {
-      await ref.read(otcommerceStoreApiProvider).favorite(product, !selected);
-      if (!mounted) return;
-      ref.invalidate(otcommerceFavoritesProvider);
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(ErrorUtils.getErrorInfo(error).getMessage(context)),
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _favoriteBusy.remove(product.identity));
-    }
-  }
-
   @override
   void dispose() {
     _scroll.dispose();
@@ -149,11 +135,6 @@ class _SellerBodyState extends ConsumerState<_SellerBody> {
         .watch(otcommerceProductOverviewProvider(request))
         .asData
         ?.value;
-    final favoriteState = ref.watch(otcommerceFavoritesProvider);
-    final favorites = favoriteState.isLoading
-        ? <String>{}
-        : favoriteState.asData?.value.map((p) => p.identity).toSet() ??
-              <String>{};
     return LayoutBuilder(
       builder: (context, constraints) {
         Widget block(Widget child) => SliverPadding(
@@ -172,8 +153,11 @@ class _SellerBodyState extends ConsumerState<_SellerBody> {
                           widget.preview?.vendorName ??
                           tr(context, ru: 'Магазин продавца', zh: '商家店铺'),
                 back: StoreBackButton(
-                  onPressed: () =>
-                      context.canPop() ? context.pop() : context.go('/shop'),
+                  onPressed: () => context.canPop()
+                      ? context.pop()
+                      : context.go(
+                          widget.postDelivery ? '/post?tab=shop' : '/shop',
+                        ),
                 ),
               ),
             ),
@@ -191,40 +175,33 @@ class _SellerBodyState extends ConsumerState<_SellerBody> {
             ),
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              sliver: SliverGrid(
-                gridDelegate: storeProductGrid(
-                  context,
-                  constraints.maxWidth - 32,
-                ),
-                delegate: SliverChildBuilderDelegate((context, index) {
+              sliver: storeProductSliver(
+                context,
+                constraints.maxWidth - 32,
+                itemCount: _items.length,
+                postDelivery: widget.postDelivery,
+                loading: _loading || (_page == 0 && _error == null),
+                itemBuilder: (context, index) {
                   final item = _items[index];
-                  return OtcommerceProductCard(
+                  return OtcommerceStoreGridTile(
+                    key: ValueKey(item.identity),
                     product: item,
-                    favorite: favorites.contains(item.identity),
-                    onOpen: () => context.pushNamed(
+                    postDelivery: widget.postDelivery,
+                    onOpen: (item) => context.pushNamed(
                       'otcommerce-product',
+                      queryParameters: {
+                        if (widget.postDelivery) 'delivery': 'post',
+                      },
                       pathParameters: {
                         'provider': item.provider.code,
                         'itemId': item.id,
                       },
                       extra: item,
                     ),
-                    onFavorite: () {
-                      if (!_favoriteBusy.contains(item.identity)) {
-                        _favorite(item, favorites.contains(item.identity));
-                      }
-                    },
                   );
-                }, childCount: _items.length),
+                },
               ),
             ),
-            if (_loading)
-              block(
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-              ),
             if (_error != null)
               block(
                 OtcommerceStoreNotice(

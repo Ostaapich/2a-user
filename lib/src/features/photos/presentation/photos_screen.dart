@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_cached_media_image.dart';
 import '../../../core/ui/app_input_decoration.dart';
@@ -34,6 +35,7 @@ class PhotosScreen extends ConsumerStatefulWidget {
 class _PhotosScreenState extends ConsumerState<PhotosScreen> {
   final _scrollController = ScrollController();
   final _searchController = TextEditingController();
+  final _hasSearchText = ValueNotifier(false);
   final _statsKey = GlobalKey();
   final _photoGridKey = GlobalKey();
   PaginatedPhotosNotifier? _photosNotifier;
@@ -51,6 +53,7 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
   void dispose() {
     _searchDebounce?.cancel();
     _searchController.dispose();
+    _hasSearchText.dispose();
     _scrollController.dispose();
     _photosNotifier?.removeListener(_onPhotosChanged);
     super.dispose();
@@ -73,15 +76,25 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
 
   void _changeSearch(String value) {
     _searchDebounce?.cancel();
-    setState(() {});
-    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
-      if (mounted) setState(() => _search = value.trim());
-    });
+    _hasSearchText.value = value.isNotEmpty;
+    _searchDebounce = Timer(
+      const Duration(milliseconds: 350),
+      () => _applySearch(value),
+    );
+  }
+
+  void _applySearch(String value) {
+    _searchDebounce?.cancel();
+    final query = value.trim();
+    if (!mounted || _search == query) return;
+    setState(() => _search = query);
   }
 
   void _clearSearch({bool clearDate = false}) {
     _searchDebounce?.cancel();
     _searchController.clear();
+    _hasSearchText.value = false;
+    if (_search.isEmpty && !clearDate) return;
     setState(() {
       _search = '';
       if (clearDate) _date = null;
@@ -230,7 +243,7 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
                       context,
                       notifier,
                       columns: columns,
-                      previewHeight: previewHeight,
+                      previewSize: Size(tileWidth, previewHeight),
                       captionHeight: captionHeight,
                     ),
                     SliverToBoxAdapter(
@@ -267,57 +280,57 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
                 fillColor: design.inputSurface,
                 borderColor: design.inputBorder,
                 focusedBorderColor: design.accent,
-                builder: (context, focusNode) => TextField(
-                  focusNode: focusNode,
-                  controller: _searchController,
-                  onChanged: _changeSearch,
-                  onSubmitted: (value) {
-                    _searchDebounce?.cancel();
-                    setState(() => _search = value.trim());
-                  },
-                  textInputAction: TextInputAction.search,
-                  style: design.text(14, FontWeight.w600, lineHeight: 18),
-                  textAlignVertical: TextAlignVertical.center,
-                  decoration: InputDecoration(
-                    filled: false,
-                    isDense: true,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    contentPadding: const EdgeInsets.fromLTRB(0, 14, 10, 14),
-                    hintText: tr(context, ru: 'Трек-номер', zh: '运单号'),
-                    hintStyle: design.text(
-                      14,
-                      FontWeight.w600,
-                      lineHeight: 18,
-                      color: design.secondary,
-                    ),
-                    prefixIconConstraints: const BoxConstraints.tightFor(
-                      width: 39,
-                    ),
-                    prefixIcon: Align(
-                      heightFactor: 1,
-                      alignment: Alignment.centerLeft,
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: 11),
-                        child: PhotoDesignIcon('search', color: design.ink),
+                builder: (context, focusNode) => ValueListenableBuilder<bool>(
+                  valueListenable: _hasSearchText,
+                  builder: (context, hasText, _) => TextField(
+                    focusNode: focusNode,
+                    controller: _searchController,
+                    onChanged: _changeSearch,
+                    onSubmitted: _applySearch,
+                    textInputAction: TextInputAction.search,
+                    style: design.text(14, FontWeight.w600, lineHeight: 18),
+                    textAlignVertical: TextAlignVertical.center,
+                    decoration: InputDecoration(
+                      filled: false,
+                      isDense: true,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: const EdgeInsets.fromLTRB(0, 14, 10, 14),
+                      hintText: tr(context, ru: 'Трек-номер', zh: '运单号'),
+                      hintStyle: design.text(
+                        14,
+                        FontWeight.w600,
+                        lineHeight: 18,
+                        color: design.secondary,
                       ),
+                      prefixIconConstraints: const BoxConstraints.tightFor(
+                        width: 39,
+                      ),
+                      prefixIcon: Align(
+                        heightFactor: 1,
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 11),
+                          child: PhotoDesignIcon('search', color: design.ink),
+                        ),
+                      ),
+                      suffixIcon: !hasText
+                          ? null
+                          : IconButton(
+                              tooltip: tr(
+                                context,
+                                ru: 'Очистить поиск',
+                                zh: '清除搜索',
+                              ),
+                              onPressed: _clearSearch,
+                              icon: PhotoDesignIcon(
+                                'clear',
+                                size: 16,
+                                color: design.ink,
+                              ),
+                            ),
                     ),
-                    suffixIcon: _searchController.text.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: tr(
-                              context,
-                              ru: 'Очистить поиск',
-                              zh: '清除搜索',
-                            ),
-                            onPressed: _clearSearch,
-                            icon: PhotoDesignIcon(
-                              'clear',
-                              size: 16,
-                              color: design.ink,
-                            ),
-                          ),
                   ),
                 ),
               ),
@@ -409,9 +422,11 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
     BuildContext context,
     PaginatedPhotosNotifier notifier, {
     required int columns,
-    required double previewHeight,
+    required Size previewSize,
     required double captionHeight,
   }) {
+    final previewHeight = previewSize.height;
+    final pixels = previewSize * MediaQuery.devicePixelRatioOf(context);
     final state = notifier.state;
     Widget panel(Widget child, {double top = 0}) => SliverToBoxAdapter(
       child: Padding(
@@ -502,6 +517,7 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
                       : 'photos.open.${startIndex + index}',
                   child: _PhotoThumbnail(
                     item: item,
+                    previewPixels: pixels,
                     captionHeight: captionHeight,
                     onOpen: () => _openMedia(item, gallery),
                     onOpenVideos: () =>

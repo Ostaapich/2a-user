@@ -5,6 +5,84 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('ApiClient - Sentry HTTP context', () {
+    test('favorites only report known catalog and storage reasons', () {
+      const path = '/shop/otcommerce/favorites';
+      for (final reason in [
+        'store_schema_not_ready',
+        'store_storage_unavailable',
+        'network_error',
+      ]) {
+        for (final route in [path, '/api$path']) {
+          expect(
+            catalogFailureContext(route, {
+              'reason': reason,
+              'itemId': 'private',
+              'error': 'private',
+            }),
+            {'catalog_reason': reason},
+          );
+        }
+      }
+      expect(catalogFailureContext(path, {'reason': 'private'}), isEmpty);
+      expect(catalogFailureContext(path, '<html>503</html>'), isEmpty);
+      expect(
+        catalogFailureContext('/shop/otcommerce', {
+          'reason': 'store_storage_unavailable',
+        }),
+        isEmpty,
+      );
+    });
+
+    test(
+      'catalog telemetry rejects unknown routes, proxy pages and private values',
+      () {
+        const path = '/api/shop/otcommerce';
+        const payload = {
+          'reason': 'invalid_response',
+          'error': 'private',
+          'itemId': '123',
+        };
+        for (final route in [
+          path,
+          '$path/product-content',
+          '/shop/otcommerce',
+        ]) {
+          expect(catalogFailureContext(route, payload), {
+            'catalog_reason': 'invalid_response',
+          });
+        }
+        expect(catalogFailureContext('$path/cart', payload), isEmpty);
+        expect(
+          catalogFailureContext(path, {'reason': 'private data'}),
+          isEmpty,
+        );
+        expect(
+          catalogFailureContext(path, {
+            'reason': ['timeout'],
+          }),
+          isEmpty,
+        );
+        expect(catalogFailureContext(path, '<html>502</html>'), isEmpty);
+      },
+    );
+
+    test('media failures use a stable route without file names', () {
+      for (final variant in ['thumb', 'preview']) {
+        for (final name in [
+          'desk-report-123-a1b2.jpg',
+          'фото.png',
+          'item%20name.png',
+        ]) {
+          expect(
+            safeSentryPath(
+              '/api/uploads/$variant/240/photo-requests/98/$name?token=private',
+            ),
+            '/api/uploads/$variant/:id/photo-requests/:id/:file',
+          );
+        }
+      }
+    });
+
     test(
       'accepts bounded opaque request ids and rejects PII-shaped values',
       () {

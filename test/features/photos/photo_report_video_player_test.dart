@@ -92,7 +92,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(controller.plays, 0);
-    await tester.tap(find.byType(VideoPlayer));
+    final frame = tester.getCenter(find.byType(VideoPlayer));
+    await tester.tapAt(frame);
+    await tester.pumpAndSettle();
+    expect(controller.value.isPlaying, isTrue);
+    await tester.tapAt(frame);
+    await tester.pumpAndSettle();
+    expect(controller.value.isPlaying, isFalse);
+    await tester.tapAt(frame);
     await tester.pumpAndSettle();
     expect(controller.value.isPlaying, isTrue);
     final mute = find.byTooltip('Выключить звук');
@@ -138,6 +145,22 @@ void main() {
     },
   );
 
+  testWidgets('gallery toggles playback by tapping the video frame', (
+    tester,
+  ) async {
+    final controller = FakeVideoController();
+    await tester.pumpWidget(player(true, (_, _) async => controller));
+    await tester.pumpAndSettle();
+    final frame = tester.getCenter(find.byType(VideoPlayer));
+    expect(controller.value.isPlaying, isTrue);
+    await tester.tapAt(frame);
+    await tester.pumpAndSettle();
+    expect(controller.value.isPlaying, isFalse);
+    await tester.tapAt(frame);
+    await tester.pumpAndSettle();
+    expect(controller.value.isPlaying, isTrue);
+  });
+
   testWidgets(
     'leaving a page during initialization prevents background autoplay',
     (tester) async {
@@ -150,6 +173,11 @@ void main() {
       await tester.pumpWidget(player(true, factory));
       await tester.pump();
       await tester.pumpWidget(player(false, factory));
+      expect(
+        controller.disposals,
+        1,
+        reason: 'Release a stalled stream without waiting for initialization',
+      );
       initialization.complete();
       await tester.pumpAndSettle();
       expect(controller.plays, 0);

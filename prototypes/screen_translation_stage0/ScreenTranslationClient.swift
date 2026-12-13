@@ -7,8 +7,6 @@ struct ScreenTranslationResult {
   let promptVersion: String
   let glossaryVersion: String
   let cacheHits: Int
-  let untranslatedBlockIDs: Set<String>
-  var failureReasonCounts: [String: Int] = [:]
 }
 
 struct ScreenTranslationLease {
@@ -53,6 +51,8 @@ enum ScreenTranslationClientError: Error, Equatable {
 
 @available(iOS 15.0, *)
 final class ScreenTranslationClient {
+  static let frameTimeoutMs = 15_000
+
   private struct Versions: Equatable, Hashable { let model: String; let prompt: String; let glossary: String }
   private struct Key: Hashable { let text: String; let context: String; let versions: Versions }
   private struct Entry { let text: String; let expires: TimeInterval; var access: UInt64; let cost: Int }
@@ -180,7 +180,7 @@ final class ScreenTranslationClient {
   }
 
   /// Blocking entry point: pipeline must call this on its bounded worker, never the UI thread.
-  func translate(sessionID: UUID, frameID: UInt64, blocks: [OCRBlock], timeoutMs: Int = 8000, shouldStart: () -> Bool = { true }) throws -> ScreenTranslationResult {
+  func translate(sessionID: UUID, frameID: UInt64, blocks: [OCRBlock], timeoutMs: Int = ScreenTranslationClient.frameTimeoutMs, shouldStart: () -> Bool = { true }) throws -> ScreenTranslationResult {
     guard !Thread.isMainThread else { throw ScreenTranslationClientError.workerRequired }
     guard Self.secureOrigin(endpoint), endpoint.path == "/api/screen-translate/v1", endpoint.query == nil,
           endpoint.fragment == nil else { throw ScreenTranslationClientError.invalidEndpoint }
@@ -222,14 +222,14 @@ final class ScreenTranslationClient {
     if blocks.isEmpty || hits.count == blocks.count {
       try transfer.ensureNotCancelled()
       return ScreenTranslationResult(translations: hits, modelVersion: knownVersions?.model ?? "",
-        promptVersion: knownVersions?.prompt ?? "", glossaryVersion: knownVersions?.glossary ?? "", cacheHits: hits.count, untranslatedBlockIDs: [])
+        promptVersion: knownVersions?.prompt ?? "", glossaryVersion: knownVersions?.glossary ?? "", cacheHits: hits.count)
     }
     let missing = blocks.enumerated().filter { hits[$0.element.id] == nil }
-    let budget = min(8000, timeoutMs)
+    let budget = min(Self.frameTimeoutMs, timeoutMs)
     // Allow transport/auth overhead beyond the bounded server translation budget.
     let transportBudget = budget + 2000
     let payload: [String: Any] = ["sessionId": sessionID.uuidString, "frameId": frameID,
-      "sourceLanguage": "zh-Hans", "targetLanguage": "ru", "clientTimeoutMs": budget, "allowPartial": true,
+      "sourceLanguage": "zh-Hans", "targetLanguage": "ru", "clientTimeoutMs": budget, "allowPartial": false,
       "blocks": missing.map { ["id": $0.element.id, "text": normalized[$0.offset]] }]
     var request = URLRequest(url: endpoint)
     request.httpMethod = "POST"; request.timeoutInterval = Double(transportBudget) / 1000
@@ -279,8 +279,7 @@ final class ScreenTranslationClient {
     }
     let expectedKeys: Set<String> = ["sessionId", "frameId", "status", "translations", "provider", "modelVersion", "promptVersion", "glossaryVersion", "requestId"]
     guard let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
-          let responseStatus = json["status"] as? String, ["ok", "partial"].contains(responseStatus),
-          Set(json.keys) == (responseStatus == "partial" ? expectedKeys.union(["failedBlocks"]) : expectedKeys),
+          json["status"] as? String == "ok", Set(json.keys) == expectedKeys,
           let returnedSession = json["sessionId"] as? String, UUID(uuidString: returnedSession) == sessionID,
           let returnedFrame = json["frameId"] as? NSNumber,
           CFGetTypeID(returnedFrame) != CFBooleanGetTypeID(), returnedFrame.stringValue == String(frameID),
@@ -307,27 +306,7 @@ final class ScreenTranslationClient {
       guard responseCharacters <= 18000 else { throw ScreenTranslationClientError.invalidResponse }
       translated[id] = text
     }
-    var untranslatedIDs: Set<String> = []
-    var failureReasonCounts: [String: Int] = [:]
-    if responseStatus == "partial" {
-      let allowedReasons: Set<String> = ["STRUCTURE", "IDS", "NUMBERS", "SKU", "UNITS", "MODEL_ENVELOPE", "MODEL_JSON"]
-      guard let failed = json["failedBlocks"] as? [[String: Any]], !failed.isEmpty,
-            failed.count + translated.count == source.count else { throw ScreenTranslationClientError.invalidResponse }
-      for failure in failed {
-        let keys = Set(failure.keys)
-        guard keys == ["id", "code"] || keys == ["id", "code", "reason"],
-              let id = failure["id"] as? String, source[id] != nil, translated[id] == nil,
-              !untranslatedIDs.contains(id), failure["code"] as? String == "INVALID_MODEL_OUTPUT" else {
-          throw ScreenTranslationClientError.invalidResponse
-        }
-        if let reason = failure["reason"] {
-          guard let reason = reason as? String, allowedReasons.contains(reason) else { throw ScreenTranslationClientError.invalidResponse }
-        }
-        failureReasonCounts[failure["reason"] as? String ?? "UNSPECIFIED", default: 0] += 1
-        untranslatedIDs.insert(id)
-      }
-    }
-    guard translated.count + untranslatedIDs.count == source.count else { throw ScreenTranslationClientError.invalidResponse }
+    guard translated.count == source.count else { throw ScreenTranslationClientError.invalidResponse }
     try transfer.ensureNotCancelled()
     lock.lock()
     defer { lock.unlock() }
@@ -344,7 +323,7 @@ final class ScreenTranslationClient {
       insert(text, key: key, now: clock())
     }
     return ScreenTranslationResult(translations: hits.merging(translated, uniquingKeysWith: { _, new in new }),
-      modelVersion: received.model, promptVersion: received.prompt, glossaryVersion: received.glossary, cacheHits: hits.count, untranslatedBlockIDs: untranslatedIDs, failureReasonCounts: failureReasonCounts)
+      modelVersion: received.model, promptVersion: received.prompt, glossaryVersion: received.glossary, cacheHits: hits.count)
   }
 
   func failureReason() -> String { lock.lock(); defer { lock.unlock() }; return responseFailureReason }

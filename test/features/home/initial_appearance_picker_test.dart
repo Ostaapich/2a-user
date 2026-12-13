@@ -77,6 +77,8 @@ void main() {
       locale: const Locale('zh'),
       textScale: 2,
       initialStyle: AppInterfaceStyle.bubble,
+      allowKeepCurrent: true,
+      appBrightness: Brightness.light,
       onConfirm: (style, themeMode) async {
         writes.add((style, themeMode));
         return writes.length == 2;
@@ -91,6 +93,8 @@ void main() {
     );
     final confirm = find.byKey(InitialAppearancePicker.confirmKey);
     expect(find.text('应用外观'), findsOneWidget);
+    expect(find.text('可随时在个人资料中更改风格和主题。'), findsOneWidget);
+    expect(find.text('保留当前设置').hitTestable(), findsOneWidget);
     expect(Theme.of(tester.element(confirm)).brightness, Brightness.dark);
     expect(tester.getSize(confirm).height, greaterThanOrEqualTo(48));
     await tester.tap(confirm);
@@ -119,6 +123,8 @@ Future<void> _openPicker(
   Locale locale = const Locale('ru'),
   double textScale = 1,
   AppInterfaceStyle initialStyle = AppInterfaceStyle.strict,
+  bool allowKeepCurrent = false,
+  Brightness? appBrightness,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -130,9 +136,10 @@ Future<void> _openPicker(
         supportedLocales: const [Locale('ru'), Locale('zh')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScale),
+            platformBrightness: appBrightness,
+          ),
           child: child!,
         ),
         home: Scaffold(
@@ -144,6 +151,7 @@ Future<void> _openPicker(
                 builder: (dialogContext) => InitialAppearancePicker(
                   initialStyle: initialStyle,
                   initialThemeMode: ThemeMode.system,
+                  allowKeepCurrent: allowKeepCurrent,
                   onConfirm: (style, themeMode) async {
                     final saved = await onConfirm(style, themeMode);
                     if (saved && dialogContext.mounted) {

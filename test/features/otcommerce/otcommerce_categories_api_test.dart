@@ -78,11 +78,12 @@ void main() {
       final a = store.categories(provider), b = store.categories(provider);
       expect(api.queries, hasLength(1));
       api.gate!.complete();
-      await a;
-      await b;
-      await store.categories(provider);
+      final tree = await a;
+      expect(await b, same(tree));
+      expect(await store.categories(provider), same(tree));
+      expect(() => tree[0] = tree.first, throwsUnsupportedError);
       expect(api.queries, hasLength(1));
-      await store.categories(provider, forceRefresh: true);
+      expect(await store.categories(provider, forceRefresh: true), same(tree));
       expect(api.queries, hasLength(2));
       expect(api.headers.last!['If-None-Match'], '"${api.version}"');
       expect(api.queries.last.containsKey('refresh'), false);

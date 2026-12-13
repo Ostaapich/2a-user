@@ -37,8 +37,12 @@ class _Adapter implements HttpClientAdapter {
     );
   }
 
+  bool? closedForcibly;
+
   @override
-  void close({bool force = false}) {}
+  void close({bool force = false}) {
+    closedForcibly = force;
+  }
 }
 
 class _SequenceAdapter implements HttpClientAdapter {
@@ -71,6 +75,30 @@ class _SequenceAdapter implements HttpClientAdapter {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test(
+    'a connection reset lets a pending write finish on its original client',
+    () async {
+      final adapter = _Adapter();
+      final next = _Adapter()..block = false;
+      var created = 0;
+      final client = ApiClient(
+        adapterFactory: () => created++ == 0 ? adapter : next,
+        runtimeHeaders: () async => {},
+      );
+      final write = client.post('/mutation', data: {'amount': 1});
+      while (adapter.paths.isEmpty) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      client.resetConnections(force: true);
+      adapter.release.complete();
+      expect((await write).statusCode, 200);
+      expect((await client.get('/next')).statusCode, 200);
+      expect(adapter.closedForcibly, false);
+      expect(adapter.paths, ['/mutation']);
+      expect(next.paths, ['/next']);
+    },
+  );
 
   test(
     'hung optional runtime metadata does not prevent HTTP dispatch',

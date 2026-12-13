@@ -1,0 +1,5 @@
+<svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="20.000000" height="20.000000" fill="none">
+	<rect width="20.000000" height="20.000000" x="0.000000" y="0.000000" />
+	<rect width="7.071068" height="1.375000" x="0.000000" y="0.000000" rx="0.687500" fill="rgb(243,252,246)" transform="matrix(-0.707107,0.707107,-0.707107,-0.707107,12.9861,5.48608)" />
+	<rect width="7.071068" height="1.375000" x="0.000000" y="0.000000" rx="0.687500" fill="rgb(243,252,246)" transform="matrix(0.707107,0.707107,-0.707107,0.707107,7.98614,9.51392)" />
+</svg>

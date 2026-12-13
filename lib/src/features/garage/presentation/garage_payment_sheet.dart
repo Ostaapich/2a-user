@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
@@ -254,10 +255,7 @@ class _GaragePaymentSheetState extends ConsumerState<GaragePaymentSheet> {
                       ],
                     )
                   : _loading
-                  ? const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 70),
-                      child: Center(child: CircularProgressIndicator()),
-                    )
+                  ? const AppSkeleton(kind: SkeletonKind.payment, framed: false)
                   : _error != null
                   ? GarageEmptyState(
                       icon: Icons.error_outline_rounded,

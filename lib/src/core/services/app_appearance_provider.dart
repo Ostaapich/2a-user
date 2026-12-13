@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../persistence/shared_preferences_provider.dart';
 import '../ui/app_interface_style.dart';
 
+final hadClientAccountAtLaunchProvider = Provider<bool>((ref) => false);
+
 final appAppearanceProvider =
     NotifierProvider<AppAppearanceNotifier, AppAppearance>(
       AppAppearanceNotifier.new,
@@ -24,12 +26,32 @@ class AppAppearance {
 
 class AppAppearanceNotifier extends Notifier<AppAppearance> {
   static const _key = 'app_appearance';
+  static const _updateSelectionPendingKey =
+      'appearance_update_selection_pending';
   final _pendingAccounts = <String>{};
   Future<bool> _writeQueue = Future.value(true);
+  bool _updateSelectionPending = false;
+  String? _updateSelectionAccount;
 
   @override
   AppAppearance build() {
     final preferences = ref.watch(sharedPreferencesProvider);
+    final savedUpdatePending = preferences.getBool(_updateSelectionPendingKey);
+    _updateSelectionPending =
+        savedUpdatePending ?? ref.read(hadClientAccountAtLaunchProvider);
+    if (savedUpdatePending == null) {
+      final pendingAtLaunch = _updateSelectionPending;
+      _writeQueue = _writeQueue.then((_) async {
+        try {
+          return await preferences.setBool(
+            _updateSelectionPendingKey,
+            pendingAtLaunch,
+          );
+        } catch (_) {
+          return false;
+        }
+      });
+    }
     final saved = preferences.getString(_key)?.split(':');
     if (saved != null && saved.length == 3) {
       return AppAppearance(
@@ -53,6 +75,12 @@ class AppAppearanceNotifier extends Notifier<AppAppearance> {
           ref.read(sharedPreferencesProvider).getBool(_pendingKey(account)) ==
               true);
 
+  bool hasPendingUpdateSelection(String account) {
+    if (!_updateSelectionPending) return false;
+    _updateSelectionAccount ??= account;
+    return _updateSelectionAccount == account;
+  }
+
   Future<void> prepareInitialSelection(String account) async {
     if (hasPendingInitialSelection(account) || state.initialSelectionComplete) {
       return;
@@ -71,9 +99,15 @@ class AppAppearanceNotifier extends Notifier<AppAppearance> {
     AppInterfaceStyle? style,
     ThemeMode? themeMode,
     bool completeInitialSelection = false,
+    bool completeUpdateSelection = false,
   }) {
     _writeQueue = _writeQueue.then(
-      (_) => _save(style, themeMode, completeInitialSelection),
+      (_) => _save(
+        style,
+        themeMode,
+        completeInitialSelection,
+        completeUpdateSelection,
+      ),
     );
     return _writeQueue;
   }
@@ -82,6 +116,7 @@ class AppAppearanceNotifier extends Notifier<AppAppearance> {
     AppInterfaceStyle? style,
     ThemeMode? themeMode,
     bool completeInitialSelection,
+    bool completeUpdateSelection,
   ) async {
     if (!ref.mounted) return false;
     final current = state;
@@ -91,21 +126,25 @@ class AppAppearanceNotifier extends Notifier<AppAppearance> {
       initialSelectionComplete:
           current.initialSelectionComplete || completeInitialSelection,
     );
-    if (next.style == current.style &&
-        next.themeMode == current.themeMode &&
-        next.initialSelectionComplete == current.initialSelectionComplete) {
-      return true;
-    }
-
     try {
-      final saved = await ref
-          .read(sharedPreferencesProvider)
-          .setString(
-            _key,
-            '${next.style.name}:${next.themeMode.name}:${next.initialSelectionComplete}',
-          );
-      if (saved && ref.mounted) state = next;
-      return saved;
+      final preferences = ref.read(sharedPreferencesProvider);
+      if (next.style != current.style ||
+          next.themeMode != current.themeMode ||
+          next.initialSelectionComplete != current.initialSelectionComplete) {
+        final saved = await preferences.setString(
+          _key,
+          '${next.style.name}:${next.themeMode.name}:${next.initialSelectionComplete}',
+        );
+        if (!saved) return false;
+        if (ref.mounted) state = next;
+      }
+      if (completeUpdateSelection && _updateSelectionPending) {
+        if (!await preferences.setBool(_updateSelectionPendingKey, false)) {
+          return false;
+        }
+        _updateSelectionPending = false;
+      }
+      return true;
     } catch (_) {
       return false;
     }

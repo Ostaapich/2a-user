@@ -58,6 +58,7 @@ Future<PaginatedPhotosNotifier> _notifier(_RaceApi api) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   for (final staleError in [false, true]) {
     test(
       'refresh ignores older page ${staleError ? 'error' : 'success'} completion',

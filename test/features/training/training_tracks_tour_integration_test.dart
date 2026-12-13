@@ -195,7 +195,11 @@ void main() {
         find.text(locale == 'ru' ? 'Тариф и страховка' : '运价与保险'),
         findsOneWidget,
       );
-      expect(find.text(locale == 'ru' ? 'Далее' : '下一步'), findsOneWidget);
+      // The second training track has no product name.
+      final describe = find.text(locale == 'ru' ? 'Описать товары' : '填写商品描述');
+      final next = find.text(locale == 'ru' ? 'Далее' : '下一步');
+      expect(describe, findsOneWidget);
+      expect(next, findsNothing);
       expect(
         find.text(
           locale == 'ru'
@@ -210,20 +214,19 @@ void main() {
       );
       expect(insuranceLabel, findsOneWidget);
       await h.tap(tester, 'assembly.insurance');
-      final requiredDescription = h.registry.contextFor(
-        'assembly.required.goods-description',
+      await tester.tap(describe);
+      await h.tick(tester);
+      final field = find.descendant(
+        of: h.target('assembly.required.goods-description'),
+        matching: find.byType(TextField),
       );
-      if (requiredDescription != null) {
-        final field = find.descendant(
-          of: find.byWidget(requiredDescription.widget),
-          matching: find.byType(TextField),
-        );
-        await tester.ensureVisible(field);
-        await tester.enterText(field, 'TRAINING GOODS');
-        tester.testTextInput.hide();
-        await h.tick(tester);
-      }
-      await tester.tap(find.text(locale == 'ru' ? 'Далее' : '下一步'));
+      expect(tester.widget<TextField>(field).focusNode?.hasFocus, isTrue);
+      await tester.enterText(field, 'TRAINING GOODS');
+      tester.testTextInput.hide();
+      await h.tick(tester);
+      expect(describe, findsNothing);
+      expect(next, findsOneWidget);
+      await tester.tap(next);
       await h.tick(tester);
       expect(find.text(locale == 'ru' ? 'Груз' : '货物'), findsOneWidget);
       expect(

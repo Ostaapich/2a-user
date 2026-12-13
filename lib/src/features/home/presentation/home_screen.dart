@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,10 +5,12 @@ import 'package:intl/intl.dart';
 
 import '../../../core/cache/stale_data_cache.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/services/app_appearance_provider.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/cargo_design.dart';
+import '../../../core/ui/cargo_launch.dart';
 import '../../../core/ui/empty_state.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../assemblies/data/assemblies_provider.dart';
@@ -31,9 +31,10 @@ import '../../invoices/presentation/invoices_screen.dart';
 import '../../photos/data/photos_provider.dart';
 import '../../photos/domain/photo_item.dart';
 import '../../photos/presentation/photo_viewer_screen.dart';
+import '../../post/presentation/cargo_post_entry.dart';
+import '../../post/data/post_api.dart';
 import '../../profile/data/profile_provider.dart';
 import '../../notifications/presentation/notifications_bell_button.dart';
-import '../../self_buyout/data/self_buyout_service.dart';
 import '../../tracks/data/tracks_provider.dart';
 import '../../training/presentation/training_target.dart';
 import '../../tracks/domain/track_item.dart';
@@ -42,8 +43,11 @@ import '../../tracks/presentation/tracks_screen.dart';
 import '../../tracks/presentation/widgets/track_sheet_surface.dart';
 import '../data/current_cny_rate_provider.dart';
 import '../data/home_counts_provider.dart';
+import '../../post/presentation/post_design.dart' show ShopBanner;
 import 'cargo_home_widgets.dart';
 import 'initial_appearance_picker.dart';
+
+part 'home_assembly_update.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -63,6 +67,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void initState() {
     super.initState();
     _checkAndShowTermsDialog(refreshRules: true);
+  }
+
+  void _setTermsRetry(bool visible) {
+    if (_termsRetryAvailable == visible) return;
+    setState(() => _termsRetryAvailable = visible);
   }
 
   bool get _canPresentTerms {
@@ -104,7 +113,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         return;
       }
       if (!_canPresentTerms) {
-        setState(() => _termsRetryAvailable = true);
+        _setTermsRetry(true);
         return;
       }
       _termsCheckRunning = true;
@@ -119,23 +128,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           return;
         }
         if (!snapshot.available || snapshot.rules.isEmpty) {
-          setState(() => _termsRetryAvailable = true);
+          _setTermsRetry(true);
           return;
         }
         if (snapshot.clientId != auth.clientId || snapshot.agentId != agentId) {
-          setState(() => _termsRetryAvailable = true);
+          _setTermsRetry(true);
           return;
         }
         if (snapshot.accepted && snapshot.acceptedAt != null) {
-          setState(() => _termsRetryAvailable = false);
+          _setTermsRetry(false);
           await _showInitialAppearance(snapshot.identity);
           return;
         }
         if (!_canPresentTerms) {
-          setState(() => _termsRetryAvailable = true);
+          _setTermsRetry(true);
           return;
         }
-        setState(() => _termsRetryAvailable = false);
+        _setTermsRetry(false);
         final refresh = await showDialog<bool>(
           context: context,
           barrierDismissible: false,
@@ -149,7 +158,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           await _showInitialAppearance(snapshot.identity);
         }
       } catch (_) {
-        if (mounted) setState(() => _termsRetryAvailable = true);
+        if (mounted) _setTermsRetry(true);
       } finally {
         _termsCheckRunning = false;
         if (mounted && _termsCheckQueued) {
@@ -163,7 +172,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Future<void> _showInitialAppearance(TermsIdentity identity) async {
     if (!_canPresentTerms || !_isCurrentTermsAccount(ref, identity)) return;
     final notifier = ref.read(appAppearanceProvider.notifier);
-    if (!notifier.hasPendingInitialSelection(identity.accountScope)) return;
+    final afterUpdate = notifier.hasPendingUpdateSelection(
+      identity.accountScope,
+    );
+    if (!afterUpdate &&
+        !notifier.hasPendingInitialSelection(identity.accountScope)) {
+      return;
+    }
     final appearance = ref.read(appAppearanceProvider);
     await showDialog<void>(
       context: context,
@@ -189,12 +204,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           return InitialAppearancePicker(
             initialStyle: appearance.style,
             initialThemeMode: appearance.themeMode,
+            allowKeepCurrent: afterUpdate,
             onConfirm: (style, mode) async {
               if (!_isCurrentTermsAccount(ref, identity)) return false;
               final saved = await notifier.save(
                 style: style,
                 themeMode: mode,
                 completeInitialSelection: true,
+                completeUpdateSelection: afterUpdate,
               );
               if (saved &&
                   dialogContext.mounted &&
@@ -277,7 +294,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (clientCode == null) {
       final codes = ref.watch(clientCodesControllerProvider);
       if (codes.isLoading) {
-        return const Center(child: CircularProgressIndicator());
+        return const CargoLaunchPending(child: CargoHomeSkeleton());
       }
       return _withTermsRetry(
         EmptyState(
@@ -346,12 +363,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ? ref.watch(entry.value)
             : countsLoading,
     };
-    final rate = shouldLoadDashboardData
-        ? ref.watch(currentCnyRateProvider)
-        : const AsyncValue<CurrentCnyRate?>.loading();
-    final selfBuyout = shouldLoadDashboardData
-        ? ref.watch(selfBuyoutAvailabilityProvider).value
-        : null;
     final agent = clientProfile.value?.agent;
     final design = CargoDesign(context);
     final tracksHaveError = warehouseCount.hasError || pendingCount.hasError;
@@ -399,6 +410,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     var refreshSucceeded = true;
     Future<void> onRefresh() async {
       _checkAndShowTermsDialog(refreshRules: true);
+      ref.invalidate(postOverviewProvider);
       ref.read(staleDataNoticeProvider.notifier).clear();
       refreshSucceeded = true;
       final providers = <FutureProvider<Object?>>[
@@ -411,7 +423,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         pending,
         ...assemblyProviders.values,
         currentCnyRateProvider,
-        selfBuyoutAvailabilityProvider,
       ];
       await Future.wait(
         providers.map((provider) async {
@@ -435,17 +446,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       photos: recentPhotosAsync.value ?? const [],
     );
 
-    final rates = CargoHomeRates(
-      rate: rate,
-      onRetry: () => ref.invalidate(currentCnyRateProvider),
+    final postVisible = ref.watch(cargoPostVisibleProvider);
+    final rates = Consumer(
+      builder: (context, ref, _) => CargoHomeRates(
+        rate: shouldLoadDashboardData
+            ? ref.watch(currentCnyRateProvider)
+            : const AsyncValue<CurrentCnyRate?>.loading(),
+        onRetry: () => ref.invalidate(currentCnyRateProvider),
+      ),
     );
-    final canOpenSelfBuyout =
-        selfBuyout?.available == true ||
-        const {
-          'rate_stale',
-          'no_rate',
-          'rate_invalid',
-        }.contains(selfBuyout?.reason);
     final identity = CargoHomeIdentity(
       name: clientName,
       onProfile: () => context.push('/profile'),
@@ -471,9 +480,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             onNotifications: () =>
                 showClientNotifications(context, clientCode: clientCode),
           );
+    final loadingUpdates =
+        tracksDigestAsync.isLoading ||
+        assembliesDigestAsync.isLoading ||
+        invoicesDigestAsync.isLoading ||
+        recentPhotosAsync.isLoading;
     final activity = [
       if (activityError != null) activityError,
       if (recentUpdates != null) recentUpdates,
+      if (recentUpdates == null && loadingUpdates)
+        const AppSkeleton(kind: SkeletonKind.row),
     ];
 
     final trackActions = CargoHomeTrackActions(
@@ -586,6 +602,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   !assembliesHaveError,
             ),
           )
+        : clientProfile.isLoading && !clientProfile.hasValue
+        ? const AppSkeleton(kind: SkeletonKind.detail)
         : null;
     final wide = AppLayout.useSideNavigation(context);
 
@@ -603,28 +621,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             const columnGap = 18.0;
-            final gutter = AppLayout.useExpandedSideNavigation(context)
-                ? 28.0
-                : 22.0;
-            final available = constraints.maxWidth - 2 * gutter;
-            final grid = wide && available >= 700;
+            final layout = cargoHomeLayout(context, constraints.maxWidth);
+            final grid = layout.columns > 1;
+            final separateActivity = layout.columns == 3 && activity.isNotEmpty;
             final services = CargoHomeServices(
-              onSelfBuyout: canOpenSelfBuyout
+              onSelfBuyout: shouldLoadDashboardData
                   ? () => context.push('/self-buyout')
                   : null,
               onTariffs: () => context.push('/tariffs'),
               wideLayout: grid,
             );
-            final catalog = CargoHomeCatalog(
-              onOpen: () => context.push('/shop'),
-              wideLayout: grid,
-            );
+            final catalog = ShopBanner(onTap: () => context.push('/shop'));
             final compact = constraints.maxWidth <= 352;
-            final sidePadding = grid
-                ? (constraints.maxWidth - math.min(available, 834)) / 2
-                : constraints.maxWidth > 680
-                ? (constraints.maxWidth - 648) / 2
-                : 16.0;
             final topInset = wide
                 ? 15.0
                 : AppLayout.topBarTotalHeight(context) - 4;
@@ -634,9 +642,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: EdgeInsets.fromLTRB(
-                grid ? sidePadding - gutter : sidePadding,
+                grid ? 0 : layout.inset,
                 fixedViewport ? 0 : topInset,
-                grid ? sidePadding - gutter : sidePadding,
+                grid ? 0 : layout.inset,
                 (fixedViewport ? 0 : bottomInset) + (grid ? 22 : 12),
               ),
               children: [
@@ -644,6 +652,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 identity,
                 SizedBox(height: grid || !design.bubble ? 12 : 10),
                 rates,
+                if (postVisible) ...[
+                  const SizedBox(height: 13),
+                  const CargoPostEntry(),
+                ],
                 SizedBox(height: grid ? 16 : 15),
                 if (grid)
                   Row(
@@ -664,8 +676,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         ], spacing: 0),
                       ),
                       Expanded(
-                        child: section([services, catalog, ...activity]),
+                        child: section([
+                          services,
+                          catalog,
+                          if (!separateActivity) ...activity,
+                        ]),
                       ),
+                      if (separateActivity) Expanded(child: section(activity)),
                     ],
                   )
                 else if (design.bubble) ...[
@@ -702,9 +719,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             return fixedViewport
                 ? Padding(
                     padding: EdgeInsets.only(
-                      left: grid ? gutter : 0,
+                      left: grid ? layout.inset : 0,
                       top: topInset,
-                      right: grid ? gutter : 0,
+                      right: grid ? layout.inset : 0,
                       bottom: grid
                           ? 10
                           : (bottomInset > 0 ? bottomInset + 8 : 0),
@@ -748,7 +765,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           title: tr(context, ru: 'Данные сборки обновлены', zh: '集运包裹信息已更新'),
           detail: item.number,
           date: item.updatedAt,
-          buildTrigger: (row) => _AssemblyUpdateAction(
+          buildTrigger: (row) => _HomeAssemblyUpdate(
             clientCode: clientCode,
             assembly: item,
             buildRow: row,
@@ -786,115 +803,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     ];
     entries.sort((a, b) => b.date.compareTo(a.date));
     return entries.take(10).toList(growable: false);
-  }
-}
-
-final _homeAssemblyDetailProvider = FutureProvider.autoDispose
-    .family<TrackAssembly, int>((ref, id) async {
-      ref.watch(
-        authProvider.select((auth) => (auth.clientId, auth.userDomain)),
-      );
-      final response = await ref.read(apiClientProvider).get('/assemblies/$id');
-      final data = response.data as Map<String, dynamic>;
-      return TrackAssembly.fromJson({
-        ...data,
-        'trackCount':
-            data['trackCount'] ?? (data['tracks'] as List<dynamic>?)?.length,
-      });
-    });
-
-class _AssemblyUpdateAction extends ConsumerWidget {
-  const _AssemblyUpdateAction({
-    required this.clientCode,
-    required this.assembly,
-    required this.buildRow,
-  });
-
-  final String clientCode;
-  final AssemblyItem assembly;
-  final Widget Function(VoidCallback) buildRow;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final provider = tracksListProvider(
-      TracksListParams(
-        clientCode: clientCode,
-        assemblyId: assembly.id.toString(),
-        take: 200,
-      ),
-    );
-    List<TrackItem>? tracksForAssembly(AsyncValue<List<TrackItem>> result) {
-      final tracks = result.value;
-      return tracks?.firstOrNull?.assembly?.id == assembly.id ? tracks : null;
-    }
-
-    Widget buildDetailsTrigger(
-      List<TrackItem> tracks,
-      Widget Function(VoidCallback) trigger, {
-      TrackAssembly? detail,
-    }) => TracksScreen.embedded(
-      tracks: tracks,
-      asAssembly: true,
-      assembly: detail,
-      detailTriggerBuilder: trigger,
-      onEmbeddedChanged: () {
-        if (!context.mounted) return;
-        ref.invalidate(provider);
-        ref.invalidate(_homeAssemblyDetailProvider(assembly.id));
-        ref.invalidate(assembliesDigestProvider(clientCode));
-      },
-    );
-
-    final tracks = tracksForAssembly(ref.watch(provider));
-    if (tracks != null) return buildDetailsTrigger(tracks, buildRow);
-
-    return buildRow(
-      () => showBlurredModalBottomSheet<void>(
-        context: context,
-        useRootNavigator: true,
-        isScrollControlled: true,
-        builder: (_) => Consumer(
-          builder: (context, ref, _) {
-            final result = ref.watch(provider);
-            final tracks = tracksForAssembly(result);
-            final detailProvider = _homeAssemblyDetailProvider(assembly.id);
-            final details = tracks == null && !result.isLoading
-                ? ref.watch(detailProvider)
-                : null;
-            final detail = details?.asData?.value;
-            return TrackSheetSurface(
-              icon: Icons.inventory_2_outlined,
-              title: assembly.number,
-              subtitle: assembly.status,
-              child: tracks != null || detail != null
-                  ? buildDetailsTrigger(
-                      tracks ?? const [],
-                      (openDetails) => FilledButton(
-                        onPressed: openDetails,
-                        child: Text(
-                          tr(context, ru: 'Открыть подробности', zh: '查看详情'),
-                        ),
-                      ),
-                      detail: detail,
-                    )
-                  : result.isLoading || details?.isLoading == true
-                  ? const Center(child: CircularProgressIndicator())
-                  : CargoHomeSectionError(
-                      message: tr(
-                        context,
-                        ru: 'Не удалось загрузить подробности сборки',
-                        zh: '无法加载集运包裹详情',
-                      ),
-                      onRetry: () {
-                        ref.invalidate(provider);
-                        ref.invalidate(detailProvider);
-                      },
-                    ),
-            );
-          },
-        ),
-      ),
-    );
   }
 }
 

@@ -23,6 +23,7 @@ class OtcommerceReadCache {
   final _entries = <String, _ReadEntry>{};
   final _pending = <String, Future<Map<String, dynamic>>>{};
   int _bytes = 0, _generation = 0;
+  int _cacheEpoch = 0;
   bool _disposed = false;
 
   int get entryCount => _entries.length;
@@ -31,6 +32,31 @@ class OtcommerceReadCache {
   static String requestKey(String path, Map<String, dynamic> query) {
     final names = query.keys.toList()..sort();
     return '$path:${jsonEncode({for (final name in names) name: query[name]})}';
+  }
+
+  /// Validate before caching, then reuse that model after the owner check.
+  /// Cache hits and concurrent readers each parse their own instance.
+  Future<T> readParsed<T extends Object>({
+    required String key,
+    required Duration ttl,
+    required Future<Map<String, dynamic>> Function() load,
+    required T Function(Map<String, dynamic>) parse,
+    bool forceRefresh = false,
+    bool Function(Map<String, dynamic>)? shouldCache,
+  }) async {
+    T? validated;
+    final data = await read(
+      key: key,
+      ttl: ttl,
+      forceRefresh: forceRefresh,
+      shouldCache: shouldCache,
+      load: () async {
+        final value = await load();
+        validated = parse(value);
+        return value;
+      },
+    );
+    return validated ?? parse(data);
   }
 
   Future<Map<String, dynamic>> read({
@@ -61,6 +87,7 @@ class OtcommerceReadCache {
     final inFlight = _pending[key];
     if (inFlight != null) return inFlight;
     final generation = _generation;
+    final epoch = _cacheEpoch;
     late final Future<Map<String, dynamic>> request;
     request = Future.sync(load)
         .then((value) {
@@ -68,7 +95,9 @@ class OtcommerceReadCache {
           if (_disposed || generation != _generation) {
             throw StateError('store_scope_changed');
           }
-          if (ttl > Duration.zero && (shouldCache?.call(value) ?? true)) {
+          if (epoch == _cacheEpoch &&
+              ttl > Duration.zero &&
+              (shouldCache?.call(value) ?? true)) {
             final bytes = Uint8List.fromList(utf8.encode(jsonEncode(value)));
             if (bytes.length <= maxBytes) {
               // Evict expired entries before evicting a still-live least-used read.
@@ -111,11 +140,17 @@ class OtcommerceReadCache {
     }
   }
 
+  /// Memory pressure leaves active readers and their shared requests intact.
+  void releaseMemory() {
+    _cacheEpoch++;
+    _entries.clear();
+    _bytes = 0;
+  }
+
   void clear() {
     _generation++;
-    _entries.clear();
+    releaseMemory();
     _pending.clear();
-    _bytes = 0;
   }
 
   void dispose() {

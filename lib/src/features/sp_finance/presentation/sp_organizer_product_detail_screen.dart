@@ -1,3 +1,4 @@
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_search_field.dart';
 import 'dart:async';
@@ -117,7 +118,7 @@ class _SpOrganizerProductDetailScreenState
               ),
               const SizedBox(height: 17),
               capabilitiesAsync.when(
-                loading: () => const _ProductDetailLoading(),
+                loading: () => const AppSkeleton(kind: SkeletonKind.product),
                 error: (_, _) => _ProductDetailUnavailable(
                   message: tr(
                     context,
@@ -152,7 +153,7 @@ class _SpOrganizerProductDetailScreenState
   ) {
     final detailAsync = ref.watch(spOrganizerProductDetailProvider(_query));
     return detailAsync.when(
-      loading: () => const _ProductDetailLoading(),
+      loading: () => const AppSkeleton(kind: SkeletonKind.product),
       error: (error, _) => HelpStateCard(
         title: tr(context, ru: 'Карточка товара недоступна', zh: '商品详情不可用'),
         message: ErrorUtils.getErrorInfo(error).getMessage(context),
@@ -544,9 +545,7 @@ class _SpOrganizerProductDetailScreenState
                           );
                         }
                         if (!state.hasData) {
-                          return const Center(
-                            child: CircularProgressIndicator(),
-                          );
+                          return const AppSkeleton(kind: SkeletonKind.row);
                         }
                         final purchases = state.data!.purchases
                             .where((item) => item.isAcceptingItems)
@@ -1298,19 +1297,6 @@ class _HistoryPagination extends StatelessWidget {
           icon: const Icon(Icons.chevron_right_rounded),
         ),
       ],
-    );
-  }
-}
-
-class _ProductDetailLoading extends StatelessWidget {
-  const _ProductDetailLoading();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 210,
-      decoration: SpFinanceUi.cardDecoration(context),
-      child: const Center(child: CircularProgressIndicator()),
     );
   }
 }

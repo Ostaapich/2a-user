@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_search_field.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/tutorial_card.dart';
@@ -79,6 +80,7 @@ class _RulesScreenState extends ConsumerState<RulesScreen> {
           else
             HelpStateCard(
               title: tr(context, ru: 'Загружаем правила', zh: '正在加载规则'),
+              loadingKind: SkeletonKind.row,
               loading: true,
             ),
         ] else ...[

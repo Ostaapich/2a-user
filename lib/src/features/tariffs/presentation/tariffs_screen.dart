@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/tutorial_card.dart';
 import '../../../core/utils/locale_text.dart';
@@ -91,6 +92,7 @@ class _TariffsScreenState extends ConsumerState<TariffsScreen> {
                     'Когда агент добавит цены, они появятся здесь.',
                     '代理添加价格后会显示在这里。',
                   ),
+            loadingKind: SkeletonKind.detail,
             loading: data == null && !state.hasError,
             onRetry: state.hasError
                 ? () => ref.invalidate(userTariffsProvider)

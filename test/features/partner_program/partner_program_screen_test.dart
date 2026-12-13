@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/app/theme/app_theme.dart';
 import 'package:twoalogisticcabineuser/src/app/widgets/app_scaffold.dart';
 import 'package:twoalogisticcabineuser/src/core/branding/company_branding_provider.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_skeleton.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:twoalogisticcabineuser/src/core/persistence/shared_preferences_provider.dart';
@@ -383,7 +384,11 @@ void main() {
             : Future.value(_referenceProgram(true));
       }, boundary: boundary);
       expect(find.text('Партнёрская программа'), findsOneWidget);
-      expect(find.text('Загружаем данные…'), findsOneWidget);
+      expect(find.byType(AppSkeleton), findsWidgets);
+      expect(
+        tester.widget<AppSkeleton>(find.byType(AppSkeleton).first).label,
+        'Загружаем данные…',
+      );
       await _capture(tester, boundary, '10:126692');
       final request = RequestOptions(path: '/client/partner');
       first.completeError(

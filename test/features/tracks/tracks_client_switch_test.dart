@@ -33,6 +33,7 @@ class _Auth extends AuthNotifier {
 }
 
 class _Api extends ApiClient {
+  final trackQueries = <Map<String, dynamic>>[];
   final groupedCodes = <String>[];
 
   @override
@@ -42,6 +43,7 @@ class _Api extends ApiClient {
     Options? options,
   }) async {
     Map<String, dynamic> payload = {'data': []};
+    if (path == '/tracks') trackQueries.add(queryParameters!);
     if (queryParameters?['clientCode'] case final String clientCode
         when path == '/tracks' &&
             queryParameters?['includeBoxOnlyAssemblies'] == 'true') {
@@ -120,6 +122,12 @@ void main() {
         );
         expect(container.read(activeClientCodeProvider), _linkedClient);
         expect(find.text(_linkedAssembly), findsOneWidget);
+        expect(
+          api.trackQueries.where(
+            (q) => q['includeBoxOnlyAssemblies'] != 'true',
+          ),
+          isEmpty,
+        );
         expect(find.text(_otherAssembly), findsNothing);
 
         await container

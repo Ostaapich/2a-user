@@ -246,7 +246,10 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
             policy: ResizeImagePolicy.fit,
           ),
           context,
-        ).catchError((_) {}),
+          // This is a speculative thumbnail. If it fails, the visible page
+          // still requests the original and handles its own error state.
+          onError: (Object _, StackTrace? _) {},
+        ),
       );
     }
   }

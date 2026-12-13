@@ -3,6 +3,24 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('web verifies Flutter stable and revalidates fixed asset URLs', () {
+    final dockerfile = File('Dockerfile').readAsStringSync();
+    expect(dockerfile, matches(RegExp(r'ARG FLUTTER_TAG=\d+\.\d+\.\d+\n')));
+    expect(dockerfile, matches(RegExp(r'ARG FLUTTER_REVISION=[a-f0-9]{40}\n')));
+    expect(
+      dockerfile,
+      contains(
+        r'test "$(git -C /sdks/flutter rev-parse HEAD)" = "${FLUTTER_REVISION}"',
+      ),
+    );
+    final nginx = File('deploy/nginx.conf').readAsStringSync();
+    for (final location in ['^~ /assets/', '^~ /canvaskit/', '= /NOTICES']) {
+      final rule = nginx.split('location $location {').last.split('}').first;
+      expect(rule, contains('Cache-Control "no-cache"'));
+      expect(rule, contains('=404'));
+    }
+  });
+
   test('production web build uploads exact artifacts then removes live maps', () {
     final dockerfile = File('Dockerfile').readAsStringSync();
 

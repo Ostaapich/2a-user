@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -14,6 +15,7 @@ class CargoIcon extends StatelessWidget {
     this.height,
     this.fit = BoxFit.contain,
     this.colorMapper,
+    this.rasterize = false,
   });
 
   final String name;
@@ -22,6 +24,9 @@ class CargoIcon extends StatelessWidget {
   final double? height;
   final BoxFit fit;
   final ColorMapper? colorMapper;
+
+  /// Reuse pixels for small, fixed-size icons during scrolling on Android.
+  final bool rasterize;
 
   @override
   Widget build(BuildContext context) => SvgPicture.asset(
@@ -33,6 +38,10 @@ class CargoIcon extends StatelessWidget {
         ? null
         : ColorFilter.mode(color!, BlendMode.srcIn),
     colorMapper: colorMapper,
+    renderingStrategy:
+        rasterize && !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+        ? .raster
+        : .picture,
     excludeFromSemantics: true,
   );
 }

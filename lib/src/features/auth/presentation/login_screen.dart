@@ -397,8 +397,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 )
               : tr(
                   context,
-                  ru: 'Проверьте код клиента. Пример: 2A-DEMO-01.',
-                  zh: '请检查客户代码，例如 2A-DEMO-01。',
+                  ru: 'Проверьте код клиента, например DEMO-01.',
+                  zh: '请检查客户代码，例如 DEMO-01。',
                 ))
         : null;
     return AutofillGroup(
@@ -445,8 +445,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   hint: tr(
                     context,
-                    ru: 'cargo.example или 2A-DEMO-01',
-                    zh: 'cargo.example 或 2A-DEMO-01',
+                    ru: 'cargo.example или DEMO-01',
+                    zh: 'cargo.example 或 DEMO-01',
                   ),
                   icon: 'idcard',
                   readOnly: fixedScope != null,

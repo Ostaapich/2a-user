@@ -11,6 +11,7 @@ import '../../features/news/data/news_provider.dart';
 import '../../features/notifications/application/notifications_controller.dart';
 import '../../features/partner_program/data/client_partner_program_provider.dart';
 import '../../features/photos/data/photos_provider.dart';
+import '../../features/post/data/post_api.dart';
 import '../../features/profile/data/profile_provider.dart';
 import '../../features/rules/data/rules_provider.dart';
 import '../../features/shell/application/shell_branch_provider.dart';
@@ -22,6 +23,7 @@ import '../../features/sp_finance/data/sp_provider.dart';
 import '../../features/tracks/data/assemblies_provider.dart';
 import '../../features/tracks/data/tracks_provider.dart';
 import '../logging/client_log_service.dart';
+import 'app_foreground.dart';
 import 'websocket_provider.dart';
 
 /// Провайдер для автоматической синхронизации данных через WebSocket дельты.
@@ -31,30 +33,64 @@ import 'websocket_provider.dart';
 ///
 /// Замена для AutoRefreshMixin (60-секундный polling).
 final deltaSyncProvider = Provider<void>((ref) {
-  final wsService = ref.read(webSocketServiceProvider);
+  final wsService = ref.watch(webSocketServiceProvider);
 
   // Debounce: собираем типы дельт за 500ms и обрабатываем разом
   final pendingTypes = <String>{};
   Timer? debounceTimer;
   Timer? reconnectRefreshTimer;
 
+  var foreground = ref.read(appForegroundProvider);
+  var reconnectPending = false;
+
+  void flush() {
+    if (!foreground || pendingTypes.isEmpty) return;
+    final types = pendingTypes.toList(growable: false)..sort();
+    pendingTypes.clear();
+    ClientLogService.instance.add(
+      type: 'data_delta_flush',
+      level: 'info',
+      message: 'Получены обновления данных',
+      data: {'types': types},
+    );
+    for (final type in types) {
+      _handleDeltaType(ref, type);
+    }
+  }
+
   void scheduleFlush(String type) {
     pendingTypes.add(type);
+    if (!foreground) return;
     debounceTimer?.cancel();
-    debounceTimer = Timer(const Duration(milliseconds: 500), () {
-      final types = pendingTypes.toList(growable: false)..sort();
-      ClientLogService.instance.add(
-        type: 'data_delta_flush',
-        level: 'info',
-        message: 'Получены обновления данных',
-        data: {'types': types},
-      );
-      for (final t in pendingTypes) {
-        _handleDeltaType(ref, t);
-      }
-      pendingTypes.clear();
-    });
+    debounceTimer = Timer(const Duration(milliseconds: 500), flush);
   }
+
+  void refreshAfterReconnect() {
+    if (!foreground) return;
+    reconnectPending = false;
+    ClientLogService.instance.add(
+      type: 'websocket_reconnected_refresh',
+      level: 'warning',
+      message: 'Обновляем данные после переподключения WebSocket',
+    );
+    _invalidateAll(ref);
+    // The SP controller schedules another request if refreshed twice.
+    pendingTypes.removeAll(const {'assemblies', 'warehouse_assemblies'});
+    // Some events also invalidate detail providers outside the full refresh.
+    flush();
+  }
+
+  ref.listen(appForegroundProvider, (_, visible) {
+    foreground = visible;
+    debounceTimer?.cancel();
+    reconnectRefreshTimer?.cancel();
+    if (!visible) return;
+    if (reconnectPending) {
+      refreshAfterReconnect();
+    } else {
+      flush();
+    }
+  });
 
   // Listen to delta events (room-based, preferred)
   final deltaSub = wsService.deltas.listen((delta) {
@@ -63,7 +99,11 @@ final deltaSyncProvider = Provider<void>((ref) {
         '[DeltaSync] Delta: ${delta.type} ${delta.action} ${delta.id}',
       );
     }
-    scheduleFlush(delta.type);
+    scheduleFlush(
+      delta.type == 'tariffs' && delta.id == 'post'
+          ? 'post_settings'
+          : delta.type,
+    );
   });
 
   // Listen to delta_batch events (mass operations)
@@ -97,15 +137,14 @@ final deltaSyncProvider = Provider<void>((ref) {
       level: 'warning',
       message: 'WebSocket переподключился, планируем обновление данных',
     );
+    reconnectPending = true;
     reconnectRefreshTimer?.cancel();
-    reconnectRefreshTimer = Timer(const Duration(seconds: 2), () {
-      ClientLogService.instance.add(
-        type: 'websocket_reconnected_refresh',
-        level: 'warning',
-        message: 'Обновляем данные после переподключения WebSocket',
+    if (foreground) {
+      reconnectRefreshTimer = Timer(
+        const Duration(seconds: 2),
+        refreshAfterReconnect,
       );
-      _invalidateAll(ref);
-    });
+    }
   });
 
   ref.onDispose(() {
@@ -133,6 +172,7 @@ void _handleDeltaType(Ref ref, String type) {
       ref.invalidate(tracksDigestProvider);
       ref.invalidate(tracksCountProvider);
       ref.invalidate(homeTracksCountProvider);
+      ref.invalidate(homePendingTracksCountProvider);
       ref.invalidate(tracksWithoutAssemblyCountProvider);
       return;
 
@@ -146,7 +186,7 @@ void _handleDeltaType(Ref ref, String type) {
       ref.invalidate(user_assemblies.assembliesListProvider);
       ref.invalidate(user_assemblies.assembliesCountProvider);
       // SP finance assemblies (NotifierProvider — throttle WS refreshes)
-      ref.read(spAssembliesControllerProvider.notifier).refreshFromDelta();
+      _refreshLoadedSpAssemblies(ref);
       return;
 
     case 'invoices':
@@ -195,6 +235,10 @@ void _handleDeltaType(Ref ref, String type) {
 
     case 'news':
       ref.invalidate(newsListProvider);
+      return;
+
+    case 'post_settings':
+      ref.invalidate(postOverviewProvider);
       return;
 
     case 'tariffs':
@@ -265,6 +309,7 @@ void invalidateClientCoreProviders(WidgetRef ref) {
 void _invalidateAll(Ref ref) => _invalidateAllFor(ref);
 
 void _invalidateAllFor(dynamic ref) {
+  ref.invalidate(postOverviewProvider);
   ref.invalidate(clientProfileProvider);
   ref.invalidate(clientStatsProvider);
   ref.invalidate(clientCodesControllerProvider);
@@ -273,6 +318,7 @@ void _invalidateAllFor(dynamic ref) {
   ref.invalidate(tracksDigestProvider);
   ref.invalidate(tracksCountProvider);
   ref.invalidate(homeTracksCountProvider);
+  ref.invalidate(homePendingTracksCountProvider);
   ref.invalidate(tracksWithoutAssemblyCountProvider);
   ref.invalidate(assembliesListProvider);
   ref.invalidate(assembliesDigestProvider);
@@ -281,12 +327,15 @@ void _invalidateAllFor(dynamic ref) {
   ref.invalidate(homeAssemblyStageCountProvider);
   ref.invalidate(user_assemblies.assembliesListProvider);
   ref.invalidate(user_assemblies.assembliesCountProvider);
-  ref.read(spAssembliesControllerProvider.notifier).refreshFromDelta();
+  _refreshLoadedSpAssemblies(ref);
   if (_isShellBranchActive(ref, ShellBranchIndex.invoices)) {
     ref.invalidate(invoicesListProvider);
     ref.invalidate(invoiceDirectoryPageProvider);
     ref.invalidate(invoiceDirectoryProvider);
   }
+  // A payment may have settled while offline. The invoice sheet and chat
+  // can be open outside the invoices branch and watch the detail separately.
+  ref.invalidate(invoiceByIdProvider);
   ref.invalidate(invoicesDigestProvider);
   ref.invalidate(invoicesCountProvider);
   ref.invalidate(garageAvailabilityProvider);
@@ -303,6 +352,13 @@ void _invalidateAllFor(dynamic ref) {
   ref.invalidate(photosDaysProvider);
   ref.invalidate(photosByDateProvider);
   ref.invalidate(photosSearchProvider);
+}
+
+void _refreshLoadedSpAssemblies(dynamic ref) {
+  // The first visit loads the list. A reconnect must not create it.
+  if (ref.read(spAssembliesControllerProvider.exists)) {
+    ref.read(spAssembliesControllerProvider.notifier).refreshFromDelta();
+  }
 }
 
 bool _isShellBranchActive(dynamic ref, int branchIndex) {

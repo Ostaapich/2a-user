@@ -53,6 +53,7 @@ class AssemblyCreateResult {
         : (error?.isNotEmpty == true ? error : null);
     final details = data['details'];
     final trackIds = details is Map ? details['trackIds'] : null;
+    final missingIds = details is Map ? details['missingTrackIds'] : null;
     final tracks = details is Map ? details['tracks'] : null;
     final blockedTracks = tracks is List
         ? tracks.whereType<Map>()
@@ -62,6 +63,7 @@ class AssemblyCreateResult {
       message: message,
       blockedTrackIds: Set.unmodifiable({
         if (trackIds is List) ...trackIds.whereType<int>(),
+        if (missingIds is List) ...missingIds.whereType<int>(),
         ...blockedTracks.map((track) => track['id']).whereType<int>(),
       }),
       returnRequestedTrackIds: Set.unmodifiable(
@@ -603,6 +605,8 @@ class PackagingType {
       chinese && nameZh?.trim().isNotEmpty == true ? nameZh! : displayName;
 }
 
+// The wizard reads both futures without a listener. A Riverpod retry can
+// remain paused indefinitely here. ApiClient already retries transient GETs.
 /// Провайдер для тарифов (с поддержкой clientId)
 final tariffsProvider = FutureProvider<List<Tariff>>((ref) async {
   final apiClient = ref.read(apiClientProvider);
@@ -630,7 +634,7 @@ final tariffsProvider = FutureProvider<List<Tariff>>((ref) async {
     debugPrint('Error loading tariffs: $e');
     rethrow;
   }
-});
+}, retry: (_, _) => null);
 
 /// Провайдер для типов упаковки
 final packagingTypesProvider = FutureProvider<List<PackagingType>>((ref) async {
@@ -655,7 +659,7 @@ final packagingTypesProvider = FutureProvider<List<PackagingType>>((ref) async {
     debugPrint('Error loading packaging types: $e');
     rethrow;
   }
-});
+}, retry: (_, _) => null);
 
 DateTime? _parseDate(dynamic value) {
   if (value == null) return null;

@@ -4,6 +4,7 @@ import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../../core/ui/app_layout.dart';
@@ -102,6 +103,7 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
   late TextEditingController _noteController;
 
   SpTrack? _track;
+  bool _loadScheduled = true;
   SpAssembly? _assembly;
   bool _isLoading = false;
   final _unlinkedScroll = ScrollController();
@@ -119,6 +121,7 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
     _noteController = TextEditingController();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.assemblyId != null) {
+        setState(() => _loadScheduled = false);
         ref.read(spAssembliesControllerProvider.notifier).loadAssemblies();
       }
     });
@@ -417,13 +420,13 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
       );
     }
     final assembliesState = ref.watch(spAssembliesControllerProvider);
-    if (_track == null && assembliesState.isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
     final bottomPad = cargoProfilePagePadding(context).bottom;
 
     if (_track == null) {
       _loadTrack();
+    }
+    if (_track == null && (_loadScheduled || assembliesState.isLoading)) {
+      return _buildMissingTrackState(context, bottomPad, loading: true);
     }
 
     final costPrice = _calculateCostPrice();
@@ -726,7 +729,11 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
     return null;
   }
 
-  Widget _buildMissingTrackState(BuildContext context, double bottomPad) {
+  Widget _buildMissingTrackState(
+    BuildContext context,
+    double bottomPad, {
+    bool loading = false,
+  }) {
     final failed = ref.watch(spAssembliesControllerProvider).error != null;
     return ListView(
       padding: EdgeInsets.fromLTRB(
@@ -740,20 +747,23 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
           title: tr(context, ru: 'Трек закупки', zh: '采购运单'),
         ),
         const SizedBox(height: 17),
-        HelpStateCard(
-          icon: 'procurementBlank',
-          title: failed
-              ? tr(context, ru: 'Не удалось загрузить трек', zh: '无法加载运单')
-              : tr(context, ru: 'Трек закупки не найден', zh: '未找到采购运单'),
-          message: tr(
-            context,
-            ru: 'Обновите сборку или вернитесь к закупкам.',
-            zh: '刷新集运或返回采购。',
+        if (loading)
+          const AppSkeleton(kind: SkeletonKind.form)
+        else
+          HelpStateCard(
+            icon: 'procurementBlank',
+            title: failed
+                ? tr(context, ru: 'Не удалось загрузить трек', zh: '无法加载运单')
+                : tr(context, ru: 'Трек закупки не найден', zh: '未找到采购运单'),
+            message: tr(
+              context,
+              ru: 'Обновите сборку или вернитесь к закупкам.',
+              zh: '刷新集运或返回采购。',
+            ),
+            onRetry: () => ref
+                .read(spAssembliesControllerProvider.notifier)
+                .loadAssemblies(),
           ),
-          onRetry: () => ref
-              .read(spAssembliesControllerProvider.notifier)
-              .loadAssemblies(),
-        ),
       ],
     );
   }

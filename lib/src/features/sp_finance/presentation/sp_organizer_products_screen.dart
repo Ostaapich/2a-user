@@ -1,4 +1,5 @@
 import '../../../core/network/api_client.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_search_field.dart';
 import 'dart:async';
@@ -47,6 +48,7 @@ class _SpOrganizerProductsScreenState
   final _scrollController = ScrollController();
   final _searchController = TextEditingController();
   Timer? _searchDebounce;
+  bool _loadScheduled = true;
   final Set<int> _busyProductIds = <int>{};
   bool _productSheetPending = false;
   String? _categoryName;
@@ -55,10 +57,13 @@ class _SpOrganizerProductsScreenState
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
       final capabilities = await ref.read(
         spOrganizerCapabilitiesProvider.future,
       );
-      if (!mounted || !capabilities.products) return;
+      if (!mounted) return;
+      setState(() => _loadScheduled = false);
+      if (!capabilities.products) return;
       await ref.read(spOrganizerProductsControllerProvider.notifier).load();
     });
   }
@@ -105,7 +110,7 @@ class _SpOrganizerProductsScreenState
                 const SizedBox(height: 12),
               ],
               capabilitiesAsync.when(
-                loading: () => const _ProductsLoadingCard(),
+                loading: () => const AppSkeleton(kind: SkeletonKind.row),
                 error: (_, _) => _ProductsUnavailableCard(
                   title: tr(
                     context,
@@ -183,11 +188,8 @@ class _SpOrganizerProductsScreenState
             title: tr(context, ru: 'Не удалось загрузить товары', zh: '无法加载商品'),
             message: state.error!,
           )
-        else if (state.isLoading && state.products.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 48),
-            child: Center(child: CircularProgressIndicator()),
-          )
+        else if ((_loadScheduled || state.isLoading) && state.products.isEmpty)
+          const AppSkeleton(kind: SkeletonKind.row)
         else if (state.products.isEmpty)
           _ProductsEmptyCard(onCreate: _showProductSheet)
         else ...[
@@ -772,19 +774,6 @@ class _ProductsEmptyCard extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _ProductsLoadingCard extends StatelessWidget {
-  const _ProductsLoadingCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 160,
-      decoration: SpFinanceUi.cardDecoration(context),
-      child: const Center(child: CircularProgressIndicator()),
     );
   }
 }

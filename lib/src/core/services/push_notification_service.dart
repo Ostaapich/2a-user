@@ -35,6 +35,36 @@ String localNotificationChannelId(
 Future<bool> checkWebPushSupport(FirebaseMessaging messaging) =>
     messaging.isSupported().timeout(const Duration(seconds: 3));
 
+/// OS permissions can change in Settings while the app is in the background.
+/// The in-app notification history is independent of this presentation step.
+Future<void> presentLocalNotification({
+  required Future<void> Function() show,
+  required bool Function() stillEligible,
+  Future<NotificationsEnabledOptions?> Function()? checkPermissions,
+}) async {
+  if (!stillEligible()) return;
+
+  Future<bool> denied() async {
+    final status = await checkPermissions!();
+    return status != null && !status.isEnabled && !status.isProvisionalEnabled;
+  }
+
+  if (checkPermissions != null && await denied()) return;
+  if (!stillEligible()) return;
+  try {
+    await show();
+  } on PlatformException catch (error) {
+    // A revocation between getNotificationSettings and addNotificationRequest
+    // is conclusive only when the OS also reports that authorization is gone.
+    if (checkPermissions == null ||
+        error.details != 'UNErrorDomain' ||
+        error.code != 'Error 2003' ||
+        !await denied()) {
+      rethrow;
+    }
+  }
+}
+
 /// Background message handler (must be top-level)
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -561,7 +591,7 @@ class PushNotificationService {
             return;
           }
           onFCMMessageReceived?.call(message);
-          _showFCMNotification(message);
+          unawaited(_showFCMNotification(message));
         });
 
         // Message opened app
@@ -691,6 +721,15 @@ class PushNotificationService {
     }
   }
 
+  Future<NotificationsEnabledOptions?> Function()? get _permissionCheck =>
+      _isIOS
+      ? _notifications
+            .resolvePlatformSpecificImplementation<
+              IOSFlutterLocalNotificationsPlugin
+            >()
+            ?.checkPermissions
+      : null;
+
   /// Показать локальное уведомление из FCM
   static Future<void> _showFCMNotification(RemoteMessage message) async {
     if (kIsWeb) return;
@@ -698,6 +737,7 @@ class PushNotificationService {
     final notification = message.notification;
     if (notification == null) return;
 
+    final clientId = _activeClientId;
     final service = PushNotificationService();
     if (!_isInitialized) {
       await service.initialize();
@@ -727,12 +767,19 @@ class PushNotificationService {
       sound: _soundEnabled ? 'default' : null,
     );
 
-    await service._notifications.show(
-      message.hashCode,
-      notification.title,
-      notification.body,
-      NotificationDetails(android: androidDetails, iOS: iosDetails),
-      payload: NotificationItem.tapPayloadFromPushData(message.data),
+    await presentLocalNotification(
+      checkPermissions: service._permissionCheck,
+      stillEligible: () =>
+          _notificationsEnabled &&
+          clientId == _activeClientId &&
+          _isMessageForActiveClient(message),
+      show: () => service._notifications.show(
+        message.hashCode,
+        notification.title,
+        notification.body,
+        NotificationDetails(android: androidDetails, iOS: iosDetails),
+        payload: NotificationItem.tapPayloadFromPushData(message.data),
+      ),
     );
   }
 
@@ -1087,6 +1134,12 @@ class PushNotificationService {
           name: 'Гараж',
           description: 'Уведомления по заявкам и заказам автозапчастей',
         );
+      case NotificationType.storeOrder:
+        return _ChannelConfig(
+          id: 'store_orders_channel',
+          name: 'Заказы магазина',
+          description: 'Уведомления о статусах и трек-номерах заказов магазина',
+        );
       case NotificationType.broadcast:
         return _ChannelConfig(
           id: 'broadcast_channel',
@@ -1098,6 +1151,7 @@ class PushNotificationService {
 
   /// Показать push-уведомление на основе NotificationItem
   Future<void> showNotification(NotificationItem item) async {
+    final clientId = _activeClientId;
     if (!_isInitialized) {
       await initialize();
     }
@@ -1136,12 +1190,16 @@ class PushNotificationService {
       iOS: iosDetails,
     );
 
-    await _notifications.show(
-      item.id.hashCode,
-      item.title,
-      item.message,
-      details,
-      payload: item.route,
+    await presentLocalNotification(
+      checkPermissions: _permissionCheck,
+      stillEligible: () => _notificationsEnabled && clientId == _activeClientId,
+      show: () => _notifications.show(
+        item.id.hashCode,
+        item.title,
+        item.message,
+        details,
+        payload: item.route,
+      ),
     );
   }
 
@@ -1154,6 +1212,7 @@ class PushNotificationService {
       case NotificationType.assemblyStatus:
       case NotificationType.paymentStatus:
       case NotificationType.selfBuyout:
+      case NotificationType.storeOrder:
         return AndroidNotificationCategory.status;
       case NotificationType.news:
       case NotificationType.broadcast:

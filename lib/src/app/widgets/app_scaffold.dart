@@ -13,6 +13,7 @@ import '../../core/ui/app_refresh_indicator.dart';
 import '../../core/utils/locale_text.dart';
 import '../../core/ui/pixso_top_menu_surface.dart';
 import '../../features/clients/presentation/client_switcher_button.dart';
+import '../../features/post/presentation/cargo_post_entry.dart';
 import '../../features/notifications/application/notifications_controller.dart';
 import '../../features/notifications/domain/notification_item.dart';
 import '../../features/notifications/presentation/notifications_bell_button.dart';
@@ -20,6 +21,20 @@ import '../../core/ui/cargo_design.dart';
 import '../../features/shell/presentation/desktop_side_nav.dart';
 import '../../features/otcommerce/presentation/otcommerce_bottom_navigation.dart';
 import '../../features/otcommerce/presentation/otcommerce_pricing_scope.dart';
+import '../../features/otcommerce/presentation/otcommerce_store_design.dart';
+
+// An overlay or a route leaving the navigator can still have a GoRouter
+// ancestor after its page was detached from the route-state registry.
+String? _currentPath(BuildContext context) {
+  final arguments = ModalRoute.settingsOf(context)?.arguments;
+  if (arguments case (path: final String path)) return path;
+
+  final router = GoRouter.maybeOf(context);
+  if (router == null || router.routerDelegate.currentConfiguration.isEmpty) {
+    return null;
+  }
+  return router.state.uri.path;
+}
 
 class AppScaffold extends ConsumerWidget {
   final String title;
@@ -38,9 +53,7 @@ class AppScaffold extends ConsumerWidget {
     final statusTop = MediaQuery.paddingOf(context).top;
     final theme = Theme.of(context);
     final useSideNavigation = AppLayout.useSideNavigation(context);
-    final path = GoRouter.maybeOf(context) == null
-        ? null
-        : GoRouterState.of(context).uri.path;
+    final path = _currentPath(context);
     final help =
         const {
           '/training',
@@ -66,16 +79,20 @@ class AppScaffold extends ConsumerWidget {
         path == '/sp-finance' || (path?.startsWith('/sp-finance/') ?? false);
     final inStore = path == '/shop' || (path?.startsWith('/shop/') ?? false);
     final wideStore = inStore && useSideNavigation;
-    final storeActionsInHeader =
-        wideStore && (path == '/shop' || path!.startsWith('/shop/products/'));
+    final storeSection =
+        const {
+          '/shop/favorites',
+          '/shop/basket',
+          '/shop/support',
+          '/shop/orders',
+        }.contains(path) ||
+        (path?.startsWith('/shop/orders/') ?? false);
     final storeOwnsMobileInset =
         inStore && path != '/shop/support' && !storePurchase;
     final storeCatalogTopGap = design.bubble && path == '/shop' ? 8.0 : 0.0;
-    final storeMargin = storeActionsInHeader
-        ? AppLayout.useExpandedSideNavigation(context)
-              ? 24.0
-              : 20.0
-        : AppLayout.horizontalMargin(context);
+    final storeMargin = AppLayout.useExpandedSideNavigation(context)
+        ? 24.0
+        : 20.0;
     final cargo =
         inStore ||
         path == '/search-nocode' ||
@@ -109,6 +126,8 @@ class AppScaffold extends ConsumerWidget {
       context,
       expanded: ref.watch(sideNavigationExpandedProvider),
     );
+    final compactStore =
+        wideStore && MediaQuery.sizeOf(context).width - sideNavWidth < 840;
     final topBar = AppFloatingTopBar(
       title: title,
       showBack: showBack,
@@ -154,10 +173,8 @@ class AppScaffold extends ConsumerWidget {
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(
                           wideStore ? storeMargin - 16 : 0,
-                          storeActionsInHeader
+                          wideStore
                               ? 13
-                              : wideStore
-                              ? 92
                               : storeOwnsMobileInset
                               ? AppLayout.topBarTotalHeight(bodyContext) -
                                     statusTop -
@@ -197,10 +214,29 @@ class AppScaffold extends ConsumerWidget {
                   height: AppLayout.wideTopBarHeight,
                   child: WideNavigationHeader(
                     title: title,
-                    actions: storeActionsInHeader
-                        ? const OtcommerceBottomNavigation(
-                            cargo: true,
-                            inHeader: true,
+                    leading: storeSection
+                        ? StoreBackButton(
+                            key: const ValueKey('store-section-back'),
+                            onPressed: () => context.canPop()
+                                ? context.pop()
+                                : context.go('/shop'),
+                          )
+                        : null,
+                    actions: wideStore
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: compactStore ? 0 : 12,
+                            children: [
+                              if (path == '/shop/basket')
+                                StoreOrdersButton(
+                                  key: const ValueKey('store-orders'),
+                                  compact: compactStore,
+                                ),
+                              const OtcommerceBottomNavigation(
+                                cargo: true,
+                                inHeader: true,
+                              ),
+                            ],
                           )
                         : null,
                   ),
@@ -213,19 +249,6 @@ class AppScaffold extends ConsumerWidget {
                   child: help || purchaseBlanks || storePurchase || organizer
                       ? ColoredBox(color: background, child: topBar)
                       : topBar,
-                ),
-              if (wideStore &&
-                  !storeActionsInHeader &&
-                  MediaQuery.viewInsetsOf(context).bottom == 0)
-                Positioned(
-                  left: sideNavWidth + storeMargin,
-                  top: statusTop + AppLayout.wideTopBarHeight + 16,
-                  width:
-                      (MediaQuery.sizeOf(context).width -
-                              sideNavWidth -
-                              storeMargin * 2)
-                          .clamp(0.0, 510.0),
-                  child: const OtcommerceBottomNavigation(cargo: true),
                 ),
               if (inStore &&
                   !wideStore &&
@@ -269,6 +292,7 @@ class AppFloatingTopBar extends StatelessWidget {
   final bool showBack;
   final bool cargo;
   final double? clientCodePadding;
+  final bool postAvailable;
 
   const AppFloatingTopBar({
     super.key,
@@ -276,6 +300,7 @@ class AppFloatingTopBar extends StatelessWidget {
     required this.showBack,
     this.cargo = false,
     this.clientCodePadding,
+    this.postAvailable = false,
   });
 
   @override
@@ -291,16 +316,21 @@ class AppFloatingTopBar extends StatelessWidget {
     final topBar = Padding(
       padding: EdgeInsets.fromLTRB(
         cargo ? 16 : AppLayout.horizontalMargin(context),
-        top + AppLayout.topBarTopMarginFor(context) - (cargo ? 1 : 0),
+        top +
+            (postAvailable
+                ? 12
+                : AppLayout.topBarTopMarginFor(context) - (cargo ? 1 : 0)),
         cargo ? 16 : AppLayout.horizontalMargin(context),
         AppLayout.topBarBottomGapFor(context),
       ),
       child: _buildTopBarSurface(
         context: context,
-        content: _TopBarContent(
-          cargo: cargo,
-          clientCodePadding: clientCodePadding,
-        ),
+        content: postAvailable
+            ? const CargoPostTopBar()
+            : _TopBarContent(
+                cargo: cargo,
+                clientCodePadding: clientCodePadding,
+              ),
       ),
     );
 
@@ -435,7 +465,8 @@ class _ActionsPill extends ConsumerWidget {
   }
 
   void _openSupport(BuildContext context) {
-    final path = GoRouterState.of(context).uri.path;
+    final path = _currentPath(context);
+    if (path == null) return;
     if (path == '/shop' || path.startsWith('/shop/')) {
       if (path != '/shop/support') context.push('/shop/support');
     } else if (path != '/support') {

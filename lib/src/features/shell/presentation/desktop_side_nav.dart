@@ -18,25 +18,20 @@ import '../../clients/application/client_codes_controller.dart';
 import '../../clients/presentation/client_switcher_sheet.dart';
 import '../../more/domain/menu_search.dart';
 import '../../more/presentation/more_sheet.dart';
+import '../../post/presentation/cargo_post_entry.dart';
 import '../../notifications/application/notifications_controller.dart';
 import '../../notifications/presentation/notifications_bell_button.dart';
 import '../../partner_program/data/client_partner_program_provider.dart';
 import '../../screen_translation/presentation/screen_translation_section.dart';
-import '../../self_buyout/data/self_buyout_service.dart';
 import '../../shop/data/shop_availability_provider.dart';
 import '../../training/presentation/training_target.dart';
 import '../application/shell_branch_provider.dart';
+import 'cargo_navigation_icons.dart';
+import 'side_navigation_header.dart';
 import 'wide_navigation_icon.dart';
 
-class SideNavigationMode extends Notifier<bool?> {
-  @override
-  bool? build() => null;
-
-  void setExpanded(bool expanded) => state = expanded;
-}
-
-final sideNavigationExpandedProvider =
-    NotifierProvider<SideNavigationMode, bool?>(SideNavigationMode.new);
+export 'side_navigation_header.dart'
+    show SideNavigationMode, sideNavigationExpandedProvider;
 
 final _sideNavigationScrollStorage = Provider((_) => PageStorageBucket());
 
@@ -44,24 +39,27 @@ class _SideNavEntry {
   const _SideNavEntry(
     this._ru,
     this._zh,
-    this.icon,
+    String icon,
     this._route, {
     this.shellIndex,
     this.trainingTarget,
-  }) : menu = null;
+  }) : _icon = icon,
+       menu = null;
 
   const _SideNavEntry.menu(
-    this.menu,
-    this.icon, {
+    MenuSearchEntry entry, {
     this.shellIndex,
     this.trainingTarget,
-  }) : _ru = null,
+  }) : menu = entry,
+       _icon = null,
+       _ru = null,
        _zh = null,
        _route = null;
 
   final MenuSearchEntry? menu;
   final String? _ru, _zh, _route;
-  final String icon;
+  final String? _icon;
+  String get icon => _icon ?? CargoNavigationIcons.menu(menu!);
   final int? shellIndex;
   final String? trainingTarget;
 
@@ -74,7 +72,7 @@ const _cabinet = [
   _SideNavEntry(
     'Главная',
     '首页',
-    'wideBox',
+    CargoNavigationIcons.home,
     '/',
     shellIndex: ShellBranchIndex.home,
     trainingTarget: 'nav.home',
@@ -82,74 +80,64 @@ const _cabinet = [
   _SideNavEntry(
     'Треки и сборки',
     '运单与集运单',
-    'wideTracks',
+    CargoNavigationIcons.tracks,
     '/tracks',
     shellIndex: ShellBranchIndex.tracks,
   ),
   _SideNavEntry(
     'Фотоотчёты',
     '照片报告',
-    'widePhoto',
+    CargoNavigationIcons.photos,
     '/photos',
     shellIndex: ShellBranchIndex.photos,
   ),
   _SideNavEntry(
     'Счета',
     '账单',
-    'wideInvoice',
+    CargoNavigationIcons.invoices,
     '/invoices',
     shellIndex: ShellBranchIndex.invoices,
   ),
   _SideNavEntry.menu(
     MenuSearchEntry.support,
-    'wideSupport',
     shellIndex: ShellBranchIndex.support,
   ),
-  _SideNavEntry.menu(MenuSearchEntry.paymentChat, 'menuPayment'),
+  _SideNavEntry.menu(MenuSearchEntry.paymentChat),
 ];
 
 const _purchases = [
-  _SideNavEntry.menu(MenuSearchEntry.jointPurchases, 'wideJoint'),
-  _SideNavEntry.menu(MenuSearchEntry.marketplace, 'wideStore'),
-  _SideNavEntry.menu(MenuSearchEntry.purchaseBlanks, 'widePurchase'),
+  _SideNavEntry.menu(MenuSearchEntry.jointPurchases),
+  _SideNavEntry.menu(MenuSearchEntry.marketplace),
+  _SideNavEntry.menu(MenuSearchEntry.purchaseBlanks),
   _SideNavEntry.menu(
     MenuSearchEntry.selfBuyout,
-    'wideSelfBuyout',
     trainingTarget: 'menu.self-buyout',
   ),
 ];
 
 const _services = [
-  _SideNavEntry.menu(
-    MenuSearchEntry.tariffs,
-    'menuTariffs',
-    trainingTarget: 'menu.tariffs',
-  ),
-  _SideNavEntry.menu(MenuSearchEntry.calculator, 'wideCalculator'),
-  _SideNavEntry.menu(MenuSearchEntry.unlinkedTrack, 'menuNocode'),
-  if (!kIsWeb) _SideNavEntry.menu(MenuSearchEntry.translator, 'menuTranslator'),
+  _SideNavEntry.menu(MenuSearchEntry.tariffs, trainingTarget: 'menu.tariffs'),
+  _SideNavEntry.menu(MenuSearchEntry.calculator),
+  _SideNavEntry.menu(MenuSearchEntry.unlinkedTrack),
+  if (!kIsWeb) _SideNavEntry.menu(MenuSearchEntry.translator),
 ];
 
 const _account = [
-  _SideNavEntry.menu(MenuSearchEntry.profile, 'wideProfile'),
-  _SideNavEntry.menu(MenuSearchEntry.referral, 'menuReferral'),
-  _SideNavEntry.menu(MenuSearchEntry.partner, 'menuPartner'),
+  _SideNavEntry.menu(MenuSearchEntry.profile),
+  _SideNavEntry.menu(MenuSearchEntry.referral),
+  _SideNavEntry.menu(MenuSearchEntry.partner),
 ];
 
 const _instructions = [
-  _SideNavEntry.menu(
-    MenuSearchEntry.training,
-    'menuTraining',
-    trainingTarget: 'menu.training',
-  ),
-  _SideNavEntry.menu(MenuSearchEntry.warehouseLesson, 'helpMarker'),
-  _SideNavEntry.menu(MenuSearchEntry.tracksLesson, 'helpBox'),
-  _SideNavEntry.menu(MenuSearchEntry.assemblyLesson, 'helpLayers'),
+  _SideNavEntry.menu(MenuSearchEntry.training, trainingTarget: 'menu.training'),
+  _SideNavEntry.menu(MenuSearchEntry.warehouseLesson),
+  _SideNavEntry.menu(MenuSearchEntry.tracksLesson),
+  _SideNavEntry.menu(MenuSearchEntry.assemblyLesson),
 ];
 
 const _information = [
-  _SideNavEntry.menu(MenuSearchEntry.rules, 'menuRules'),
-  _SideNavEntry.menu(MenuSearchEntry.news, 'menuNews'),
+  _SideNavEntry.menu(MenuSearchEntry.rules),
+  _SideNavEntry.menu(MenuSearchEntry.news),
 ];
 
 class DesktopSideNav extends ConsumerStatefulWidget {
@@ -214,7 +202,6 @@ class _DesktopSideNavState extends ConsumerState<DesktopSideNav> {
     }
     final service = switch (entry.menu) {
       MenuSearchEntry.marketplace ||
-      MenuSearchEntry.selfBuyout ||
       MenuSearchEntry.partner ||
       MenuSearchEntry.referral ||
       MenuSearchEntry.translator => entry.menu,
@@ -234,23 +221,26 @@ class _DesktopSideNavState extends ConsumerState<DesktopSideNav> {
       );
       _checkingService = true;
       var available = false;
+      MenuTranslationAccess? translationAccess;
       try {
+        if (service == MenuSearchEntry.translator &&
+            translate != null &&
+            session != null) {
+          translationAccess = await menuTranslationAccess(
+            ref.read(apiClientProvider),
+          );
+        }
         available = switch (service) {
           MenuSearchEntry.marketplace => (await ref.read(
             shopAvailabilityProvider.future,
           )).otcommerceAvailable,
-          MenuSearchEntry.selfBuyout => (await ref.read(
-            selfBuyoutAvailabilityProvider.future,
-          )).canOpenSection,
           MenuSearchEntry.partner =>
             session != null &&
                 (await ref.read(clientPartnerProgramProvider.future))?.active ==
                     true,
           MenuSearchEntry.referral => session != null,
           MenuSearchEntry.translator =>
-            translate != null &&
-                session != null &&
-                await menuTranslationAllowed(ref.read(apiClientProvider)),
+            translationAccess == MenuTranslationAccess.allowed,
           _ => false,
         };
       } catch (_) {
@@ -267,7 +257,11 @@ class _DesktopSideNavState extends ConsumerState<DesktopSideNav> {
         return;
       }
       if (!available) {
-        showMenuServiceUnavailable(context, service);
+        showMenuServiceUnavailable(
+          context,
+          service,
+          translationAccess: translationAccess,
+        );
         return;
       }
     }
@@ -297,9 +291,9 @@ class _DesktopSideNavState extends ConsumerState<DesktopSideNav> {
     final safeArea = MediaQuery.paddingOf(context);
     final appEntries = [
       if (!kIsWeb && !UpdateService.isRustoreDistribution)
-        const _SideNavEntry.menu(MenuSearchEntry.updates, 'appUpdate'),
+        const _SideNavEntry.menu(MenuSearchEntry.updates),
       if (SentryConfig.verifyButtonEnabled)
-        const _SideNavEntry.menu(MenuSearchEntry.sentry, 'helpInfo'),
+        const _SideNavEntry.menu(MenuSearchEntry.sentry),
     ];
     final scrollStorage = ref.watch(_sideNavigationScrollStorage);
     Widget group(String title, List<_SideNavEntry> entries) => Column(
@@ -370,15 +364,7 @@ class _DesktopSideNavState extends ConsumerState<DesktopSideNav> {
                       inset,
                       13,
                     ),
-                    child: _SideNavigationBrand(
-                      expanded: expanded,
-                      onToggle: () {
-                        HapticFeedback.selectionClick();
-                        ref
-                            .read(sideNavigationExpandedProvider.notifier)
-                            .setExpanded(!expanded);
-                      },
-                    ),
+                    child: _SideNavigationBrand(expanded: expanded),
                   ),
                   Expanded(
                     child: PageStorage(
@@ -438,126 +424,52 @@ class _DesktopSideNavState extends ConsumerState<DesktopSideNav> {
   }
 }
 
-class _SideNavigationBrand extends StatelessWidget {
-  const _SideNavigationBrand({required this.expanded, required this.onToggle});
+class _SideNavigationBrand extends ConsumerWidget {
+  const _SideNavigationBrand({required this.expanded});
 
   final bool expanded;
-  final VoidCallback onToggle;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final design = CargoDesign(context);
     final bubble = AppInterfaceStyle.isBubble(context);
-    final logo = _NavBox(
+    final showModeSwitch =
+        AppLayout.useExpandedSideNavigation(context) &&
+        ref.watch(cargoPostVisibleProvider);
+    final logo = WideNavigationLogo(
       size: 38,
       fill: design.accent,
       color: design.onAccent,
       round: bubble,
     );
-    final label = expanded
-        ? tr(context, ru: 'Свернуть меню', zh: '收起菜单')
-        : tr(context, ru: 'Развернуть меню', zh: '展开菜单');
-    final toggle = Semantics(
-      label: label,
-      button: true,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          key: const ValueKey('side-navigation-toggle'),
-          borderRadius: BorderRadius.circular(bubble ? 19 : 9),
-          onTap: onToggle,
-          child: expanded
-              ? SizedBox(
-                  width: 36,
-                  height: 42,
-                  child: Icon(
-                    Icons.keyboard_double_arrow_left_rounded,
-                    size: 20,
-                    color: design.ink,
-                  ),
-                )
-              : Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Align(alignment: Alignment.centerLeft, child: logo),
-                    Positioned(
-                      right: 0,
-                      bottom: 0,
-                      child: DecoratedBox(
-                        decoration: design.box(color: design.inset, radius: 6),
-                        child: SizedBox.square(
-                          dimension: 18,
-                          child: Icon(
-                            Icons.keyboard_double_arrow_right_rounded,
-                            size: 14,
-                            color: design.ink,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-        ),
-      ),
-    );
-    return SizedBox(
-      height: 42,
-      child: expanded
-          ? Row(
-              spacing: 8,
-              children: [
-                logo,
-                Expanded(
-                  child: Text(
-                    tr(context, ru: 'Карго', zh: '货运'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: design.text(21, FontWeight.w800, lineHeight: 27),
-                  ),
-                ),
-                toggle,
-              ],
-            )
-          : toggle,
+    final Widget brand;
+    if (showModeSwitch) {
+      brand = CargoPostSwitch(sideMenuLogo: logo);
+    } else if (expanded) {
+      brand = Row(
+        spacing: 8,
+        children: [
+          logo,
+          Expanded(
+            child: Text(
+              tr(context, ru: 'Карго', zh: '货运'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: design.text(21, FontWeight.w800, lineHeight: 27),
+            ),
+          ),
+        ],
+      );
+    } else {
+      brand = logo;
+    }
+    return SideNavigationHeader(
+      expanded: expanded,
+      ink: design.ink,
+      logoTogglesMenu: !expanded && !showModeSwitch,
+      child: brand,
     );
   }
-}
-
-class _NavBox extends StatelessWidget {
-  const _NavBox({
-    required this.size,
-    required this.fill,
-    required this.color,
-    this.round = false,
-  });
-
-  final double size;
-  final Color fill;
-  final Color color;
-  final bool round;
-
-  @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: size,
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: BorderRadius.circular(round ? size / 2 : 9),
-        boxShadow: round
-            ? [
-                BoxShadow(
-                  color: CargoDesign(context).bubbleShadowColor,
-                  blurRadius: 13,
-                  offset: const Offset(0, 5),
-                ),
-              ]
-            : null,
-      ),
-      child: Center(
-        child: WideNavigationIcon('wideBox', size: 19, color: color),
-      ),
-    ),
-  );
 }
 
 class _SideNavButton extends StatelessWidget {
@@ -581,9 +493,12 @@ class _SideNavButton extends StatelessWidget {
     final radius = BorderRadius.circular(
       bubble && selected && expanded ? 17.5 : 8,
     );
-    final icon = selected && entry.route == '/'
-        ? _NavBox(size: 24, fill: design.accent, color: design.onAccent)
-        : WideNavigationIcon(entry.icon, size: 18, color: design.ink);
+    final icon = CargoIcon(
+      entry.icon,
+      width: 18,
+      height: 18,
+      color: design.ink,
+    );
     final button = Semantics(
       selected: selected,
       label: label,
@@ -646,7 +561,9 @@ class _SideNavButton extends StatelessWidget {
 const _wideHeaderActionSize = 37.0;
 
 class _WideClientSwitcher extends ConsumerWidget {
-  const _WideClientSwitcher();
+  const _WideClientSwitcher({this.iconOnly = false});
+
+  final bool iconOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -672,28 +589,37 @@ class _WideClientSwitcher extends ConsumerWidget {
           onTap: () => showClientSwitcherSheet(context),
           child: SizedBox(
             height: _wideHeaderActionSize,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 9),
-              child: Row(
-                spacing: 8,
-                children: [
-                  SizedBox.square(dimension: 29, child: Center(child: icon)),
-                  Expanded(
-                    child: Text(
-                      code ?? '—',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: design.text(14, FontWeight.w800, lineHeight: 20),
+            child: iconOnly
+                ? Center(child: icon)
+                : Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 9),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        SizedBox.square(
+                          dimension: 29,
+                          child: Center(child: icon),
+                        ),
+                        Expanded(
+                          child: Text(
+                            code ?? '—',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: design.text(
+                              14,
+                              FontWeight.w800,
+                              lineHeight: 20,
+                            ),
+                          ),
+                        ),
+                        WideNavigationIcon(
+                          'wideChevron',
+                          size: 15,
+                          color: design.ink,
+                        ),
+                      ],
                     ),
                   ),
-                  WideNavigationIcon(
-                    'wideChevron',
-                    size: 15,
-                    color: design.ink,
-                  ),
-                ],
-              ),
-            ),
           ),
         ),
       ),
@@ -702,9 +628,18 @@ class _WideClientSwitcher extends ConsumerWidget {
 }
 
 class WideNavigationHeader extends ConsumerWidget {
-  const WideNavigationHeader({super.key, required this.title, this.actions});
+  const WideNavigationHeader({
+    super.key,
+    required this.title,
+    this.leading,
+    this.actions,
+    this.postAvailable = false,
+  });
+
+  final bool postAvailable;
 
   final String title;
+  final Widget? leading;
   final Widget? actions;
 
   @override
@@ -715,8 +650,8 @@ class WideNavigationHeader extends ConsumerWidget {
     if (code != null) ref.watch(notificationsControllerProvider);
     final unread =
         code != null && ref.watch(unreadNotificationsCountProvider) > 0;
-    final expanded = AppLayout.useExpandedSideNavigation(context);
-    final inset = expanded ? 28.0 : 22.0;
+    final desktop = AppLayout.useExpandedSideNavigation(context);
+    final inset = desktop ? 28.0 : 22.0;
 
     Widget action(
       String label,
@@ -768,52 +703,71 @@ class WideNavigationHeader extends ConsumerWidget {
         child: Column(
           children: [
             Expanded(
-              child: Row(
-                spacing: 8,
-                children: [
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: design.text(
-                          expanded ? 27 : 23,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  // The tablet rail can expand independently of the window size.
+                  final narrow = actions != null && constraints.maxWidth < 740;
+                  final iconOnly = narrow && constraints.maxWidth < 660;
+                  final titleStyle = narrow
+                      ? design.text(18, FontWeight.w800, lineHeight: 23)
+                      : design.text(
+                          desktop ? 27 : 23,
                           FontWeight.w800,
-                          lineHeight: expanded ? 35 : 31,
+                          lineHeight: desktop ? 35 : 31,
+                        );
+                  return Row(
+                    spacing: narrow ? 4 : 8,
+                    children: [
+                      if (postAvailable && !desktop) const CargoPostSwitch(),
+                      if (leading != null) leading!,
+                      Expanded(
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            title,
+                            maxLines:
+                                actions != null && constraints.maxWidth < 940
+                                ? 2
+                                : 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: titleStyle,
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  if (actions != null) actions!,
-                  const SizedBox(
-                    width: 194,
-                    child: TrainingTarget(
-                      id: 'nav.code',
-                      child: _WideClientSwitcher(),
-                    ),
-                  ),
-                  TrainingTarget(
-                    id: 'nav.notifications',
-                    child: action(
-                      tr(context, ru: 'Уведомления', zh: '通知'),
-                      'wideBell',
-                      code == null
-                          ? null
-                          : () => showClientNotifications(
-                              context,
-                              clientCode: code,
-                            ),
-                      badge: unread,
-                    ),
-                  ),
-                  action(
-                    tr(context, ru: 'Профиль', zh: '个人资料'),
-                    'wideProfile',
-                    () => context.go('/profile'),
-                  ),
-                ],
+                      if (actions != null) actions!,
+                      SizedBox(
+                        width: iconOnly
+                            ? _wideHeaderActionSize
+                            : narrow
+                            ? 156
+                            : 194,
+                        child: TrainingTarget(
+                          id: 'nav.code',
+                          child: _WideClientSwitcher(iconOnly: iconOnly),
+                        ),
+                      ),
+                      TrainingTarget(
+                        id: 'nav.notifications',
+                        child: action(
+                          tr(context, ru: 'Уведомления', zh: '通知'),
+                          'wideBell',
+                          code == null
+                              ? null
+                              : () => showClientNotifications(
+                                  context,
+                                  clientCode: code,
+                                ),
+                          badge: unread,
+                        ),
+                      ),
+                      action(
+                        tr(context, ru: 'Профиль', zh: '个人资料'),
+                        'wideProfile',
+                        () => context.go('/profile'),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
             const SizedBox(height: 2),

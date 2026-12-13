@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:twoalogistic_shared/twoalogistic_shared.dart';
@@ -8,10 +10,33 @@ import '../network/api_config.dart';
 
 final webSocketServiceProvider = Provider<WebSocketService>((ref) {
   // WebSocket is proxied through nginx at /socket.io/ path
-  final apiClient = ref.read(apiClientProvider);
+  final apiClient = ref.watch(apiClientProvider);
   final wsUrl = _socketUrlFromApiBase(apiClient.activeBaseUrl);
 
-  final service = WebSocketService(serverUrl: wsUrl);
+  final service = WebSocketService(
+    serverUrl: wsUrl,
+    onAuthenticationRejected: (rejectedToken, rejectedServerUrl) async {
+      if (!ref.mounted) return null;
+      final before = ref.read(authProvider);
+      final origin = apiClient.activeBaseUrl;
+      if (!before.isLoggedIn ||
+          before.isLoading ||
+          _socketUrlFromApiBase(origin) != rejectedServerUrl) {
+        return null;
+      }
+      final token = await apiClient.getWebSocketToken(
+        rejectedToken: rejectedToken,
+      );
+      if (!ref.mounted) return null;
+      final after = ref.read(authProvider);
+      return after.isLoggedIn &&
+              !after.isLoading &&
+              apiClient.activeBaseUrl == origin &&
+              after.clientId == before.clientId
+          ? token
+          : null;
+    },
+  );
 
   ClientLogService.instance.add(
     type: 'websocket_config',
@@ -83,64 +108,50 @@ final webSocketConnectionStatusProvider =
 /// Провайдер для автоматического подключения WebSocket при наличии токена.
 /// Слушает authProvider — подключается после логина, отключается при логауте.
 final webSocketAutoConnectProvider = Provider<void>((ref) {
-  final authState = ref.watch(authProvider);
-  final service = ref.watch(webSocketServiceProvider);
-  final apiClient = ref.read(apiClientProvider);
-
-  debugPrint(
-    '[WS] Provider triggered: isLoggedIn=${authState.isLoggedIn}, isLoading=${authState.isLoading}',
+  final (isLoggedIn, isLoading, _) = ref.watch(
+    authProvider.select(
+      (state) => (state.isLoggedIn, state.isLoading, state.clientId),
+    ),
   );
+  final revision = ref.watch(clientSocketCredentialRevisionProvider);
+  final service = ref.watch(webSocketServiceProvider);
+  final apiClient = ref.watch(apiClientProvider);
+  final container = ref.container;
+  final origin = apiClient.activeBaseUrl;
+  var disposed = false;
+  ref.onDispose(() => disposed = true);
+  bool current() =>
+      !disposed &&
+      apiClient.activeBaseUrl == origin &&
+      container.read(clientSocketCredentialRevisionProvider) == revision;
 
-  if (authState.isLoggedIn && !authState.isLoading) {
-    // Skip if already connected or connecting
-    if (service.currentStatus == SocketConnectionStatus.connected ||
-        service.currentStatus == SocketConnectionStatus.connecting) {
-      return;
-    }
-    Future.microtask(() async {
-      try {
-        // Double-check after microtask
-        if (service.currentStatus == SocketConnectionStatus.connected) return;
-        final token = await apiClient.getToken();
-        if (token != null && token.isNotEmpty) {
-          ClientLogService.instance.add(
-            type: 'websocket_connect_attempt',
-            level: 'info',
-            message: 'Пробуем подключить WebSocket',
-            data: {'status': service.currentStatus.name},
-          );
-          await service.connect(
-            token,
-            serverUrl: _socketUrlFromApiBase(apiClient.activeBaseUrl),
-          );
-          ClientLogService.instance.add(
-            type: 'websocket_connect_success',
-            level: 'info',
-            message: 'WebSocket подключён',
-          );
-          debugPrint('[WS] Connect called successfully');
-        }
-      } catch (e) {
-        ClientLogService.instance.add(
-          type: 'websocket_connect_error',
-          level: 'warning',
-          message: 'Ошибка подключения WebSocket',
-          data: {'error': e.toString()},
-        );
-        debugPrint('[WS] Connection error: $e');
-      }
-    });
-  } else {
-    // Отключаемся при логауте
-    if (service.currentStatus != SocketConnectionStatus.disconnected) {
-      ClientLogService.instance.add(
-        type: 'websocket_disconnect',
-        level: 'info',
-        message: 'WebSocket отключён из-за выхода из аккаунта',
-        data: {'status': service.currentStatus.name},
-      );
-      debugPrint('[WS] Auth lost — disconnecting');
-      service.disconnect();
-    }
+  if (!isLoggedIn || isLoading) {
+    // Even a disconnected transport can have a credential queued for recovery.
+    unawaited(service.disconnect());
+    return;
   }
+
+  unawaited(
+    Future<void>.microtask(() async {
+      if (!current()) return;
+      try {
+        final token = await apiClient.getWebSocketToken();
+        if (!current()) return;
+        if (token == null) {
+          await service.disconnect();
+          return;
+        }
+        await service.connect(token, serverUrl: _socketUrlFromApiBase(origin));
+      } catch (error) {
+        if (!current()) return;
+        ClientLogService.instance.add(
+          type: 'websocket_setup_error',
+          level: 'warning',
+          message: 'Не удалось начать подключение WebSocket',
+          data: {'errorType': error.runtimeType.toString()},
+        );
+        debugPrint('[WS] Setup error: ${error.runtimeType}');
+      }
+    }),
+  );
 });

@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/unsaved_changes_guard.dart';
 import '../../../core/utils/locale_text.dart';
@@ -62,26 +63,24 @@ class _SpV2BulkActionsSheetState extends ConsumerState<SpV2BulkActionsSheet> {
             icon: Icons.done_all_rounded,
             title: title,
             contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-            body: HelpStateCard(
-              title: error == null
-                  ? tr(context, ru: 'Загружаем действия', zh: '正在加载操作')
-                  : tr(
+            body: error == null
+                ? AppSkeleton(
+                    kind: SkeletonKind.form,
+                    label: tr(context, ru: 'Загружаем действия', zh: '正在加载操作'),
+                  )
+                : HelpStateCard(
+                    title: tr(
                       context,
                       ru: 'Не удалось загрузить действия',
                       zh: '无法加载操作',
                     ),
-              loading: error == null,
-              message: error == null
-                  ? null
-                  : ErrorUtils.getErrorInfo(error).getMessage(context),
-              onRetry: error == null
-                  ? null
-                  : () => setState(() {
+                    message: ErrorUtils.getErrorInfo(error).getMessage(context),
+                    onRetry: () => setState(() {
                       _optionsFuture = ref
                           .read(spV2RepositoryProvider)
                           .getBulkOptions(widget.purchase.id);
                     }),
-            ),
+                  ),
           );
         }
         final options = snapshot.data!;

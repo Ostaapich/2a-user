@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -168,6 +170,12 @@ void main() {
           final indicator = find.byKey(
             ValueKey('client-track-indicator-$index'),
           );
+          final svg = tester.widget<SvgPicture>(
+            find.descendant(of: indicator, matching: find.byType(SvgPicture)),
+          );
+          final android =
+              !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+          expect(svg.renderingStrategy.name, android ? 'raster' : 'picture');
           final dot = find.descendant(of: indicator, matching: greenDot);
           expect(dot, isReady ? findsOneWidget : findsNothing);
           if (isReady) {
@@ -184,6 +192,10 @@ void main() {
         }
         expect(tester.takeException(), isNull);
       },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
     );
   }
 

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_skeleton.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/features/home/data/current_cny_rate_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/home/presentation/home_cny_rate_card.dart';
@@ -60,7 +61,8 @@ void main() {
   testWidgets('shows loading and retry states', (tester) async {
     await _pumpCard(tester, const AsyncValue.loading());
     expect(find.text('Обновляем курс'), findsNWidgets(2));
-    expect(find.byType(CircularProgressIndicator), findsNWidgets(2));
+    expect(find.byType(AppSkeleton), findsNWidgets(2));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
 
     var retried = false;
     await _pumpCard(

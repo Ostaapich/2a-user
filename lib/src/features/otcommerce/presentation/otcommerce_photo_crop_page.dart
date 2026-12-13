@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/image_compressor.dart';
 import '../../../core/utils/locale_text.dart';
@@ -303,8 +303,15 @@ class _PhotoCropState extends ConsumerState<OtcommercePhotoCropPage> {
                         child: image == null
                             ? Center(
                                 child: _error == null
-                                    ? CircularProgressIndicator(
-                                        color: context.brandPrimary,
+                                    ? const AspectRatio(
+                                        aspectRatio: 1,
+                                        child: Opacity(
+                                          opacity: .25,
+                                          child: AppSkeleton(
+                                            kind: SkeletonKind.bar,
+                                            framed: false,
+                                          ),
+                                        ),
                                       )
                                     : const Icon(
                                         Icons.broken_image_outlined,

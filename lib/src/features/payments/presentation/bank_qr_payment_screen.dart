@@ -6,14 +6,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/blurred_modal_bottom_sheet.dart';
+import '../../post/presentation/post_design.dart';
+import '../../post/presentation/post_widgets.dart';
 import '../../../core/media/authenticated_media.dart';
 import '../../../core/network/api_config.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/cargo_design.dart';
-import '../../../core/ui/app_refresh_indicator.dart';
+import '../../../core/ui/app_skeleton.dart';
 import 'cargo_payment_sheet.dart';
 import '../../../core/utils/gallery_image_save_helper.dart';
 import '../../../core/utils/locale_text.dart';
@@ -25,15 +29,16 @@ import 'payment_operator_sleeping_notice.dart';
 import 'payment_qr_timing_warning.dart';
 import 'payment_receipt_picker.dart';
 
-/// Bank QR — модалка оплаты счёта в рублях.
-///
-/// На открытии стартует QR-платёж, показывает сумму/QR/назначение,
-/// после выбора чека отправляет его и переводит счёт в «На проверке».
+part 'bank_qr_post.dart';
+part 'bank_qr_widgets.dart';
+
+/// Cargo sends a selected receipt immediately. POST waits for confirmation.
 class BankQrPaymentSheet extends ConsumerStatefulWidget {
   final String invoiceId;
   final String invoiceNumber;
   final InvoicePaymentSelection? selection;
   final VoidCallback? onChangeMethod;
+  final bool postDelivery;
 
   const BankQrPaymentSheet({
     super.key,
@@ -41,6 +46,7 @@ class BankQrPaymentSheet extends ConsumerStatefulWidget {
     required this.invoiceNumber,
     this.selection,
     this.onChangeMethod,
+    this.postDelivery = false,
   });
 
   @override
@@ -58,6 +64,9 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
   String? _fileMime;
 
   bool _uploading = false;
+  bool _choosingFile = false;
+  bool _postReceiptOnly = false;
+  _PostReceiptStep _receiptStep = _PostReceiptStep.ready;
   bool _downloadingQr = false;
   bool _timingWarningShown = false;
 
@@ -125,6 +134,7 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
         _timingWarningShown = true;
         await showPaymentQrTimingWarning(
           context,
+          builder: widget.postDelivery ? _postPaymentRules : null,
           paymentAttemptKey: 'invoice:${widget.invoiceId}:${res.paymentId}',
         );
       }
@@ -152,7 +162,13 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
 
   Future<void> _downloadQr() async {
     final res = _result;
-    if (res == null || _downloadingQr || _receiptOnly) return;
+    if (res == null ||
+        _downloadingQr ||
+        _receiptOnly ||
+        _postReceiptOnly ||
+        _postBlocked) {
+      return;
+    }
     setState(() => _downloadingQr = true);
     try {
       final foreignQr = widget.selection?.qrImageUrl;
@@ -221,21 +237,34 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
 
   Future<void> _pickReceipt() async {
     if (_uploading) return;
-    setState(() => _uploading = true);
+    setState(() {
+      _uploading = true;
+      _choosingFile = true;
+    });
     try {
-      final receipt = await pickPaymentReceipt(context);
+      final receipt = await pickPaymentReceipt(
+        context,
+        chooseSource: widget.postDelivery ? _postReceiptSource : null,
+      );
       if (!mounted) return;
-      setState(() => _uploading = false);
+      setState(() {
+        _uploading = false;
+        _choosingFile = false;
+      });
       if (receipt == null) return;
       setState(() {
+        _receiptStep = _PostReceiptStep.ready;
         _fileBytes = receipt.bytes;
         _fileName = receipt.fileName;
         _fileMime = receipt.mimeType;
       });
-      await _confirmPaid();
+      if (!widget.postDelivery) await _confirmPaid();
     } catch (_) {
       if (!mounted) return;
-      setState(() => _uploading = false);
+      setState(() {
+        _uploading = false;
+        _choosingFile = false;
+      });
       AppToast.show(
         context,
         tr(context, ru: 'Не удалось выбрать чек', zh: '无法选择付款凭证'),
@@ -244,10 +273,57 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
     }
   }
 
+  void _removeReceipt() => setState(() {
+    _receiptStep = _PostReceiptStep.ready;
+    _fileBytes = null;
+    _fileName = null;
+    _fileMime = null;
+  });
+
+  Future<void> _verifyReceipt() async {
+    if (_uploading || !widget.postDelivery || _fileBytes == null) return;
+    setState(() => _uploading = true);
+    try {
+      final options = await ref
+          .read(invoicePaymentOptionsServiceProvider)
+          .fetch(widget.invoiceId);
+      if (!mounted) return;
+      if (!options.canChange &&
+          const {
+            'payment_in_review',
+            'payment_review',
+          }.contains(options.lockedReason)) {
+        AppToast.show(
+          context,
+          tr(context, ru: 'Счёт уже на проверке', zh: '账单已在审核中'),
+        );
+        Navigator.of(context).pop(true);
+        return;
+      }
+      final active = options.resumablePayment();
+      final same =
+          active != null &&
+          active.paymentId == _result?.paymentId &&
+          active.method == (widget.selection?.method ?? 'bank_qr');
+      setState(() {
+        _postReceiptOnly = active?.receiptOnly == true;
+        _receiptStep = same ? _PostReceiptStep.retry : _PostReceiptStep.changed;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _receiptStep = _PostReceiptStep.unknown);
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
   Future<void> _confirmPaid() async {
     final res = _result;
     final bytes = _fileBytes;
     if (res == null || bytes == null || _uploading) return;
+    if (widget.postDelivery &&
+        (_postBlocked || _receiptStep == _PostReceiptStep.invalid)) {
+      return;
+    }
     setState(() => _uploading = true);
     try {
       final upload = await ref
@@ -263,6 +339,10 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
       if (upload == null ||
           upload.invoiceStatus != 'payment_review' ||
           upload.paymentId != res.paymentId) {
+        if (widget.postDelivery) {
+          await _verifyReceipt();
+          return;
+        }
         AppToast.show(
           context,
           tr(context, ru: 'Не удалось отправить чек', zh: '无法发送凭证'),
@@ -278,6 +358,17 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _uploading = false);
+      if (widget.postDelivery) {
+        final status = error is DioException
+            ? error.response?.statusCode
+            : null;
+        if (const {400, 413, 415, 422}.contains(status)) {
+          setState(() => _receiptStep = _PostReceiptStep.invalid);
+        } else {
+          await _verifyReceipt();
+        }
+        return;
+      }
       AppToast.show(
         context,
         error is DioException && error.response?.statusCode == 409
@@ -303,6 +394,7 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
     final operatorsSleeping = paymentOperatorStatusOrWorking(
       ref.watch(paymentOperatorStatusProvider),
     ).sleeping;
+    if (widget.postDelivery) return _buildPostPayment(operatorsSleeping);
     return CargoPaymentSheet(
       title: method == 'bank_qr'
           ? tr(context, ru: 'Оплата в рублях', zh: '卢布支付')
@@ -375,8 +467,7 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
     );
   }
 
-  Widget _buildContent() {
-    final design = CargoDesign(context);
+  String get _paymentAmount {
     final res = _result!;
     final selection = widget.selection;
     final wholeYuan =
@@ -389,6 +480,32 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
         : wholeYuan
         ? 0
         : 2;
+    return selection?.method == 'usdt_trc20' || selection?.method == 'alipay'
+        ? '${selection!.amount.toStringAsFixed(foreignDecimals)} ${selection.currency}'
+        : _formatRubKopecks(res.sumKopecks);
+  }
+
+  Future<void> _copyWallet(String address) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: address));
+      if (!mounted) return;
+      AppToast.show(context, tr(context, ru: 'Адрес скопирован', zh: '地址已复制'));
+    } catch (_) {
+      if (!mounted) return;
+      AppToast.show(
+        context,
+        tr(
+          context,
+          ru: 'Выделите адрес и скопируйте вручную.',
+          zh: '请选择地址并手动复制。',
+        ),
+        isError: true,
+      );
+    }
+  }
+
+  Widget _buildContent() {
+    final design = CargoDesign(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -423,9 +540,7 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
               ? tr(context, ru: 'Сумма ранее созданной оплаты', zh: '先前付款金额')
               : tr(context, ru: 'Сумма к оплате', zh: '应付金额'),
           child: Text(
-            selection?.method == 'usdt_trc20' || selection?.method == 'alipay'
-                ? '${selection!.amount.toStringAsFixed(foreignDecimals)} ${selection.currency}'
-                : _formatRubKopecks(res.sumKopecks),
+            _paymentAmount,
             textAlign: TextAlign.center,
             style: TextStyle(
               color: design.ink,
@@ -463,79 +578,7 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
                         ),
                       ],
                     ),
-                    child: SizedBox(
-                      width: 220,
-                      child: widget.selection?.qrImageUrl != null
-                          ? Image(
-                              image: authenticatedImageProvider(
-                                context,
-                                ApiConfig.getMediaUrl(
-                                  widget.selection!.qrImageUrl!,
-                                ),
-                              ),
-                              width: 220,
-                              height: 220,
-                              fit: BoxFit.contain,
-                              frameBuilder:
-                                  (context, child, frame, synchronous) {
-                                    if (synchronous || frame != null) {
-                                      return child;
-                                    }
-                                    return SizedBox(
-                                      width: 220,
-                                      height: 220,
-                                      child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          const CircularProgressIndicator(),
-                                          const SizedBox(height: 12),
-                                          Text(
-                                            tr(
-                                              context,
-                                              ru: 'Загрузка QR-кода…',
-                                              zh: '正在加载二维码…',
-                                            ),
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              color: context.appSecondaryInk,
-                                              fontSize: 13,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                  },
-                              errorBuilder: (_, error, stack) => SizedBox(
-                                width: 220,
-                                height: 220,
-                                child: Center(
-                                  child: Text(
-                                    tr(
-                                      context,
-                                      ru: 'Не удалось загрузить QR',
-                                      zh: '无法加载二维码',
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            )
-                          : QrImageView(
-                              data: res.qrPayload,
-                              version: QrVersions.auto,
-                              size: 220,
-                              backgroundColor: Colors.white,
-                              errorStateBuilder: (context, error) => SizedBox(
-                                width: 220,
-                                height: 220,
-                                child: Center(
-                                  child: Text(
-                                    tr(context, ru: 'Ошибка QR', zh: 'QR 错误'),
-                                  ),
-                                ),
-                              ),
-                            ),
-                    ),
+                    child: _qrImage(),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -584,16 +627,8 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
               children: [
                 SelectableText(widget.selection!.walletAddress!),
                 TextButton.icon(
-                  onPressed: () async {
-                    await Clipboard.setData(
-                      ClipboardData(text: widget.selection!.walletAddress!),
-                    );
-                    if (!mounted) return;
-                    AppToast.show(
-                      context,
-                      tr(context, ru: 'Адрес скопирован', zh: '地址已复制'),
-                    );
-                  },
+                  onPressed: () =>
+                      _copyWallet(widget.selection!.walletAddress!),
                   icon: const Icon(Icons.copy_rounded),
                   label: Text(tr(context, ru: 'Копировать адрес', zh: '复制地址')),
                 ),
@@ -731,158 +766,11 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
             ),
           ),
           IconButton(
-            onPressed: _uploading
-                ? null
-                : () => setState(() {
-                    _fileBytes = null;
-                    _fileName = null;
-                    _fileMime = null;
-                  }),
+            onPressed: _uploading ? null : _removeReceipt,
             icon: const Icon(Icons.close_rounded),
             color: design.secondary,
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _BankQrLoadingCard extends StatelessWidget {
-  const _BankQrLoadingCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return _BankQrSectionCard(
-      icon: Icons.hourglass_empty_rounded,
-      title: tr(context, ru: 'Готовим QR', zh: '正在生成二维码'),
-      child: const Padding(
-        padding: EdgeInsets.symmetric(vertical: 22),
-        child: Center(child: AppParcelLoadingIndicator()),
-      ),
-    );
-  }
-}
-
-class _BankQrSectionCard extends StatelessWidget {
-  const _BankQrSectionCard({
-    required this.icon,
-    required this.title,
-    required this.child,
-  });
-
-  final IconData icon;
-  final String title;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final design = CargoDesign(context);
-    return Container(
-      width: double.infinity,
-      decoration: design.box(color: design.inset, radius: 13),
-      padding: const EdgeInsets.all(11),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 10,
-        children: [
-          Row(
-            spacing: 8,
-            children: [
-              Icon(icon, color: design.secondary, size: 19),
-              Expanded(
-                child: Text(title, style: design.text(16, FontWeight.w800)),
-              ),
-            ],
-          ),
-          child,
-        ],
-      ),
-    );
-  }
-}
-
-class _BankQrPrimaryButton extends StatelessWidget {
-  const _BankQrPrimaryButton({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-    this.isLoading = false,
-  });
-
-  final String label;
-  final IconData icon;
-  final VoidCallback? onTap;
-  final bool isLoading;
-
-  @override
-  Widget build(BuildContext context) {
-    final design = CargoDesign(context);
-    return SizedBox(
-      width: double.infinity,
-      child: FilledButton(
-        style: design.filled().copyWith(
-          backgroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.disabled)
-                ? design.inset
-                : design.accent,
-          ),
-          foregroundColor: WidgetStateProperty.resolveWith(
-            (states) => states.contains(WidgetState.disabled)
-                ? design.secondary
-                : design.onAccent,
-          ),
-          textStyle: WidgetStatePropertyAll(
-            design.text(14, FontWeight.w800, lineHeight: 18),
-          ),
-        ),
-        onPressed: isLoading ? null : onTap,
-        child: isLoading
-            ? SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: design.secondary,
-                ),
-              )
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 7,
-                children: [
-                  Icon(icon, size: 18),
-                  Flexible(child: Text(label, textAlign: TextAlign.center)),
-                ],
-              ),
-      ),
-    );
-  }
-}
-
-class _BankQrSecondaryButton extends StatelessWidget {
-  const _BankQrSecondaryButton({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-  });
-  final String label;
-  final IconData icon;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final design = CargoDesign(context);
-    return SizedBox(
-      width: double.infinity,
-      child: OutlinedButton(
-        onPressed: onTap,
-        style: design.outline(radius: 12, height: 48),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 7,
-          children: [
-            Icon(icon, size: 18),
-            Flexible(child: Text(label, textAlign: TextAlign.center)),
-          ],
-        ),
       ),
     );
   }

@@ -417,7 +417,7 @@ void main() {
         ),
       );
       final field = tester.widget<TextField>(
-        _field('cargo.example или 2A-DEMO-01'),
+        _field('cargo.example или DEMO-01'),
       );
       final border = field.decoration!.enabledBorder! as OutlineInputBorder;
       expect(border.borderRadius, BorderRadius.circular(24));
@@ -485,7 +485,9 @@ void main() {
 
   for (final enabled in [false, true]) {
     testWidgets(
-      'iPhone quick login action is visible before enrollment (available $enabled)',
+      kIsWeb
+          ? 'iOS browser keeps native quick login hidden (available $enabled)'
+          : 'iPhone quick login action is visible before enrollment (available $enabled)',
       (tester) async {
         debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
         addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -502,7 +504,14 @@ void main() {
           biometrics: passkeys,
           width: 320,
         );
-        await _tap(tester, 'Быстрый вход · Face ID / Touch ID');
+        const quickLogin = 'Быстрый вход · Face ID / Touch ID';
+        if (kIsWeb) {
+          expect(find.text(quickLogin), findsNothing);
+          expect(find.text('Войти'), findsOneWidget);
+          expect(passkeys.attempts, 0);
+          return;
+        }
+        await _tap(tester, quickLogin);
         if (enabled) {
           expect(passkeys.attempts, 1);
           expect(auth.completed, 1);

@@ -16,9 +16,11 @@ class ClientSwitcherButton extends ConsumerWidget {
     super.key,
     this.cargo = false,
     this.cargoHorizontalPadding,
+    this.cargoHeight,
   });
   final bool cargo;
   final double? cargoHorizontalPadding;
+  final double? cargoHeight;
 
   static const _contentColor = Color(0xFF2F2F2F);
 
@@ -39,18 +41,22 @@ class ClientSwitcherButton extends ConsumerWidget {
       final design = CargoDesign(context);
       final padding = cargoHorizontalPadding ?? (bubble ? 14.0 : null);
       final extraPadding = padding == null ? 0.0 : (padding - 10) * 2;
-      final outline = design.outline(radius: 12, height: 40);
-      final style = bubble
-          ? outline.copyWith(tapTargetSize: MaterialTapTargetSize.padded)
-          : outline;
+      final outline = design.outline(radius: 12, height: cargoHeight ?? 40);
       return OutlinedButton(
-        style: padding == null
-            ? style
-            : style.copyWith(
-                padding: WidgetStatePropertyAll(
+        style: outline.copyWith(
+          // Desktop visual density can shrink a minimum height on Flutter web.
+          fixedSize: cargoHeight == null
+              ? null
+              : WidgetStatePropertyAll(Size.fromHeight(cargoHeight!)),
+          tapTargetSize: bubble || cargoHeight != null
+              ? MaterialTapTargetSize.padded
+              : null,
+          padding: padding == null
+              ? null
+              : WidgetStatePropertyAll(
                   EdgeInsets.symmetric(horizontal: padding, vertical: 6),
                 ),
-              ),
+        ),
         onPressed: () => _open(context),
         child: ConstrainedBox(
           constraints: BoxConstraints(

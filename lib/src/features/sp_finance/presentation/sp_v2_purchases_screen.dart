@@ -1,3 +1,4 @@
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_search_field.dart';
 import '../../../core/utils/locale_text.dart';
@@ -50,6 +51,7 @@ class _SpV2PurchasesScreenState extends ConsumerState<SpV2PurchasesScreen> {
   final _searchController = TextEditingController();
   Timer? _searchDebounce;
   bool _createSheetPending = false;
+  bool _loadScheduled = true;
 
   @override
   void initState() {
@@ -58,6 +60,7 @@ class _SpV2PurchasesScreenState extends ConsumerState<SpV2PurchasesScreen> {
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      setState(() => _loadScheduled = false);
       final controller = ref.read(spV2PurchasesControllerProvider.notifier);
       final current = ref.read(spV2PurchasesControllerProvider).directoryQuery;
       if (current.stageGroup == null) {
@@ -207,11 +210,10 @@ class _SpV2PurchasesScreenState extends ConsumerState<SpV2PurchasesScreen> {
                   onRetry: () =>
                       ref.read(spV2PurchasesControllerProvider.notifier).load(),
                 )
-              else if (state.isLoading && state.purchases.isEmpty)
-                HelpStateCard(
-                  icon: 'menuJoint',
-                  title: tr(context, ru: 'Загружаем закупки', zh: '正在加载采购'),
-                  loading: true,
+              else if ((_loadScheduled || state.isLoading) &&
+                  state.purchases.isEmpty)
+                AppSkeleton(
+                  label: tr(context, ru: 'Загружаем закупки', zh: '正在加载采购'),
                 )
               else if (state.purchases.isEmpty)
                 CargoProfileCard(
@@ -462,7 +464,7 @@ class _PurchaseDirectoryGrid extends StatelessWidget {
             ),
             if (state.isLoadingMore) ...[
               const SizedBox(height: 18),
-              const Center(child: AppParcelLoadingIndicator()),
+              const AppSkeleton(count: 1),
             ] else if (state.hasNextPage) ...[
               const SizedBox(height: 16),
               OutlinedButton.icon(

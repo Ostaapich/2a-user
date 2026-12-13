@@ -61,11 +61,13 @@ class OtcommerceProductGallery extends StatefulWidget {
     this.imageBuilder,
     this.aspectRatio = 1.1,
     this.showThumbnails = true,
+    this.cornerRadius = 16,
+    this.showSingleCounter = true,
     this.videoUrls = const [],
     this.videoBuilder,
   });
-  final double aspectRatio;
-  final bool showThumbnails;
+  final double aspectRatio, cornerRadius;
+  final bool showThumbnails, showSingleCounter;
   final List<String> videoUrls;
   final Widget Function(BuildContext, String)? videoBuilder;
   final List<String> imageUrls;
@@ -117,7 +119,7 @@ class _ProductGalleryState extends State<OtcommerceProductGallery> {
         Stack(
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(widget.cornerRadius),
               child: AspectRatio(
                 aspectRatio: widget.aspectRatio,
                 child: images.isEmpty
@@ -157,23 +159,24 @@ class _ProductGalleryState extends State<OtcommerceProductGallery> {
                               ),
                             ),
                           ),
-                          Positioned(
-                            right: 10,
-                            bottom: 10,
-                            child: IgnorePointer(
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
-                                ),
-                                decoration: design.box(radius: 12),
-                                child: Text(
-                                  '${_index + 1} / ${images.length}',
-                                  style: design.text(12, FontWeight.w700),
+                          if (widget.showSingleCounter || images.length > 1)
+                            Positioned(
+                              right: 10,
+                              bottom: 10,
+                              child: IgnorePointer(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: design.box(radius: 12),
+                                  child: Text(
+                                    '${_index + 1} / ${images.length}',
+                                    style: design.text(12, FontWeight.w700),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
                         ],
                       ),
               ),

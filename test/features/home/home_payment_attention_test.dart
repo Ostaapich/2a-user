@@ -22,6 +22,8 @@ import 'package:twoalogisticcabineuser/src/features/home/data/current_cny_rate_p
 import 'package:twoalogisticcabineuser/src/features/home/data/home_counts_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/home/presentation/home_payment_attention.dart';
 import 'package:twoalogisticcabineuser/src/features/home/presentation/cargo_home_widgets.dart';
+import 'package:twoalogisticcabineuser/src/features/post/presentation/post_design.dart'
+    show ShopBanner;
 import 'package:twoalogisticcabineuser/src/features/home/presentation/home_screen.dart';
 import 'package:twoalogisticcabineuser/src/features/invoices/data/invoices_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/invoices/domain/invoice_item.dart';
@@ -423,6 +425,17 @@ void main() {
     await initializeDateFormatting('ru');
     await initializeDateFormatting('zh');
   });
+  testWidgets('Shop banner opens the Cargo store during animation', (
+    tester,
+  ) async {
+    await _host(tester, _Api(), realHome: true, height: 1100);
+    final banner = find.byType(ShopBanner);
+    await tester.ensureVisible(banner);
+    await tester.pump();
+    await tester.tap(banner);
+    await _frames(tester);
+    expect(find.text('SHOP_ROUTE'), findsOneWidget);
+  });
   for (final (width, brightness, warehouseCount) in [
     (320.0, Brightness.dark, 5),
     (440.0, Brightness.light, 5),
@@ -500,13 +513,13 @@ void main() {
         for (final perforation in trackCards) {
           expect(perforation.center.dy - status.top, 72);
         }
-        final catalog = find.byType(CargoHomeCatalog);
+        final catalog = find.byType(ShopBanner);
         final catalogBounds = tester.getRect(catalog);
         expect(identity.height, closeTo(90, 1));
         expect(rates.height, closeTo(108, 1));
         expect(rates.top - identity.bottom, 12);
         expect(tracks.top - rates.bottom, 15);
-        expect(catalogBounds.height, closeTo(60, 1));
+        expect(catalogBounds.height, closeTo(72, 1));
         expect(find.text('1688, Таобао, Пойзон'), findsOneWidget);
         if (warehouseCount > 0) {
           final assemblyStages = find.byType(CargoHomeStages).last;

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/ui/app_layout.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../data/shop_provider.dart';
 import '../domain/marketplace.dart';
 import '../domain/shop_item.dart';
@@ -131,23 +132,12 @@ class _ShopSearchResultsState extends ConsumerState<ShopSearchResults> {
             }
             return false;
           },
-          child: _buildGrid(context, hasMore: hasMore),
+          child: _buildGrid(context),
         );
       },
-      loading: () {
-        if (_allItems.isNotEmpty) {
-          // Already have items, show them + loading at bottom
-          final hasMore =
-              _allItems.length < _total &&
-              (widget.params.marketplace != Marketplace.jd ||
-                  _nextCursor?.isNotEmpty == true);
-          return NotificationListener<ScrollNotification>(
-            onNotification: (notification) => false,
-            child: _buildGrid(context, hasMore: hasMore),
-          );
-        }
-        return const Center(child: CircularProgressIndicator());
-      },
+      loading: () => NotificationListener<ScrollNotification>(
+        child: _buildGrid(context, loading: true),
+      ),
       error: (error, _) => Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -171,7 +161,7 @@ class _ShopSearchResultsState extends ConsumerState<ShopSearchResults> {
     );
   }
 
-  Widget _buildGrid(BuildContext context, {required bool hasMore}) {
+  Widget _buildGrid(BuildContext context, {bool loading = false}) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth.isFinite
@@ -197,14 +187,14 @@ class _ShopSearchResultsState extends ConsumerState<ShopSearchResults> {
             crossAxisSpacing: spacing,
             childAspectRatio: width >= 700 ? 0.58 : 0.54,
           ),
-          itemCount: _allItems.length + (hasMore ? crossAxisCount : 0),
+          itemCount:
+              _allItems.length +
+              (loading ? crossAxisCount * (_allItems.isEmpty ? 3 : 1) : 0),
           itemBuilder: (context, index) {
             if (index >= _allItems.length) {
-              return const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
+              return ExcludeSemantics(
+                excluding: index != _allItems.length,
+                child: const AppSkeleton(kind: SkeletonKind.product),
               );
             }
             final item = _allItems[index];

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/auth_provider.dart';
 import '../data/partner_link_provider.dart';
@@ -80,36 +81,47 @@ class _PartnerLinkScreenState extends ConsumerState<PartnerLinkScreen> {
           icon: 'link',
         ),
         const SizedBox(height: 14),
-        AuthNotice(
-          failed
-              ? tr(
-                  context,
-                  ru: 'Не удалось подключить партнёра',
-                  zh: '无法连接合作伙伴',
-                )
-              : complete
-              ? tr(context, ru: 'Аккаунт привязан', zh: '账户已绑定')
-              : tr(context, ru: 'Привязываем аккаунт', zh: '正在绑定账户'),
-          detail: failed
-              ? error
-              : complete
-              ? tr(
-                  context,
-                  ru: 'Код ${state.clientCode ?? 'клиента'} успешно передан сервису партнёра.',
-                  zh: '客户代码 ${state.clientCode ?? ''} 已发送给合作伙伴。',
-                )
-              : null,
-          icon: failed
-              ? 'warn'
-              : complete
-              ? 'check'
-              : 'spin',
-          tone: failed
-              ? AuthTone.error
-              : complete
-              ? AuthTone.success
-              : AuthTone.neutral,
-        ),
+        if (!failed && !complete && state.phase != PartnerLinkPhase.completing)
+          AppSkeleton(
+            kind: SkeletonKind.row,
+            count: 1,
+            label: tr(
+              context,
+              ru: 'Проверяем ссылку партнёра',
+              zh: '正在验证合作伙伴链接',
+            ),
+          )
+        else
+          AuthNotice(
+            failed
+                ? tr(
+                    context,
+                    ru: 'Не удалось подключить партнёра',
+                    zh: '无法连接合作伙伴',
+                  )
+                : complete
+                ? tr(context, ru: 'Аккаунт привязан', zh: '账户已绑定')
+                : tr(context, ru: 'Привязываем аккаунт', zh: '正在绑定账户'),
+            detail: failed
+                ? error
+                : complete
+                ? tr(
+                    context,
+                    ru: 'Код ${state.clientCode ?? 'клиента'} успешно передан сервису партнёра.',
+                    zh: '客户代码 ${state.clientCode ?? ''} 已发送给合作伙伴。',
+                  )
+                : null,
+            icon: failed
+                ? 'warn'
+                : complete
+                ? 'check'
+                : 'spin',
+            tone: failed
+                ? AuthTone.error
+                : complete
+                ? AuthTone.success
+                : AuthTone.neutral,
+          ),
         if (failed) ...[
           const SizedBox(height: 14),
           AuthButton(

@@ -383,8 +383,10 @@ final class ProbeModel: ObservableObject {
     }
     if enableOCR && visualScreen, let image = ocrImage {
       let pending = ["waiting_stability", "recognizing", "translating"].contains(ocrState)
-      let failed = ["translation_failed", "translation_timeout", "no_network", "unauthorized", "rate_limited"].contains(ocrState)
-      let badge = pending ? (ocrState == "waiting_stability" ? "Фиксируем новый экран…" : ocrState == "recognizing" ? "Распознаём новый экран…" : "Переводим новый экран…") : failed ? "Не удалось перевести • повторите в 2A" : ocrState == "layout_partial" ? "Не все подписи поместились • повторите в 2A" : ocrState == "translated_partial" ? "Без перевода: \(untranslatedBlockIDs.count) • повтор в 2A" : nil
+      let failed = ["translation_failed", "translation_timeout", "no_network", "unauthorized", "rate_limited", "layout_failed"].contains(ocrState)
+      let failureBadge = halfScreenLayout != nil && previousScreen
+        ? pip.previousFailureLabel : "Не удалось перевести • повторите в 2A"
+      let badge = pending ? (ocrState == "waiting_stability" ? "Фиксируем новый экран…" : ocrState == "recognizing" ? "Распознаём новый экран…" : "Переводим новый экран…") : failed ? failureBadge : ocrState == "layout_partial" ? "Не все подписи поместились • повторите в 2A" : ocrState == "translated_partial" ? "Без перевода: \(untranslatedBlockIDs.count) • повтор в 2A" : nil
       if liveClientFactory != nil && !navigationTest {
         pip.renderNavigationSnapshot(image, previous: previousScreen || pending || failed, badgeText: badge, updating: pending,
           completed: !previousScreen && ["translated", "translated_partial", "layout_partial", "no_text"].contains(ocrState))

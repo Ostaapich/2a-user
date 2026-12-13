@@ -198,7 +198,12 @@ class AppToast {
   }) {
     if (!context.mounted) return;
 
-    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    final overlay =
+        Overlay.maybeOf(context, rootOverlay: true) ??
+        switch (context) {
+          StatefulElement(state: OverlayState state) => state,
+          _ => null,
+        };
     if (overlay == null) return;
 
     hide();

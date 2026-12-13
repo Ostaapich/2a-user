@@ -194,51 +194,45 @@ void main() {
   testWidgets('cart keeps content and busy row until fresh revision arrives', (
     tester,
   ) async {
+    void expectAction(String tooltip, {required bool enabled}) {
+      expect(
+        tester.getSemantics(find.byTooltip(tooltip)),
+        isSemantics(
+          isButton: true,
+          hasEnabledState: true,
+          isEnabled: enabled,
+          hasTapAction: enabled,
+          tooltip: tooltip,
+        ),
+      );
+    }
+
     final api = _Store()
       ..updatePending = Completer<void>()
       ..refreshPending = Completer<List<OtcommerceCartLine>>();
     await mount(tester, api);
+    expectAction('Уменьшить', enabled: false);
+    expectAction('Удалить', enabled: true);
     await tester.tap(find.byTooltip('Увеличить'));
     await tester.pump();
     expect(api.writes, 1);
     expect(find.text('Товар в корзине'), findsOneWidget);
-    expect(
-      tester
-          .widget<IconButton>(
-            find.byWidgetPredicate(
-              (widget) => widget is IconButton && widget.tooltip == 'Увеличить',
-            ),
-          )
-          .onPressed,
-      isNull,
-    );
+    expectAction('Увеличить', enabled: false);
+    expectAction('Удалить', enabled: false);
+    await tester.tap(find.byTooltip('Увеличить'));
+    await tester.pump();
+    expect(api.writes, 1);
     api.updatePending!.complete();
     await tester.pump();
     await tester.pump();
     expect(api.reads, 2);
     expect(find.text('Товар в корзине'), findsOneWidget);
-    expect(
-      tester
-          .widget<IconButton>(
-            find.byWidgetPredicate(
-              (widget) => widget is IconButton && widget.tooltip == 'Увеличить',
-            ),
-          )
-          .onPressed,
-      isNull,
-    );
+    expectAction('Увеличить', enabled: false);
     api.refreshPending!.complete([line(2)]);
     await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<IconButton>(
-            find.byWidgetPredicate(
-              (widget) => widget is IconButton && widget.tooltip == 'Увеличить',
-            ),
-          )
-          .onPressed,
-      isNotNull,
-    );
+    expectAction('Увеличить', enabled: true);
+    expectAction('Уменьшить', enabled: true);
+    expectAction('Удалить', enabled: true);
     expect(find.text('2'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

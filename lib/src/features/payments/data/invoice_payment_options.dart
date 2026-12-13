@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
+import 'invoice_payment_gift.dart';
 
 class InvoicePaymentMethodOption {
   const InvoicePaymentMethodOption({
@@ -96,6 +97,8 @@ class InvoicePaymentOptions {
     this.activePayment,
     this.canResumeActivePayment = false,
     this.hasResumeDecision = false,
+    this.paymentGift,
+    this.totalUsd,
   });
   final List<InvoicePaymentMethodOption> methods;
   final bool canChange;
@@ -104,6 +107,15 @@ class InvoicePaymentOptions {
   final InvoicePaymentSelection? activePayment;
   final bool canResumeActivePayment;
   final bool hasResumeDecision;
+  final InvoicePaymentGift? paymentGift;
+  final double? totalUsd;
+
+  InvoicePaymentGift? get actionableGift {
+    final gift = paymentGift;
+    if (!canChange || gift == null) return null;
+    if (gift.needsInsuranceAmount) return gift;
+    return gift.canDraw && activePayment == null ? gift : null;
+  }
 
   /// Restores only a proven existing pending attempt. New-payment availability
   /// is distinct from accepting a receipt for a transfer already performed.
@@ -165,6 +177,8 @@ class InvoicePaymentOptions {
         canChange: json['canChange'] == true,
         canResumeActivePayment: json['canResumeActivePayment'] == true,
         hasResumeDecision: json.containsKey('canResumeActivePayment'),
+        paymentGift: InvoicePaymentGift.fromJson(json['paymentGift']),
+        totalUsd: (json['totalUsd'] as num?)?.toDouble(),
         activeMethod: json['activeMethod'] as String?,
         lockedReason: json['lockedReason'] as String?,
         activePayment: json['activePayment'] is Map
@@ -191,6 +205,24 @@ class InvoicePaymentOptionsService {
       '/client/invoices/$invoiceId/payment-options',
     );
     return InvoicePaymentOptions.fromJson(_data(response.data));
+  }
+
+  Future<({InvoicePaymentGift gift, double totalUsd})> updateGift(
+    String invoiceId,
+    String action, {
+    double? amountCny,
+  }) async {
+    final response = await api.post(
+      '/client/invoices/$invoiceId/payment-gift',
+      data: {'action': action, if (amountCny != null) 'amountCny': amountCny},
+    );
+    final data = _data(response.data);
+    final gift = InvoicePaymentGift.fromJson(data['gift']);
+    final total = (data['totalUsd'] as num?)?.toDouble();
+    if (gift == null || total == null || !total.isFinite) {
+      throw const FormatException('Incomplete invoice payment gift');
+    }
+    return (gift: gift, totalUsd: total);
   }
 
   Future<InvoicePaymentSelection> select(

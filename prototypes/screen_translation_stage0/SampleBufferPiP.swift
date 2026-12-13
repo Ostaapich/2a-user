@@ -66,6 +66,7 @@ final class SampleBufferPiP: NSObject, AVPictureInPictureControllerDelegate, AVP
   private var displayedMask: OCRBox?
   private var halfScreenPaused = false
   var progressLabel = "Переводим…"
+  var previousFailureLabel = "Предыдущий снимок • ошибка"
 
   func setDetectedPosition(_ position: PiPVerticalPosition, mask: OCRBox) {
     // A newly uncovered half is accepted only with a completed fresh snapshot.
@@ -130,8 +131,8 @@ final class SampleBufferPiP: NSObject, AVPictureInPictureControllerDelegate, AVP
   private var navigationDuration: Double { Double(navigationPageCount) * SnapshotViewportPages.secondsPerPage }
 
   private func decorateNavigationFrame(_ frame: CVPixelBuffer, index: Int, total: Int, badge: String, updating: Bool) {
-    // Live PiP only gets a compact progress pill; the old image stays clear.
-    guard halfScreenLayout == nil || updating else { return }
+    // Live PiP marks progress and previous frames without covering the snapshot.
+    guard halfScreenLayout == nil || updating || !badge.isEmpty else { return }
     let width = CVPixelBufferGetWidth(frame), height = CVPixelBufferGetHeight(frame)
     let scale = CGFloat(width) / 960
     CVPixelBufferLockBaseAddress(frame, [])
@@ -141,21 +142,27 @@ final class SampleBufferPiP: NSObject, AVPictureInPictureControllerDelegate, AVP
       context.translateBy(x: 0, y: CGFloat(height)); context.scaleBy(x: 1, y: -1)
       UIGraphicsPushContext(context)
       if halfScreenLayout != nil {
-        let label = progressLabel as NSString
+        let label = (updating ? progressLabel : badge) as NSString
         let font = UIFont.systemFont(ofSize: 26 * scale, weight: .medium)
         let textSize = label.size(withAttributes: [.font: font])
         let pillHeight = 46 * scale
-        let pillWidth = textSize.width + 58 * scale
+        let leading = (updating ? 35 : 20) * scale
+        let trailing = (updating ? 23 : 20) * scale
+        let pillWidth = min(CGFloat(width) - 32 * scale, textSize.width + leading + trailing)
         let pill = CGRect(x: CGFloat(width) - pillWidth - 16 * scale, y: 14 * scale,
           width: pillWidth, height: pillHeight)
         context.setFillColor(UIColor(white: 0.12, alpha: 0.82).cgColor)
         context.addPath(UIBezierPath(roundedRect: pill, cornerRadius: pillHeight / 2).cgPath)
         context.fillPath()
-        context.setFillColor(UIColor.systemOrange.cgColor)
-        context.fillEllipse(in: CGRect(x: pill.minX + 15 * scale, y: pill.midY - 5 * scale,
-          width: 10 * scale, height: 10 * scale))
-        label.draw(at: CGPoint(x: pill.minX + 35 * scale, y: pill.midY - textSize.height / 2),
-          withAttributes: [.font: font, .foregroundColor: UIColor.white])
+        if updating {
+          context.setFillColor(UIColor.systemOrange.cgColor)
+          context.fillEllipse(in: CGRect(x: pill.minX + 15 * scale, y: pill.midY - 5 * scale,
+            width: 10 * scale, height: 10 * scale))
+        }
+        label.draw(with: CGRect(x: pill.minX + leading, y: pill.midY - textSize.height / 2,
+          width: pill.width - leading - trailing, height: ceil(textSize.height)),
+          options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+          attributes: [.font: font, .foregroundColor: UIColor.white], context: nil)
       } else if updating {
         context.setFillColor(UIColor(white: 0, alpha: 0.22).cgColor)
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))

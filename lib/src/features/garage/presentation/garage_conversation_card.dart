@@ -11,6 +11,7 @@ import '../../../core/utils/locale_text.dart';
 import 'garage_media_image.dart';
 
 import '../../../core/network/api_config.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_toast.dart';
 import '../application/garage_providers.dart';
@@ -356,11 +357,8 @@ class _GarageConversationCardState
             ],
           ),
           const SizedBox(height: 12),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
-              child: Center(child: CircularProgressIndicator()),
-            )
+          if (_loading && _page == null)
+            const AppSkeleton(kind: SkeletonKind.chat, framed: false)
           else if (_error != null)
             GarageEmptyState(
               icon: Icons.forum_outlined,

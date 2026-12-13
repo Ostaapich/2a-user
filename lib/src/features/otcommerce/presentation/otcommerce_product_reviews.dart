@@ -391,7 +391,7 @@ class _ReviewsSheetState extends ConsumerState<_ReviewsSheet> {
                 if (_loading) {
                   return const Padding(
                     padding: EdgeInsets.all(16),
-                    child: Center(child: CircularProgressIndicator()),
+                    child: OtcommerceProductLoading(),
                   );
                 }
                 if (_error != null) {

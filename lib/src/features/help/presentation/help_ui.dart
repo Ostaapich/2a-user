@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/scroll_to_top_button.dart';
@@ -76,6 +77,7 @@ class HelpStateCard extends StatelessWidget {
     this.message,
     this.onRetry,
     this.loading = false,
+    this.loadingKind = SkeletonKind.summary,
     this.icon = 'helpBook',
   });
 
@@ -83,10 +85,12 @@ class HelpStateCard extends StatelessWidget {
   final String? message;
   final VoidCallback? onRetry;
   final bool loading;
+  final SkeletonKind loadingKind;
   final String icon;
 
   @override
   Widget build(BuildContext context) {
+    if (loading) return AppSkeleton(kind: loadingKind, label: title);
     final design = CargoDesign(context);
     final danger = onRetry != null;
     return CargoProfileCard(
@@ -150,16 +154,6 @@ class HelpStateCard extends StatelessWidget {
                   ],
                 ),
               ),
-              if (loading)
-                for (final width in [195.0, 143.0, 164.0])
-                  Container(
-                    width: width,
-                    height: 12,
-                    decoration: BoxDecoration(
-                      color: design.muted,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
               if (onRetry != null)
                 OutlinedButton(
                   style: design

@@ -1,3 +1,4 @@
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_search_field.dart';
 import 'dart:async';
 
@@ -189,10 +190,7 @@ class _SpOrganizerFulfillmentLinkSheetState
             ),
             const SizedBox(height: 12),
             if (_loading)
-              const Padding(
-                padding: EdgeInsets.all(28),
-                child: Center(child: CircularProgressIndicator()),
-              )
+              const AppSkeleton(count: 2)
             else if (_error != null)
               _LinkNotice(
                 icon: Icons.error_outline_rounded,

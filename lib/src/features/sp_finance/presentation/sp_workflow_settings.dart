@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
@@ -294,7 +295,7 @@ class _WorkflowSettingsState extends State<_WorkflowSettings> {
             ],
           )
         else if (_defaults == null)
-          const Center(child: CircularProgressIndicator())
+          const AppSkeleton(kind: SkeletonKind.row, count: 4)
         else ...[
           heading(_t('Товары', '商品')),
           const SizedBox(height: 17),

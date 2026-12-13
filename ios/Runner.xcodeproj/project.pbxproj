@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		74E2CF2147114E55B7487935 /* AppMetricaPush in Frameworks */ = {isa = PBXBuildFile; productRef = 5F29AFAAC72B47F28C6A911B /* AppMetricaPush */; };
 		FA7081A98BB3E244015D350C /* ScreenFrameSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85BB5067F025947E3B9C2869 /* ScreenFrameSampler.swift */; };
 		98862073E4AA884853B84EA3 /* ScreenFramePainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33E7650A8D7097CB376EF53B /* ScreenFramePainter.swift */; };
 		14B71E615F9AE0D7E2A1E159 /* ScreenOCRPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D39384808849B9EFD3A52A6 /* ScreenOCRPipeline.swift */; };
@@ -32,6 +33,7 @@
 		6F3929DBAE13E093FC502C98 /* ScreenTranslationClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7EE4D3D0E44425AB4ED5550 /* ScreenTranslationClient.swift */; };
 		D4C25C4DE3D51748CF61F45D /* ScreenTranslationLiveBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C24AD16FDA251B4C04929C2D /* ScreenTranslationLiveBridge.swift */; };
 		A20261031A00000000000001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A20261031A00000000000002 /* PrivacyInfo.xcprivacy */; };
+		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -99,6 +101,7 @@
 		F7EE4D3D0E44425AB4ED5550 /* ScreenTranslationClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../prototypes/screen_translation_stage0/ScreenTranslationClient.swift"; sourceTree = SOURCE_ROOT; };
 		C24AD16FDA251B4C04929C2D /* ScreenTranslationLiveBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Runner/ScreenTranslationLiveBridge.swift"; sourceTree = SOURCE_ROOT; };
 		A20261031A00000000000002 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -114,6 +117,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
+				74E2CF2147114E55B7487935 /* AppMetricaPush in Frameworks */,
 				869C191F2B7EE8AFF2C4B55E /* Pods_Runner.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -132,6 +137,7 @@
 		9740EEB11CF90186004384FC /* Flutter */ = {
 			isa = PBXGroup;
 			children = (
+				78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */,
 				3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */,
 				9740EEB21CF90195004384FC /* Debug.xcconfig */,
 				7AFA3C8E1D35360C0083082E /* Release.xcconfig */,
@@ -237,6 +243,10 @@
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
 		97C146ED1CF9000F007C117D /* Runner */ = {
+			packageProductDependencies = (
+				5F29AFAAC72B47F28C6A911B /* AppMetricaPush */,
+				78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */,
+			);
 			isa = PBXNativeTarget;
 			buildConfigurationList = 97C147051CF9000F007C117D /* Build configuration list for PBXNativeTarget "Runner" */;
 			buildPhases = (
@@ -264,6 +274,10 @@
 
 /* Begin PBXProject section */
 		97C146E61CF9000F007C117D /* Project object */ = {
+			packageReferences = (
+				8BEA73DF0E2F44A3958A1911 /* XCRemoteSwiftPackageReference "push-sdk-ios" */,
+				781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage" */,
+			);
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
@@ -891,6 +905,34 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+/* Begin XCLocalSwiftPackageReference section */
+		781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage;
+		};
+/* End XCLocalSwiftPackageReference section */
+/* Begin XCRemoteSwiftPackageReference section */
+		8BEA73DF0E2F44A3958A1911 /* XCRemoteSwiftPackageReference "push-sdk-ios" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/appmetrica/push-sdk-ios";
+			requirement = {
+				kind = exactVersion;
+				version = 3.2.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		5F29AFAAC72B47F28C6A911B /* AppMetricaPush */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 8BEA73DF0E2F44A3958A1911 /* XCRemoteSwiftPackageReference "push-sdk-ios" */;
+			productName = AppMetricaPush;
+		};
+		78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FlutterGeneratedPluginSwiftPackage;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 97C146E61CF9000F007C117D /* Project object */;
 }

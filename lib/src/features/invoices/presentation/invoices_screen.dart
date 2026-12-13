@@ -4,7 +4,9 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +17,7 @@ import '../../../core/ui/scroll_to_top_button.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/services/runtime/app_runtime_info.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/tutorial_card.dart';
 import '../../../core/ui/empty_state.dart';
@@ -27,10 +30,13 @@ import '../../../core/network/api_config.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../carriers/presentation/client_carrier_tracking_panel.dart';
 import '../../payments/data/payment_operator_status.dart';
+import '../../post/presentation/post_payment.dart';
 import '../../payments/presentation/bank_qr_payment_screen.dart';
 import '../../payments/data/invoice_payment_options.dart';
 import '../../payments/data/invoice_payment_method_drafts.dart';
 import '../../payments/presentation/invoice_payment_method_sheet.dart';
+import '../../payments/presentation/invoice_gift_sheet.dart';
+import '../../payments/presentation/invoice_gift_visuals.dart';
 import '../../payments/presentation/cargo_payment_sheet.dart';
 import '../../payments/presentation/client_payment_summary_panel.dart';
 import '../../payments/presentation/payment_operator_sleeping_notice.dart';
@@ -57,6 +63,13 @@ String _localizeMarket(String market) {
     default:
       return market;
   }
+}
+
+// A list row displays invoice data only. Start the bonus lookup on opening
+// an eligible invoice, in parallel with the full invoice if needed.
+ReferralData? _invoiceBonusPreview(WidgetRef ref, InvoiceItem item) {
+  if (item.isPost || item.status.toLowerCase() != 'unpaid') return null;
+  return ref.read(referralProvider).whenOrNull(data: (value) => value);
 }
 
 bool _isInvoiceUnpaid(InvoiceItem item) {
@@ -256,11 +269,13 @@ Future<bool> _requestInvoicePaymentStatus(
 class InvoicesScreen extends ConsumerStatefulWidget {
   final String? initialInvoiceId;
   final String? initialClientCode;
+  final bool postDelivery;
 
   const InvoicesScreen({
     super.key,
     this.initialInvoiceId,
     this.initialClientCode,
+    this.postDelivery = false,
   });
 
   @override
@@ -294,6 +309,21 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
   @override
   void initState() {
     super.initState();
+    // AppShell publishes the initial branch after layout. The first build
+    // already requests the directory, so listen only for subsequent returns.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.listenManual<int>(activeShellBranchIndexProvider, (previous, next) {
+        if (previous == next || next != ShellBranchIndex.invoices) return;
+        final activeCode = ref.read(activeClientCodeProvider);
+        if (activeCode != null) {
+          ref.invalidate(invoicesListProvider(activeCode));
+          ref.invalidate(invoiceDirectoryPageProvider);
+          ref.invalidate(invoiceDirectoryProvider);
+        }
+        ref.invalidate(invoiceStatusesProvider);
+      });
+    });
   }
 
   @override
@@ -382,9 +412,15 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
     final route = _initialClientRoute;
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!_isCurrentInitialRoute(route, clientCode)) return;
+      // Bridge the lookup and the first frame of the sheet. A read alone
+      // would leave the auto-disposed invoice without a listener in between.
+      final lookup = ref.listenManual(
+        invoiceByIdProvider(invoiceId).future,
+        (_, _) {},
+      );
       try {
-        if (!_isCurrentInitialRoute(route, clientCode)) return;
-        final invoice = await ref.read(invoiceByIdProvider(invoiceId).future);
+        final invoice = await lookup.read();
         if (!_isCurrentInitialRoute(route, clientCode)) return;
 
         if (invoice == null) {
@@ -410,10 +446,14 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
 
         _handledInitialInvoiceId = invoiceId;
         _openInvoiceDetail(invoice, invoiceClientCode ?? clientCode);
+        await WidgetsBinding.instance.endOfFrame;
       } catch (e) {
         debugPrint('[InvoicesScreen] Failed to open initial invoice: $e');
       } finally {
-        if (_initialClientRoute == route && route.matches(clientCode)) {
+        lookup.close();
+        if (mounted &&
+            _initialClientRoute == route &&
+            route.matches(clientCode)) {
           _loadingInitialInvoiceId = null;
         }
       }
@@ -421,9 +461,7 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
   }
 
   void _openInvoiceDetail(InvoiceItem item, String clientCode) {
-    final referral = ref
-        .read(referralProvider)
-        .whenOrNull(data: (value) => value);
+    final referral = _invoiceBonusPreview(ref, item);
     final bonusBalance = referral?.referralKgBalance ?? 0;
     final maxBonusPct = referral?.maxBonusPercent ?? 0;
 
@@ -494,6 +532,7 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
     context.push(
       '/payment-chat',
       extra: {
+        if (widget.postDelivery) 'postDelivery': true,
         'message': buffer.toString(),
         'invoiceId': item.id,
         'invoiceNumber': item.invoiceNumber,
@@ -531,17 +570,6 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<int>(activeShellBranchIndexProvider, (previous, next) {
-      if (previous == next || next != ShellBranchIndex.invoices) return;
-      final activeCode = ref.read(activeClientCodeProvider);
-      if (activeCode != null) {
-        ref.invalidate(invoicesListProvider(activeCode));
-        ref.invalidate(invoiceDirectoryPageProvider);
-        ref.invalidate(invoiceDirectoryProvider);
-      }
-      ref.invalidate(invoiceStatusesProvider);
-    });
-
     final clientCode = ref.watch(activeClientCodeProvider);
     ref.listen<String?>(
       activeClientCodeProvider,
@@ -564,10 +592,35 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
       );
       if (switchTarget != null) {
         _scheduleInitialClientSwitch(clientCode, switchTarget);
-        return const Center(child: CircularProgressIndicator());
+        return Padding(
+          padding: const EdgeInsets.all(16),
+          child: AppSkeleton(
+            kind: SkeletonKind.detail,
+            post: widget.postDelivery,
+          ),
+        );
       }
     }
 
+    if (widget.postDelivery) {
+      return PostInvoiceContent(
+        invoiceId: widget.initialInvoiceId,
+        activeCode: clientCode,
+        builder: (item) => _InvoiceDetailSheet(
+          postDelivery: true,
+          item: item,
+          clientCode: clientCode,
+          bonusBalance: 0,
+          maxBonusPercent: 0,
+          onPay: _goToPaymentChatFromDigest,
+          onBonusApplied: () {
+            ref.invalidate(invoicesListProvider(clientCode));
+            ref.invalidate(invoiceDirectoryPageProvider);
+            ref.invalidate(invoiceDirectoryProvider);
+          },
+        ),
+      );
+    }
     final directoryQuery = (
       clientCode: clientCode,
       search: _serverQuery,
@@ -1483,11 +1536,10 @@ class ClientInvoiceTile extends ConsumerStatefulWidget {
 class ClientInvoiceTileState extends ConsumerState<ClientInvoiceTile> {
   bool _isNavigatingToPayment = false;
 
-  void _openDetail(
-    BuildContext context,
-    double bonusBalance,
-    double maxBonusPct,
-  ) {
+  void _openDetail(BuildContext context) {
+    final referral = _invoiceBonusPreview(ref, widget.item);
+    final bonusBalance = referral?.referralKgBalance ?? 0;
+    final maxBonusPct = referral?.maxBonusPercent ?? 0;
     final bonusPreview =
         bonusBalance > 0 && widget.item.status.toLowerCase() == 'unpaid';
 
@@ -1649,13 +1701,7 @@ class ClientInvoiceTileState extends ConsumerState<ClientInvoiceTile> {
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
-    final referralAsync = ref.watch(referralProvider);
-    final double bonusBalance =
-        referralAsync.whenOrNull(data: (r) => r.referralKgBalance) ?? 0;
-    final double maxBonusPct =
-        referralAsync.whenOrNull(data: (r) => r.maxBonusPercent) ?? 0;
-
-    void openDetail() => _openDetail(context, bonusBalance, maxBonusPct);
+    void openDetail() => _openDetail(context);
     if (widget.detailTriggerBuilder case final builder?) {
       return builder(openDetail);
     }
@@ -2344,7 +2390,10 @@ class _InvoiceDetailSheet extends ConsumerStatefulWidget {
   final ValueChanged<InvoiceItem> onPay;
   final VoidCallback onBonusApplied;
 
+  final bool postDelivery;
+
   const _InvoiceDetailSheet({
+    this.postDelivery = false,
     required this.item,
     required this.clientCode,
     required this.bonusBalance,
@@ -2366,6 +2415,25 @@ class _PendingInvoiceBonus {
   bool accepted = false;
 }
 
+// Only ask for a gift during the payment pause in the local Chrome run.
+// The API still checks the signed-in account and the specific invoice.
+final _pausedGiftProvider = FutureProvider.autoDispose.family<bool, String>((
+  ref,
+  id,
+) async {
+  if (ref.watch(activeClientCodeProvider) != '2A-01') return false;
+  final owner = ref.watch(
+    authProvider.select(
+      (state) => state.isLoggedIn ? (state.clientId, state.userDomain) : null,
+    ),
+  );
+  if (owner?.$1 == null) return false;
+  final service = ref.watch(invoicePaymentOptionsServiceProvider);
+  final runtime = await AppRuntimeInfo.instance.snapshot();
+  if (!ref.mounted || !runtime.isLocalChromeRun) return false;
+  return (await service.fetch(id)).actionableGift != null;
+});
+
 final _pendingInvoiceBonusesProvider =
     Provider<Map<String, _PendingInvoiceBonus>>((ref) {
       ref.watch(
@@ -2381,6 +2449,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
   final _bonusKgCtrl = TextEditingController();
   final Map<EarlyPaymentBenefitType, String> _selectionKeys = {};
   bool _isApplyingBonus = false;
+  bool _openingPayment = false;
   bool _showingUnknownBonus = false;
   double? _confirmedBonusDiscount;
   double? _confirmedBonusBalance;
@@ -2445,6 +2514,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
   }
 
   void _invalidateInvoiceData() {
+    ref.invalidate(_pausedGiftProvider(widget.item.id));
     final activeCode = ref.read(activeClientCodeProvider);
     if (activeCode != null) {
       ref.invalidate(invoicesListProvider(activeCode));
@@ -2604,11 +2674,21 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
     return result.whenComplete(() => _benefitChoiceNavigator = null);
   }
 
-  Future<void> _openInvoicePayment() async {
-    if (_isApplyingBonus ||
+  Future<void> _openInvoicePayment({bool paymentPaused = false}) async {
+    if (_openingPayment ||
+        _isApplyingBonus ||
         ref.read(_pendingInvoiceBonusesProvider).containsKey(widget.item.id)) {
       return;
     }
+    _openingPayment = true;
+    try {
+      await _openPaymentFlow(paymentPaused: paymentPaused);
+    } finally {
+      _openingPayment = false;
+    }
+  }
+
+  Future<void> _openPaymentFlow({required bool paymentPaused}) async {
     final item = _currentItem;
     final paymentOwner = ref.read(authProvider);
     final ownerKey = (
@@ -2626,13 +2706,56 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
     }
 
     if (!paymentOwner.isLoggedIn || !sameOwner()) return;
-    if (!await _ensureEarlyPaymentBenefitSelected(item)) return;
-    if (!mounted || !sameOwner()) return;
+    final service = ref.read(invoicePaymentOptionsServiceProvider);
     InvoicePaymentOptions options;
     try {
-      options = await ref
-          .read(invoicePaymentOptionsServiceProvider)
-          .fetch(item.id);
+      options = await service.fetch(item.id);
+      if (!mounted || !sameOwner()) return;
+      final gift = options.actionableGift;
+      if (gift != null) {
+        final proceed = await showBlurredModalBottomSheet<bool>(
+          context: context,
+          useRootNavigator: true,
+          isScrollControlled: true,
+          useSafeArea: true,
+          backgroundColor: Colors.transparent,
+          barrierColor: const Color(0x541d1525),
+          mobileBorderRadius: InvoiceGiftSheet.radius,
+          mobileTopClearance: 14,
+          builder: (_) => InvoiceGiftSheet(
+            paymentPaused: paymentPaused,
+            invoiceNumber: item.invoiceNumber,
+            initialGift: gift,
+            initialTotalUsd: options.totalUsd ?? item.totalCostUsd,
+            updateGift: (action, {amountCny}) =>
+                service.updateGift(item.id, action, amountCny: amountCny),
+            reload: () => service.fetch(item.id),
+          ),
+        );
+        if (!mounted || !sameOwner()) return;
+        _invalidateInvoiceData();
+        if (paymentPaused || proceed != true) return;
+        options = await service.fetch(item.id);
+      } else if (paymentPaused) {
+        _invalidateInvoiceData();
+        AppToast.show(
+          context,
+          tr(
+            context,
+            ru: 'Подарок больше недоступен для этого счёта.',
+            zh: '此账单已无法领取礼物。',
+          ),
+        );
+        return;
+      }
+      if (!mounted || !sameOwner()) return;
+      if (options.paymentGift?.hasDrawn != true) {
+        final needsChoice =
+            _benefitFor(item)?.requiresSelectionBeforePayment == true;
+        if (!await _ensureEarlyPaymentBenefitSelected(item)) return;
+        if (!mounted || !sameOwner()) return;
+        if (needsChoice) options = await service.fetch(item.id);
+      }
     } catch (_) {
       if (!mounted || !sameOwner()) return;
       AppToast.show(
@@ -2693,52 +2816,72 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
     if (!mounted || !sameOwner()) return;
     final invoiceNavigator = Navigator.of(context);
     while (mounted) {
-      final selection =
-          resume ??
-          await showBlurredModalBottomSheet<InvoicePaymentSelection>(
-            context: context,
-            useRootNavigator: true,
-            isScrollControlled: true,
-            useSafeArea: true,
-            backgroundColor: Colors.transparent,
-            barrierColor: cargoPaymentScrim,
-            backdropBlurSigma: 6,
-            mobileBorderRadius: cargoPaymentRadius,
-            builder: (_) => InvoicePaymentMethodSheet(
-              invoiceId: item.id,
-              invoiceNumber: item.invoiceNumber,
-              amountUsd: cargoInvoiceUsdAmount(item.totalCostUsd),
+      InvoicePaymentMethodSheet methodSheet(BuildContext context) =>
+          InvoicePaymentMethodSheet(
+            invoiceId: item.id,
+            invoiceNumber: item.invoiceNumber,
+            postDelivery: widget.postDelivery,
+            amountUsd: cargoInvoiceUsdAmount(
+              options.totalUsd ?? item.totalCostUsd,
             ),
           );
+      final selection =
+          resume ??
+          await (widget.postDelivery
+              ? invoiceNavigator.push<InvoicePaymentSelection>(
+                  MaterialPageRoute(builder: methodSheet),
+                )
+              : showBlurredModalBottomSheet<InvoicePaymentSelection>(
+                  context: context,
+                  useRootNavigator: true,
+                  isScrollControlled: true,
+                  useSafeArea: true,
+                  backgroundColor: Colors.transparent,
+                  barrierColor: cargoPaymentScrim,
+                  backdropBlurSigma: 6,
+                  mobileBorderRadius: cargoPaymentRadius,
+                  builder: methodSheet,
+                ));
       resume = null;
       if (!mounted || !sameOwner() || selection == null) return;
       _invalidateInvoiceData();
       if (selection.method == 'manager') {
-        widget.onPay(_currentItem);
+        final updated = options.paymentGift?.hasDrawn == true
+            ? await ref.read(invoiceByIdProvider(item.id).future)
+            : null;
+        if (!mounted || !sameOwner()) return;
+        widget.onPay(updated ?? _currentItem);
         return;
       }
       var changeRequested = false;
-      final changed = await showBlurredModalBottomSheet<bool>(
-        context: context,
-        useRootNavigator: true,
-        isScrollControlled: true,
-        useSafeArea: true,
-        backgroundColor: Colors.transparent,
-        barrierColor: cargoPaymentScrim,
-        backdropBlurSigma: 6,
-        mobileBorderRadius: cargoPaymentRadius,
-        builder: (paymentContext) => BankQrPaymentSheet(
-          invoiceId: item.id,
-          invoiceNumber: item.invoiceNumber,
-          selection: selection,
-          onChangeMethod: selection.canChange
-              ? () {
-                  changeRequested = true;
-                  Navigator.of(paymentContext).pop(false);
-                }
-              : null,
-        ),
-      );
+      BankQrPaymentSheet paymentSheet(BuildContext paymentContext) =>
+          BankQrPaymentSheet(
+            invoiceId: item.id,
+            invoiceNumber: item.invoiceNumber,
+            selection: selection,
+            postDelivery: widget.postDelivery,
+            onChangeMethod: selection.canChange
+                ? () {
+                    changeRequested = true;
+                    Navigator.of(paymentContext).pop(false);
+                  }
+                : null,
+          );
+      final changed = await (widget.postDelivery
+          ? invoiceNavigator.push<bool>(
+              MaterialPageRoute(builder: paymentSheet),
+            )
+          : showBlurredModalBottomSheet<bool>(
+              context: context,
+              useRootNavigator: true,
+              isScrollControlled: true,
+              useSafeArea: true,
+              backgroundColor: Colors.transparent,
+              barrierColor: cargoPaymentScrim,
+              backdropBlurSigma: 6,
+              mobileBorderRadius: cargoPaymentRadius,
+              builder: paymentSheet,
+            ));
       if (!mounted || !sameOwner()) return;
       _invalidateInvoiceData();
       if (changed == true) {
@@ -3091,7 +3234,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
           zh: '账单 ${widget.item.invoiceNumber}',
         ),
         child: details.isLoading
-            ? const Center(child: CircularProgressIndicator())
+            ? AppSkeleton(kind: SkeletonKind.detail, post: widget.postDelivery)
             : Column(
                 children: [
                   Text(
@@ -3111,9 +3254,12 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
       );
     }
     final item = complete ?? widget.item;
-    final operatorsSleeping = paymentOperatorStatusOrWorking(
-      ref.watch(paymentOperatorStatusProvider),
-    ).sleeping;
+    final canOpenPayment = canOpenInvoicePayment(item);
+    final operatorsSleeping =
+        canOpenPayment &&
+        paymentOperatorStatusOrWorking(
+          ref.watch(paymentOperatorStatusProvider),
+        ).sleeping;
     final df = DateFormat('dd MMM yyyy', isZh(context) ? 'zh' : 'ru');
     final status = cargoInvoiceStatus(
       context,
@@ -3124,7 +3270,14 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
     final invoiceStatuses =
         ref.watch(invoiceStatusesProvider).asData?.value ??
         const <InvoiceStatus>[];
-    final referral = ref.watch(referralProvider).asData?.value;
+    final pricePerKg = item.bonusPricePerKg;
+    final canApplyBonus =
+        item.status.toLowerCase() == 'unpaid' && pricePerKg > 0;
+    final needsBonusBalance =
+        !item.isPost && (item.bonusKgApplied > 0 || canApplyBonus);
+    final referral = needsBonusBalance
+        ? ref.watch(referralProvider).asData?.value
+        : null;
     final balance =
         referral?.referralKgBalance ??
         _confirmedBonusBalance ??
@@ -3134,7 +3287,6 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
       balance,
       referral?.maxBonusPercent ?? widget.maxBonusPercent,
     );
-    final pricePerKg = item.bonusPricePerKg;
     final enteredKg = _enteredBonus;
     final bonusDiscount = pricePerKg > 0
         ? ((item.bonusKgApplied > 0 ? item.bonusKgApplied : enteredKg) *
@@ -3146,30 +3298,25 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
     final isPaymentReview = item.status.toLowerCase() == 'payment_review';
     final paymentSummary = item.paymentSummary;
     final isUnpaid = _isInvoiceUnpaid(item);
-    final canOpenPayment = canOpenInvoicePayment(item);
+    final pausedGift =
+        kDebugMode &&
+        kIsWeb &&
+        operatorsSleeping &&
+        canOpenPayment &&
+        !item.isPost &&
+        widget.clientCode == ref.watch(activeClientCodeProvider) &&
+        ref.watch(_pausedGiftProvider(item.id)).asData?.value == true;
     final paymentLabel = paymentSummary?.isPartial == true
         ? tr(context, ru: 'Доплатить', zh: '补付款项')
+        : item.paymentGift?.hasResult == true
+        ? tr(context, ru: 'Продолжить оплату', zh: '继续付款')
         : tr(context, ru: 'Оплатить', zh: '付款');
     final packagingBreakdown = item.packagingBreakdown;
     final earlyPaymentBenefit = _benefitFor(item);
     _scheduleBenefitExpiry(earlyPaymentBenefit);
     final showBonusSection =
-        item.bonusKgApplied > 0 ||
-        (item.status.toLowerCase() == 'unpaid' &&
-            balance > 0 &&
-            pricePerKg > 0);
+        needsBonusBalance && (item.bonusKgApplied > 0 || balance > 0);
     final compactBonus = showBonusSection && canOpenPayment;
-    final previewHeight = item.bonusKgApplied > 0
-        ? 181.0
-        : enteredKg > maxKg
-        ? 291.0
-        : enteredKg > 0 && bonusDiscount != null
-        ? 330.0
-        : 269.0;
-    final previewTextScale = MediaQuery.textScalerOf(context).scale(15) / 15;
-    final bonusViewport =
-        previewHeight * max(1.0, previewTextScale) +
-        (MediaQuery.sizeOf(context).width < 360 && enteredKg > maxKg ? 17 : 0);
     final showBankQrRateBanner =
         isUnpaid &&
         !item.bankQrPaymentAvailable &&
@@ -3184,7 +3331,6 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
         child: CargoPaymentSheet(
           key: _sheetKey,
           compact: compactBonus,
-          bodyPreviewHeight: compactBonus ? bonusViewport : null,
           bodyController: _detailsScroll,
           title: tr(
             context,
@@ -3194,18 +3340,20 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
           trailing: compactBonus
               ? null
               : CargoInvoiceStatus(status, filled: true),
-          handle: Center(
-            child: SizedBox(
-              width: 42,
-              child: TrainingTarget(
-                id: 'invoice.sheet.dismiss',
-                onActivate: _isApplyingBonus
-                    ? null
-                    : () => Navigator.of(context).pop(),
-                child: CargoSheetHandle(bottom: compactBonus ? 14 : 10),
-              ),
-            ),
-          ),
+          handle: widget.postDelivery
+              ? const SizedBox(height: 12)
+              : Center(
+                  child: SizedBox(
+                    width: 42,
+                    child: TrainingTarget(
+                      id: 'invoice.sheet.dismiss',
+                      onActivate: _isApplyingBonus
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      child: CargoSheetHandle(bottom: compactBonus ? 14 : 10),
+                    ),
+                  ),
+                ),
           keyboardAware: true,
           summary: compactBonus
               ? TrainingTarget(
@@ -3225,10 +3373,23 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                         child: PaymentOperatorSleepingNotice(compact: true),
                       ),
                       const SizedBox(height: 8),
-                      _InvoiceSecondaryButton(
-                        label: tr(context, ru: 'Закрыть', zh: '关闭'),
-                        onTap: () => Navigator.of(context).pop(),
-                      ),
+                      if (pausedGift)
+                        _InvoicePrimaryButton(
+                          label: tr(
+                            context,
+                            ru: 'Подарки за оплату',
+                            zh: '付款礼物',
+                          ),
+                          icon: Icons.card_giftcard_outlined,
+                          onTap: _isApplyingBonus
+                              ? null
+                              : () => _openInvoicePayment(paymentPaused: true),
+                        )
+                      else
+                        _InvoiceSecondaryButton(
+                          label: tr(context, ru: 'Закрыть', zh: '关闭'),
+                          onTap: () => Navigator.of(context).pop(),
+                        ),
                     ] else ...[
                       TrainingTarget(
                         id: 'invoice.pay',
@@ -3258,12 +3419,17 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                   ],
                 )
               : _InvoiceSecondaryButton(
-                  label: 'Закрыть',
+                  label: tr(context, ru: 'Закрыть', zh: '关闭'),
                   onTap: () => Navigator.of(context).pop(),
                 ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (item.paymentGift case final gift?
+                  when gift.hasResult || gift.applied) ...[
+                InvoiceGiftNotice(gift: gift),
+                const SizedBox(height: 12),
+              ],
               if (showBonusSection) ...[
                 InvoiceBonusPanel(
                   controller: _bonusKgCtrl,
@@ -3348,7 +3514,8 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                   onTap: () => _showInvoiceStatusTimeline(invoiceStatuses),
                 ),
               ]),
-              if (int.tryParse(item.id) case final invoiceId?)
+              if (int.tryParse(item.id) case final invoiceId?
+                  when !widget.postDelivery)
                 ClientCarrierTrackingPanel(
                   target: (assemblyId: null, invoiceId: invoiceId),
                   boxes: item.boxes,
@@ -3387,98 +3554,92 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                 _buildBoxesSection(item, packagingBreakdown),
               ],
               const SizedBox(height: 12),
-              _buildSection(
-                tr(context, ru: 'Расчёт суммы', zh: '费用计算'),
-                [
-                  if (item.tariffName case final tariff? when tariff.isNotEmpty)
-                    _buildInfoRow(
+              _buildSection(tr(context, ru: 'Расчёт суммы', zh: '费用计算'), [
+                if (item.tariffName case final tariff? when tariff.isNotEmpty)
+                  _buildInfoRow(
+                    context,
+                    tr(context, ru: 'Тариф', zh: '费率'),
+                    tariff,
+                  ),
+                if (item.clientPricePerKg != null && item.clientPricePerKg! > 0)
+                  _buildInfoRow(
+                    context,
+                    tr(context, ru: 'Тариф за кг', zh: '每公斤费率'),
+                    '${cargoInvoiceUsdAmount(item.clientPricePerKg!)} / ${tr(context, ru: 'кг', zh: '公斤')}',
+                  ),
+                if (item.packagingSurchargePerKg > 0)
+                  _buildPackagingSurchargeBlock(context, item),
+                if (item.photoReportCoefficient != null &&
+                    item.photoReportCoefficient! > 1.0)
+                  _buildInfoRow(
+                    context,
+                    'Коэфф. фото',
+                    '×${item.photoReportCoefficient!.toStringAsFixed(2)}',
+                  ),
+                if (item.clientPricePerKgWithPhoto != null &&
+                    item.clientPricePerKgWithPhoto! > 0 &&
+                    item.clientPricePerKgWithPhoto != item.clientPricePerKg)
+                  _buildInfoRow(
+                    context,
+                    'Итоговый тариф',
+                    '\$${item.clientPricePerKgWithPhoto!.toStringAsFixed(2)}/кг',
+                  ),
+                if (item.shippingCost != null && item.shippingCost! > 0)
+                  _buildInfoRow(
+                    context,
+                    tr(context, ru: 'Доставка по тарифу', zh: '运费'),
+                    cargoInvoiceUsdAmount(item.shippingCost!),
+                  ),
+                if (item.photoReportCostUsd > 0)
+                  _buildInfoRow(
+                    context,
+                    tr(context, ru: 'Фотоотчёты, итог', zh: '拍照报告合计'),
+                    cargoInvoiceUsdAmount(item.photoReportCostUsd),
+                  ),
+                for (final charge in item.photoReportCharges)
+                  _buildInfoRow(
+                    context,
+                    tr(
                       context,
-                      tr(context, ru: 'Тариф', zh: '费率'),
-                      tariff,
+                      ru: 'Фотоотчёт · ${charge.trackNumber}',
+                      zh: '拍照报告 · ${charge.trackNumber}',
                     ),
-                  if (item.clientPricePerKg != null &&
-                      item.clientPricePerKg! > 0)
-                    _buildInfoRow(
-                      context,
-                      tr(context, ru: 'Тариф за кг', zh: '每公斤费率'),
-                      '${cargoInvoiceUsdAmount(item.clientPricePerKg!)} / ${tr(context, ru: 'кг', zh: '公斤')}',
-                    ),
-                  if (item.packagingSurchargePerKg > 0)
-                    _buildPackagingSurchargeBlock(context, item),
-                  if (item.photoReportCoefficient != null &&
-                      item.photoReportCoefficient! > 1.0)
-                    _buildInfoRow(
-                      context,
-                      'Коэфф. фото',
-                      '×${item.photoReportCoefficient!.toStringAsFixed(2)}',
-                    ),
-                  if (item.clientPricePerKgWithPhoto != null &&
-                      item.clientPricePerKgWithPhoto! > 0 &&
-                      item.clientPricePerKgWithPhoto != item.clientPricePerKg)
-                    _buildInfoRow(
-                      context,
-                      'Итоговый тариф',
-                      '\$${item.clientPricePerKgWithPhoto!.toStringAsFixed(2)}/кг',
-                    ),
-                  if (item.shippingCost != null && item.shippingCost! > 0)
-                    _buildInfoRow(
-                      context,
-                      tr(context, ru: 'Доставка по тарифу', zh: '运费'),
-                      cargoInvoiceUsdAmount(item.shippingCost!),
-                    ),
-                  if (item.photoReportCostUsd > 0)
-                    _buildInfoRow(
-                      context,
-                      tr(context, ru: 'Фотоотчёты, итог', zh: '拍照报告合计'),
-                      cargoInvoiceUsdAmount(item.photoReportCostUsd),
-                    ),
-                  for (final charge in item.photoReportCharges)
-                    _buildInfoRow(
-                      context,
-                      tr(
-                        context,
-                        ru: 'Фотоотчёт · ${charge.trackNumber}',
-                        zh: '拍照报告 · ${charge.trackNumber}',
-                      ),
-                      cargoInvoiceUsdAmount(charge.amountUsd),
-                    ),
-                  if (item.transshipmentCost != null &&
-                      item.transshipmentCost! > 0)
-                    _buildInfoRow(
-                      context,
-                      tr(context, ru: 'Разгрузка', zh: '卸货'),
-                      cargoInvoiceUsdAmount(item.transshipmentCost!),
-                    ),
-                  ..._buildInvoicePackagingRows(item, packagingBreakdown),
-                  if (item.insuranceCostClient != null &&
-                      item.insuranceCostClient! > 0)
-                    _buildInfoRow(
-                      context,
-                      tr(context, ru: 'Страховка', zh: '保险'),
-                      cargoInvoiceUsdAmount(item.insuranceCostClient!),
-                    )
-                  else if (item.insuranceCost != null &&
-                      item.insuranceCost! > 0)
-                    _buildInfoRow(
-                      context,
-                      tr(context, ru: 'Страховка', zh: '保险'),
-                      cargoInvoiceUsdAmount(item.insuranceCost!),
-                    ),
-                  if (item.discountAmount != null && item.discountAmount! > 0)
-                    _buildInfoRow(
-                      context,
-                      'Скидка',
-                      '−\$${item.discountAmount!.toStringAsFixed(2)}',
-                    ),
-                  if (item.bonusKgApplied > 0)
-                    _buildInfoRow(
-                      context,
-                      'Бонусные кг',
-                      '−${item.bonusKgApplied.toStringAsFixed(2)} кг',
-                    ),
-                ],
-                total: cargoInvoiceUsdAmount(item.totalCostUsd),
-              ),
+                    cargoInvoiceUsdAmount(charge.amountUsd),
+                  ),
+                if (item.transshipmentCost != null &&
+                    item.transshipmentCost! > 0)
+                  _buildInfoRow(
+                    context,
+                    tr(context, ru: 'Разгрузка', zh: '卸货'),
+                    cargoInvoiceUsdAmount(item.transshipmentCost!),
+                  ),
+                ..._buildInvoicePackagingRows(item, packagingBreakdown),
+                if (item.insuranceCostClient != null &&
+                    item.insuranceCostClient! > 0)
+                  _buildInfoRow(
+                    context,
+                    tr(context, ru: 'Страховка', zh: '保险'),
+                    cargoInvoiceUsdAmount(item.insuranceCostClient!),
+                  )
+                else if (item.insuranceCost != null && item.insuranceCost! > 0)
+                  _buildInfoRow(
+                    context,
+                    tr(context, ru: 'Страховка', zh: '保险'),
+                    cargoInvoiceUsdAmount(item.insuranceCost!),
+                  ),
+                if (item.discountAmount != null && item.discountAmount! > 0)
+                  _buildInfoRow(
+                    context,
+                    'Скидка',
+                    '−\$${item.discountAmount!.toStringAsFixed(2)}',
+                  ),
+                if (item.bonusKgApplied > 0)
+                  _buildInfoRow(
+                    context,
+                    'Бонусные кг',
+                    '−${item.bonusKgApplied.toStringAsFixed(2)} кг',
+                  ),
+              ], total: cargoInvoiceUsdAmount(item.totalCostUsd)),
               if (item.tkWaybillPhotoUrl != null) ...[
                 const SizedBox(height: 12),
                 _buildMediaSection(item),

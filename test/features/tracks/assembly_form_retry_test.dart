@@ -20,8 +20,11 @@ import 'package:twoalogisticcabineuser/src/features/training/data/assembly_train
 import 'package:twoalogisticcabineuser/src/features/training/presentation/training_target.dart';
 
 class _FailFirstAssemblyApi extends ApiClient {
-  _FailFirstAssemblyApi(this.delegate);
+  _FailFirstAssemblyApi(this.delegate, this.failedReference);
   final ApiClient delegate;
+  final String failedReference;
+  final references = <String, int>{};
+  final slowReference = Completer<void>();
   final attempts = <Map<String, dynamic>>[];
   final firstAttemptRelease = Completer<void>();
   @override
@@ -29,8 +32,24 @@ class _FailFirstAssemblyApi extends ApiClient {
     String path, {
     Map<String, dynamic>? queryParameters,
     Options? options,
-  }) =>
-      delegate.get<T>(path, queryParameters: queryParameters, options: options);
+  }) async {
+    if (path == '/tariffs' || path == '/packagings') {
+      final count = references.update(path, (n) => n + 1, ifAbsent: () => 1);
+      if (path == failedReference && count == 1) {
+        throw DioException(
+          requestOptions: RequestOptions(path: path),
+          type: DioExceptionType.connectionError,
+        );
+      }
+      if (path != failedReference) await slowReference.future;
+    }
+    return delegate.get<T>(
+      path,
+      queryParameters: queryParameters,
+      options: options,
+    );
+  }
+
   @override
   Future<Response<T>> post<T>(
     String path, {
@@ -86,6 +105,7 @@ void main() {
         addTearDown(sandbox.dispose);
         final api = _FailFirstAssemblyApi(
           sandbox.container.read(apiClientProvider),
+          platform == TargetPlatform.android ? '/packagings' : '/tariffs',
         );
         final container = ProviderContainer(
           overrides: [
@@ -168,6 +188,23 @@ void main() {
           await tester.pumpAndSettle();
         }
         await tapTarget('assembly.submit');
+        // Both reads start together. The first failure must reach the user
+        // even though the other reference is still waiting for its response.
+        expect(api.references, {'/tariffs': 1, '/packagings': 1});
+        expect(
+          find.textContaining('Не удалось загрузить тарифы'),
+          findsOneWidget,
+        );
+        expect(api.attempts, isEmpty);
+        await tapTarget('assembly.submit');
+        final slow = api.failedReference == '/tariffs'
+            ? '/packagings'
+            : '/tariffs';
+        expect(api.references[slow], 1);
+        expect(api.references[api.failedReference], 2);
+        expect(registry.contextFor('assembly.goods-description'), isNull);
+        api.slowReference.complete();
+        await tester.pumpAndSettle();
         expect(
           await exerciseCurrentRouteEditors(tester),
           greaterThanOrEqualTo(1),
@@ -253,6 +290,9 @@ void main() {
         final route = ModalRoute.of(tester.element(form));
         await tester.tap(find.text('Далее'));
         await tester.pumpAndSettle();
+        // A new opening must read fresh prices even for the same selection.
+        expect(api.references[slow], 2);
+        expect(api.references[api.failedReference], 3);
         expect(ModalRoute.of(tester.element(form)), same(route));
         await tester.tap(find.text('Назад'));
         await tester.pumpAndSettle();

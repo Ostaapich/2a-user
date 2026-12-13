@@ -84,7 +84,16 @@ class _PhotosLoading extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _PhotosLoadingLabel(),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          child: SizedBox(
+            width: 132,
+            child: AppSkeleton(
+              kind: SkeletonKind.bar,
+              label: tr(context, ru: 'Загружаем фотоотчёты…', zh: '正在加载照片报告…'),
+            ),
+          ),
+        ),
         const SizedBox(height: 9),
         Row(
           spacing: 10,
@@ -282,12 +291,14 @@ class _PhotoThumbnail extends StatelessWidget {
   const _PhotoThumbnail({
     required this.item,
     required this.captionHeight,
+    required this.previewPixels,
     required this.onOpen,
     required this.onOpenVideos,
   });
 
   final PhotoItem item;
   final double captionHeight;
+  final Size previewPixels;
   final VoidCallback onOpen;
   final VoidCallback onOpenVideos;
 
@@ -458,8 +469,11 @@ class _PhotoThumbnail extends StatelessWidget {
   Widget _image(CargoDesign design) => AppCachedMediaImage(
     url: item.url,
     thumbnailSize: 720,
-    memCacheWidth: 420,
-    memCacheHeight: 420,
+    coverDecode: (
+      width: previewPixels.width.ceil(),
+      height: previewPixels.height.ceil(),
+      maxSide: 420,
+    ),
     maxWidthDiskCache: 720,
     maxHeightDiskCache: 720,
     fadeInDuration: const Duration(milliseconds: 120),

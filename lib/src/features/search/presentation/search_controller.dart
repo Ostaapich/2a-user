@@ -103,11 +103,13 @@ class SearchController extends AsyncNotifier<NoCodeCatalogState> {
   static const _pageSize = 20;
   final String? _fallbackQuery;
   int _requestVersion = 0;
+  String _query = '';
 
   @override
   Future<NoCodeCatalogState> build() async {
     final repository = ref.read(searchRepositoryProvider);
-    final query = _fallbackQuery ?? '';
+    _requestVersion++;
+    final query = _fallbackQuery ?? _query;
     if (_fallbackQuery != null) {
       // Track filters can hide an owned match. Check all of the client's
       // codes and assembly states before looking for an unassigned parcel.
@@ -148,22 +150,12 @@ class SearchController extends AsyncNotifier<NoCodeCatalogState> {
     final trimmed = query.trim();
     if (trimmed.isNotEmpty && trimmed.length < 3) return;
 
-    final requestVersion = ++_requestVersion;
-    state = const AsyncValue.loading();
-    final next = await AsyncValue.guard(() async {
-      final repo = ref.read(searchRepositoryProvider);
-      final page = await repo.fetchNoCodeTracks(
-        query: trimmed,
-        take: _pageSize,
-      );
-      return NoCodeCatalogState(
-        items: page.items,
-        total: page.total,
-        hasMore: page.hasMore,
-        query: trimmed,
-      );
-    });
-    if (requestVersion == _requestVersion) state = next;
+    // Let Riverpod discard obsolete builds, including the initial catalog
+    // when the user submits a query before the first response arrives.
+    _query = trimmed;
+    ref.invalidateSelf(asReload: true);
+    // The provider exposes errors to the retry UI.
+    await AsyncValue.guard(() => future);
   }
 
   Future<void> loadMore() async {
@@ -175,6 +167,8 @@ class SearchController extends AsyncNotifier<NoCodeCatalogState> {
       return;
     }
 
+    // A repeated query can belong to a different search after A → B → A.
+    final requestVersion = _requestVersion;
     state = AsyncValue.data(
       current.copyWith(isLoadingMore: true, clearLoadMoreError: true),
     );
@@ -186,7 +180,7 @@ class SearchController extends AsyncNotifier<NoCodeCatalogState> {
             skip: current.items.length,
             take: _pageSize,
           );
-      if (!ref.mounted) return;
+      if (!ref.mounted || requestVersion != _requestVersion) return;
       final latest = state.value;
       if (latest == null || latest.query != current.query) return;
 
@@ -204,7 +198,7 @@ class SearchController extends AsyncNotifier<NoCodeCatalogState> {
         ),
       );
     } catch (error) {
-      if (!ref.mounted) return;
+      if (!ref.mounted || requestVersion != _requestVersion) return;
       final latest = state.value;
       if (latest == null || latest.query != current.query) return;
       state = AsyncValue.data(

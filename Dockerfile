@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.10
-FROM ghcr.io/cirruslabs/flutter:stable AS builder
+FROM ubuntu:24.04 AS builder
 
 ARG API_BASE_URL=https://prod-api.cp.2a-logistic.com/api
 ARG MEDIA_BASE_URL=https://prod-api.cp.2a-logistic.com
@@ -10,19 +10,27 @@ ARG SENTRY_ORG=sentry
 ARG SENTRY_ENVIRONMENT=production
 ARG SENTRY_RELEASE=
 ARG SENTRY_VERIFY_BUTTON=false
-ARG FLUTTER_TAG=3.47.0-0.3.pre
-ARG FLUTTER_REVISION=7c7929adb0767c020659a422ae86df9ec0d5f82a
+ARG FLUTTER_TAG=3.50.2
+ARG FLUTTER_REVISION=7ba05ddf9b7af365a5d690bd7c42718d74a17a75
 
 USER root
 WORKDIR /workspace
 COPY --from=getsentry/sentry-cli:2.52.0 /bin/sentry-cli /usr/local/bin/sentry-cli
 
-RUN git config --global --add safe.directory /sdks/flutter
-RUN git -C /sdks/flutter fetch --depth=1 origin \
-      "refs/tags/${FLUTTER_TAG}:refs/tags/${FLUTTER_TAG}" && \
-    git -C /sdks/flutter checkout --detach "${FLUTTER_REVISION}" && \
-    test "$(git -C /sdks/flutter rev-parse HEAD)" = "${FLUTTER_REVISION}" && \
-    flutter precache --web
+ENV PATH="/sdks/flutter/bin:${PATH}"
+ENV FLUTTER_SUPPRESS_ANALYTICS=true
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl git unzip xz-utils zip \
+    && apt-get clean
+
+# Cirrus no longer publishes Flutter SDK images. Fetch the exact stable revision.
+RUN git init --initial-branch=stable /sdks/flutter \
+    && git -C /sdks/flutter remote add origin https://github.com/flutter/flutter.git \
+    && git -C /sdks/flutter fetch --depth=1 origin refs/tags/${FLUTTER_TAG}:refs/tags/${FLUTTER_TAG} \
+    && git -C /sdks/flutter checkout -B stable ${FLUTTER_TAG} \
+    && test "$(git -C /sdks/flutter rev-parse HEAD)" = "${FLUTTER_REVISION}" \
+    && flutter precache --web
 
 WORKDIR /workspace/2a-user
 COPY . .

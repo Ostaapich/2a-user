@@ -22,7 +22,6 @@ subprojects {
 }
 
 // Fix for deprecated plugins missing namespace (flutter_app_badger etc.)
-// Also force compileSdk >= 34 for all subprojects to fix lStar issue
 subprojects {
     plugins.withId("com.android.library") {
         val android = project.extensions.getByName("android") as com.android.build.gradle.LibraryExtension
@@ -36,8 +35,12 @@ subprojects {
                 }
             }
         }
-        // Force minimum compileSdk for older plugins
-        android.compileSdk = maxOf(android.compileSdk ?: 34, 34)
+        // Some plugins set an older SDK after applying com.android.library.
+        // flutter_plugin_android_lifecycle requires API 36 in every consumer.
+        extensions.getByType(com.android.build.api.variant.LibraryAndroidComponentsExtension::class.java)
+            .finalizeDsl { library ->
+                library.compileSdk = maxOf(library.compileSdk ?: 36, 36)
+            }
     }
 }
 

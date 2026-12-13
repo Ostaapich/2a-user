@@ -6,6 +6,7 @@ import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/error_utils.dart';
@@ -155,13 +156,15 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
         back: _back(context),
       ),
       const SizedBox(height: 14),
-      HelpStateCard(
-        title: title,
-        message: message,
-        loading: loading,
-        onRetry: retry,
-        icon: 'procurementCatalog',
-      ),
+      if (loading)
+        AppSkeleton(kind: SkeletonKind.product, height: 510, label: title)
+      else
+        HelpStateCard(
+          title: title,
+          message: message,
+          onRetry: retry,
+          icon: 'procurementCatalog',
+        ),
     ],
   );
 
@@ -568,11 +571,8 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
               return AuthenticatedCachedImage(
                 imageUrl: images[index],
                 fit: BoxFit.contain,
-                placeholder: (_, _) => Container(
-                  color: Colors.grey.shade50,
-                  child: const Center(
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
+                placeholder: (_, _) => const ExcludeSemantics(
+                  child: AppSkeleton(kind: SkeletonKind.bar, framed: false),
                 ),
                 errorWidget: (_, _, _) => Container(
                   color: Colors.grey.shade50,

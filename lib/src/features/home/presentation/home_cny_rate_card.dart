@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/current_cny_rate_provider.dart';
@@ -22,7 +23,7 @@ class HomeCnyRateCard extends StatelessWidget {
   );
 
   Widget _currency(BuildContext context, {required bool usd}) {
-    final data = rate.asData?.value;
+    final data = rate.value;
     final value = usd ? data?.rubPerUsd : data?.rubPerCny;
     final locale = Localizations.localeOf(context).languageCode;
     final decimal = value?.toStringAsFixed(2);
@@ -81,20 +82,26 @@ class HomeCnyRateCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 5),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                rateText,
-                maxLines: 1,
-                style: TextStyle(
-                  fontFamily: 'Gilroy',
-                  color: context.appInk,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 20,
+            if (rate.isLoading && !rate.hasValue)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 6),
+                child: AppSkeleton(kind: SkeletonKind.bar),
+              )
+            else
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  rateText,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontFamily: 'Gilroy',
+                    color: context.appInk,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 20,
+                  ),
                 ),
               ),
-            ),
             const SizedBox(height: 5),
             Text(
               detail,
@@ -105,16 +112,7 @@ class HomeCnyRateCard extends StatelessWidget {
                 fontSize: 11,
               ),
             ),
-            if (rate.isLoading)
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              )
-            else if (rate.hasError)
+            if (rate.hasError)
               IconButton(
                 onPressed: onRetry,
                 tooltip: tr(context, ru: 'Повторить', zh: '重试'),

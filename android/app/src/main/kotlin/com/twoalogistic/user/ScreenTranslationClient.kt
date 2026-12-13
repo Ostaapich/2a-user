@@ -7,6 +7,7 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.util.UUID
 import java.util.concurrent.ExecutorService
@@ -20,9 +21,11 @@ internal data class ScreenTranslationConfig(
 )
 
 internal data class ScreenTextBlock(val id: String, val text: String, val bounds: Rect)
-internal data class ScreenTranslation(val blocks: List<ScreenTextBlock>, val partial: Boolean)
 
 internal class ScreenTranslationFailure(val code: String) : IOException(code)
+
+private const val FRAME_TIMEOUT_MS = 15_000
+private const val FRAME_READ_TIMEOUT_MS = FRAME_TIMEOUT_MS + 2_000
 
 internal class ScreenTranslationClient(private val config: ScreenTranslationConfig) {
     private val sessionId = UUID.randomUUID().toString()
@@ -38,7 +41,7 @@ internal class ScreenTranslationClient(private val config: ScreenTranslationConf
     private var frameId = 0
     private var retryAt = 0L
 
-    fun translate(blocks: List<ScreenTextBlock>, finish: (Result<ScreenTranslation>) -> Unit) {
+    fun translate(blocks: List<ScreenTextBlock>, finish: (Result<List<ScreenTextBlock>>) -> Unit) {
         synchronized(lock) {
             if (closed) return
             executor.execute {
@@ -47,7 +50,7 @@ internal class ScreenTranslationClient(private val config: ScreenTranslationConf
         }
     }
 
-    private fun translateNow(blocks: List<ScreenTextBlock>): ScreenTranslation {
+    private fun translateNow(blocks: List<ScreenTextBlock>): List<ScreenTextBlock> {
         if (SystemClock.elapsedRealtime() < retryAt) throw ScreenTranslationFailure("RATE_LIMITED")
         if (!active) {
             leaseRequested = true
@@ -63,16 +66,15 @@ internal class ScreenTranslationClient(private val config: ScreenTranslationConf
             .put("frameId", ++frameId)
             .put("sourceLanguage", "zh-Hans")
             .put("targetLanguage", "ru")
-            .put("clientTimeoutMs", 8000)
-            .put("allowPartial", true)
+            .put("clientTimeoutMs", FRAME_TIMEOUT_MS)
+            .put("allowPartial", false)
             .put("blocks", JSONArray().apply {
                 blocks.forEach { put(JSONObject().put("id", it.id).put("text", it.text)) }
             })
-        val response = post(config.endpoint, request)
-        val status = response.optString("status")
+        val response = post(config.endpoint, request, readTimeoutMs = FRAME_READ_TIMEOUT_MS)
         if (response.optString("sessionId") != sessionId ||
             response.optInt("frameId") != frameId ||
-            (status != "ok" && status != "partial")
+            response.optString("status") != "ok" || response.has("failedBlocks")
         ) throw ScreenTranslationFailure("INVALID_RESPONSE")
 
         val available = blocks.associateBy { it.id }
@@ -88,13 +90,19 @@ internal class ScreenTranslationClient(private val config: ScreenTranslationConf
             }
             original.copy(text = text)
         }
-        if (status == "ok" && seen.size != blocks.size) {
+        if (seen.size != blocks.size) {
             throw ScreenTranslationFailure("INVALID_RESPONSE")
         }
-        return ScreenTranslation(translated, status == "partial" || seen.size != blocks.size)
+        val byId = translated.associateBy { it.id }
+        return blocks.map { byId.getValue(it.id) }
     }
 
-    private fun post(endpoint: URL, payload: JSONObject, stopping: Boolean = false): JSONObject {
+    private fun post(
+        endpoint: URL,
+        payload: JSONObject,
+        stopping: Boolean = false,
+        readTimeoutMs: Int = 10_000,
+    ): JSONObject {
         val call = endpoint.openConnection() as HttpURLConnection
         synchronized(lock) {
             if (closed && !stopping) throw ScreenTranslationFailure("CANCELLED")
@@ -104,7 +112,7 @@ internal class ScreenTranslationClient(private val config: ScreenTranslationConf
             call.instanceFollowRedirects = false
             call.requestMethod = "POST"
             call.connectTimeout = if (stopping) 2000 else 4000
-            call.readTimeout = if (stopping) 2000 else 10000
+            call.readTimeout = if (stopping) 2000 else readTimeoutMs
             call.doOutput = true
             call.setRequestProperty("Content-Type", "application/json")
             call.setRequestProperty("Authorization", "Bearer ${config.token}")
@@ -142,6 +150,8 @@ internal class ScreenTranslationClient(private val config: ScreenTranslationConf
                 408, 504 -> "TIMEOUT"
                 else -> "UNAVAILABLE"
             })
+        } catch (_: SocketTimeoutException) {
+            throw ScreenTranslationFailure("TIMEOUT")
         } finally {
             synchronized(lock) {
                 if (connection === call) connection = null

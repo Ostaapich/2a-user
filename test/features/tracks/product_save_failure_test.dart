@@ -29,9 +29,13 @@ class _FailingProductService extends TracksApiService {
 
 void main() {
   setUpAll(loadKeyboardAcceptanceFonts);
-  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+  for (final (platform, removeList) in [
+    (TargetPlatform.android, false),
+    (TargetPlatform.iOS, false),
+    (TargetPlatform.android, true),
+  ]) {
     testWidgets(
-      'failed server save keeps product editor and entered name ${platform.name}',
+      'failed server save keeps product editor and entered name ${platform.name} (remove list: $removeList)',
       (tester) async {
         await initializeDateFormatting('ru');
         tester.view.devicePixelRatio = 1;
@@ -50,6 +54,8 @@ void main() {
           updatedAt: now,
           productInfo: const ProductInfo(name: 'Старое название', quantity: 1),
         );
+        final visible = ValueNotifier(true);
+        addTearDown(visible.dispose);
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
@@ -62,7 +68,14 @@ void main() {
               theme: ThemeData(fontFamily: 'Gilroy', platform: platform),
               builder: (context, child) =>
                   AppKeyboardDismissRegion(child: child!),
-              home: Scaffold(body: TracksScreen.embedded(tracks: [track])),
+              home: Scaffold(
+                body: ValueListenableBuilder<bool>(
+                  valueListenable: visible,
+                  builder: (_, shown, _) => shown
+                      ? TracksScreen.embedded(tracks: [track])
+                      : const SizedBox.shrink(),
+                ),
+              ),
             ),
           ),
         );
@@ -94,6 +107,11 @@ void main() {
         expect(await exerciseCurrentRouteEditors(tester), 2);
         final field = find.byType(TextField).first;
         await tester.enterText(field, 'Новое название');
+        if (removeList) {
+          visible.value = false;
+          await tester.pumpAndSettle();
+          expect(find.byType(TracksScreen, skipOffstage: false), findsNothing);
+        }
         await tester.ensureVisible(find.text('Сохранить'));
         await tester.tap(find.text('Сохранить'));
         await tester.pumpAndSettle();

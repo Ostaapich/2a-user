@@ -50,12 +50,10 @@ extension on _TracksScreenState {
       required String title,
       String? message,
       VoidCallback? retry,
-      bool loading = false,
     }) => _DirectoryState(
-      icon: loading ? Icons.local_shipping_outlined : Icons.search_off_rounded,
+      icon: Icons.search_off_rounded,
       title: title,
       message: message,
-      loading: loading,
       error: retry != null,
       action: retry == null ? null : tr(context, ru: 'Повторить', zh: '重试'),
       onAction: retry,
@@ -84,9 +82,9 @@ extension on _TracksScreenState {
         ),
         const SizedBox(height: 12),
         track.when(
-          loading: () => state(
-            title: tr(context, ru: 'Загружаем трек…', zh: '正在加载运单…'),
-            loading: true,
+          loading: () => AppSkeleton(
+            kind: SkeletonKind.detail,
+            label: tr(context, ru: 'Загружаем трек…', zh: '正在加载运单…'),
           ),
           error: (error, _) {
             final info = ErrorUtils.getErrorInfo(error);

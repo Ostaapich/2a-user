@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/ui/app_refresh_indicator.dart';
+import '../../../core/ui/visible_polling.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
@@ -29,27 +30,17 @@ class NotificationsSheet extends ConsumerStatefulWidget {
   ConsumerState<NotificationsSheet> createState() => _NotificationsSheetState();
 }
 
-class _NotificationsSheetState extends ConsumerState<NotificationsSheet> {
-  Timer? _pollingTimer;
+class _NotificationsSheetState extends ConsumerState<NotificationsSheet>
+    with VisiblePolling<NotificationsSheet> {
+  bool _polling = false;
+  @override
+  Duration get pollInterval => const Duration(seconds: 30);
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !ref.read(notificationsControllerProvider).isLoading) {
-        unawaited(_refresh());
-      }
-    });
-    _pollingTimer = Timer.periodic(
-      const Duration(seconds: 30),
-      (_) => unawaited(_refresh()),
-    );
-  }
-
-  @override
-  void dispose() {
-    _pollingTimer?.cancel();
-    super.dispose();
+  void pollVisible({required bool first}) {
+    if (_polling || ref.read(notificationsControllerProvider).isLoading) return;
+    _polling = true;
+    unawaited(_refresh().whenComplete(() => _polling = false));
   }
 
   Future<void> _refresh() =>
@@ -441,7 +432,7 @@ class _NotificationTile extends StatelessWidget {
       NotificationType.selfBuyout => 'notifySelfBuyout',
       NotificationType.paymentStatus => 'notifyPayment',
       NotificationType.broadcast => 'notifyBroadcast',
-      NotificationType.garage => null,
+      NotificationType.garage || NotificationType.storeOrder => null,
     };
     final radius = design.bubble ? 24.0 : 15.0;
     return CustomPaint(

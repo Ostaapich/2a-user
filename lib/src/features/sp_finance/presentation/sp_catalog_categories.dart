@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_search_field.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/error_utils.dart';
@@ -59,7 +60,7 @@ Future<SpCatalogCategory?> showSpCatalogCategories(
                     future: options,
                     builder: (context, snapshot) {
                       if (snapshot.connectionState != ConnectionState.done) {
-                        return const Center(child: CircularProgressIndicator());
+                        return const AppSkeleton(kind: SkeletonKind.row);
                       }
                       if (snapshot.hasError) {
                         return SpWorkflowRow(

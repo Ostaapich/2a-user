@@ -2,6 +2,7 @@ part of 'tracks_screen.dart';
 
 extension _TrackNoCodeFallback on _TracksScreenState {
   Widget? _buildNoCodeFallbackSliver(
+    WidgetRef ref,
     PaginatedTracksState tracks,
     String clientCode,
     double bottomPad,
@@ -32,10 +33,9 @@ extension _TrackNoCodeFallback on _TracksScreenState {
     final sliver = result.when<Widget>(
       skipLoadingOnRefresh: false,
       loading: () => SliverToBoxAdapter(
-        child: _DirectoryState(
-          icon: Icons.search_rounded,
-          title: tr(context, ru: 'Ищем трек…', zh: '正在搜索运单…'),
-          loading: true,
+        child: AppSkeleton(
+          count: 1,
+          label: tr(context, ru: 'Ищем трек…', zh: '正在搜索运单…'),
         ),
       ),
       error: (error, _) => SliverToBoxAdapter(

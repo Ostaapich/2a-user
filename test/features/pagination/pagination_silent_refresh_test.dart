@@ -1,9 +1,12 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogistic_shared/twoalogistic_shared.dart';
+import 'package:twoalogisticcabineuser/src/core/cache/stale_data_cache.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/services/delta_sync_provider.dart';
 import 'package:twoalogisticcabineuser/src/core/services/websocket_provider.dart';
@@ -222,6 +225,284 @@ void main() {
     );
 
     test(
+      'single tracks refresh the loaded window and preserve offline pages',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        await StaleDataCache.clearAll();
+        final api = _WindowApi()..hold.complete();
+        final container = ProviderContainer(
+          overrides: [apiClientProvider.overrideWithValue(api)],
+        );
+        addTearDown(container.dispose);
+        final notifier = container
+            .listen(paginatedTracksProvider('SINGLE'), (_, _) {})
+            .read();
+        notifier.seedInitialFilters(
+          const TracksFilterParams(
+            clientCode: 'SINGLE',
+            viewMode: 'singles',
+            statusCode: 'pending',
+          ),
+        );
+        await _waitUntil(() => !notifier.state.isLoading);
+        expect(api.calls, [(0, 50)]);
+        expect(api.lastQuery, containsPair('assemblyId', 'null'));
+        expect(api.lastQuery, containsPair('status', 'pending'));
+        for (var i = 0; i < 9; i++) {
+          await notifier.loadMore();
+        }
+        final ids = notifier.state.tracks.map((row) => row.id).toList();
+        expect(ids, hasLength(500));
+        api.calls.clear();
+        api.updated = true;
+        await notifier.loadInitial(silent: true);
+        expect(api.calls, [(0, 50), (50, 200), (250, 200), (450, 50)]);
+        expect(api.lastQuery, containsPair('status', 'pending'));
+        expect(notifier.state.tracks.map((row) => row.id), ids);
+        expect(notifier.state.nextSkip, 500);
+        expect(notifier.state.hasMore, isFalse);
+        await Future<void>.delayed(Duration.zero);
+        api.offline = true;
+        await notifier.refresh();
+        await notifier.loadMore();
+        await notifier.loadMore();
+        expect(notifier.state.tracks, hasLength(150));
+        expect(
+          notifier.state.tracks.every((track) => track.code.startsWith('NEW-')),
+          isTrue,
+        );
+      },
+    );
+
+    testWidgets('leaving tracks stops the page loop and return resyncs', (
+      tester,
+    ) async {
+      final api = _WindowApi();
+      final ws = _FakeWebSocketService();
+      final container = ProviderContainer(
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          webSocketServiceProvider.overrideWithValue(ws),
+        ],
+      );
+      addTearDown(ws.dispose);
+      addTearDown(container.dispose);
+      final tab = container.read(activeShellBranchIndexProvider.notifier);
+      final notifier = container
+          .listen(paginatedTracksProvider('WINDOW'), (_, _) {})
+          .read();
+      await tester.pump();
+      await notifier.loadMore();
+      await notifier.loadMore();
+      final previous = notifier.state.tracks;
+      expect(previous, hasLength(150));
+      api.calls.clear();
+      tab.setIndex(ShellBranchIndex.tracks);
+      await tester.pump(const Duration(milliseconds: 501));
+      expect(api.calls, [(0, 50)]);
+      tab.setIndex(ShellBranchIndex.home);
+      api.hold.complete();
+      await tester.pump();
+      expect(api.calls, [(0, 50)]);
+      expect(notifier.state.tracks, same(previous));
+      tab.setIndex(ShellBranchIndex.tracks);
+      await tester.pump(const Duration(milliseconds: 501));
+      await tester.pump(const Duration(seconds: 3));
+      expect(notifier.state.tracks, isNot(same(previous)));
+      expect(notifier.state.tracks, hasLength(150));
+      expect(notifier.state.nextSkip, 150);
+      expect(notifier.state.hasMore, isTrue);
+      expect(api.calls.last, (100, 50));
+    });
+
+    for (final photos in [false, true]) {
+      testWidgets(
+        '${photos ? "photos" : "tracks"} consume a reconnect burst once per refresh window',
+        (tester) async {
+          final api = _VersionedListApi();
+          final socket = _FakeWebSocketService();
+          final container = _listContainer(api, socket);
+          final tab = container.read(activeShellBranchIndexProvider.notifier);
+          final active = photos
+              ? ShellBranchIndex.photos
+              : ShellBranchIndex.tracks;
+          final type = photos ? 'photo_requests' : 'tracks';
+          tab.setIndex(active);
+          final ids = _watchIds(container, photos);
+          await tester.pump();
+          expect(ids(), isEmpty);
+          tab.setIndex(ShellBranchIndex.home);
+          api.version = 1;
+          socket.emitDelta(type);
+          await tester.pump(const Duration(seconds: 1));
+          expect(api.calls, 1);
+          tab.setIndex(active);
+          socket._reconnected.add(null);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 700));
+          expect(ids(), [1]);
+
+          api.version = 2;
+          socket.emitDelta(type);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 1550));
+          api.version = 3;
+          socket.emitDelta(type);
+          socket.emitDelta(type);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 250));
+          expect(ids(), [3]);
+          await tester.pump(const Duration(seconds: 3));
+          expect(api.calls, 3);
+        },
+      );
+
+      testWidgets(
+        '${photos ? "photos" : "tracks"} recover missed changes on return and bound continuous updates',
+        (tester) async {
+          final api = _VersionedListApi();
+          final socket = _FakeWebSocketService();
+          final container = _listContainer(api, socket);
+          final tab = container.read(activeShellBranchIndexProvider.notifier);
+          final active = photos
+              ? ShellBranchIndex.photos
+              : ShellBranchIndex.tracks;
+          final type = photos ? 'photo_requests' : 'tracks';
+          tab.setIndex(active);
+          final ids = _watchIds(container, photos);
+          await tester.pump();
+          expect(ids(), isEmpty);
+          tab.setIndex(ShellBranchIndex.home);
+          api.version = 1;
+          tab.setIndex(active);
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(ids(), [1]);
+          await tester.pump(const Duration(seconds: 3));
+          for (var i = 2; i <= 6; i++) {
+            api.version = i;
+            socket.emitDelta(type);
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+          }
+          expect(ids(), [6]);
+          await tester.pump(const Duration(seconds: 3));
+          expect(api.calls, 3);
+        },
+      );
+
+      testWidgets(
+        '${photos ? "photos" : "tracks"} wait for a slow read and apply a batch received during it',
+        (tester) async {
+          final api = _VersionedListApi();
+          final socket = _FakeWebSocketService();
+          final container = _listContainer(api, socket);
+          final tab = container.read(activeShellBranchIndexProvider.notifier);
+          final active = photos
+              ? ShellBranchIndex.photos
+              : ShellBranchIndex.tracks;
+          final type = photos ? 'photo_requests' : 'tracks';
+          tab.setIndex(active);
+          final ids = _watchIds(container, photos);
+          await tester.pump();
+          api.version = 1;
+          final gate = api.hold = Completer<void>();
+          socket.emitDelta(type);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(api.calls, 2);
+          api.version = 2;
+          final old = DateTime.utc(2020);
+          final batch = DeltaBatchEvent(
+            type: type,
+            items: [
+              DeltaEvent(
+                type: type,
+                action: 'updated',
+                id: '1',
+                timestamp: old,
+              ),
+            ],
+            timestamp: old,
+          );
+          socket.batches.add(batch);
+          socket.batches.add(batch);
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 3));
+          expect(api.calls, 2);
+          gate.complete();
+          await tester.pump();
+          expect(ids(), [2]);
+          await tester.pump(const Duration(seconds: 3));
+          expect(api.calls, 3);
+
+          api.version = 3;
+          final previous = api.hold = Completer<void>();
+          socket.emitDelta(type);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(api.calls, 4);
+          tab.setIndex(ShellBranchIndex.home);
+          tab.setIndex(active);
+          api.version = 4;
+          previous.complete();
+          await tester.pump();
+          expect(ids(), [2]);
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(ids(), [4]);
+          expect(api.calls, 5);
+        },
+      );
+
+      testWidgets(
+        'visible ${photos ? "photos" : "tracks"} tab defers background deltas until resume',
+        (tester) async {
+          final tracksApi = _TracksCountingApiClient();
+          final photosApi = _PhotosCountingApiClient();
+          int reads() =>
+              photos ? photosApi.photosRequests : tracksApi.tracksRequests;
+          final socket = _FakeWebSocketService();
+          final container = ProviderContainer(
+            overrides: [
+              apiClientProvider.overrideWithValue(
+                photos ? photosApi : tracksApi,
+              ),
+              webSocketServiceProvider.overrideWithValue(socket),
+            ],
+          );
+          addTearDown(socket.dispose);
+          addTearDown(container.dispose);
+          final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+          lifecycle(AppLifecycleState.resumed);
+          container
+              .read(activeShellBranchIndexProvider.notifier)
+              .setIndex(
+                photos ? ShellBranchIndex.photos : ShellBranchIndex.tracks,
+              );
+          if (photos) {
+            container.listen(paginatedPhotosProvider('TEST'), (_, _) {});
+          } else {
+            container.listen(paginatedTracksProvider('TEST'), (_, _) {});
+          }
+          await tester.pump();
+          expect(reads(), 1);
+          final delta = photos ? 'photo_requests' : 'tracks';
+          socket.emitDelta(delta);
+          await tester.pump();
+          lifecycle(AppLifecycleState.inactive);
+          lifecycle(AppLifecycleState.hidden);
+          await tester.pump(const Duration(seconds: 1));
+          socket.emitDelta(delta);
+          await tester.pump(const Duration(seconds: 2));
+          expect(reads(), 1);
+          lifecycle(AppLifecycleState.inactive);
+          lifecycle(AppLifecycleState.resumed);
+          await tester.pump(const Duration(seconds: 1));
+          expect(reads(), 2);
+        },
+      );
+    }
+
+    test(
       'tracks ignore websocket refresh while shell branch is inactive',
       () async {
         final apiClient = _TracksCountingApiClient();
@@ -334,7 +615,11 @@ void main() {
         );
         addTearDown(subscription.close);
 
-        await _waitUntil(() => apiClient.invoiceListRequests == 1);
+        expect(
+          (await container.read(provider.future)).single.clientCode,
+          '2A-TEST',
+        );
+        expect(apiClient.invoiceListRequests, 1);
 
         ws.emitDelta('invoices');
         await Future<void>.delayed(const Duration(milliseconds: 700));
@@ -345,6 +630,7 @@ void main() {
             .setIndex(ShellBranchIndex.invoices);
         ws.emitDelta('invoices');
         await _waitUntil(() => apiClient.invoiceListRequests == 2);
+        expect((await container.read(provider.future)).single.id, 'INV-1');
       },
     );
   });
@@ -557,6 +843,90 @@ class _PhotosRaceApiClient extends ApiClient {
   }
 }
 
+class _WindowApi extends ApiClient {
+  final calls = <(int, int)>[];
+  final hold = Completer<void>();
+  int firstPages = 0;
+  bool updated = false;
+  bool offline = false;
+  Map<String, dynamic>? lastQuery;
+
+  @override
+  Future<Response<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+  }) async {
+    final skip = queryParameters!['skip'] as int;
+    final take = queryParameters['take'] as int;
+    calls.add((skip, take));
+    lastQuery = queryParameters;
+    if (skip == 0 && ++firstPages == 2) await hold.future;
+    if (offline) throw TimeoutException('test offline');
+    final data = _tracksPayload(skip + 1, skip + take, total: 500);
+    if (updated) {
+      for (final row in data['data'] as List) {
+        row['trackNumber'] = 'NEW-${row['id']}';
+      }
+    }
+    return _response<T>(path, data);
+  }
+}
+
+ProviderContainer _listContainer(
+  _VersionedListApi api,
+  _FakeWebSocketService socket,
+) {
+  final container = ProviderContainer(
+    overrides: [
+      apiClientProvider.overrideWithValue(api),
+      staleDataCacheEnabledProvider.overrideWithValue(false),
+      webSocketServiceProvider.overrideWithValue(socket),
+    ],
+  );
+  addTearDown(socket.dispose);
+  addTearDown(container.dispose);
+  return container;
+}
+
+Iterable<int?> Function() _watchIds(ProviderContainer container, bool photos) {
+  if (photos) {
+    final list = container
+        .listen(paginatedPhotosProvider('TEST'), (_, _) {})
+        .read();
+    return () => list.state.photos.map((item) => item.id);
+  }
+  final list = container
+      .listen(paginatedTracksProvider('TEST'), (_, _) {})
+      .read();
+  return () => list.state.tracks.map((item) => item.id);
+}
+
+class _VersionedListApi extends ApiClient {
+  Completer<void>? hold;
+  int version = 0;
+  int calls = 0;
+
+  @override
+  Future<Response<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+  }) async {
+    calls++;
+    final snapshot = version;
+    final gate = hold;
+    hold = null;
+    if (gate != null) await gate.future;
+    final total = snapshot == 0 ? 0 : 1;
+    final payload = path == '/tracks' ? _tracksPayload : _photosPayload;
+    return _response<T>(
+      path,
+      payload(snapshot, snapshot + total - 1, total: total),
+    );
+  }
+}
+
 class _TracksCountingApiClient extends ApiClient {
   int tracksRequests = 0;
 
@@ -614,6 +984,10 @@ class _InvoicesCountingApiClient extends ApiClient {
 class _FakeWebSocketService extends WebSocketService {
   _FakeWebSocketService() : super(serverUrl: 'http://localhost');
 
+  final batches = StreamController<DeltaBatchEvent>.broadcast();
+  @override
+  Stream<DeltaBatchEvent> get deltaBatches => batches.stream;
+
   final _deltas = StreamController<DeltaEvent>.broadcast();
   final _dataChanged = StreamController<Map<String, dynamic>>.broadcast();
   final _reconnected = StreamController<void>.broadcast();
@@ -640,6 +1014,7 @@ class _FakeWebSocketService extends WebSocketService {
 
   @override
   void dispose() {
+    batches.close();
     _deltas.close();
     _dataChanged.close();
     _reconnected.close();
@@ -712,7 +1087,7 @@ Map<String, dynamic> _invoicesPayload() {
         'id': 'INV-1',
         'invoiceNumber': 'INV-1',
         'status': 'unpaid',
-        'clientCode': '2A-TEST',
+        'clientCode': {'id': 1, 'code': '2A-TEST'},
         'totalCostUsd': 10,
         'totalCostCny': 0,
         'totalCostRub': 0,

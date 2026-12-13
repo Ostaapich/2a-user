@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/utils/file_download_helper.dart';
@@ -142,9 +143,9 @@ class _SelfBuyoutDetailSheetState extends ConsumerState<SelfBuyoutDetailSheet> {
       subtitle: tr(context, ru: 'Самовыкуп', zh: '自助代购'),
       trainingDismiss: true,
       body: _loading
-          ? SelfBuyoutNotice(
-              title: tr(context, ru: 'Загружаем заявку', zh: '正在加载申请'),
-              loading: true,
+          ? AppSkeleton(
+              kind: SkeletonKind.detail,
+              label: tr(context, ru: 'Загружаем заявку', zh: '正在加载申请'),
             )
           : _error != null || detail == null
           ? SelfBuyoutNotice(
@@ -409,9 +410,10 @@ class _SelfBuyoutDetailSheetState extends ConsumerState<SelfBuyoutDetailSheet> {
       builder: (context, snapshot) {
         final bytes = snapshot.data;
         if (snapshot.connectionState != ConnectionState.done) {
-          return SelfBuyoutNotice(
-            title: tr(context, ru: 'Загружаем подтверждение', zh: '正在加载转账凭证'),
-            loading: true,
+          return AppSkeleton(
+            kind: SkeletonKind.bar,
+            height: 160,
+            label: tr(context, ru: 'Загружаем подтверждение', zh: '正在加载转账凭证'),
           );
         }
         if (bytes == null || bytes.isEmpty) {

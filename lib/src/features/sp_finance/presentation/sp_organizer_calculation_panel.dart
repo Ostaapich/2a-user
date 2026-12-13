@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/branding/company_branding_provider.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/error_utils.dart';
-import '../../help/presentation/help_ui.dart';
 import '../../purchase_blanks/presentation/procurement_ui.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/sp_organizer_calculation_models.dart';
@@ -67,9 +67,9 @@ class _SpOrganizerCalculationPanelState
         ),
         const SizedBox(height: 17),
         previewAsync.when(
-          loading: () => HelpStateCard(
-            title: tr(context, ru: 'Загружаем расчёт', zh: '正在加载结算'),
-            loading: true,
+          loading: () => AppSkeleton(
+            kind: SkeletonKind.summary,
+            label: tr(context, ru: 'Загружаем расчёт', zh: '正在加载结算'),
           ),
           error: (error, _) => _CalculationError(
             message: ErrorUtils.getErrorInfo(error).getMessage(context),

@@ -1,8 +1,8 @@
-import 'otcommerce_product_loading.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
@@ -220,20 +220,29 @@ class _DiscoverySectionState extends ConsumerState<_DiscoverySection> {
     ),
   );
 
+  bool get _showSkeletons => _loading || (_page == 0 && _error == null);
+
+  Widget _card(int index, double width) => index < _items.length
+      ? _DiscoveryCard(
+          item: _items[index],
+          kind: widget.kind,
+          width: width,
+          onOpen: widget.onOpen,
+        )
+      : ExcludeSemantics(
+          excluding: index != _items.length,
+          child: const AppSkeleton(kind: SkeletonKind.product),
+        );
+
   Widget _status(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (_loading)
-        const Padding(
-          padding: EdgeInsets.only(bottom: 16),
-          child: OtcommerceProductLoading(cards: true),
-        ),
       if (!_loading &&
           _hasMore &&
           _error == null &&
           _emptyPages >= otcommerceMaxEmptyAutoPages)
         OtcommerceContinueBrowsing(onPressed: _load),
-      if (!_loading && !_hasMore && _items.isEmpty && _error == null)
+      if (!_showSkeletons && !_hasMore && _items.isEmpty && _error == null)
         Text(
           tr(
             context,
@@ -301,13 +310,8 @@ class _DiscoverySectionState extends ConsumerState<_DiscoverySection> {
                   mainAxisExtent: columns == 1 ? 350 : 290,
                 ),
                 delegate: SliverChildBuilderDelegate(
-                  (context, index) => _DiscoveryCard(
-                    item: _items[index],
-                    kind: widget.kind,
-                    width: cardWidth,
-                    onOpen: widget.onOpen,
-                  ),
-                  childCount: _items.length,
+                  (context, index) => _card(index, cardWidth),
+                  childCount: _items.length + (_showSkeletons ? columns : 0),
                 ),
               );
             },
@@ -320,23 +324,16 @@ class _DiscoverySectionState extends ConsumerState<_DiscoverySection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _heading(context),
-        if (_items.isNotEmpty)
+        if (_items.isNotEmpty || _showSkeletons)
           SizedBox(
             height: 250,
             child: ListView.separated(
               controller: _horizontal,
               scrollDirection: Axis.horizontal,
-              itemCount: _items.length,
+              itemCount: _items.length + (_showSkeletons ? 3 : 0),
               separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (context, index) => SizedBox(
-                width: 160,
-                child: _DiscoveryCard(
-                  item: _items[index],
-                  kind: widget.kind,
-                  width: 160,
-                  onOpen: widget.onOpen,
-                ),
-              ),
+              itemBuilder: (context, index) =>
+                  SizedBox(width: 160, child: _card(index, 160)),
             ),
           ),
         _status(context),

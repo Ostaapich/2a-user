@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart' hide SearchController;
+import '../../../core/ui/app_skeleton.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -406,16 +407,10 @@ class _TrackSearchNoCodeScreenState
     String? activeClientCode,
   ) {
     return results.when(
-      loading: () => [
+      loading: () => const [
         SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          sliver: SliverToBoxAdapter(
-            child: Center(
-              child: CircularProgressIndicator(
-                color: CargoDesign(context).accent,
-              ),
-            ),
-          ),
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          sliver: SliverToBoxAdapter(child: AppSkeleton()),
         ),
       ],
       error: (error, _) {

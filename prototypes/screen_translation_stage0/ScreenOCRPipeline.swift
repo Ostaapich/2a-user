@@ -326,8 +326,6 @@ final class ScreenOCRPipeline {
       let ordered = combined.enumerated().map { OCRBlock(id: "b\($0.offset)", text: $0.element.text,
         box: $0.element.box, confidence: $0.element.confidence) }
       var translations: [String: String] = [:]
-      var untranslatedIDs: Set<String> = []
-      var failureReasonCounts: [String: Int] = [:]
       var translationElapsed: Double = 0
       var translationHits = 0
       if let translationClient {
@@ -342,10 +340,8 @@ final class ScreenOCRPipeline {
           let translationStarted = ProcessInfo.processInfo.systemUptime
           do {
             let translated = try translationClient.translate(sessionID: sessionID, frameID: frame.id,
-              blocks: eligible, timeoutMs: 8000, shouldStart: { [weak self] in self?.isCurrent(frame.id) == true })
+              blocks: eligible, shouldStart: { [weak self] in self?.isCurrent(frame.id) == true })
             translations = translated.translations
-            untranslatedIDs = translated.untranslatedBlockIDs
-            failureReasonCounts = translated.failureReasonCounts
             translationHits = translated.cacheHits
             translationElapsed = (ProcessInfo.processInfo.systemUptime - translationStarted) * 1000
           } catch {
@@ -384,11 +380,18 @@ final class ScreenOCRPipeline {
       } catch {
         publish(ScreenOCREvent(frameID: frame.id, state: "layout_failed", blocks: ordered, durationMs: ocrElapsed, errorCode: "LAYOUT_" + String((error as NSError).code))); return
       }
-      let event = ScreenOCREvent(frameID: frame.id, state: ordered.isEmpty ? "no_text" : translationClient == nil ? "recognized" : !painted.unplacedBlocks.isEmpty ? "layout_partial" : untranslatedIDs.isEmpty ? "translated" : "translated_partial",
+      if translationClient != nil && !painted.unplacedBlocks.isEmpty {
+        publish(ScreenOCREvent(frameID: frame.id, state: "layout_failed", blocks: ordered,
+          durationMs: ocrElapsed, image: frame.previous?.image, previous: frame.previous?.image != nil,
+          translations: frame.previous?.translations ?? [:], translationDurationMs: translationElapsed,
+          unplacedBlockCount: painted.unplacedBlocks.count))
+        return
+      }
+      let event = ScreenOCREvent(frameID: frame.id, state: ordered.isEmpty ? "no_text" : translationClient == nil ? "recognized" : "translated",
         blocks: ordered, durationMs: ocrElapsed, image: painted.image, expandedBlocks: painted.expandedBlocks,
         contentScale: painted.contentScale, paintingDurationMs: (ProcessInfo.processInfo.systemUptime - paintingStarted) * 1000,
         regionArea: frame.region.map { $0.width * $0.height } ?? 1,
-        translations: translations, translationDurationMs: translationElapsed, translationCacheHits: translationHits, untranslatedBlockIDs: untranslatedIDs, failureReasonCounts: failureReasonCounts, unplacedBlockCount: painted.unplacedBlocks.count)
+        translations: translations, translationDurationMs: translationElapsed, translationCacheHits: translationHits)
       lock.lock()
       if active && frameID == frame.id {
         cache.removeAll { $0.orientation == frame.orientation && $0.size == frame.size && $0.fingerprint == frame.fingerprint }

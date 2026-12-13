@@ -119,25 +119,21 @@ class OtcommerceSku {
     if (id is! String || id.isEmpty) {
       throw const FormatException('Invalid configuration');
     }
+    final options = _records(
+      json['options'],
+    ).map(OtcommerceOption.fromJson).toList(growable: false);
     return OtcommerceSku(
       id: id,
       priceCny: _price(json['priceCny']),
       quantity: fakeQuantity ? null : _quantity(json['quantity']),
-      options: _records(
-        json['options'],
-      ).map(OtcommerceOption.fromJson).toList(growable: false),
-      optionLabels: _records(json['options'])
-          .map((option) {
-            final name = _readableText(option['name'], option['originalName']);
-            final value = _readableText(
-              option['value'],
-              option['originalValue'],
-            );
-            return [
-              name,
-              value,
-            ].whereType<String>().where((v) => v.isNotEmpty).join(': ');
-          })
+      options: options,
+      optionLabels: options
+          .map(
+            (option) => [
+              if (option.name.isNotEmpty) option.name,
+              if (option.value.isNotEmpty) option.value,
+            ].join(': '),
+          )
           .where((label) => label.isNotEmpty)
           .toList(growable: false),
     );

@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/cache/stale_data_cache.dart';
 import '../../../core/logging/client_log_service.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/services/app_foreground.dart';
 import '../../../core/services/demo_mode_provider.dart';
+import '../../../core/services/realtime_list_refresh.dart';
 import '../../../core/services/websocket_provider.dart';
 import '../../shell/application/shell_branch_provider.dart';
 import '../domain/photo_item.dart';
@@ -36,9 +38,12 @@ final photosRealtimeBridgeProvider = Provider.autoDispose<void>((ref) {
   DateTime? lastInvalidateAt;
   const invalidateCooldown = Duration(seconds: 2);
 
+  late final ForegroundRefresh foreground;
   void invalidateAll(String reason) {
+    if (foreground.deferIfHidden()) return;
     debounce?.cancel();
     debounce = Timer(const Duration(milliseconds: 500), () {
+      if (foreground.deferIfHidden()) return;
       final now = DateTime.now();
       final last = lastInvalidateAt;
       if (last != null) {
@@ -73,6 +78,7 @@ final photosRealtimeBridgeProvider = Provider.autoDispose<void>((ref) {
     });
   }
 
+  foreground = ForegroundRefresh(ref, () => invalidateAll('resume'));
   final deltaSub = ws.deltas
       .where((d) => d.type == 'photo_requests' || d.type == 'tracks')
       .listen((_) => invalidateAll('delta'));
@@ -274,7 +280,6 @@ enum _PhotoLoadPhase { initial, more }
 
 class PaginatedPhotosNotifier {
   static const int _pageSize = 12;
-  static const _silentRefreshCooldown = Duration(seconds: 2);
   static const _photoTypes = {'photo_requests', 'tracks'};
 
   final Ref _ref;
@@ -282,13 +287,8 @@ class PaginatedPhotosNotifier {
   PaginatedPhotosState get state => _state;
 
   final List<void Function()> _listeners = [];
-  StreamSubscription? _deltaSub;
-  StreamSubscription? _reconnectSub;
-  Timer? _refreshTimer;
-  Timer? _cooldownTimer;
-  DateTime? _lastSilentRefreshStartedAt;
+  late final RealtimeListRefresh _realtime;
   bool _silentRefreshInProgress = false;
-  bool _isRealtimeRefreshEnabled = false;
   bool _disposed = false;
   int _loadGeneration = 0;
   _PhotoLoadPhase? _failedPhase;
@@ -310,73 +310,27 @@ class PaginatedPhotosNotifier {
          date: date,
          search: search,
        ) {
+    _realtime = RealtimeListRefresh(
+      _ref,
+      types: _photoTypes,
+      listenToBroadcasts: false,
+      busy: () => _state.isLoading || _silentRefreshInProgress,
+      refresh: _silentRefresh,
+    );
     loadInitial();
   }
 
-  void setRealtimeRefreshEnabled(bool enabled) {
-    if (_isRealtimeRefreshEnabled == enabled) return;
-    _isRealtimeRefreshEnabled = enabled;
+  void setRealtimeRefreshEnabled(bool enabled) => _realtime.setEnabled(enabled);
 
-    if (enabled) {
-      _subscribeRealtimeRefresh();
-      if (_state.photos.isNotEmpty) {
-        _debouncedRefresh();
-      }
+  /// Фоновое обновление без сброса скролла и пагинации.
+  /// Перезагружает столько же фото, сколько уже подгружено.
+  Future<void> _silentRefresh() async {
+    if (_disposed || _silentRefreshInProgress) {
       return;
     }
-
-    _cancelRealtimeRefresh();
-    _refreshTimer?.cancel();
-    _refreshTimer = null;
-    _cooldownTimer?.cancel();
-    _cooldownTimer = null;
-  }
-
-  void _subscribeRealtimeRefresh() {
-    if (_deltaSub != null || _reconnectSub != null) return;
-
-    // Delta sync is the primary update mechanism.
-    // data_changed broadcast is not used to avoid full page reloads
-    // that reset scroll position and pagination.
-    final wsService = _ref.read(webSocketServiceProvider);
-    _deltaSub = wsService.deltas
-        .where((delta) => _photoTypes.contains(delta.type))
-        .listen((_) => _debouncedRefresh());
-    _reconnectSub = wsService.reconnected.listen((_) => _debouncedRefresh());
-  }
-
-  void _cancelRealtimeRefresh() {
-    unawaited(_deltaSub?.cancel());
-    unawaited(_reconnectSub?.cancel());
-    _deltaSub = null;
-    _reconnectSub = null;
-  }
-
-  void _debouncedRefresh() {
-    if (!_isRealtimeRefreshEnabled) return;
-    _refreshTimer?.cancel();
-    _refreshTimer = Timer(const Duration(milliseconds: 500), () {
-      _scheduleSilentRefresh();
-    });
-  }
-
-  void _scheduleSilentRefresh() {
-    if (!_isRealtimeRefreshEnabled) return;
-    if (_silentRefreshInProgress) {
-      _queueSilentRefresh(_silentRefreshCooldown);
-      return;
-    }
-
-    final lastStartedAt = _lastSilentRefreshStartedAt;
-    if (lastStartedAt != null) {
-      final elapsed = DateTime.now().difference(lastStartedAt);
-      if (elapsed < _silentRefreshCooldown) {
-        _queueSilentRefresh(_silentRefreshCooldown - elapsed);
-        return;
-      }
-    }
-
-    _lastSilentRefreshStartedAt = DateTime.now();
+    if (_ref.read(demoModeProvider)) return;
+    final generation = _loadGeneration;
+    final refreshEpoch = _realtime.epoch;
     if (kDebugMode) {
       debugPrint(
         '[PaginatedPhotos] WS event — silent refresh for ${_state.date ?? 'all'}',
@@ -388,27 +342,6 @@ class PaginatedPhotosNotifier {
       message: 'Запланировано мягкое обновление фотоотчётов',
       data: {'date': _state.date, 'currentCount': _state.photos.length},
     );
-    unawaited(_silentRefresh());
-  }
-
-  void _queueSilentRefresh(Duration delay) {
-    if (_cooldownTimer != null) {
-      return;
-    }
-
-    _cooldownTimer = Timer(delay, () {
-      _cooldownTimer = null;
-      _scheduleSilentRefresh();
-    });
-  }
-
-  /// Фоновое обновление без сброса скролла и пагинации.
-  /// Перезагружает столько же фото, сколько уже подгружено.
-  Future<void> _silentRefresh() async {
-    if (_disposed || _silentRefreshInProgress) {
-      return;
-    }
-    final generation = _loadGeneration;
     _silentRefreshInProgress = true;
     try {
       final currentCount = _state.photos.length;
@@ -419,6 +352,7 @@ class PaginatedPhotosNotifier {
       final photos = <PhotoItem>[];
       var total = _state.total;
       while (photos.length < take) {
+        if (_realtime.deferIfHidden()) return;
         final chunkSize = (take - photos.length).clamp(1, 1000);
         final response = await _apiClient.get(
           '/photos',
@@ -432,7 +366,11 @@ class PaginatedPhotosNotifier {
             'skip': photos.length,
           },
         );
-        if (!_isCurrentLoad(generation)) return;
+        if (!_isCurrentLoad(generation) ||
+            refreshEpoch != _realtime.epoch ||
+            _realtime.deferIfHidden()) {
+          return;
+        }
         if (response.statusCode != 200 || response.data is! Map) {
           throw const FormatException('Invalid photos refresh response');
         }
@@ -454,7 +392,7 @@ class PaginatedPhotosNotifier {
         data: {'date': _state.date, 'count': photos.length, 'total': total},
       );
       if (_state.photos.length > currentCount) {
-        _queueSilentRefresh(Duration.zero);
+        _realtime.schedule();
         return;
       }
       _failedPhase = null;
@@ -477,15 +415,14 @@ class PaginatedPhotosNotifier {
       debugPrint('[PaginatedPhotos] Silent refresh error: $e');
     } finally {
       _silentRefreshInProgress = false;
+      _realtime.onIdle();
     }
   }
 
   void dispose() {
     _disposed = true;
     _listeners.clear();
-    _cancelRealtimeRefresh();
-    _refreshTimer?.cancel();
-    _cooldownTimer?.cancel();
+    _realtime.setEnabled(false);
   }
 
   ApiClient get _apiClient => _ref.read(apiClientProvider);
@@ -502,6 +439,7 @@ class PaginatedPhotosNotifier {
     if (_disposed) return;
     _state = s;
     _notify();
+    if (!s.isLoading) _realtime.onIdle();
   }
 
   Future<void> loadInitial() async {

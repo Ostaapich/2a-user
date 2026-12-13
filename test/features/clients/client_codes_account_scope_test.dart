@@ -14,6 +14,13 @@ class _Auth extends AuthNotifier {
   AuthState build() => _account(1, ['AA-84']);
   void change(int id, List<String> codes, {String domain = 'example'}) =>
       state = _account(id, codes, domain: domain);
+  void refreshCodeId(int id) => state = state.copyWith(
+    clientData: {
+      'codes': [
+        {'code': 'AA-84', 'id': id},
+      ],
+    },
+  );
   void clearSession() => state = const AuthState(isLoading: false);
 }
 
@@ -67,6 +74,68 @@ _fixture(Map<String, Object> initial) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'cached selection stays available while /auth/me refreshes the same account',
+    () async {
+      final f = await _fixture({
+        'client_codes_list:example:1': ['AA-84', 'PIN-1'],
+        'active_client_code:example:1': 'PIN-1',
+      });
+      final changes = <String?>[];
+      f.container.listen(
+        activeClientCodeProvider,
+        (_, next) => changes.add(next),
+        fireImmediately: true,
+      );
+      expect(f.container.read(activeClientCodeProvider), 'PIN-1');
+      final auth = f.container.read(authProvider.notifier) as _Auth;
+      auth.change(1, ['AA-84']);
+      expect(f.container.read(activeClientCodeProvider), 'PIN-1');
+      await f.container.pump();
+      expect(changes, ['PIN-1']);
+      auth.change(2, ['BB-2']);
+      expect(f.container.read(activeClientCodeProvider), isNot('PIN-1'));
+      expect(
+        (await f.container.read(
+          clientCodesControllerProvider.future,
+        )).activeCode,
+        'BB-2',
+      );
+      auth.clearSession();
+      expect(f.container.read(activeClientCodeProvider), isNull);
+    },
+  );
+
+  test('unchanged code still receives its refreshed server ID', () async {
+    final f = await _fixture({
+      'client_codes_list:example:1': ['AA-84'],
+      'active_client_code:example:1': 'AA-84',
+    });
+    final auth = f.container.read(authProvider.notifier) as _Auth;
+    expect(f.container.read(activeClientCodeIdProvider), isNull);
+    auth.refreshCodeId(501);
+    expect(f.container.read(activeClientCodeIdProvider), 501);
+    auth.refreshCodeId(502);
+    expect(f.container.read(activeClientCodeIdProvider), 502);
+    expect(f.container.read(activeClientCodeProvider), 'AA-84');
+  });
+
+  test('new server code persists alongside the selected PIN code', () async {
+    final f = await _fixture({
+      'client_codes_list:example:1': ['AA-84', 'PIN-1'],
+      'active_client_code:example:1': 'PIN-1',
+    });
+    await f.container.read(clientCodesControllerProvider.future);
+    (f.container.read(authProvider.notifier) as _Auth).change(1, [
+      'ZZ-9',
+      'AA-84',
+    ]);
+    final state = await f.container.read(clientCodesControllerProvider.future);
+    expect(state.codes, ['AA-84', 'PIN-1', 'ZZ-9']);
+    expect(state.activeCode, 'PIN-1');
+    expect(f.prefs.getStringList('client_codes_list:example:1'), state.codes);
+  });
 
   test(
     'legacy cache migrates only server-owned codes, preserving valid active code',

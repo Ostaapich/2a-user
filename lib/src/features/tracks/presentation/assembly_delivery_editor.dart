@@ -383,7 +383,7 @@ class _AssemblyDeliveryEditorState extends State<_AssemblyDeliveryEditor> {
                 isRequired: true,
                 hintText: tr(context, ru: 'Телефон получателя', zh: '收货人电话'),
                 decoration:
-                    _cargoModalInputDecoration(
+                    cargoModalInputDecoration(
                       design,
                       tr(context, ru: 'Телефон получателя', zh: '收货人电话'),
                     ).copyWith(
@@ -527,53 +527,19 @@ class _AssemblyDeclaredValueField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final design = CargoDesign(context);
-    final label = _deliveryDeclaredValueLabel(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 5,
-      children: [
-        Text(
-          label,
-          style: design.text(
-            13,
-            FontWeight.w700,
-            color: design.secondary,
-            lineHeight: 17,
-          ),
-        ),
-        Semantics(
-          label: label,
-          child: TextField(
-            key: const ValueKey('assembly-delivery-declared-value'),
-            controller: controller,
-            enabled: enabled,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            textInputAction: TextInputAction.done,
-            onChanged: onChanged,
-            onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-            style: design.text(14, FontWeight.w700, lineHeight: 18),
-            decoration: _cargoModalInputDecoration(design, '0,00').copyWith(
-              errorText: error,
-              errorMaxLines: 3,
-              errorStyle: TextStyle(color: design.dangerInk),
-            ),
-          ),
-        ),
-        Text(
-          tr(
-            context,
-            ru: 'Мы передадим эту сумму выбранной транспортной компании.',
-            zh: '我们会将此金额转交给您选择的物流公司。',
-          ),
-          style: design.text(
-            12,
-            FontWeight.w600,
-            color: design.secondary,
-            lineHeight: 16,
-          ),
-        ),
-      ],
+    return CargoDeclaredValueField(
+      fieldKey: const ValueKey('assembly-delivery-declared-value'),
+      label: _deliveryDeclaredValueLabel(context),
+      hint: '0,00',
+      helper: tr(
+        context,
+        ru: 'Мы передадим эту сумму выбранной транспортной компании.',
+        zh: '我们会将此金额转交给您选择的物流公司。',
+      ),
+      controller: controller,
+      enabled: enabled,
+      error: error,
+      onChanged: onChanged,
     );
   }
 }

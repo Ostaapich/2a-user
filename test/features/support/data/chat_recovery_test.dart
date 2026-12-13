@@ -11,9 +11,10 @@ import '../../../helpers/mock_data.dart';
 
 class _ChatApi extends ApiClient {
   Completer<Map<String, dynamic>>? history;
-  final poll = Completer<Map<String, dynamic>>();
+  late final poll = Completer<Map<String, dynamic>>();
   final edit = Completer<ChatMessage>();
   int polls = 0;
+  int activityReads = 0;
   bool legacy = false;
   final queries = <Map<String, dynamic>>[];
 
@@ -34,6 +35,14 @@ class _ChatApi extends ApiClient {
     Map<String, dynamic>? queryParameters,
     Options? options,
   }) async {
+    if (path.endsWith('/activity')) {
+      activityReads++;
+      return Response<T>(
+        requestOptions: RequestOptions(path: path),
+        statusCode: 200,
+        data: <String, dynamic>{} as T,
+      );
+    }
     final query = queryParameters ?? {};
     queries.add(Map.of(query));
     final Map<String, dynamic> data;
@@ -73,12 +82,18 @@ class _ChatApi extends ApiClient {
 class _ChatSocket extends WebSocketService {
   _ChatSocket() : super(serverUrl: 'http://127.0.0.1:1');
 
+  final newMessages = StreamController<Map<String, dynamic>>.broadcast(
+    sync: true,
+  );
   final readEvents = StreamController<Map<String, dynamic>>.broadcast(
     sync: true,
   );
   final editEvents = StreamController<Map<String, dynamic>>.broadcast(
     sync: true,
   );
+
+  @override
+  Stream<Map<String, dynamic>> get messages => newMessages.stream;
 
   @override
   Stream<Map<String, dynamic>> get messagesRead => readEvents.stream;
@@ -88,6 +103,7 @@ class _ChatSocket extends WebSocketService {
 
   @override
   void dispose() {
+    unawaited(newMessages.close());
     unawaited(readEvents.close());
     unawaited(editEvents.close());
     super.dispose();
@@ -124,6 +140,109 @@ void main() {
       tearDown(() {
         if (!disposed) container.dispose();
         socket.dispose();
+      });
+
+      testWidgets('reopening fetches one page, resuming recovers missed rows', (
+        tester,
+      ) async {
+        await controller.loadConversation();
+        await controller.loadOlderMessages();
+        await tester.pump();
+        controller.setRealtimeActive(false);
+        api.queries.clear();
+        api.activityReads = 0;
+
+        controller.setRealtimeActive(true);
+        await controller.loadConversation();
+        await tester.pump();
+        expect(api.queries, [
+          {'limit': 50},
+        ]);
+        expect(api.activityReads, payment ? 0 : 1);
+        expect(currentState().hasMoreHistory, isTrue);
+
+        controller.setRealtimeActive(false);
+        controller.setRealtimeActive(true);
+        api.poll.complete(api.payload([4, 5]));
+        await tester.pump();
+        expect(api.polls, 1);
+        expect((currentState().messages as List).map((m) => m.id), [4, 5]);
+        controller.setRealtimeActive(false);
+      });
+
+      testWidgets('hiding immediately cancels the pending refresh', (
+        tester,
+      ) async {
+        await controller.loadConversation();
+        await tester.pump();
+        controller.setRealtimeActive(false);
+        controller.setRealtimeActive(true);
+        controller.setRealtimeActive(false);
+        await tester.pump();
+        expect(api.polls, 0);
+      });
+
+      test(
+        'repeated receipts only change newly unread client messages',
+        () async {
+          await controller.loadConversation();
+          final original = currentState().messages as List<ChatMessage>;
+          const receipt = {'conversationId': 1, 'readBy': 'support'};
+          socket.readEvents.add(receipt);
+          final read = currentState().messages as List<ChatMessage>;
+          expect(original.first.isRead, isFalse);
+          expect(read.every((message) => message.isRead), isTrue);
+          socket.readEvents.add(receipt);
+          expect(currentState().messages, same(read));
+          socket.newMessages.add(MockData.createMockMessage(id: 5).toJson());
+          expect(currentState().messages.last.isRead, isFalse);
+          socket.readEvents.add(receipt);
+          expect(currentState().messages.last.isRead, isTrue);
+          expect(currentState().messages.first, same(read.first));
+        },
+      );
+
+      test(
+        'socket and overlapping poll keep unique rows and newest cursor',
+        () async {
+          await controller.loadConversation();
+          final polling = controller.pollNewMessages() as Future<void>;
+          final event = MockData.createMockMessage(id: 7).toJson();
+          socket.newMessages.add(event);
+          final received = currentState().messages;
+          socket.newMessages.add(event);
+          expect(currentState().messages, same(received));
+          socket.newMessages.add(MockData.createMockMessage(id: 6).toJson());
+          expect(currentState().lastMessageId, 7);
+          api.poll.complete(api.payload([5, 5, 6]));
+          await polling;
+          expect((currentState().messages as List).map((m) => m.id), [
+            3,
+            4,
+            5,
+            6,
+            7,
+          ]);
+          expect(currentState().lastMessageId, 7);
+        },
+      );
+
+      testWidgets('already disconnected socket polls only while visible', (
+        tester,
+      ) async {
+        await controller.loadConversation();
+        await tester.pump(const Duration(seconds: 5));
+        expect(api.polls, 1);
+        controller.setRealtimeActive(false);
+        api.poll.complete(api.payload([4, 5]));
+        await tester.pump(const Duration(seconds: 15));
+        expect(api.polls, 1);
+        expect(currentState().lastMessageId, 4);
+        controller.setRealtimeActive(true);
+        await tester.pump();
+        expect(api.polls, 2);
+        expect(currentState().lastMessageId, 5);
+        controller.setRealtimeActive(false);
       });
 
       test(

@@ -40,6 +40,9 @@ enum NotificationType {
   /// Событие по заявке или заказу в Гараже
   garage,
 
+  /// Событие по заказу магазина
+  storeOrder,
+
   /// Общая информационная рассылка
   broadcast,
 }
@@ -71,6 +74,8 @@ extension NotificationTypeExtension on NotificationType {
         return 'Самовыкуп';
       case NotificationType.garage:
         return 'Гараж';
+      case NotificationType.storeOrder:
+        return 'Заказ магазина';
       case NotificationType.broadcast:
         return 'Объявление';
     }
@@ -102,6 +107,8 @@ extension NotificationTypeExtension on NotificationType {
         return Icons.shopping_cart_checkout_rounded;
       case NotificationType.garage:
         return Icons.directions_car_filled_rounded;
+      case NotificationType.storeOrder:
+        return Icons.shopping_bag_outlined;
       case NotificationType.broadcast:
         return Icons.campaign_rounded;
     }
@@ -131,6 +138,8 @@ extension NotificationTypeExtension on NotificationType {
         return '/self-buyout';
       case NotificationType.garage:
         return '/garage';
+      case NotificationType.storeOrder:
+        return '/shop/orders';
       case NotificationType.broadcast:
         return '/';
     }
@@ -233,6 +242,11 @@ extension NotificationTypeExtension on NotificationType {
           'garage_refund_request_approved',
           'garage_refund_request_rejected',
           'garage_refund_completed',
+        ];
+      case NotificationType.storeOrder:
+        return const [
+          'store_order_status_changed',
+          'store_order_tracks_updated',
         ];
       case NotificationType.broadcast:
         return const ['broadcast'];
@@ -397,6 +411,7 @@ class NotificationItem {
         'trackCode',
         'assemblyNumber',
         'invoiceNumber',
+        'orderNumber',
         'trackId',
         'assemblyId',
         'invoiceId',
@@ -472,6 +487,9 @@ class NotificationItem {
 
     if (type == 'garage' || type.startsWith('garage_')) {
       return NotificationType.garage;
+    }
+    if (type == 'store_order' || type.startsWith('store_order_')) {
+      return NotificationType.storeOrder;
     }
 
     if (type.startsWith('self_buyout_')) {
@@ -819,6 +837,9 @@ class NotificationItem {
           return '/garage/orders/$garageOrderId';
         }
         return '/garage';
+      case NotificationType.storeOrder:
+        final id = int.tryParse(data['shopOrderId']?.toString() ?? '');
+        return id != null && id > 0 ? '/shop/orders/$id' : '/shop/orders';
       case NotificationType.broadcast:
         return '/';
     }

@@ -4,6 +4,26 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
+test('Firebase app, messaging and worker scripts ship together with the web release', () => {
+  const root = path.join(__dirname, '../../web');
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const worker = fs.readFileSync(path.join(root, 'firebase-messaging-sw.js'), 'utf8');
+  const { imports } = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]);
+  for (const name of ['app', 'messaging']) {
+    const module = imports[`https://www.gstatic.com/firebasejs/13.3.0/firebase-${name}.js`];
+    assert.equal(module, `./vendor/firebase/13.3.0/firebase-${name}.js`);
+    const compat = module.replace('.js', '-compat.js');
+    assert.ok(worker.includes(`importScripts('${compat}')`));
+    for (const script of [module, compat]) {
+      const source = fs.readFileSync(path.join(root, script), 'utf8');
+      assert.ok(source.length > 1000);
+      for (const [, dependency] of source.matchAll(/from"(https:[^"]+)"/g)) {
+        assert.ok(imports[dependency], dependency);
+      }
+    }
+  }
+});
+
 function worker(windows = []) {
   const calls = [];
   const handlers = {};

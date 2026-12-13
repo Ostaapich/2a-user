@@ -21,7 +21,9 @@ class OtcommerceVariantSelection {
   final String? imageUrl;
 }
 
-Map<String, Map<String, OtcommerceOption>> _groups(OtcommerceProduct product) {
+Map<String, Map<String, OtcommerceOption>> otcommerceOptionGroups(
+  OtcommerceProduct product,
+) {
   final result = <String, Map<String, OtcommerceOption>>{};
   for (final sku in product.configuredItems) {
     for (final option in sku.options) {
@@ -72,7 +74,7 @@ class OtcommerceProductModels extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final groups = _groups(product);
+    final groups = otcommerceOptionGroups(product);
     if (groups.isEmpty) return const SizedBox.shrink();
     final model =
         groups.entries
@@ -236,17 +238,80 @@ class OtcommerceVariantPicker extends StatefulWidget {
 }
 
 class _VariantPickerState extends State<OtcommerceVariantPicker> {
+  static const _previewSize = 67.0;
   late final _selection = Map<String, String>.from(widget.initialSelection);
   late int _quantity = widget.initialQuantity;
   bool _changedCombination = false;
+  late Map<String, Map<String, OtcommerceOption>> _groups;
+  final _images = <(String, String), String?>{};
+  OtcommerceSku? _sku;
+  double? _displayPrice;
+
   @override
   void initState() {
     super.initState();
-    if (_selection.isEmpty && widget.product.configuredItems.length == 1) {
-      for (final option in widget.product.configuredItems.single.options) {
+    _prepareProduct();
+  }
+
+  @override
+  void didUpdateWidget(covariant OtcommerceVariantPicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(widget.product, oldWidget.product)) return;
+    if (widget.product.identity != oldWidget.product.identity) {
+      _selection
+        ..clear()
+        ..addAll(widget.initialSelection);
+      _quantity = widget.initialQuantity;
+      _changedCombination = false;
+    }
+    _prepareProduct();
+  }
+
+  void _prepareProduct() {
+    final product = widget.product;
+    _groups = otcommerceOptionGroups(product);
+    _images.clear();
+    if (_groups.isNotEmpty) {
+      for (final attribute in product.attributes) {
+        _images.putIfAbsent((
+          attribute.propertyId,
+          attribute.valueId,
+        ), () => attribute.imageUrl);
+      }
+    }
+    if (_selection.isEmpty && product.configuredItems.length == 1) {
+      for (final option in product.configuredItems.single.options) {
         _selection[option.propertyId] = option.valueId;
       }
     }
+    _resolveSelection();
+  }
+
+  bool _matchesSelection(OtcommerceSku sku) => _selection.entries.every(
+    (entry) => sku.options.any(
+      (value) => value.propertyId == entry.key && value.valueId == entry.value,
+    ),
+  );
+
+  // Quantity changes affect stock and tiers, but not the selected configuration.
+  void _resolveSelection() {
+    final product = widget.product;
+    final sku = resolveOtcommerceSku(product.configuredItems, _selection);
+    _sku = sku;
+    if (sku != null) {
+      _displayPrice = sku.priceCny;
+      return;
+    }
+    double? lowest;
+    for (final candidate in product.configuredItems) {
+      final price = candidate.priceCny;
+      if (price != null &&
+          (lowest == null || price < lowest) &&
+          _matchesSelection(candidate)) {
+        lowest = price;
+      }
+    }
+    _displayPrice = lowest ?? product.priceCny;
   }
 
   void _choose(OtcommerceOption option) {
@@ -255,34 +320,34 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
         _selection.remove(option.propertyId);
       } else {
         _selection[option.propertyId] = option.valueId;
-        final possible = widget.product.configuredItems.any(
-          (sku) => _selection.entries.every(
-            (entry) => sku.options.any(
-              (value) =>
-                  value.propertyId == entry.key && value.valueId == entry.value,
-            ),
-          ),
-        );
-        if (!possible) {
+        if (!widget.product.configuredItems.any(_matchesSelection)) {
           _changedCombination = true;
           _selection.removeWhere((key, _) => key != option.propertyId);
         }
       }
+      _resolveSelection();
     });
   }
 
+  String? _photo(OtcommerceOption option) =>
+      option.imageUrl ?? _images[(option.propertyId, option.valueId)];
+
   Widget _image(BuildContext context, String? url) =>
       widget.imageBuilder?.call(context, url) ??
-      OtcommerceProductImage(url: url, cacheWidth: 320);
+      OtcommerceProductImage(
+        url: url,
+        // The 30 dp swatch and 67 dp preview share a single cached size.
+        cacheWidth: (_previewSize * MediaQuery.devicePixelRatioOf(context))
+            .ceil()
+            .clamp(1, 320),
+      );
 
   String? _selectedImage() {
-    for (final group in _groups(widget.product).values) {
-      for (final option in group.values) {
-        if (_selection[option.propertyId] == option.valueId) {
-          final image = _optionImage(widget.product, option);
-          if (image != null) return image;
-        }
-      }
+    for (final group in _groups.entries) {
+      final selected = group.value[_selection[group.key]];
+      if (selected == null) continue;
+      final image = _photo(selected);
+      if (image != null) return image;
     }
     return widget.product.imageUrls.firstOrNull;
   }
@@ -290,30 +355,13 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
-    final product = widget.product, groups = _groups(widget.product);
-    final sku = resolveOtcommerceSku(product.configuredItems, _selection);
+    final product = widget.product, groups = _groups;
+    final sku = _sku;
     final minimum = product.minOrderQuantity ?? 1,
         step = product.orderQuantityStep ?? 1;
     final hasConfigurations = product.configuredItems.isNotEmpty;
     final stock = hasConfigurations ? sku?.quantity : product.quantity;
-    final candidatePrices =
-        product.configuredItems
-            .where(
-              (candidate) => _selection.entries.every(
-                (entry) => candidate.options.any(
-                  (option) =>
-                      option.propertyId == entry.key &&
-                      option.valueId == entry.value,
-                ),
-              ),
-            )
-            .map((candidate) => candidate.priceCny)
-            .whereType<double>()
-            .toList()
-          ..sort();
-    var displayPrice = sku == null
-        ? candidatePrices.firstOrNull ?? product.priceCny
-        : sku.priceCny;
+    var displayPrice = _displayPrice;
     if (!hasConfigurations) {
       final tiers =
           product.priceTiers
@@ -372,7 +420,7 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox.square(
-                  dimension: 67,
+                  dimension: _previewSize,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(10),
                     child: _image(context, _selectedImage()),
@@ -447,7 +495,6 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                           for (final (index, option) in group.values.indexed)
                             _optionTile(
                               context,
-                              product,
                               option,
                               group.values,
                               index,
@@ -617,7 +664,6 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
 
   Widget _optionTile(
     BuildContext context,
-    OtcommerceProduct product,
     OtcommerceOption option,
     Iterable<OtcommerceOption> group,
     int index, {
@@ -625,7 +671,7 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
   }) {
     final design = CargoDesign(context);
     final selected = _selection[option.propertyId] == option.valueId;
-    final photo = _optionImage(product, option);
+    final photo = _photo(option);
     final label = option.value.isEmpty
         ? tr(context, ru: 'Вариант ${index + 1}', zh: '款式 ${index + 1}')
         : option.value;
@@ -688,7 +734,7 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                             ),
                             onPressed: () {
                               final images = group
-                                  .map((value) => _optionImage(product, value))
+                                  .map(_photo)
                                   .whereType<String>()
                                   .toSet()
                                   .toList();
@@ -696,7 +742,10 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                                 context,
                                 imageUrls: images,
                                 initialIndex: images.indexOf(photo),
-                                imageBuilder: _image,
+                                imageBuilder:
+                                    widget.imageBuilder ??
+                                    (_, url) =>
+                                        OtcommerceProductImage(url: url),
                               );
                             },
                           )

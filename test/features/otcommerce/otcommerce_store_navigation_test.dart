@@ -171,7 +171,7 @@ Future<({GoRouter router, ProviderContainer container})> _mount(
           identity: 'test:45',
           codeId: 84,
         )),
-        otcommerceFavoritesProvider.overrideWith((ref) async => []),
+        otcommerceFavoritesProvider.overrideWithBuild((_, _) async => []),
         otcommerceCartProvider.overrideWith((ref) async => []),
       ],
       child: MaterialApp.router(routerConfig: router, theme: theme),

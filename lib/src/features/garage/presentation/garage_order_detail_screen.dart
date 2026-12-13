@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_layout.dart';
@@ -97,7 +98,9 @@ class _GarageOrderDetailScreenState
         children: const [
           GaragePageHeader(title: 'Заказ Гаража'),
           SizedBox(height: 12),
-          GarageCard(child: Center(child: CircularProgressIndicator())),
+          AppSkeleton(kind: SkeletonKind.detail),
+          SizedBox(height: 12),
+          AppSkeleton(count: 2),
         ],
       ),
       error: (error, _) => ListView(
@@ -202,8 +205,7 @@ class _GarageOrderDetailScreenState
     }
     final invoice = ref.watch(garageInvoiceProvider(order.id));
     return invoice.when(
-      loading: () =>
-          const GarageCard(child: Center(child: CircularProgressIndicator())),
+      loading: () => const AppSkeleton(kind: SkeletonKind.summary),
       error: (error, _) => GarageCard(
         child: Text(
           'Счёт ещё формируется',

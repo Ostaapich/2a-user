@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/ui/app_input_decoration.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/error_utils.dart';
@@ -125,11 +126,7 @@ class _PurchaseListScreenState extends ConsumerState<PurchaseListScreen> {
             child: Text(label('К заявкам', '查看申请')),
           ),
         ] else if (state.isLoading && !hasItems && !_sendFailed)
-          HelpStateCard(
-            icon: 'procurementBlank',
-            title: label('Загружаем список выкупа', '正在加载代购清单'),
-            loading: true,
-          )
+          AppSkeleton(label: label('Загружаем список выкупа', '正在加载代购清单'))
         else if (state.hasError && !hasItems && !_sendFailed) ...[
           HelpStateCard(
             title: label('Не удалось загрузить список', '无法加载清单'),

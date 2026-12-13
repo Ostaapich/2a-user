@@ -132,7 +132,7 @@ struct ScreenTranslationClientTests {
     install { mock in
       let p = mock.payload()
       precondition(Set(p.keys) == ["sessionId", "frameId", "sourceLanguage", "targetLanguage", "clientTimeoutMs", "blocks", "allowPartial"])
-      precondition(p["allowPartial"] as? Bool == true)
+      precondition(p["allowPartial"] as? Bool == false)
       precondition(p["sourceLanguage"] as? String == "zh-Hans" && p["targetLanguage"] as? String == "ru")
       precondition(mock.request.value(forHTTPHeaderField: "Authorization") == "Bearer synthetic-test-token")
       let rows = p["blocks"] as! [[String: String]]
@@ -173,23 +173,20 @@ struct ScreenTranslationClientTests {
     let byteMiss = try work { try byteBounded.translate(sessionID: session, frameID: 11, blocks: [a]) }.get()
     precondition(byteMiss.cacheHits == 0)
     precondition(calls() == 2)
+    install { mock in mock.success(edit: { body in
+      body["status"] = "partial"
+      body["translations"] = (body["translations"] as! [[String: String]]).filter { $0["id"] == "a" }
+      body["failedBlocks"] = [["id": "b", "code": "INVALID_MODEL_OUTPUT", "reason": "NUMBERS"]]
+    }) }
+    let partialClient = client()
+    expect(.invalidResponse) { try partialClient.translate(sessionID: session, frameID: 1000, blocks: [a, b]) }
     install { mock in
       let rows = mock.payload()["blocks"] as! [[String: String]]
-      if rows.count == 2 {
-        mock.success(edit: { body in
-          body["status"] = "partial"
-          body["translations"] = (body["translations"] as! [[String: String]]).filter { $0["id"] == "a" }
-          body["failedBlocks"] = [["id": "b", "code": "INVALID_MODEL_OUTPUT", "reason": "NUMBERS"]]
-        })
-      } else { precondition(rows[0]["id"] == "b"); mock.success() }
+      precondition(rows.map { $0["id"] } == ["a", "b"], "A partial frame must not populate the cache")
+      mock.success()
     }
-    let partialClient = client()
-    let partialResult = try work { try partialClient.translate(sessionID: session, frameID: 1000, blocks: [a, b]) }.get()
-    precondition(partialResult.untranslatedBlockIDs == ["b"] && partialResult.translations["a"] != nil && partialResult.translations["b"] == nil)
-    precondition(partialResult.failureReasonCounts == ["NUMBERS": 1])
     let repaired = try work { try partialClient.translate(sessionID: session, frameID: 1001, blocks: [a, b]) }.get()
-    precondition(repaired.failureReasonCounts.isEmpty)
-    precondition(repaired.untranslatedBlockIDs.isEmpty && repaired.translations.count == 2 && repaired.cacheHits == 1)
+    precondition(repaired.translations.count == 2 && repaired.cacheHits == 0)
     for badID in ["a", "foreign"] {
       install { mock in mock.success(edit: { body in
         body["status"] = "partial"
@@ -210,8 +207,8 @@ struct ScreenTranslationClientTests {
     precondition(calls() == 1, "Retry-After cooldown must prevent a second request")
     install { request in
       let payload = request.payload()
-      precondition(payload["clientTimeoutMs"] as? Int == 8000)
-      precondition(request.request.timeoutInterval == 10)
+      precondition(payload["clientTimeoutMs"] as? Int == 15_000)
+      precondition(request.request.timeoutInterval == 17)
       request.success()
     }
     _ = try work { try client().translate(sessionID: session, frameID: 131, blocks: [a]) }.get()

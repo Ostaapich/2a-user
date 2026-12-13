@@ -47,6 +47,33 @@ Future<void> _mount(
 }
 
 void main() {
+  testWidgets('closing a page during overscroll releases the animation once', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AppRefreshIndicator(
+            onRefresh: () async {},
+            child: StretchingOverscrollIndicator(
+              axisDirection: AxisDirection.down,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: const [SizedBox(height: 1200)],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('pagination uses the same 88 × 46 badge', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/update_gate_provider.dart';
 import '../services/update_service.dart';
 import 'cargo_design.dart';
+import 'cargo_launch.dart';
 
 class AppUpdateGate extends ConsumerWidget {
   final Widget child;
@@ -20,6 +21,7 @@ class AppUpdateGate extends ConsumerWidget {
     final optional =
         state.phase == AppUpdateGatePhase.optional && update != null;
 
+    if (required || optional) CargoLaunch.dismissAfterFrame(context);
     return Stack(
       fit: StackFit.expand,
       children: [

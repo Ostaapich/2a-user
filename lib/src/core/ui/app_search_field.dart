@@ -110,6 +110,7 @@ class AppSearchField extends StatelessWidget {
           controller: controller,
           focusNode: inputFocusNode,
           textInputAction: textInputAction,
+          textAlignVertical: cargo ? TextAlignVertical.center : null,
           autofocus: autofocus,
           onChanged: onChanged,
           onSubmitted: (value) {
@@ -131,6 +132,8 @@ class AppSearchField extends StatelessWidget {
           ),
           decoration: InputDecoration(
             filled: design.bubble ? false : null,
+            isDense: cargo ? true : null,
+            visualDensity: cargo ? VisualDensity.standard : null,
             hintText: hintText,
             hintStyle: TextStyle(
               fontFamily: 'Gilroy',
@@ -162,9 +165,9 @@ class AppSearchField extends StatelessWidget {
             border: InputBorder.none,
             enabledBorder: InputBorder.none,
             focusedBorder: InputBorder.none,
-            contentPadding: const EdgeInsets.symmetric(
+            contentPadding: EdgeInsets.symmetric(
               horizontal: 14,
-              vertical: 12,
+              vertical: cargo ? 0 : 12,
             ),
           ),
         );

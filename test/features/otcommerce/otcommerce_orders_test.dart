@@ -3,6 +3,7 @@ import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otco
 import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_shop_screen.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import '../../helpers/keyboard_acceptance.dart';
@@ -10,10 +11,16 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:twoalogisticcabineuser/src/features/post/data/post_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_layout.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_refresh_indicator.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:twoalogisticcabineuser/src/features/notifications/application/notifications_controller.dart';
+import 'package:twoalogisticcabineuser/src/features/notifications/domain/notification_item.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/data/otcommerce_orders_api.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/data/otcommerce_store_api.dart';
@@ -52,6 +59,7 @@ Map<String, dynamic> order(int id, {String status = 'awaiting_payment'}) => {
   'commissionRub': '50.00',
   'items': [
     {
+      'id': 'order-line-1',
       'provider': '1688',
       'title': 'Портативная электростанция Pecron E600',
       'quantity': 2,
@@ -72,7 +80,10 @@ class _Api implements ApiClient {
   bool submissionInHistory = false;
   String orderStatus = 'awaiting_payment';
   Map<String, dynamic>? existingPayment;
+  Map<String, dynamic>? fulfillment;
   Completer<Map<String, dynamic>>? pendingFirst;
+  FutureOr<Map<String, dynamic>> Function(int page)? historyPage;
+  Map<String, dynamic>? detail;
   @override
   Future<Response<T>> post<T>(
     String path, {
@@ -138,6 +149,8 @@ class _Api implements ApiClient {
       body = {
         'order': submissionInHistory ? {'id': 7} : null,
       };
+    } else if (path.endsWith('/orders') && historyPage != null) {
+      body = await historyPage!(queryParameters!['page'] as int);
     } else if (path.endsWith('/orders')) {
       body = pendingFirst != null && queryParameters?['clientCodeId'] == 1
           ? await pendingFirst!.future
@@ -149,7 +162,9 @@ class _Api implements ApiClient {
       body = {
         'order': {
           ...order(7, status: orderStatus),
+          ...?detail,
           if (existingPayment != null) 'payment': existingPayment,
+          if (fulfillment != null) 'fulfillment': fulfillment,
         },
       };
     }
@@ -164,13 +179,42 @@ class _Api implements ApiClient {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Future<void> _mount(WidgetTester tester, _Api api, Widget child) async {
+class _ShopNotifications extends NotificationsController {
+  @override
+  Future<List<NotificationItem>> build() async => [];
+
+  void publish(String change, String id) {
+    state = AsyncData([
+      NotificationItem.fromPushData({
+        'type': change,
+        'shopOrderId': '7',
+        'notificationId': id,
+        'route': '/shop/orders/7',
+      }),
+    ]);
+  }
+}
+
+Future<void> _mount(
+  WidgetTester tester,
+  _Api api,
+  Widget child, {
+  bool withCode = true,
+  PostRecord? postOverview,
+  _ShopNotifications? shopNotifications,
+}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         apiClientProvider.overrideWithValue(api),
         otcommerceIdentityProvider.overrideWithValue('site:1'),
-        otcommerceCartScopeProvider.overrideWith((ref) => ref.watch(_scope)),
+        if (postOverview != null)
+          postOverviewProvider.overrideWithValue(AsyncData(postOverview)),
+        otcommerceCartScopeProvider.overrideWith(
+          (ref) => withCode ? ref.watch(_scope) : null,
+        ),
+        if (shopNotifications != null)
+          notificationsControllerProvider.overrideWith(() => shopNotifications),
       ],
       child: MaterialApp(home: Scaffold(body: child)),
     ),
@@ -180,6 +224,8 @@ Future<void> _mount(WidgetTester tester, _Api api, Widget child) async {
 
 void main() {
   setUpAll(() async {
+    // Chrome's Flutter test host does not serve the app's font assets.
+    if (kIsWeb) return;
     await loadKeyboardAcceptanceFonts();
     await (FontLoader(
       'MaterialIcons',
@@ -403,6 +449,67 @@ void main() {
       );
     },
   );
+  testWidgets(
+    'Cargo orders never offer Post for an agent without Post access',
+    (tester) async {
+      final api = _Api();
+      await _mount(
+        tester,
+        api,
+        const OtcommerceOrdersScreen(),
+        postOverview: const {},
+      );
+      await tester.pumpAndSettle();
+      expect(api.queries.single.containsKey('serviceDirection'), isFalse);
+      expect(find.text('IM-1'), findsOneWidget);
+      expect(find.byKey(const ValueKey('orders-post')), findsNothing);
+      expect(
+        find.textContaining(RegExp('post', caseSensitive: false)),
+        findsNothing,
+      );
+    },
+  );
+  testWidgets(
+    'Post orders switch direction on the server and fence late pages',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 700);
+      addTearDown(tester.view.reset);
+      final delayed = Completer<Map<String, dynamic>>();
+      final api = _Api()..pendingFirst = delayed;
+      await _mount(
+        tester,
+        api,
+        const OtcommerceOrdersScreen(postDelivery: true),
+      );
+      expect(api.queries.single['serviceDirection'], 'post');
+      expect(find.text('Заказы в режиме Post'), findsOneWidget);
+      expect(find.text('Карго'), findsOneWidget);
+      expect(find.text('Post'), findsOneWidget);
+      api.pendingFirst = null;
+      await tester.tap(find.byKey(const ValueKey('orders-cargo')));
+      await tester.pumpAndSettle();
+      expect(find.text('Заказы в режиме Карго'), findsOneWidget);
+      expect(api.queries.last.containsKey('serviceDirection'), isFalse);
+      expect(api.queries.last['page'], 1);
+      expect(find.text('IM-1'), findsOneWidget);
+      delayed.complete({
+        'items': [
+          {...order(17), 'serviceDirection': 'post'},
+        ],
+        'hasMore': false,
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('IM-17'), findsNothing);
+      expect(find.text('IM-1'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('orders-post')));
+      await tester.pumpAndSettle();
+      expect(api.queries.last['page'], 1);
+      expect(api.queries.last['serviceDirection'], 'post');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('disabled catalogue gate leaves history action accessible', (
     tester,
   ) async {
@@ -461,6 +568,186 @@ void main() {
     expect(find.text('CATALOGUE'), findsNothing);
     expect(find.text('Мои заказы'), findsOneWidget);
   });
+  testWidgets(
+    'wide order detail reuses pages and updates the ticket on notification',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 932);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final notifications = _ShopNotifications();
+      final api = _Api()
+        ..orderStatus = 'order_review'
+        ..historyPage = (page) => {
+          'items': List.generate(
+            20,
+            (i) => order(i + 1, status: 'order_review'),
+          ),
+          'hasMore': true,
+        };
+      Widget screen([int? id]) => WidePageHeaderScope(
+        visible: true,
+        child: Scaffold(body: OtcommerceOrdersScreen(orderId: id)),
+      );
+      final router = GoRouter(
+        initialLocation: '/shop/orders',
+        routes: [
+          GoRoute(
+            path: '/shop/orders',
+            builder: (_, _) => screen(),
+            routes: [
+              GoRoute(
+                path: ':id',
+                builder: (_, state) =>
+                    screen(int.parse(state.pathParameters['id']!)),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            apiClientProvider.overrideWithValue(api),
+            otcommerceIdentityProvider.overrideWithValue('site:1'),
+            otcommerceCartScopeProvider.overrideWithValue((
+              identity: 'site:1',
+              codeId: 1,
+            )),
+            notificationsControllerProvider.overrideWith(() => notifications),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final position = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      position.jumpTo(400);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('IM-7'));
+      await tester.pumpAndSettle();
+      expect(find.text('Заказ IM-7'), findsOneWidget);
+      expect(api.queries.map((q) => q['path']), [
+        '/shop/otcommerce/orders',
+        '/shop/otcommerce/orders/7',
+      ]);
+      api.orderStatus = 'paid';
+      notifications.publish('store_order_status_changed', 'revision-2');
+      await tester.pumpAndSettle();
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(position.pixels, 400);
+      expect(find.text('IM-7').hitTestable(), findsOneWidget);
+      expect(find.text('• Оплачено'), findsOneWidget);
+      expect(api.queries, hasLength(3));
+      expect(api.queries.last['path'], '/shop/otcommerce/orders/7');
+    },
+  );
+
+  testWidgets(
+    'history deduplicates page boundaries and refreshes after a failed read',
+    (tester) async {
+      final api = _Api()
+        ..historyPage = (page) => {
+          'items': page == 1
+              ? List.generate(20, (i) => order(i + 1))
+              : [order(20), order(21)],
+          'hasMore': page == 1,
+        };
+      await _mount(tester, api, const OtcommerceOrdersScreen());
+      await tester.pumpAndSettle();
+      final position = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(find.text('IM-20'), findsOneWidget);
+      expect(find.text('IM-21'), findsOneWidget);
+      expect(api.queries.map((q) => q['page']), [1, 2]);
+
+      position.jumpTo(0);
+      await tester.pumpAndSettle();
+      api.historyPage = (_) => throw DioException(
+        requestOptions: RequestOptions(path: '/shop/otcommerce/orders'),
+        type: DioExceptionType.connectionError,
+      );
+      await tester
+          .widget<AppRefreshIndicator>(find.byType(AppRefreshIndicator))
+          .onRefresh();
+      await tester.pumpAndSettle();
+      expect(find.text('Не удалось загрузить заказы'), findsOneWidget);
+      expect(find.text('IM-1'), findsOneWidget);
+      api.historyPage = (_) => {
+        'items': [order(1, status: 'paid')],
+        'hasMore': false,
+      };
+      await tester.tap(find.text('Повторить'));
+      await tester.pumpAndSettle();
+      expect(find.text('IM-1'), findsOneWidget);
+      expect(find.text('• Оплачено'), findsOneWidget);
+      expect(find.text('IM-2'), findsNothing);
+      expect(api.queries.map((q) => q['page']), [1, 2, 1, 1]);
+    },
+  );
+
+  for (final post in [false, true]) {
+    testWidgets(
+      'long order lazily displays the last item and its actions (POST: $post)',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final api = _Api()
+          ..orderStatus = post ? 'order_review' : 'paid'
+          ..detail = {
+            'serviceDirection': post ? 'post' : 'cargo',
+            'items': List.generate(
+              40,
+              (i) => {
+                'id': 'item-$i',
+                'provider': '1688',
+                'title': 'Товар $i',
+                'quantity': 1,
+                'totalRub': '26.25',
+                if (i == 39) 'externalUrl': 'https://example.com/39',
+              },
+            ),
+          };
+        if (!post) {
+          api.fulfillment = {
+            'items': [
+              {
+                'itemId': 'item-39',
+                'tracks': ['TEST-39'],
+              },
+            ],
+          };
+        }
+        await _mount(
+          tester,
+          api,
+          OtcommerceOrdersScreen(orderId: 7, postDelivery: post),
+          shopNotifications: _ShopNotifications(),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Товар 0'), findsOneWidget);
+        expect(find.text('Товар 39', skipOffstage: false), findsNothing);
+        await tester.scrollUntilVisible(
+          find.text('Товар 39'),
+          460,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Открыть на площадке'), findsOneWidget);
+        if (!post) expect(find.text('TEST-39'), findsOneWidget);
+        expect(api.queries, hasLength(1));
+      },
+    );
+  }
+
   testWidgets('order history ignores late response after owner scope changes', (
     tester,
   ) async {
@@ -540,7 +827,7 @@ void main() {
               identity: 'site:1',
               codeId: 1,
             )),
-            otcommerceFavoritesProvider.overrideWith((ref) async => []),
+            otcommerceFavoritesProvider.overrideWithBuild((_, _) async => []),
             shopAvailabilityProvider.overrideWith(
               (ref) async => MarketplaceAvailability(
                 available: false,
@@ -602,6 +889,92 @@ void main() {
     expect(tester.getRect(code).right, tester.getRect(amount).right);
     expect(api.calls.single['path'], '/shop/otcommerce/orders/7/payment');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('store order deep link stays locked until the manager approval', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _Api()..orderStatus = 'order_review';
+    final notifications = _ShopNotifications();
+    await _mount(
+      tester,
+      api,
+      const OtcommerceOrdersScreen(orderId: 7),
+      withCode: false,
+      shopNotifications: notifications,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Выберите код клиента'), findsNothing);
+    expect(find.text('• На проверке'), findsOneWidget);
+    expect(find.text('Ваш заказ на проверке'), findsOneWidget);
+    expect(
+      find.text('После проверки заказа вы сможете его оплатить.'),
+      findsOneWidget,
+    );
+    expect(find.text('Оплатить'), findsNothing);
+    expect(find.text('Прикрепить чек'), findsNothing);
+    expect(find.byType(QrImageView), findsNothing);
+    expect(api.calls, isEmpty);
+
+    api.orderStatus = 'awaiting_payment';
+    notifications.publish('store_order_status_changed', '10');
+    await tester.pumpAndSettle();
+    expect(find.text('Оплатить'), findsOneWidget);
+    expect(find.text('Ваш заказ на проверке'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    api
+      ..orderStatus = 'paid'
+      ..fulfillment = {
+        'status': 'in_transit',
+        'items': [
+          {
+            'itemId': 'order-line-1',
+            'tracks': ['AB123'],
+          },
+        ],
+      };
+    notifications.publish('store_order_tracks_updated', '11');
+    await tester.pumpAndSettle();
+    expect(find.text('В пути'), findsOneWidget);
+    expect(find.text('AB123'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('orders wait for page layout before prefetching again', (
+    tester,
+  ) async {
+    final second = Completer<Map<String, dynamic>>();
+    Map<String, dynamic> page(int number) => {
+      'items': List.generate(20, (i) => order((number - 1) * 20 + i + 1)),
+      'hasMore': number < 3,
+    };
+    final api = _Api()
+      ..historyPage = (number) => number == 2 ? second.future : page(number);
+    await _mount(tester, api, const OtcommerceOrdersScreen());
+    await tester.pumpAndSettle();
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pump();
+    await tester.pump();
+    expect(api.queries.map((q) => q['page']), [1, 2]);
+
+    // The next scroll event still sees the end of page one.
+    second.complete(page(2));
+    await tester.idle();
+    position.jumpTo(position.maxScrollExtent - 1);
+    await tester.pumpAndSettle();
+    expect(position.extentAfter, greaterThan(400));
+    expect(api.queries.map((q) => q['page']), [1, 2]);
+
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(api.queries.map((q) => q['page']), [1, 2, 3]);
   });
 
   testWidgets('order status and amount end at the right inset of the ticket', (

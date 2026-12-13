@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_interface_style.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/payments/data/invoice_payment_method_drafts.dart';
@@ -13,6 +14,9 @@ import 'package:twoalogisticcabineuser/src/features/invoices/presentation/invoic
 import 'package:twoalogisticcabineuser/src/features/payments/data/invoice_payment_options.dart';
 import 'package:twoalogisticcabineuser/src/features/payments/presentation/invoice_payment_method_sheet.dart';
 import 'package:twoalogisticcabineuser/src/features/payments/presentation/cargo_payment_sheet.dart';
+import 'package:twoalogisticcabineuser/src/features/post/presentation/post_design.dart';
+
+import '../../helpers/pixso_render.dart';
 
 class _Auth extends AuthNotifier {
   @override
@@ -47,10 +51,12 @@ class _Api extends ApiClient {
   dynamic lastData;
   bool locked = false;
   int selections = 0;
+  Duration? selectionDelay;
   int fetches = 0;
   bool failSelection = false;
   String? unavailable;
   String? activeMethod;
+  double? totalUsd;
   Completer<Response<dynamic>>? pendingSelection;
 
   @override
@@ -81,6 +87,7 @@ class _Api extends ApiClient {
                       },
                   ],
                   'activeMethod': locked ? 'alipay' : activeMethod,
+                  if (totalUsd != null) 'totalUsd': totalUsd,
                   'canChange': !locked,
                   'lockedReason': locked ? 'payment_review' : null,
                 },
@@ -99,6 +106,7 @@ class _Api extends ApiClient {
     selections++;
     lastPath = path;
     lastData = data;
+    if (selectionDelay case final delay?) await Future<void>.delayed(delay);
     if (pendingSelection != null) {
       return await pendingSelection!.future as Response<T>;
     }
@@ -132,6 +140,9 @@ Future<ProviderContainer> _pump(
   _Api api, {
   Locale locale = const Locale('ru'),
   String invoiceId = '12',
+  AppInterfaceStyle? postStyle,
+  GlobalKey? capture,
+  ValueChanged<InvoicePaymentSelection?>? onResult,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -144,16 +155,47 @@ Future<ProviderContainer> _pump(
       ],
       child: MaterialApp(
         locale: locale,
+        theme: postStyle == null
+            ? null
+            : ThemeData(extensions: [AppInterfaceTheme(postStyle)]),
+        builder: capture == null
+            ? null
+            : (context, child) => RepaintBoundary(
+                key: capture,
+                child: MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    padding: MediaQuery.sizeOf(context).width >= 760
+                        ? EdgeInsets.zero
+                        : const EdgeInsets.only(top: 26),
+                  ),
+                  child: child!,
+                ),
+              ),
         supportedLocales: const [Locale('ru'), Locale('zh')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
-              onPressed: () => showModalBottomSheet<InvoicePaymentSelection>(
-                context: context,
-                isScrollControlled: true,
-                builder: (_) => InvoicePaymentMethodSheet(invoiceId: invoiceId),
-              ),
+              onPressed: () async {
+                final result = postStyle == null
+                    ? await showModalBottomSheet<InvoicePaymentSelection>(
+                        context: context,
+                        isScrollControlled: true,
+                        builder: (_) =>
+                            InvoicePaymentMethodSheet(invoiceId: invoiceId),
+                      )
+                    : await Navigator.of(context).push<InvoicePaymentSelection>(
+                        MaterialPageRoute(
+                          builder: (_) => InvoicePaymentMethodSheet(
+                            invoiceId: invoiceId,
+                            postDelivery: true,
+                            invoiceNumber: 'POST-0248',
+                            amountUsd: r'$20,00',
+                          ),
+                        ),
+                      );
+                onResult?.call(result);
+              },
               child: const Text('open'),
             ),
           ),
@@ -163,7 +205,9 @@ Future<ProviderContainer> _pump(
   );
   await tester.tap(find.text('open'));
   await tester.pumpAndSettle();
-  return ProviderScope.containerOf(tester.element(find.text('open')));
+  return ProviderScope.containerOf(
+    tester.element(find.byType(InvoicePaymentMethodSheet)),
+  );
 }
 
 Finder _paymentMethod(String code) =>
@@ -181,6 +225,41 @@ Future<void> _pay(WidgetTester tester) async {
 }
 
 void main() {
+  test(
+    'only a changeable invoice with an actionable server gift opens the wheel',
+    () {
+      InvoicePaymentOptions options({
+        bool canChange = true,
+        bool active = false,
+        String state = 'available',
+      }) => InvoicePaymentOptions.fromJson({
+        'canChange': canChange,
+        if (active) 'activePayment': {'method': 'bank_qr', 'paymentId': 33},
+        'paymentGift': {
+          'state': state,
+          'kind': 'insurance',
+          'id': 'insurance',
+          'value': 3500,
+          'options': [
+            {'kind': 'bonus_kg', 'id': 'kg', 'value': 5},
+          ],
+        },
+      });
+      expect(options().actionableGift?.canDraw, isTrue);
+      expect(options(canChange: false).actionableGift, isNull);
+      expect(options(active: true).actionableGift, isNull);
+      expect(options(state: 'reserved').actionableGift, isNull);
+      expect(
+        options(state: 'needs_amount').actionableGift?.needsInsuranceAmount,
+        isTrue,
+      );
+      expect(
+        InvoicePaymentOptions.fromJson({'canChange': true}).actionableGift,
+        isNull,
+      );
+    },
+  );
+
   Map<String, dynamic> resumePayload({
     bool? receiptOnly,
     bool available = false,
@@ -366,6 +445,146 @@ void main() {
     expect(api.lastPath, '/client/invoices/12/payment-method');
     expect(api.lastData, {'method': 'usdt_trc20'});
     expect(api.selections, 1);
+  });
+
+  group('POST payment page', () {
+    setUpAll(loadPixsoFonts);
+    for (final (style, width, frame) in [
+      (AppInterfaceStyle.strict, 1440.0, 205644),
+      (AppInterfaceStyle.strict, 834.0, 209243),
+      (AppInterfaceStyle.bubble, 1440.0, 212880),
+      (AppInterfaceStyle.bubble, 834.0, 216479),
+    ]) {
+      testWidgets('$style, $width - wide POST selects and submits one method', (
+        tester,
+      ) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, width >= 1120 ? 900 : 1112);
+        addTearDown(tester.view.reset);
+        final capture = GlobalKey();
+        final api = _Api()
+          ..activeMethod = 'bank_qr'
+          ..totalUsd = 16.13;
+        await _pump(tester, api, postStyle: style, capture: capture);
+        expect(find.text('Показать QR-код'), findsOneWidget);
+        expect(find.text(r'$16,13'), findsOneWidget);
+        expect(_paymentMethods, findsNWidgets(4));
+        await savePixsoRender(
+          tester,
+          capture,
+          frame.toString(),
+          environmentKey: 'POST_WIDE_RENDER_DIR',
+        );
+        await tester.tap(_paymentMethod('usdt_trc20'));
+        await tester.pumpAndSettle();
+        expect(api.selections, 0);
+        await _pay(tester);
+        expect(api.lastData, {'method': 'usdt_trc20'});
+        expect(api.selections, 1);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    for (final style in AppInterfaceStyle.values) {
+      testWidgets(
+        'uses server amount and submits only the chosen method once $style',
+        (tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(390, 844);
+          addTearDown(tester.view.reset);
+          final capture = GlobalKey();
+          final api = _Api()
+            ..activeMethod = 'bank_qr'
+            ..selectionDelay = const Duration(milliseconds: 100)
+            ..totalUsd = 16.13;
+          InvoicePaymentSelection? result;
+          await _pump(
+            tester,
+            api,
+            postStyle: style,
+            capture: capture,
+            onResult: (value) => result = value,
+          );
+          expect(find.byType(PostPage), findsOneWidget);
+          expect(find.byType(CargoPaymentSheet), findsNothing);
+          expect(find.text('Счёт № POST-0248'), findsOneWidget);
+          expect(find.text(r'$16,13'), findsOneWidget);
+          expect(find.text(r'$20,00'), findsNothing);
+          expect(_paymentMethods, findsNWidgets(4));
+          for (final (method, strict, bubble) in [
+            ('bank_qr', 213244, 224371),
+            ('alipay', 213318, 224448),
+            ('manager', 213466, 224602),
+            ('usdt_trc20', 213392, 224525),
+          ]) {
+            if (method != 'bank_qr') {
+              await tester.tap(_paymentMethod(method));
+              await tester.pumpAndSettle();
+            }
+            expect(
+              tester
+                  .widget<Semantics>(_paymentMethod(method))
+                  .properties
+                  .selected,
+              isTrue,
+            );
+            expect(api.selections, 0);
+            final id = style == AppInterfaceStyle.bubble ? bubble : strict;
+            await savePixsoRender(
+              tester,
+              capture,
+              '34:$id',
+              environmentKey: 'POST_PAY_RENDER_DIR',
+            );
+          }
+          final submit = find.byKey(const ValueKey('invoice.payment.submit'));
+          await tester.tap(submit);
+          await tester.tap(submit);
+          await tester.pumpAndSettle();
+          expect(api.lastPath, '/client/invoices/12/payment-method');
+          expect(api.lastData, {'method': 'usdt_trc20'});
+          expect(api.selections, 1);
+          expect(result?.method, 'usdt_trc20');
+          expect(find.byType(PostPage), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    testWidgets(
+      'Chinese compact screen respects unavailable and locked methods',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 530);
+        addTearDown(tester.view.reset);
+        final api = _Api()..unavailable = 'alipay';
+        await _pump(
+          tester,
+          api,
+          locale: const Locale('zh'),
+          postStyle: AppInterfaceStyle.bubble,
+        );
+        expect(find.text('暂不可用'), findsOneWidget);
+        await tester.tap(_paymentMethod('alipay'));
+        await _pay(tester);
+        expect(api.selections, 0);
+        await tester.ensureVisible(_paymentMethod('manager'));
+        await tester.pumpAndSettle();
+        await tester.tap(_paymentMethod('manager'));
+        await tester.pumpAndSettle();
+        api.failSelection = true;
+        await _pay(tester);
+        expect(api.selections, 1);
+        expect(_paymentMethods, findsNothing);
+        expect(find.textContaining('凭证审核期间'), findsOneWidget);
+        await _pay(tester);
+        expect(api.selections, 1);
+        await tester.tap(find.byTooltip('返回'));
+        await tester.pumpAndSettle();
+        expect(find.byType(PostPage), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   testWidgets('concurrent review refreshes lock after failed switch', (

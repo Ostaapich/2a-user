@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/persistence/shared_preferences_provider.dart';
+import 'package:twoalogisticcabineuser/src/core/services/app_appearance_provider.dart';
 import 'package:twoalogisticcabineuser/src/core/services/app_interface_style_provider.dart';
 import 'package:twoalogisticcabineuser/src/core/services/app_theme_mode_provider.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_interface_style.dart';
@@ -155,6 +156,9 @@ Future<ProviderContainer> _pump(WidgetTester tester, _Server server) async {
     retry: (_, _) => null,
     overrides: [
       sharedPreferencesProvider.overrideWithValue(prefs),
+      hadClientAccountAtLaunchProvider.overrideWithValue(
+        hasPreviouslySignedIn(prefs),
+      ),
       authProvider.overrideWith(_Auth.new),
       clientAgentIdProvider.overrideWithValue(9),
       activeClientCodeProvider.overrideWithValue(null),
@@ -183,6 +187,86 @@ Future<void> _tapText(WidgetTester tester, String text) async {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({'terms_accepted': true}));
+
+  testWidgets('offers appearance once after an existing client updates', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'is_logged_in': true,
+      'app_appearance': 'strict:light:true',
+    });
+    final server = _Server()..accepted = true;
+    var container = await _pump(tester, server);
+    final picker = find.byType(InitialAppearancePicker);
+    expect(picker, findsOneWidget);
+    expect(find.text('Стиль и тему можно изменить в профиле.'), findsOneWidget);
+    expect(find.text('Строгий'), findsOneWidget);
+    expect(find.text('Светлая'), findsOneWidget);
+    expect(find.text('Авто'), findsOneWidget);
+    await _tapText(tester, 'Бабл');
+    await _tapText(tester, 'Тёмная');
+    await _tapText(tester, 'Продолжить');
+    expect(picker, findsNothing);
+    expect(container.read(appInterfaceStyleProvider), AppInterfaceStyle.bubble);
+    expect(container.read(appThemeModeProvider), ThemeMode.dark);
+    expect(server.posts, 0);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    container.dispose();
+    await (await SharedPreferences.getInstance()).reload();
+    container = await _pump(tester, server);
+    expect(picker, findsNothing);
+    expect(container.read(appInterfaceStyleProvider), AppInterfaceStyle.bubble);
+    expect(container.read(appThemeModeProvider), ThemeMode.dark);
+    await tester.pumpWidget(const SizedBox.shrink());
+    container.dispose();
+  });
+
+  testWidgets('an updated client can keep the existing appearance', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'last_company_domain': 'cargo.test',
+      'app_interface_style': 'bubble',
+      'app_theme_mode': 'dark',
+    });
+    final server = _Server()..accepted = true;
+    var container = await _pump(tester, server);
+    final picker = find.byType(InitialAppearancePicker);
+    expect(picker, findsOneWidget);
+    await _tapText(tester, 'Строгий');
+    await _tapText(tester, 'Авто');
+    await _tapText(tester, 'Оставить как есть');
+    expect(picker, findsNothing);
+    expect(container.read(appInterfaceStyleProvider), AppInterfaceStyle.bubble);
+    expect(container.read(appThemeModeProvider), ThemeMode.dark);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    container.dispose();
+    await (await SharedPreferences.getInstance()).reload();
+    container = await _pump(tester, server);
+    expect(picker, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    container.dispose();
+  });
+
+  testWidgets('a new installation does not offer an update on its second run', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final server = _Server()..accepted = true;
+    var container = await _pump(tester, server);
+    expect(find.byType(InitialAppearancePicker), findsNothing);
+    await (await SharedPreferences.getInstance()).setBool('is_logged_in', true);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    container.dispose();
+    container = await _pump(tester, server);
+    expect(find.byType(InitialAppearancePicker), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    container.dispose();
+  });
+
   testWidgets(
     'reads exact server bundle, conflicts refresh explicitly, offline never accepts, next device sees server audit',
     (tester) async {

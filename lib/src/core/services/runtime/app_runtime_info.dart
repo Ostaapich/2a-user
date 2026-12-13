@@ -1,7 +1,20 @@
+import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../app_distribution.dart';
 import '../platform_helper.dart';
 import 'app_runtime_info_platform.dart';
+
+// Build metadata only. The server separately authorizes the signed-in client.
+@visibleForTesting
+bool isLocalChrome(Uri origin, String userAgent) {
+  if (origin.scheme != 'http' && origin.scheme != 'https') return false;
+  if (origin.host != 'localhost' && origin.host != '127.0.0.1') return false;
+  return userAgent.contains('Chrome/') &&
+      !RegExp(
+        r'\b(Edg|Edge|EdgA|EdgiOS|OPR|Opera|SamsungBrowser|YaBrowser)/',
+      ).hasMatch(userAgent);
+}
 
 class AppRuntimeSnapshot {
   const AppRuntimeSnapshot({
@@ -18,11 +31,19 @@ class AppRuntimeSnapshot {
   final String device;
   final String osVersion;
 
+  bool get isLocalChromeRun =>
+      kDebugMode &&
+      kIsWeb &&
+      appDistribution == 'direct' &&
+      platform == 'web' &&
+      isLocalChrome(Uri.base, osVersion);
+
   Map<String, String> toHeaders() {
     return {
       'X-App-Version': _safeHttpHeaderValue(appVersion),
       'X-Build-Number': _safeHttpHeaderValue(buildNumber),
       'X-Platform': _safeHttpHeaderValue(platform),
+      if (isLocalChromeRun) 'X-App-Distribution': 'flutter-run-chrome',
       'X-Device': _safeHttpHeaderValue(device),
       'X-OS-Version': _safeHttpHeaderValue(osVersion),
     };

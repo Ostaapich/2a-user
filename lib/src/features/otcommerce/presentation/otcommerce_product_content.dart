@@ -30,6 +30,18 @@ class OtcommerceProductContent extends StatefulWidget {
 
 class _ProductContentState extends State<OtcommerceProductContent> {
   bool _allSpecifications = false;
+  (OtcommerceProduct, String?, bool)? _specificationKey;
+  List<({String label, List<String> values})> _rows = const [];
+
+  List<({String label, List<String> values})> _specificationRows() {
+    final key = (widget.product, widget.article, isZh(context));
+    if (_specificationKey != key) {
+      _rows = _specifications(context, widget.product, article: widget.article);
+      _specificationKey = key;
+    }
+    return _rows;
+  }
+
   @override
   Widget build(BuildContext context) {
     final blocks = widget.showDescription
@@ -40,7 +52,7 @@ class _ProductContentState extends State<OtcommerceProductContent> {
         .map((block) => block.imageUrl!)
         .toList();
     final specifications = widget.showSpecifications
-        ? _specifications(context, widget.product, article: widget.article)
+        ? _specificationRows()
         : <({String label, List<String> values})>[];
     final visible = _allSpecifications
         ? specifications

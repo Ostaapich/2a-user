@@ -75,6 +75,34 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
+Future<void> _pumpDirectory(
+  WidgetTester tester,
+  ApiClient api, {
+  ViewMode mode = ViewMode.groups,
+}) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        staleDataCacheEnabledProvider.overrideWithValue(false),
+        activeClientCodeProvider.overrideWithValue('2A-TEST'),
+        trackStatusesProvider.overrideWith((_) async => []),
+        assemblyStatusesProvider.overrideWith((_) async => []),
+        photoRequestStatusesProvider.overrideWith((_) async => []),
+        questionStatusesProvider.overrideWith((_) async => []),
+        clientCarrierTrackingProvider((
+          assemblyId: 43,
+          invoiceId: null,
+        )).overrideWith((_) async => const ClientCarrierTracking()),
+      ],
+      child: MaterialApp(
+        home: Scaffold(body: TracksScreen(initialViewMode: mode)),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUpAll(() async {
     await initializeDateFormatting('ru');
@@ -244,27 +272,7 @@ void main() {
         },
       );
     });
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          apiClientProvider.overrideWithValue(api),
-          staleDataCacheEnabledProvider.overrideWithValue(false),
-          activeClientCodeProvider.overrideWithValue('2A-TEST'),
-          trackStatusesProvider.overrideWith((_) async => []),
-          assemblyStatusesProvider.overrideWith((_) async => []),
-          photoRequestStatusesProvider.overrideWith((_) async => []),
-          questionStatusesProvider.overrideWith((_) async => []),
-          clientCarrierTrackingProvider((
-            assemblyId: 43,
-            invoiceId: null,
-          )).overrideWith((_) async => const ClientCarrierTracking()),
-        ],
-        child: const MaterialApp(
-          home: Scaffold(body: TracksScreen(initialViewMode: ViewMode.groups)),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await _pumpDirectory(tester, api);
     for (final (query, matchedCodes) in [
       (' yt-second ', ['YT-SECOND']),
       ('ЧЕХОЛ', ['YT-FIRST', 'YT-THIRD']),
@@ -306,4 +314,196 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets('appending groups updates the extent without another swipe', (
+    tester,
+  ) async {
+    final api = _AssemblySearchApi();
+    when(
+      () => api.get('/tracks', queryParameters: any(named: 'queryParameters')),
+    ).thenAnswer((call) async {
+      final q = call.namedArguments[#queryParameters] as Map;
+      final skip = q['skip'] as int;
+      return Response<dynamic>(
+        requestOptions: RequestOptions(path: '/tracks'),
+        statusCode: 200,
+        data: {
+          'total': 100,
+          'data': [
+            for (int id = 100 - skip; id > 50 - skip; id--)
+              {
+                ..._track(id, 'TR-$id'),
+                'assemblyId': id,
+                'assembly': {
+                  'id': id,
+                  'number': 'ASM-$id',
+                  'status': 'delivered',
+                },
+              },
+          ],
+        },
+      );
+    });
+    await _pumpDirectory(tester, api);
+    final first = find.byKey(const ValueKey('client-track-card-ASM-100'));
+    final position = Scrollable.of(tester.element(first)).position;
+    final container = ProviderScope.containerOf(
+      tester.element(first),
+      listen: false,
+    );
+    position.jumpTo(position.maxScrollExtent / 2);
+    await tester.pumpAndSettle();
+    final extent = position.maxScrollExtent;
+    final offset = position.pixels;
+    expect(first, findsNothing);
+    await container.read(paginatedTracksProvider('2A-TEST')).loadMore();
+    await tester.pumpAndSettle();
+    expect(position.maxScrollExtent, greaterThan(extent * 1.5));
+    expect(position.pixels, offset);
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('client-track-card-ASM-1')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('ranked track matches keep server order on screen', (
+    tester,
+  ) async {
+    final api = _AssemblySearchApi();
+    when(
+      () => api.get('/tracks', queryParameters: any(named: 'queryParameters')),
+    ).thenAnswer((call) async {
+      final q = call.namedArguments[#queryParameters] as Map;
+      return Response<dynamic>(
+        requestOptions: RequestOptions(path: '/tracks'),
+        statusCode: 200,
+        data: {
+          'total': 2,
+          'data': [
+            for (final id in q['search'] == 'YT123' ? [1, 2] : [2, 1])
+              _track(id, id == 1 ? 'YT123' : 'YT1234'),
+          ],
+        },
+      );
+    });
+    await _pumpDirectory(tester, api, mode: ViewMode.singles);
+    final exact = find.byKey(const ValueKey('client-track-card-YT123'));
+    final prefix = find.byKey(const ValueKey('client-track-card-YT1234'));
+    for (final query in ['YT123', '']) {
+      await tester.enterText(find.byType(TextField), query);
+      await tester.pump(const Duration(milliseconds: 550));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(exact).dy < tester.getTopLeft(prefix).dy,
+        query.isNotEmpty,
+      );
+    }
+  });
+
+  testWidgets('search reaches the last track in a lazy, complete assembly', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 700);
+    addTearDown(tester.view.reset);
+    final api = _AssemblySearchApi();
+    final queries = <Map>[];
+    when(
+      () => api.get('/tracks', queryParameters: any(named: 'queryParameters')),
+    ).thenAnswer((call) async {
+      final q = call.namedArguments[#queryParameters] as Map;
+      queries.add(q);
+      final found = q['search'] == 'yt-001';
+      return Response<dynamic>(
+        requestOptions: RequestOptions(path: '/tracks'),
+        statusCode: 200,
+        data: {
+          'total': found ? 80 : 0,
+          'encoding': 'assemblies-v1',
+          'assembliesById': {
+            '43': {
+              'id': 43,
+              'number': 'ASM-BIG',
+              'status': 'delivered',
+              'trackCount': 80,
+            },
+          },
+          'data': [
+            if (found)
+              for (int id = 80; id > 0; id--)
+                {
+                  ..._track(id, 'YT-${id.toString().padLeft(3, '0')}'),
+                  'assemblyId': 43,
+                  'assemblyRef': 43,
+                },
+          ],
+        },
+      );
+    });
+    await _pumpDirectory(tester, api);
+    final card = find.byKey(const ValueKey('client-track-card-ASM-BIG'));
+    expect(card, findsNothing);
+    await tester.enterText(find.byType(TextField), 'yt-001');
+    await tester.pump(const Duration(milliseconds: 550));
+    await tester.pumpAndSettle();
+    expect(queries.last, containsPair('skip', 0));
+    expect(queries.last, containsPair('hasAssembly', 'true'));
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    final sheets = find.bySubtype<TrackSheetSurface>();
+    await tester.tap(find.descendant(of: sheets, matching: find.text('Треки')));
+    await tester.pumpAndSettle();
+    final first = find.byKey(const ValueKey('client-track-card-YT-080'));
+    final last = find.byKey(const ValueKey('client-track-card-YT-001'));
+    expect(first, findsOneWidget);
+    expect(last, findsNothing);
+    final scroll = Scrollable.of(tester.element(first)).position;
+    await tester.scrollUntilVisible(
+      last,
+      350,
+      scrollable: find.descendant(
+        of: sheets,
+        matching: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: last,
+        matching: find.byWidgetPredicate(
+          (w) => w is Ink && w.decoration is BoxDecoration,
+        ),
+      ),
+      findsOneWidget,
+    );
+    final offset = scroll.pixels;
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(sheets, findsNWidgets(2));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(scroll.pixels, closeTo(offset, 1));
+    expect(last, findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump(const Duration(milliseconds: 550));
+    await tester.pumpAndSettle();
+    expect(queries.last, isNot(contains('search')));
+    expect(card, findsNothing);
+  });
 }
+
+Map<String, dynamic> _track(int id, String code) => {
+  'id': id,
+  'trackNumber': code,
+  'status': 'in_warehouse',
+  'statusName': 'На складе',
+  'createdAt': '2026-11-10T00:00:00Z',
+  'updatedAt': '2026-11-10T00:00:00Z',
+};

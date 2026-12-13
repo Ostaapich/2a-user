@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/ui/app_colors.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/branding/company_branding_provider.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../help/presentation/help_ui.dart';
@@ -39,51 +40,55 @@ class MarketplaceAccessGate extends ConsumerWidget {
         title: tr(context, ru: 'Список выкупа', zh: '代购清单'),
         fallback: '/shop',
         children: [
-          HelpStateCard(
-            icon: 'procurementBlank',
-            title: checking
-                ? tr(
-                    context,
-                    ru: 'Проверяем доступность выкупа',
-                    zh: '正在检查代购权限',
-                  )
-                : tr(
-                    context,
-                    ru: 'Не удалось проверить доступность маркетплейсов',
-                    zh: '无法确认平台是否可用',
-                  ),
-            message: checking
-                ? null
-                : switch (value?.reason) {
-                    'agent_marketplaces_disabled' ||
-                    'agent_platform_disabled' => tr(
-                      context,
-                      ru: 'Ваш агент пока не подключил выкуп из каталога.',
-                      zh: '代理暂未开通目录代购。',
-                    ),
-                    'client_inactive' => tr(
-                      context,
-                      ru: 'Выкуп недоступен для неактивного аккаунта.',
-                      zh: '未激活的账户无法代购。',
-                    ),
-                    _ => tr(
-                      context,
-                      ru: 'Проверьте подключение к интернету и попробуйте ещё раз.',
-                      zh: '请检查网络连接后重试。',
-                    ),
-                  },
-            loading: checking,
-            onRetry: checking
-                ? null
-                : () => ref.invalidate(shopAvailabilityProvider),
-          ),
+          if (checking)
+            AppSkeleton(
+              label: tr(
+                context,
+                ru: 'Проверяем доступность выкупа',
+                zh: '正在检查代购权限',
+              ),
+            )
+          else
+            HelpStateCard(
+              icon: 'procurementBlank',
+              title: tr(
+                context,
+                ru: 'Не удалось проверить доступность маркетплейсов',
+                zh: '无法确认平台是否可用',
+              ),
+              message: switch (value?.reason) {
+                'agent_marketplaces_disabled' ||
+                'agent_platform_disabled' => tr(
+                  context,
+                  ru: 'Ваш агент пока не подключил выкуп из каталога.',
+                  zh: '代理暂未开通目录代购。',
+                ),
+                'client_inactive' => tr(
+                  context,
+                  ru: 'Выкуп недоступен для неактивного аккаунта.',
+                  zh: '未激活的账户无法代购。',
+                ),
+                _ => tr(
+                  context,
+                  ru: 'Проверьте подключение к интернету и попробуйте ещё раз.',
+                  zh: '请检查网络连接后重试。',
+                ),
+              },
+              onRetry: () => ref.invalidate(shopAvailabilityProvider),
+            ),
           const SizedBox(height: 17),
           const PurchaseHistoryButton(),
         ],
       );
     }
     return availability.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const Align(
+        alignment: Alignment.topCenter,
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: AppSkeleton(kind: SkeletonKind.product, height: 510),
+        ),
+      ),
       error: (_, _) => _UnavailableMarketplace(
         reason: 'availability_unavailable',
         platformCode: platformCode,

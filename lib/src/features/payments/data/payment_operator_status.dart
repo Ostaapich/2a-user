@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../../core/services/app_foreground.dart';
 
 /// Текущий режим операторов, которые обрабатывают оплату в рублях.
 ///
@@ -111,8 +112,41 @@ final paymentOperatorStatusProvider =
         }
       }
 
-      Future<void>.microtask(load);
-      timer = Timer.periodic(const Duration(minutes: 1), (_) => load());
+      var visible = ref.read(appForegroundProvider);
+      var listening = true;
+      void schedule({bool initial = false}) {
+        timer?.cancel();
+        if (!visible || !listening) return;
+        // Riverpod forbids reading other providers inside onResume.
+        scheduleMicrotask(() {
+          if (!ref.mounted) return;
+          if (!visible || (!initial && !listening)) {
+            if (initial) releaseFirstLoad();
+            return;
+          }
+          unawaited(load());
+        });
+        timer = Timer.periodic(const Duration(minutes: 1), (_) => load());
+      }
+
+      ref.listen(appForegroundProvider, (_, active) {
+        visible = active;
+        schedule();
+      });
+      ref.onCancel(() {
+        listening = false;
+        timer?.cancel();
+      });
+      ref.onResume(() {
+        listening = true;
+        schedule();
+      });
+      // Keep the initial load even if the first route closes in this frame.
+      if (visible) {
+        schedule(initial: true);
+      } else {
+        releaseFirstLoad();
+      }
       ref.onDispose(() {
         timer?.cancel();
         releaseFirstLoad();

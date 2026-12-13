@@ -92,6 +92,68 @@ Future<OtcommerceSearchPage> _search(
 
 void main() {
   test(
+    'validated model belongs to one reader and is fenced by owner changes',
+    () async {
+      final cache = OtcommerceReadCache();
+      var parses = 0, loads = 0;
+      Future<List<int>> read() => cache.readParsed(
+        key: 'item',
+        ttl: const Duration(minutes: 1),
+        load: () async {
+          loads++;
+          return {'id': 3};
+        },
+        parse: (data) {
+          parses++;
+          return [data['id'] as int];
+        },
+      );
+      final results = await Future.wait([read(), read()]);
+      expect(loads, 1);
+      expect(parses, 2);
+      results.first.clear();
+      expect(results.last, [3]);
+      expect(await read(), [3]);
+      expect(parses, 3);
+      final stale = read();
+      cache.clear();
+      await expectLater(stale, throwsStateError);
+      expect(parses, 3);
+      expect(await read(), [3]);
+      expect(loads, 2);
+    },
+  );
+
+  test(
+    'memory pressure preserves in-flight reads without refilling the cache',
+    () async {
+      final cache = OtcommerceReadCache();
+      final pending = Completer<Map<String, dynamic>>();
+      var calls = 0;
+      Future<Map<String, dynamic>> load() => cache.read(
+        key: 'product',
+        ttl: const Duration(minutes: 1),
+        load: () {
+          calls++;
+          return pending.future;
+        },
+      );
+      final first = load();
+      cache.releaseMemory();
+      final second = load();
+      expect(calls, 1);
+      pending.complete({'id': 'sample'});
+      expect(await first, {'id': 'sample'});
+      expect(await second, {'id': 'sample'});
+      expect(cache.byteSize, 0);
+      await load();
+      await load();
+      expect(calls, 2);
+      expect(cache.entryCount, 1);
+    },
+  );
+
+  test(
     'cache hits avoid network, expire at TTL and refresh bypasses saved data',
     () async {
       var now = DateTime.utc(2026);

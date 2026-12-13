@@ -17,7 +17,11 @@ import 'src/core/config/sentry_config.dart';
 import 'src/core/logging/client_log_service.dart';
 import 'src/core/persistence/shared_preferences_provider.dart';
 import 'src/core/services/analytics_service.dart';
+import 'src/core/services/app_appearance_provider.dart';
+import 'src/core/ui/cargo_launch.dart';
 import 'src/core/ui/startup_screen.dart';
+import 'src/features/auth/application/sentry_context_provider.dart';
+import 'src/features/auth/data/auth_provider.dart';
 
 /// Запрос разрешения на отслеживание (ATT) для iOS
 Future<void> _requestTrackingPermission() async {
@@ -362,7 +366,9 @@ Future<void> _bootstrapAppOnce() async {
   PaintingBinding.instance.imageCache.maximumSizeBytes =
       100 * 1024 * 1024; // 100 МБ
 
-  runApp(const StartupScreen());
+  runApp(const CargoLaunch(child: StartupScreen()));
+  // Sentry chains the existing handlers when it finishes initializing.
+  _installGlobalErrorLogging();
   final sentryStartup = _sentryStartup ??= _initializeSentry();
   // ATT remains before analytics, but neither delays the first visible frame.
   // A stuck ATT request skips analytics rather than bypassing consent ordering.
@@ -391,20 +397,32 @@ Future<void> _bootstrapAppOnce() async {
       error: error,
       stackTrace: stackTrace,
     );
-    runApp(StartupScreen(onRetry: () => unawaited(_bootstrapApp())));
+    runApp(
+      CargoLaunch(
+        skip: true,
+        child: StartupScreen(onRetry: () => unawaited(_bootstrapApp())),
+      ),
+    );
     unawaited(_reportStorageStartupFailure(sentryStartup, error, stackTrace));
     return;
   }
 
-  final withSentry = await sentryStartup;
-  _installGlobalErrorLogging();
   runApp(
-    ProviderScope(
-      overrides: [
-        sharedPreferencesProvider.overrideWithValue(sharedPreferences),
-        initialWebLocationProvider.overrideWithValue(_initialWebLocation),
-      ],
-      child: withSentry ? SentryWidget(child: const App()) : const App(),
+    CargoLaunch(
+      child: ProviderScope(
+        overrides: [
+          sentryReadyProvider.overrideWith((ref) => sentryStartup),
+          sharedPreferencesProvider.overrideWithValue(sharedPreferences),
+          hadClientAccountAtLaunchProvider.overrideWithValue(
+            hasPreviouslySignedIn(sharedPreferences),
+          ),
+          initialWebLocationProvider.overrideWithValue(_initialWebLocation),
+        ],
+        // Keep the same app and Navigator mounted while the SDK becomes ready.
+        child: SentryConfig.enabled
+            ? SentryWidget(child: const App())
+            : const App(),
+      ),
     ),
   );
 }

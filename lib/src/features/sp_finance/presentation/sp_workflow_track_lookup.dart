@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../profile/presentation/cargo_profile_ui.dart';
 import '../../purchase_blanks/presentation/procurement_ui.dart';
@@ -265,7 +266,10 @@ class _TrackLookupState extends State<_TrackLookup> {
                     '请检查连接后重试，运单号已保留。',
                   ),
                 ),
-              if (_working) const Center(child: CircularProgressIndicator()),
+              if (_working && _result == null)
+                const AppSkeleton(kind: SkeletonKind.row, count: 2)
+              else if (_working)
+                const Center(child: CircularProgressIndicator()),
             ],
           ),
         ),

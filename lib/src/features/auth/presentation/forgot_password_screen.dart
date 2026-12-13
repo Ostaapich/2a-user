@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/services/agent_domain_resolver.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/phone_input_field.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/auth_input_safety.dart';
@@ -647,12 +648,11 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
         tone: AuthTone.success,
       ),
       const SizedBox(height: 14),
-      if (_busy)
-        AuthCard(
-          child: Text(
-            tr(context, ru: 'Загружаем аккаунты', zh: '正在加载账户'),
-            style: authText(context, 17, 22),
-          ),
+      if (_busy && rows == null)
+        AppSkeleton(
+          kind: SkeletonKind.row,
+          count: 2,
+          label: tr(context, ru: 'Загружаем аккаунты', zh: '正在加载账户'),
         )
       else if (_notice != null) ...[
         AuthNotice(

@@ -43,7 +43,13 @@ class SocketDiagnosticEvent {
 class WebSocketService {
   IO.Socket? _socket;
   String? _token;
+  final _rejectedTokensByUrl = <String, String>{};
+  int _connectionGeneration = 0;
+  bool _authenticationRecoveryAttempted = false;
+  Timer? _authenticationRecoveryTimer;
   final String _serverUrl;
+  final Future<String?> Function(String rejectedToken, String serverUrl)?
+  _onAuthenticationRejected;
 
   final _connectionStatusController =
       StreamController<SocketConnectionStatus>.broadcast();
@@ -138,6 +144,7 @@ class WebSocketService {
   static const _forceReconnectAfter = Duration(seconds: 120);
   static const _connectTimeout = Duration(seconds: 20);
   static const _staleConnectingAfter = Duration(seconds: 25);
+  static const _authenticationRecoveryDelay = Duration(minutes: 1);
 
   SocketConnectionStatus _currentStatus = SocketConnectionStatus.disconnected;
   SocketConnectionStatus get currentStatus => _currentStatus;
@@ -147,8 +154,11 @@ class WebSocketService {
   WebSocketService({
     required String serverUrl,
     Map<String, dynamic> authMetadata = const {},
+    Future<String?> Function(String rejectedToken, String serverUrl)?
+    onAuthenticationRejected,
   }) : _serverUrl = serverUrl,
-       _authMetadata = Map.unmodifiable(authMetadata);
+       _authMetadata = Map.unmodifiable(authMetadata),
+       _onAuthenticationRejected = onAuthenticationRejected;
 
   dynamic _normalizeSocketValue(dynamic value) {
     if (value is Map) {
@@ -251,12 +261,16 @@ class WebSocketService {
     });
   }
 
-  void _destroySocketForReconnect(String reason) {
+  void _closeSocket() {
     _connectWatchdogTimer?.cancel();
     _heartbeatTimer?.cancel();
-    _socket?.disconnect();
-    _socket?.dispose();
+    final socket = _socket;
     _socket = null;
+    socket?.dispose();
+  }
+
+  void _destroySocketForReconnect(String reason) {
+    _closeSocket();
     _disconnectedAt ??= DateTime.now();
     _updateStatus(SocketConnectionStatus.disconnected);
     _emitDiagnostic(
@@ -271,32 +285,35 @@ class WebSocketService {
   /// [serverUrl] — если передан, переопределяет URL, указанный при создании сервиса.
   /// Это позволяет использовать актуальный хост (EU или HK) в момент соединения,
   /// даже если режим прокси был изменён после создания провайдера.
+  /// Смена токена или хоста заменяет действующее соединение.
   Future<void> connect(String token, {String? serverUrl}) async {
-    // Защита от повторных connect() вызовов (часто случается при rebuild'ах провайдеров):
-    // - если уже подключены — ничего не делаем
-    // - если уже в процессе подключения/реконнекта — не создаём новый socket (иначе утечки и дубликаты событий)
-    if (_socket != null) {
-      if (_socket!.connected == true) return;
-      if (_currentStatus == SocketConnectionStatus.connecting ||
-          _currentStatus == SocketConnectionStatus.reconnecting) {
-        if (!_isConnectStateStale()) return;
-        print('[WS] Stale ${_currentStatus.name} state — rebuilding socket');
-        _emitDiagnostic(
-          type: 'stale_connect_state',
-          level: 'warning',
-          message: 'WebSocket connect state is stale',
-          data: {'status': _currentStatus.name},
-        );
-        _destroySocketForReconnect('stale_${_currentStatus.name}');
-      } else {
-        // Если socket есть, но он не подключён и мы не "connecting/reconnecting",
-        // то это "подвисшее" состояние — чистим и создаём новый.
-        await disconnect();
+    final url = serverUrl ?? _serverUrl;
+    if (_connectionStatusController.isClosed ||
+        token == _rejectedTokensByUrl[url]) {
+      return;
+    }
+    final socket = _socket;
+    if (socket != null) {
+      final sameToken = token == _token;
+      final sameUrl = url == _lastConnectedUrl;
+      if (sameToken &&
+          sameUrl &&
+          (socket.connected ||
+              (_isConnectingState(_currentStatus) &&
+                  !_isConnectStateStale()))) {
+        return;
       }
+      final reason = !sameToken
+          ? 'access_token_changed'
+          : !sameUrl
+          ? 'server_url_changed'
+          : 'stale_${_currentStatus.name}';
+      _destroySocketForReconnect(reason);
     }
 
+    _authenticationRecoveryTimer?.cancel();
+    _connectionGeneration++;
     _token = token;
-    final url = serverUrl ?? _serverUrl;
     _lastConnectedUrl = url;
     _lastConnectionError = null;
     _updateStatus(SocketConnectionStatus.connecting);
@@ -307,11 +324,13 @@ class WebSocketService {
       data: {'serverUrl': url},
     );
 
-    _socket = IO.io(
+    final newSocket = IO.io(
       url,
       IO.OptionBuilder()
           .setTransports(['websocket', 'polling'])
-          .enableAutoConnect()
+          .disableAutoConnect()
+          // A cached manager can retain the previous namespace auth options.
+          .enableForceNew()
           .enableReconnection()
           .setReconnectionDelay(2000)
           .setReconnectionDelayMax(30000)
@@ -321,18 +340,77 @@ class WebSocketService {
           .build(),
     );
 
-    _setupListeners();
+    _socket = newSocket;
+    _setupListeners(newSocket, token, url);
     _startConnectWatchdog();
     _startHeartbeat();
+    newSocket.connect();
   }
 
-  void _setupListeners() {
-    if (_socket == null) return;
+  void _handleAuthenticationRejection(
+    String token,
+    String url,
+    String message,
+  ) {
+    _rejectedTokensByUrl[url] = token;
+    _lastConnectionError = message;
+    _closeSocket();
+    _disconnectedAt ??= DateTime.now();
+    _updateStatus(SocketConnectionStatus.disconnected);
+    _emitDiagnostic(
+      type: 'authentication_rejected',
+      level: 'warning',
+      message: 'WebSocket authentication rejected',
+    );
+    print('[WS] Authentication rejected: $message');
 
-    _socket!.onConnect((_) {
+    if (_onAuthenticationRejected == null || _authenticationRecoveryAttempted) {
+      return;
+    }
+    _authenticationRecoveryAttempted = true;
+    unawaited(_recoverAuthentication(token, url, retryIfUnavailable: true));
+  }
+
+  Future<void> _recoverAuthentication(
+    String token,
+    String url, {
+    required bool retryIfUnavailable,
+  }) async {
+    final generation = _connectionGeneration;
+    try {
+      final renewed = await _onAuthenticationRejected?.call(token, url);
+      if (generation != _connectionGeneration) return;
+      if (renewed != null && renewed.isNotEmpty && renewed != token) {
+        await connect(renewed, serverUrl: url);
+        return;
+      }
+    } catch (_) {
+      if (generation != _connectionGeneration) return;
+      _emitDiagnostic(
+        type: 'authentication_recovery_failed',
+        level: 'warning',
+        message: 'Could not recover WebSocket authentication',
+      );
+    }
+
+    // Retry only credential recovery after a temporary failure. The WebSocket
+    // stays disconnected until a different token is available for this host.
+    if (retryIfUnavailable) {
+      _authenticationRecoveryTimer = Timer(_authenticationRecoveryDelay, () {
+        unawaited(
+          _recoverAuthentication(token, url, retryIfUnavailable: false),
+        );
+      });
+    }
+  }
+
+  void _setupListeners(IO.Socket socket, String token, String url) {
+    socket.onConnect((_) {
+      if (!identical(_socket, socket)) return;
       print('WebSocket connected');
       _connectWatchdogTimer?.cancel();
       _lastConnectionError = null;
+      _authenticationRecoveryAttempted = false;
       final wasDisconnected = _wasConnected;
       _wasConnected = true;
       _updateStatus(SocketConnectionStatus.connected);
@@ -348,7 +426,8 @@ class WebSocketService {
       }
     });
 
-    _socket!.onDisconnect((reason) {
+    socket.onDisconnect((reason) {
+      if (!identical(_socket, socket)) return;
       print('WebSocket disconnected');
       _connectWatchdogTimer?.cancel();
       _disconnectedAt = DateTime.now();
@@ -361,21 +440,8 @@ class WebSocketService {
       );
     });
 
-    _socket!.onReconnect((_) {
-      print('WebSocket reconnected');
-      _connectWatchdogTimer?.cancel();
-      _lastConnectionError = null;
-      _updateStatus(SocketConnectionStatus.connected);
-      _emitDiagnostic(
-        type: 'reconnected',
-        level: 'warning',
-        message: 'WebSocket reconnected',
-      );
-      // Fire reconnect event only if disconnected long enough (>= 5s)
-      _emitReconnectedIfDisconnectedLongEnough('onReconnect');
-    });
-
-    _socket!.on('reconnecting', (attempt) {
+    socket.onReconnectAttempt((attempt) {
+      if (!identical(_socket, socket)) return;
       print('WebSocket reconnecting...');
       _updateStatus(SocketConnectionStatus.reconnecting);
       _startConnectWatchdog();
@@ -387,7 +453,19 @@ class WebSocketService {
       );
     });
 
-    _socket!.onConnectError((error) {
+    socket.onConnectError((error) {
+      if (!identical(_socket, socket)) return;
+      final message = error is Map ? error['message'] : error;
+      if (message is String &&
+          const {
+            'Authentication error: Invalid token',
+            'Authentication error: No token',
+            'Authentication error: User disabled or agent inactive',
+            'Authentication error: access changed',
+          }.contains(message)) {
+        _handleAuthenticationRejection(token, url, message);
+        return;
+      }
       print('WebSocket connection error: $error');
       _lastConnectionError = error?.toString();
       _emitDiagnostic(
@@ -398,7 +476,8 @@ class WebSocketService {
       );
     });
 
-    _socket!.onError((error) {
+    socket.onError((error) {
+      if (!identical(_socket, socket)) return;
       print('WebSocket error: $error');
       _lastConnectionError = error?.toString();
       _emitDiagnostic(
@@ -409,12 +488,14 @@ class WebSocketService {
       );
     });
 
-    _socket!.on('reconnect_failed', (_) {
+    socket.onReconnectFailed((_) {
+      if (!identical(_socket, socket)) return;
       print('[WS] All reconnection attempts exhausted — force reconnecting');
       _forceReconnect(reason: 'reconnect_failed');
     });
 
-    _socket!.on('reconnect_error', (error) {
+    socket.onReconnectError((error) {
+      if (!identical(_socket, socket)) return;
       print('[WS] Reconnect error: $error');
       _lastConnectionError = error?.toString();
       _emitDiagnostic(
@@ -612,16 +693,12 @@ class WebSocketService {
   /// reconnect_failed handler. Для внешнего использования см. [forceReconnect].
   Future<void> _forceReconnect({String reason = 'manual'}) async {
     if (_isForceReconnecting) return;
+    final token = _token;
+    final url = _lastConnectedUrl ?? _serverUrl;
+    if (token == null || token == _rejectedTokensByUrl[url]) return;
     _isForceReconnecting = true;
 
     try {
-      final token = _token;
-      final url = _lastConnectedUrl;
-      if (token == null) {
-        _isForceReconnecting = false;
-        return;
-      }
-
       print('[WS] Force reconnect: destroying old socket (reason=$reason)');
       _emitDiagnostic(
         type: 'force_reconnect_start',
@@ -656,17 +733,14 @@ class WebSocketService {
       _forceReconnect(reason: reason);
 
   /// Полностью пересоздаёт сокет на новом ingress.
-  ///
-  /// Обычный [connect] намеренно игнорирует повторный вызов, пока текущий
-  /// socket подключён или находится в процессе подключения. Поэтому при
-  /// автоматической смене RU/HK маршрута сначала фиксируем новый URL как цель,
-  /// затем разрушаем старый socket через штатный reconnect-путь.
   Future<void> forceReconnectTo({
     required String serverUrl,
     String reason = 'server_url_changed',
-  }) {
+  }) async {
+    final token = _token;
+    if (token == null || token == _rejectedTokensByUrl[serverUrl]) return;
     _lastConnectedUrl = serverUrl;
-    return _forceReconnect(reason: reason);
+    await _forceReconnect(reason: reason);
   }
 
   /// Присоединиться к комнате разговора
@@ -729,12 +803,14 @@ class WebSocketService {
 
   /// Отключиться от WebSocket сервера
   Future<void> disconnect() async {
-    _connectWatchdogTimer?.cancel();
-    _heartbeatTimer?.cancel();
+    if (_token == null && _socket == null) return;
+    _authenticationRecoveryTimer?.cancel();
+    _connectionGeneration++;
+    _token = null;
+    _rejectedTokensByUrl.clear();
+    _authenticationRecoveryAttempted = false;
     _isForceReconnecting = false;
-    _socket?.disconnect();
-    _socket?.dispose();
-    _socket = null;
+    _closeSocket();
     _wasConnected = false;
     _disconnectedAt = null;
     _connectStateStartedAt = null;

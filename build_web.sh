@@ -424,6 +424,7 @@ if $BUILD_AAB; then
       --dart-define=API_BASE_URL="$MOBILE_API_BASE_URL" \
       --dart-define=MEDIA_BASE_URL="$MOBILE_MEDIA_BASE_URL" \
       "${SENTRY_DART_DEFINES[@]}"
+    python3 tools/verify_mobile_release_engine.py "$AAB_PATH"
     run_sentry_upload "rustore-aab"
   fi
 
@@ -470,14 +471,15 @@ if $BUILD_APK; then
     --dart-define=API_BASE_URL="$MOBILE_API_BASE_URL" \
     --dart-define=MEDIA_BASE_URL="$MOBILE_MEDIA_BASE_URL" \
     "${SENTRY_DART_DEFINES[@]}"
-  run_sentry_upload "direct-apk"
-
   APK_PATH="build/app/outputs/flutter-apk/app-direct-release.apk"
 
   if [ ! -f "$APK_PATH" ]; then
     echo "❌ APK not found at $APK_PATH"
     exit 1
   fi
+
+  python3 tools/verify_mobile_release_engine.py "$APK_PATH"
+  run_sentry_upload "direct-apk"
 
   APK_SHA256=$(shasum -a 256 "$APK_PATH" | awk '{print $1}')
   APK_SIZE=$(stat -f%z "$APK_PATH" 2>/dev/null || stat -c%s "$APK_PATH" 2>/dev/null)

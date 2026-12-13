@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_layout.dart';
@@ -328,15 +329,13 @@ class _GarageRequestDetailScreenState
         ),
         children: [
           if (widget.modal)
-            const GarageModalHeader(
-              icon: Icons.receipt_long_rounded,
-              title: 'Заявка Гаража',
-              subtitle: 'Загрузка данных заявки',
-            )
+            const AppSkeleton(kind: SkeletonKind.row, count: 1, height: 76)
           else
             const GaragePageHeader(title: 'Заявка Гаража'),
           const SizedBox(height: 12),
-          const GarageCard(child: Center(child: CircularProgressIndicator())),
+          const AppSkeleton(kind: SkeletonKind.detail),
+          const SizedBox(height: 12),
+          const AppSkeleton(count: 2),
         ],
       ),
       error: (error, _) => ListView(
@@ -630,8 +629,7 @@ class _GarageRequestDetailScreenState
     }
     final invoice = ref.watch(garageInvoiceProvider(order.id));
     return invoice.when(
-      loading: () =>
-          const GarageCard(child: Center(child: CircularProgressIndicator())),
+      loading: () => const AppSkeleton(kind: SkeletonKind.summary),
       error: (error, _) => GarageCard(
         child: Text(
           'Счёт ещё формируется',

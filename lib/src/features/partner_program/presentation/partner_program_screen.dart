@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_toast.dart';
@@ -269,56 +270,17 @@ class _PartnerProgramLoading extends StatelessWidget {
   const _PartnerProgramLoading();
 
   @override
-  Widget build(BuildContext context) {
-    final design = CargoDesign(context);
-    return DecoratedBox(
-      decoration: design.box(radius: 15),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: LayoutBuilder(
-          builder: (context, constraints) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 12,
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 38),
-                child: Row(
-                  spacing: 8,
-                  children: [
-                    PartnerGlyphBox(
-                      icon: 'partnerProgramSpin',
-                      color: design.ink,
-                      fill: design.partnerInset,
-                      dimension: 34,
-                    ),
-                    Expanded(
-                      child: Text(
-                        tr(context, ru: 'Загружаем данные…', zh: '正在加载数据…'),
-                        style: design.partnerText(
-                          15,
-                          FontWeight.w800,
-                          lineHeight: 19,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              for (final width in [210.0, 285.0])
-                Container(
-                  height: 10,
-                  width: width.clamp(0, constraints.maxWidth).toDouble(),
-                  decoration: BoxDecoration(
-                    color: design.partnerInset,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-            ],
-          ),
-        ),
+  Widget build(BuildContext context) => Column(
+    spacing: 12,
+    children: [
+      AppSkeleton(
+        kind: SkeletonKind.summary,
+        label: tr(context, ru: 'Загружаем данные…', zh: '正在加载数据…'),
       ),
-    );
-  }
+      const AppSkeleton(kind: SkeletonKind.tiles, count: 1),
+      const AppSkeleton(kind: SkeletonKind.row),
+    ],
+  );
 }
 
 class _PartnerProgramError extends StatelessWidget {

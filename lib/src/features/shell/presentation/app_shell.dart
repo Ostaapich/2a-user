@@ -18,6 +18,8 @@ import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/utils/locale_text.dart';
 import '../application/shell_branch_provider.dart';
 import '../../more/presentation/more_sheet.dart';
+import '../../post/presentation/cargo_post_entry.dart';
+import 'cargo_navigation_icons.dart';
 import 'desktop_side_nav.dart';
 
 /// Notifier to hide/show bottom navigation bar (e.g. when a modal is open)
@@ -36,10 +38,17 @@ final bottomNavVisibleProvider =
 
 const _bottomNavigationHeight = 62.0;
 
-class AppShell extends ConsumerWidget {
+class AppShell extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
 
   const AppShell({super.key, required this.navigationShell});
+
+  @override
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  bool _moreOpen = false;
 
   static const _titles = <String>[
     'Дашборд',
@@ -51,7 +60,8 @@ class AppShell extends ConsumerWidget {
   ];
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final navigationShell = widget.navigationShell;
     final currentIndex = navigationShell.currentIndex;
     final isHome = currentIndex == ShellBranchIndex.home;
     final isPhotos = currentIndex == ShellBranchIndex.photos;
@@ -71,6 +81,9 @@ class AppShell extends ConsumerWidget {
     final bottomNavVisible = ref.watch(bottomNavVisibleProvider);
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     final useSideNavigation = AppLayout.useSideNavigation(context);
+    final postAvailable = cargo && ref.watch(cargoPostVisibleProvider);
+    final showMore = _moreOpen && postAvailable && !useSideNavigation;
+    void closeMore() => setState(() => _moreOpen = false);
     final sideNavWidth = AppLayout.sideNavWidth(
       context,
       expanded: ref.watch(sideNavigationExpandedProvider),
@@ -102,7 +115,7 @@ class AppShell extends ConsumerWidget {
           behavior: HitTestBehavior.opaque,
           onTap: () => FocusScope.of(context).unfocus(),
           onHorizontalDragEnd: (details) {
-            if (useSideNavigation) return;
+            if (useSideNavigation || showMore) return;
 
             // Проверяем, что shell - активный маршрут (нет внутренних страниц поверх)
             // Используем rootNavigator чтобы проверить есть ли страницы поверх shell
@@ -154,6 +167,7 @@ class AppShell extends ConsumerWidget {
             }
           },
           child: Stack(
+            fit: showMore ? StackFit.expand : StackFit.loose,
             children: [
               Positioned.fill(
                 child: cargo
@@ -188,7 +202,10 @@ class AppShell extends ConsumerWidget {
                           bodyContext,
                           WidePageHeaderScope(
                             visible: useSideNavigation,
-                            child: navigationShell,
+                            child: Offstage(
+                              offstage: showMore,
+                              child: navigationShell,
+                            ),
                           ),
                         ),
                       ),
@@ -196,6 +213,22 @@ class AppShell extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (showMore)
+                Positioned.fill(
+                  top: statusTop + 75,
+                  bottom: keyboardVisible
+                      ? 0
+                      : safeBottom +
+                            _bottomNavigationHeight +
+                            navigationBottomMargin,
+                  child: PopScope(
+                    canPop: false,
+                    onPopInvokedWithResult: (popped, _) {
+                      if (!popped) closeMore();
+                    },
+                    child: MoreSheet(onClosePage: closeMore),
+                  ),
+                ),
               if (useSideNavigation)
                 Positioned(
                   top: 0,
@@ -218,7 +251,10 @@ class AppShell extends ConsumerWidget {
                   left: sideNavWidth,
                   right: 0,
                   height: AppLayout.wideTopBarHeight,
-                  child: WideNavigationHeader(title: wideTitle),
+                  child: WideNavigationHeader(
+                    title: wideTitle,
+                    postAvailable: postAvailable,
+                  ),
                 ),
               if (!useSideNavigation)
                 Positioned(
@@ -229,6 +265,7 @@ class AppShell extends ConsumerWidget {
                     title: title,
                     showBack: false,
                     cargo: cargo,
+                    postAvailable: postAvailable,
                   ),
                 ),
               if (!useSideNavigation && !isSupport && !keyboardVisible)
@@ -256,11 +293,17 @@ class AppShell extends ConsumerWidget {
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 560),
                               child: _PixsoBottomNav(
-                                currentIndex: currentIndex,
+                                currentIndex: showMore ? 5 : currentIndex,
+                                onMore: postAvailable
+                                    ? () =>
+                                          setState(() => _moreOpen = !showMore)
+                                    : null,
                                 onTap: (index) {
+                                  if (showMore) closeMore();
                                   navigationShell.goBranch(
                                     index,
-                                    initialLocation: index == currentIndex,
+                                    initialLocation:
+                                        !showMore && index == currentIndex,
                                   );
                                 },
                               ),
@@ -297,7 +340,12 @@ class _PixsoBottomNav extends StatefulWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
 
-  const _PixsoBottomNav({required this.currentIndex, required this.onTap});
+  final VoidCallback? onMore;
+  const _PixsoBottomNav({
+    required this.currentIndex,
+    required this.onTap,
+    this.onMore,
+  });
 
   @override
   State<_PixsoBottomNav> createState() => _PixsoBottomNavState();
@@ -307,12 +355,12 @@ class _PixsoBottomNavState extends State<_PixsoBottomNav> {
   double _dragStart = 0;
 
   static const _items = [
-    (label: 'Главная'),
-    (label: 'Фото'),
-    (label: 'Треки'),
-    (label: 'Счета'),
-    (label: 'Чат'),
-    (label: 'Ещё'),
+    (label: 'Главная', icon: CargoNavigationIcons.home),
+    (label: 'Фото', icon: CargoNavigationIcons.photos),
+    (label: 'Треки', icon: CargoNavigationIcons.tracks),
+    (label: 'Счета', icon: CargoNavigationIcons.invoices),
+    (label: 'Чат', icon: CargoNavigationIcons.support),
+    (label: 'Ещё', icon: CargoNavigationIcons.more),
   ];
 
   void _handleSwipe(double delta) {
@@ -363,6 +411,7 @@ class _PixsoBottomNavState extends State<_PixsoBottomNav> {
   @override
   Widget build(BuildContext context) {
     final bubble = AppInterfaceStyle.isBubble(context);
+    final design = CargoDesign(context);
     return GestureDetector(
       onHorizontalDragStart: _onHorizontalDragStart,
       onHorizontalDragEnd: _onHorizontalDragEnd,
@@ -371,7 +420,7 @@ class _PixsoBottomNavState extends State<_PixsoBottomNav> {
         child: Container(
           key: const ValueKey('cargo-bottom-nav-surface'),
           constraints: const BoxConstraints(minHeight: _bottomNavigationHeight),
-          decoration: bubble ? null : CargoDesign(context).box(radius: 17),
+          decoration: bubble ? null : design.box(radius: 17),
           padding: bubble
               ? EdgeInsets.zero
               : const EdgeInsets.symmetric(horizontal: 1, vertical: 4),
@@ -406,14 +455,7 @@ class _PixsoBottomNavState extends State<_PixsoBottomNav> {
                             zh: ['首页', '照片', '包裹', '账单', '客服', '更多'][index],
                           ),
                           isSelected: isSelected,
-                          asset: const [
-                            'home',
-                            'photo',
-                            'tracks',
-                            'invoice',
-                            'help',
-                            'more',
-                          ][index],
+                          asset: item.icon,
                           size: buttonSize,
                           onTap: () {
                             HapticFeedback.lightImpact();
@@ -430,6 +472,10 @@ class _PixsoBottomNavState extends State<_PixsoBottomNav> {
                                 'Открыто меню Ещё',
                                 data: {'source': 'bottom_navigation'},
                               );
+                              if (widget.onMore != null) {
+                                widget.onMore!();
+                                return;
+                              }
                               showBlurredModalBottomSheet<void>(
                                 context: context,
                                 backgroundColor: CargoDesign(
@@ -498,13 +544,15 @@ class _BottomNavButton extends StatelessWidget {
     required this.size,
     required this.onTap,
   });
+
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
     final bubble = AppInterfaceStyle.isBubble(context);
     final icon = CargoIcon(
       asset,
-      width: (asset == 'more' ? 17 : 19) + (bubble ? 1 : 0),
+      width: 22,
+      height: 22,
       color: isSelected ? design.onAccent : design.secondary,
     );
     return SizedBox(

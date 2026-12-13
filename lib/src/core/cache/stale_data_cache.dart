@@ -6,20 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../logging/client_log_service.dart';
-
-const staleDataRefreshMessage =
-    'Показаны сохранённые данные. Обновите страницу, чтобы увидеть свежие данные.';
+import '../network/api_client.dart';
 
 class StaleDataNotice {
-  const StaleDataNotice({
-    required this.createdAt,
-    required this.label,
-    required this.message,
-  });
+  const StaleDataNotice({required this.createdAt, required this.label});
 
   final DateTime createdAt;
   final String label;
-  final String message;
 }
 
 final staleDataNoticeProvider =
@@ -40,11 +33,7 @@ class StaleDataNoticeNotifier extends Notifier<StaleDataNotice?> {
       return;
     }
 
-    state = StaleDataNotice(
-      createdAt: now,
-      label: label,
-      message: staleDataRefreshMessage,
-    );
+    state = StaleDataNotice(createdAt: now, label: label);
   }
 
   void clear() {
@@ -56,6 +45,17 @@ class StaleDataNoticeNotifier extends Notifier<StaleDataNotice?> {
 /// in-flight responses with the signed-in application.
 final staleDataCacheEnabledProvider = Provider<bool>((_) => true);
 
+// Reuse metadata only while SharedPreferences still holds the same immutable
+// string. Reloads, external replacements and legacy values are re-indexed.
+typedef _Snapshot = ({String raw, DateTime at, int bytes});
+
+class _PendingRead {
+  _PendingRead(this.request);
+
+  final Future<Response<dynamic>> request;
+  int readers = 0;
+}
+
 class StaleDataCache {
   StaleDataCache._();
 
@@ -65,9 +65,13 @@ class StaleDataCache {
   static const maxEntries = 100;
   static const maxBytes = 4 * 1024 * 1024;
   static const maxEntryBytes = 512 * 1024;
+  static final _snapshots = <String, _Snapshot>{};
   static int _generation = 0;
   static Future<void> _pendingWrite = Future<void>.value();
-  static final Map<String, Future<Response<dynamic>>> _inFlight = {};
+  static final _inFlight = <String, _PendingRead>{};
+
+  /// Changes when a session is cleared, including for in-flight multi-step reads.
+  static int get sessionGeneration => _generation;
 
   static String buildKey(String namespace, Map<String, dynamic> parts) {
     final normalized =
@@ -98,32 +102,26 @@ class StaleDataCache {
     }
     final generation = _generation;
     try {
-      // Preserve a successful late response for the next visit, even when the
-      // current reader has already fallen back to its saved snapshot.
       final flightKey = '$generation:$cacheKey';
-      final pending = _inFlight.putIfAbsent(flightKey, () {
-        final future = request().then((response) {
-          if (response.statusCode == 200 &&
-              response.data is Map<String, dynamic>) {
-            unawaited(
-              _write(
-                cacheKey,
-                response.data as Map<String, dynamic>,
-                generation,
-              ),
-            );
-          }
-          return response;
-        });
-        future.then<void>(
-          (_) => _inFlight.remove(flightKey),
-          onError: (Object error, StackTrace stack) {
-            _inFlight.remove(flightKey);
-          },
-        );
-        return future;
-      });
-      final response = await pending.timeout(timeout);
+      var pending = _inFlight[flightKey];
+      // A late response can still warm the cache until the user retries.
+      // Never cancel a read while another screen is still waiting for it.
+      if (pending == null || pending.readers == 0) {
+        final previous = pending;
+        pending = _PendingRead(request());
+        _inFlight[flightKey] = pending;
+        if (previous != null && !identical(previous.request, pending.request)) {
+          ApiClient.cancelSupersededGet(previous.request);
+        }
+        _trackResponse(pending, flightKey, cacheKey, generation);
+      }
+      pending.readers++;
+      final Response<dynamic> response;
+      try {
+        response = await pending.request.timeout(timeout);
+      } finally {
+        pending.readers--;
+      }
       if (generation != _generation) throw StateError('Cache session changed');
       final data = response.data;
       if (response.statusCode == 200 && data is Map<String, dynamic>) {
@@ -171,9 +169,33 @@ class StaleDataCache {
     }
   }
 
+  static void _trackResponse(
+    _PendingRead pending,
+    String flightKey,
+    String cacheKey,
+    int generation,
+  ) {
+    // Some sources cannot be cancelled. An obsolete response must neither
+    // overwrite the new snapshot nor remove the replacement from the map.
+    void finish(Response<dynamic>? response) {
+      if (!identical(_inFlight[flightKey], pending)) return;
+      _inFlight.remove(flightKey);
+      final data = response?.data;
+      if (response?.statusCode == 200 && data is Map<String, dynamic>) {
+        unawaited(_write(cacheKey, data, generation));
+      }
+    }
+
+    pending.request.then<void>(
+      finish,
+      onError: (Object error, StackTrace stack) => finish(null),
+    );
+  }
+
   static Future<void> clearAll() async {
     // Fence responses started by the previous login before any asynchronous IO.
     _generation++;
+    _inFlight.clear();
     final previousWrite = _pendingWrite;
     final clear = _clear(previousWrite);
     _pendingWrite = clear;
@@ -182,6 +204,7 @@ class StaleDataCache {
 
   static Future<void> _clear(Future<void> previousWrite) async {
     await previousWrite;
+    _snapshots.clear();
     try {
       final prefs = await SharedPreferences.getInstance();
       final keys = prefs
@@ -219,39 +242,17 @@ class StaleDataCache {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (generation != _generation) return;
-      final payload = <String, dynamic>{
-        'cachedAt': DateTime.now().toUtc().toIso8601String(),
+      final now = DateTime.now().toUtc();
+      final encoded = jsonEncode({
+        'cachedAt': now.toIso8601String(),
         'data': data,
-      };
-      final encoded = jsonEncode(payload);
-      if (utf8.encode(encoded).length > maxEntryBytes) return;
-      await prefs.setString('$_prefix:$cacheKey', encoded);
-      final entries = <({String key, DateTime at, int bytes})>[];
-      for (final key in prefs.getKeys().where(
-        (key) => key.startsWith('$_prefix:'),
-      )) {
-        final raw = prefs.getString(key);
-        DateTime? at;
-        try {
-          at = DateTime.tryParse(
-            (jsonDecode(raw ?? '') as Map)['cachedAt']?.toString() ?? '',
-          );
-        } catch (_) {}
-        if (at == null || DateTime.now().toUtc().difference(at) > maxAge) {
-          await prefs.remove(key);
-        } else {
-          entries.add((key: key, at: at, bytes: utf8.encode(raw!).length));
-        }
-      }
-      entries.sort((a, b) => a.at.compareTo(b.at));
-      var bytes = entries.fold<int>(0, (total, entry) => total + entry.bytes);
-      var count = entries.length;
-      for (final entry in entries) {
-        if (count <= maxEntries && bytes <= maxBytes) break;
-        await prefs.remove(entry.key);
-        bytes -= entry.bytes;
-        count--;
-      }
+      });
+      final size = utf8.encode(encoded).length;
+      if (size > maxEntryBytes) return;
+      final key = '$_prefix:$cacheKey';
+      await prefs.setString(key, encoded);
+      _snapshots[key] = (raw: encoded, at: now, bytes: size);
+      await _trim(prefs, now);
     } catch (error) {
       ClientLogService.instance.add(
         type: 'stale_cache_write_error',
@@ -259,6 +260,46 @@ class StaleDataCache {
         message: 'Не удалось сохранить данные для офлайн-показа',
         data: {'cacheKey': _safeKey(cacheKey), 'error': _safeError(error)},
       );
+    }
+  }
+
+  static _Snapshot? _metadata(String key, Object? raw) {
+    if (raw is! String) return null;
+    final known = _snapshots[key];
+    if (known != null && identical(known.raw, raw)) return known;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map || decoded['cachedAt'] is! String) return null;
+      final at = DateTime.tryParse(decoded['cachedAt'] as String);
+      if (at == null) return null;
+      return (raw: raw, at: at, bytes: utf8.encode(raw).length);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static Future<void> _trim(SharedPreferences prefs, DateTime now) async {
+    final keys = prefs.getKeys();
+    _snapshots.removeWhere((key, _) => !keys.contains(key));
+    var bytes = 0;
+    for (final key in keys.where((key) => key.startsWith('$_prefix:'))) {
+      final entry = _metadata(key, prefs.get(key));
+      if (entry == null || now.difference(entry.at) > maxAge) {
+        _snapshots.remove(key);
+        await prefs.remove(key);
+        continue;
+      }
+      _snapshots[key] = entry;
+      bytes += entry.bytes;
+    }
+    if (_snapshots.length <= maxEntries && bytes <= maxBytes) return;
+    final oldestFirst = _snapshots.entries.toList()
+      ..sort((a, b) => a.value.at.compareTo(b.value.at));
+    for (final entry in oldestFirst) {
+      if (_snapshots.length <= maxEntries && bytes <= maxBytes) break;
+      _snapshots.remove(entry.key);
+      bytes -= entry.value.bytes;
+      await prefs.remove(entry.key);
     }
   }
 

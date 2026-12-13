@@ -14,10 +14,12 @@ class InitialAppearancePicker extends ConsumerStatefulWidget {
     required this.initialStyle,
     required this.initialThemeMode,
     required this.onConfirm,
+    this.allowKeepCurrent = false,
   });
 
   final AppInterfaceStyle initialStyle;
   final ThemeMode initialThemeMode;
+  final bool allowKeepCurrent;
   final Future<bool> Function(AppInterfaceStyle style, ThemeMode themeMode)
   onConfirm;
 
@@ -41,7 +43,7 @@ class _InitialAppearancePickerState
   bool _saving = false;
   bool _saveFailed = false;
 
-  Future<void> _confirm() async {
+  Future<void> _confirm({bool keepCurrent = false}) async {
     if (_saving) return;
     setState(() {
       _saving = true;
@@ -49,7 +51,10 @@ class _InitialAppearancePickerState
     });
     var saved = false;
     try {
-      saved = await widget.onConfirm(_style, _themeMode);
+      saved = await widget.onConfirm(
+        keepCurrent ? widget.initialStyle : _style,
+        keepCurrent ? widget.initialThemeMode : _themeMode,
+      );
     } catch (_) {
       // Keep both selections available to retry a failed write.
     }
@@ -66,7 +71,9 @@ class _InitialAppearancePickerState
     final previewBrightness = switch (_themeMode) {
       ThemeMode.light => Brightness.light,
       ThemeMode.dark => Brightness.dark,
-      ThemeMode.system => MediaQuery.platformBrightnessOf(context),
+      ThemeMode.system => View.of(
+        context,
+      ).platformDispatcher.platformBrightness,
     };
     final previewTheme = previewBrightness == Brightness.dark
         ? AppTheme.darkWithColors(brand, style: _style)
@@ -212,6 +219,14 @@ class _InitialAppearancePickerState
                 textAlign: TextAlign.center,
               ),
             ),
+            if (widget.allowKeepCurrent)
+              TextButton(
+                onPressed: _saving ? null : () => _confirm(keepCurrent: true),
+                child: Text(
+                  tr(context, ru: 'Оставить как есть', zh: '保留当前设置'),
+                  textAlign: TextAlign.center,
+                ),
+              ),
           ],
         ),
       ),

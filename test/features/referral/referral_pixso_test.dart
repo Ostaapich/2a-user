@@ -14,6 +14,7 @@ import 'package:twoalogisticcabineuser/src/core/branding/company_branding_provid
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/core/persistence/shared_preferences_provider.dart';
 import 'package:twoalogisticcabineuser/src/core/services/demo_mode_provider.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_skeleton.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/presentation/partner_registration_codes.dart';
@@ -189,7 +190,11 @@ void main() {
           return ReferralData.fromJson({..._empty, 'referralCode': null});
         },
       );
-      expect(find.text('Загружаем данные…'), findsOneWidget);
+      expect(find.byType(AppSkeleton), findsWidgets);
+      expect(
+        tester.widget<AppSkeleton>(find.byType(AppSkeleton).first).label,
+        'Загружаем данные…',
+      );
       await _save(tester, boundary, '10:122443');
       first.completeError(error);
       await tester.pumpAndSettle();

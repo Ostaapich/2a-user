@@ -251,11 +251,10 @@ final selfBuyoutServiceProvider = Provider<SelfBuyoutService>((ref) {
 });
 
 /// Доступность самовыкупа (для меню и экрана).
-final selfBuyoutAvailabilityProvider = FutureProvider<SelfBuyoutAvailability>((
-  ref,
-) async {
-  return ref.read(selfBuyoutServiceProvider).getAvailability();
-});
+final selfBuyoutAvailabilityProvider =
+    FutureProvider.autoDispose<SelfBuyoutAvailability>((ref) async {
+      return ref.read(selfBuyoutServiceProvider).getAvailability();
+    });
 
 /// Список заявок клиента.
 final selfBuyoutRequestsProvider =

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
@@ -43,26 +44,28 @@ class PurchaseListDetailScreen extends ConsumerWidget {
         }
       },
       children: [
-        if (list == null) ...[
+        if (list == null && state.isLoading && !state.hasError) ...[
+          AppSkeleton(
+            label: label('Загружаем заявку', '正在加载申请'),
+            kind: SkeletonKind.detail,
+          ),
+          const SizedBox(height: 12),
+          const AppSkeleton(count: 2),
+        ] else if (list == null) ...[
           HelpStateCard(
             icon: 'procurementBlank',
             title: state.hasError
                 ? label('Не удалось загрузить заявку', '无法加载申请')
-                : state.isLoading
-                ? label('Загружаем заявку', '正在加载申请')
                 : label('Заявка не найдена', '未找到申请'),
             message: state.hasError
                 ? ErrorUtils.getErrorInfo(state.error!).getMessage(context)
-                : state.isLoading
-                ? null
                 : label(
                     'Откройте историю и выберите другую заявку.',
                     '请打开申请记录并选择其他申请。',
                   ),
-            loading: state.isLoading && !state.hasError,
             onRetry: state.hasError ? () => ref.invalidate(provider) : null,
           ),
-          if (!state.isLoading && !state.hasError) ...[
+          if (!state.hasError) ...[
             const SizedBox(height: 17),
             OutlinedButton(
               style: procurementOutline(context),

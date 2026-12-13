@@ -19,7 +19,6 @@ class CargoPaymentSheet extends StatelessWidget {
     this.handle,
     this.keyboardAware = false,
     this.compact = false,
-    this.bodyPreviewHeight,
     this.bodyController,
   });
 
@@ -32,7 +31,6 @@ class CargoPaymentSheet extends StatelessWidget {
   final Widget? handle;
   final bool keyboardAware;
   final bool compact;
-  final double? bodyPreviewHeight;
   final ScrollController? bodyController;
 
   @override
@@ -111,22 +109,17 @@ class CargoPaymentSheet extends StatelessWidget {
                       const SizedBox(height: 12),
                     ],
                     Flexible(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxHeight: bodyPreviewHeight ?? double.infinity,
-                        ),
-                        child: SingleChildScrollView(
-                          controller: bodyController,
-                          keyboardDismissBehavior:
-                              ScrollViewKeyboardDismissBehavior.onDrag,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: 12,
-                            children: [
-                              if (summary != null && summaryInBody) summary!,
-                              child,
-                            ],
-                          ),
+                      child: SingleChildScrollView(
+                        controller: bodyController,
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 12,
+                          children: [
+                            if (summary != null && summaryInBody) summary!,
+                            child,
+                          ],
                         ),
                       ),
                     ),

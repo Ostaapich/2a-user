@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/media/authenticated_media.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/tutorial_card.dart';
 import '../../../core/utils/locale_text.dart';
@@ -79,6 +80,7 @@ class _NewsListScreenState extends ConsumerState<NewsListScreen> {
             else if (items == null)
               HelpStateCard(
                 title: tr(context, ru: 'Загружаем новости', zh: '正在加载新闻'),
+                loadingKind: SkeletonKind.list,
                 loading: true,
                 icon: 'helpStateNews',
               )

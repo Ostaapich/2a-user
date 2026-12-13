@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_skeleton.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/domain/client_codes_state.dart';
@@ -50,7 +51,8 @@ void main() {
       );
       await tester.pump();
       if (mode == 'loading') {
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.byType(AppSkeleton), findsWidgets);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
       } else if (mode == 'error') {
         expect(find.text('Не удалось загрузить коды клиента'), findsOneWidget);
         await tester.tap(find.text('Повторить'));

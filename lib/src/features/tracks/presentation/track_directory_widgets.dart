@@ -67,6 +67,7 @@ class _TrackDirectoryHeader extends StatelessWidget {
                   children: [
                     CargoIcon(
                       'trackAdd',
+                      rasterize: true,
                       width: 16,
                       height: 16,
                       color: design.ink,
@@ -299,7 +300,13 @@ class _DirectoryTool extends StatelessWidget {
           child: SizedBox.square(
             dimension: 44,
             child: Center(
-              child: CargoIcon(asset, width: 21, height: 21, color: design.ink),
+              child: CargoIcon(
+                asset,
+                rasterize: true,
+                width: 21,
+                height: 21,
+                color: design.ink,
+              ),
             ),
           ),
         ),
@@ -361,6 +368,7 @@ class _TracksSearchFieldState extends State<_TracksSearchField> {
         decoration: InputDecoration(
           filled: false,
           isDense: true,
+          visualDensity: VisualDensity.standard,
           border: InputBorder.none,
           enabledBorder: InputBorder.none,
           focusedBorder: InputBorder.none,
@@ -373,6 +381,7 @@ class _TracksSearchFieldState extends State<_TracksSearchField> {
               padding: const EdgeInsets.only(left: 11),
               child: CargoIcon(
                 'trackSearch',
+                rasterize: true,
                 width: 19,
                 height: 19,
                 color: design.ink,
@@ -445,14 +454,13 @@ class _DirectoryState extends StatelessWidget {
     this.action,
     this.onAction,
     this.error = false,
-    this.loading = false,
   });
 
   final IconData icon;
   final String title;
   final String? message, action;
   final VoidCallback? onAction;
-  final bool error, loading;
+  final bool error;
 
   @override
   Widget build(BuildContext context) {
@@ -479,21 +487,11 @@ class _DirectoryState extends StatelessWidget {
               ),
               child: SizedBox.square(
                 dimension: 40,
-                child: loading
-                    ? Center(
-                        child: SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: design.accentInk,
-                          ),
-                        ),
-                      )
-                    : Icon(
-                        icon,
-                        size: 20,
-                        color: error ? design.dangerInk : design.ink,
-                      ),
+                child: Icon(
+                  icon,
+                  size: 20,
+                  color: error ? design.dangerInk : design.ink,
+                ),
               ),
             ),
             Expanded(

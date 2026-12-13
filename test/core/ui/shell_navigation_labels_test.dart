@@ -9,6 +9,7 @@ import 'package:twoalogisticcabineuser/src/core/ui/app_bottom_navigation.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_interface_style.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
+import 'package:twoalogisticcabineuser/src/features/post/data/post_api.dart';
 import 'package:twoalogisticcabineuser/src/features/shell/presentation/app_shell.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/domain/client_codes_state.dart';
@@ -101,6 +102,35 @@ void main() {
     expect(tester.getSize(find.byType(BubbleBottomNavItem)).height, 62);
   });
 
+  testWidgets('Bubble icon moves without rebuilding the navigation subtree', (
+    tester,
+  ) async {
+    await tester.pumpWidget(navigationItem(selected: false));
+    await tester.pumpWidget(navigationItem(selected: true));
+    final elements = find
+        .descendant(
+          of: find.byType(BubbleBottomNavItem),
+          matching: find.byWidgetPredicate((_) => true),
+        )
+        .evaluate()
+        .toSet();
+    final previous = debugOnRebuildDirtyWidget;
+    final rebuilt = <Type>[];
+    try {
+      debugOnRebuildDirtyWidget = (element, built) {
+        if (elements.contains(element)) rebuilt.add(element.widget.runtimeType);
+        previous?.call(element, built);
+      };
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    } finally {
+      debugOnRebuildDirtyWidget = previous;
+    }
+    expect(rebuilt, isEmpty);
+    expect(tester.binding.transientCallbackCount, 0);
+  });
+
   testWidgets('Bubble navigation skips motion when disabled or offstage', (
     tester,
   ) async {
@@ -150,6 +180,10 @@ void main() {
           builder: (_, _) =>
               const AppScaffold(title: 'Профиль', child: Text('Profile page')),
         ),
+        GoRoute(
+          path: '/self-buyout',
+          builder: (_, _) => const Scaffold(body: Text('Self-buyout page')),
+        ),
         StatefulShellRoute.indexedStack(
           builder: (context, state, shell) => AppShell(navigationShell: shell),
           branches: [
@@ -178,6 +212,7 @@ void main() {
       ProviderScope(
         overrides: [
           authProvider.overrideWith(_ShellAuth.new),
+          postOverviewProvider.overrideWithValue(const AsyncData({})),
           clientCodesControllerProvider.overrideWith(_Codes.new),
           notificationsControllerProvider.overrideWith(_Notifications.new),
           shopAvailabilityProvider.overrideWith(
@@ -275,6 +310,12 @@ void main() {
     expect(find.text('Магазин временно недоступен'), findsOneWidget);
     expect(router.routeInformationProvider.value.uri.path, '/tracks');
     await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Самовыкуп'));
+    await tester.pumpAndSettle();
+    expect(find.text('Self-buyout page'), findsOneWidget);
+    router.go('/tracks');
     await tester.pumpAndSettle();
 
     viewport(tester, const Size(1120, 470));

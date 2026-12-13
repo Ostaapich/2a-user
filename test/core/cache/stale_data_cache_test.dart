@@ -131,6 +131,54 @@ void main() {
     },
   );
 
+  test('retention rechecks replaced, removed and invalid snapshots', () async {
+    final prefs = await SharedPreferences.getInstance();
+    const replaced = 'stale_data_cache_v1:replaced';
+    const removed = 'stale_data_cache_v1:removed';
+    String snapshot(int age) => jsonEncode({
+      'cachedAt': DateTime.now()
+          .subtract(Duration(days: age))
+          .toIso8601String(),
+      'data': {'title': '仓库'},
+    });
+    await prefs.setString(replaced, snapshot(0));
+    await prefs.setString(removed, snapshot(0));
+    await read(() async => response());
+    await Future<void>.delayed(Duration.zero);
+    expect(prefs.containsKey(replaced), isTrue);
+    await prefs.setString(replaced, snapshot(8));
+    await prefs.remove(removed);
+    await prefs.setString('stale_data_cache_v1:broken', '{');
+    await prefs.setInt('stale_data_cache_v1:invalid', 1);
+    await prefs.setString('unrelated', 'keep');
+    await read(() async => response());
+    await Future<void>.delayed(Duration.zero);
+    expect(prefs.getKeys(), {key, 'unrelated'});
+    expect(await read(() => Future.error(TimeoutException('offline'))), {
+      'value': 'fresh',
+    });
+  });
+
+  test('retention counts UTF-8 bytes and evicts the oldest snapshot', () async {
+    final prefs = await SharedPreferences.getInstance();
+    for (var i = 0; i < 9; i++) {
+      await prefs.setString(
+        'stale_data_cache_v1:$i',
+        jsonEncode({
+          'cachedAt': DateTime.now()
+              .subtract(Duration(minutes: i + 1))
+              .toIso8601String(),
+          'data': {'title': '仓' * 160000},
+        }),
+      );
+    }
+    await read(() async => response());
+    await Future<void>.delayed(Duration.zero);
+    expect(prefs.containsKey('stale_data_cache_v1:8'), isFalse);
+    expect(prefs.containsKey('stale_data_cache_v1:7'), isTrue);
+    expect(prefs.getKeys(), hasLength(9));
+  });
+
   test('retention evicts oldest entries above count limit', () async {
     SharedPreferences.setMockInitialValues({
       for (var i = 0; i < StaleDataCache.maxEntries; i++)

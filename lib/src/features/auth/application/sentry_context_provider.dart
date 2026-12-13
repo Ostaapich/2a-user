@@ -7,11 +7,17 @@ import '../../../core/config/sentry_config.dart';
 import '../../clients/application/client_codes_controller.dart';
 import '../data/auth_provider.dart';
 
+final sentryReadyProvider = FutureProvider<bool>((ref) => Sentry.isEnabled);
+
 final sentryContextProvider = Provider<void>((ref) {
+  // Read the current session only after initialization, even if the account
+  // changed while the SDK was starting.
+  if (!SentryConfig.enabled || ref.watch(sentryReadyProvider).value != true) {
+    return;
+  }
+
   final authState = ref.watch(authProvider);
   final activeClientCode = ref.watch(activeClientCodeProvider);
-
-  if (!SentryConfig.enabled) return;
 
   unawaited(_syncSentryScope(authState, activeClientCode));
 });

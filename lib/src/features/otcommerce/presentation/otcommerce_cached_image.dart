@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 
 import '../../../core/media/authenticated_media.dart';
 import '../../../core/ui/app_cached_media_image.dart';
+import '../../../core/ui/app_skeleton.dart';
 
 /// Supplier images are public. Operational 2A images retain authenticated,
 /// memory-only loading through the shared media component.
@@ -35,7 +36,12 @@ class OtcommerceCachedImage extends StatelessWidget {
                     .clamp(320, 1440),
             maxWidthDiskCache: cacheWidth ?? 1440,
             fadeInDuration: const Duration(milliseconds: 120),
-            placeholder: (_, _) => const _ImagePlaceholder(),
+            placeholder: (_, _) => const AspectRatio(
+              aspectRatio: 1,
+              child: ExcludeSemantics(
+                child: AppSkeleton(kind: SkeletonKind.bar, framed: false),
+              ),
+            ),
             errorWidget: (_, _, _) => const _ImagePlaceholder(failed: true),
           ),
   );

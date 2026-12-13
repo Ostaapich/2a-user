@@ -5,14 +5,8 @@ import '../../../core/utils/locale_text.dart';
 import '../data/chat_provider.dart';
 
 class SupportChatStatus extends StatelessWidget {
-  const SupportChatStatus({
-    super.key,
-    required this.isLoading,
-    this.failure,
-    this.onRetry,
-  });
+  const SupportChatStatus({super.key, this.failure, this.onRetry});
 
-  final bool isLoading;
   final SupportChatLoadFailure? failure;
   final VoidCallback? onRetry;
 
@@ -49,11 +43,6 @@ class SupportChatStatus extends StatelessWidget {
         label('Попробуйте ещё раз чуть позже.', '请稍后重试。'),
         'supportChatError',
       ),
-      null when isLoading => (
-        label('Загружаем переписку', '正在加载聊天记录'),
-        null,
-        'supportChatLoading',
-      ),
       null => (
         label('Сообщений пока нет', '暂无消息'),
         label('Напишите нам, если нужна помощь.', '如需帮助，请给我们留言。'),
@@ -75,9 +64,7 @@ class SupportChatStatus extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
           decoration: design.box(radius: 15),
           child: Row(
-            crossAxisAlignment: description == null
-                ? CrossAxisAlignment.center
-                : CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 9,
             children: [
               Container(
@@ -108,16 +95,16 @@ class SupportChatStatus extends StatelessWidget {
                         lineHeight: danger ? 21 : 20,
                       ),
                     ),
-                    if (description != null)
-                      Text(
-                        description,
-                        style: design.text(
-                          13,
-                          FontWeight.w600,
-                          color: design.secondary,
-                          lineHeight: 18,
-                        ),
+
+                    Text(
+                      description,
+                      style: design.text(
+                        13,
+                        FontWeight.w600,
+                        color: design.secondary,
+                        lineHeight: 18,
                       ),
+                    ),
                     if (onRetry != null)
                       OutlinedButton.icon(
                         onPressed: onRetry,

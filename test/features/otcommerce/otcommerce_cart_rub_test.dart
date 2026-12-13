@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +13,7 @@ import 'package:twoalogisticcabineuser/src/features/otcommerce/domain/otcommerce
 import 'package:twoalogisticcabineuser/src/features/otcommerce/domain/otcommerce_store.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_cart_view.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_pricing_scope.dart';
+import 'package:twoalogisticcabineuser/src/features/post/data/post_api.dart';
 
 OtcommerceCartLine _line(
   String id,
@@ -49,8 +52,41 @@ OtcommerceCartLine _line(
   },
 });
 
+class _QuoteRow extends MapView<String, dynamic> {
+  _QuoteRow(super.map);
+
+  int productReads = 0;
+
+  @override
+  dynamic operator [](Object? key) {
+    if (key == 'product') productReads++;
+    return super[key];
+  }
+}
+
 class _Api implements ApiClient {
   Map<String, dynamic> quote = {};
+  PostRecord overview = {};
+  final checkedKeys = <String>[];
+  @override
+  Future<Response<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+  }) async {
+    if (path == '/shop/otcommerce/orders/submission') {
+      checkedKeys.add(queryParameters!['idempotencyKey'] as String);
+    } else {
+      expect(path, '/client/post');
+    }
+    return Response<T>(
+      data:
+          (path == '/client/post' ? {'data': overview} : {'order': null}) as T,
+      statusCode: 200,
+      requestOptions: RequestOptions(path: path),
+    );
+  }
+
   bool rejectExpiredProduct = false;
   int quoteReads = 0;
   final submitted = <Map<String, dynamic>>[];
@@ -100,6 +136,8 @@ Future<void> _mount(
   ),
   double? rate = 1,
   bool review = false,
+  bool pageMode = false,
+  bool postDelivery = false,
   _Api? api,
 }) async {
   tester.view.physicalSize = const Size(440, 1100);
@@ -110,6 +148,9 @@ Future<void> _mount(
     ProviderScope(
       overrides: [
         apiClientProvider.overrideWithValue(api ?? _Api()),
+        postOverviewProvider.overrideWith(
+          (ref) => ref.watch(postApiProvider).overview(),
+        ),
         otcommerceIdentityProvider.overrideWithValue('test:1'),
         otcommerceCartScopeProvider.overrideWithValue((
           identity: 'test:1',
@@ -134,7 +175,9 @@ Future<void> _mount(
         home: Scaffold(
           body: OtcommercePricingScope(
             child: review
-                ? const OtcommerceCheckoutReview()
+                ? OtcommerceCheckoutReview(postDelivery: postDelivery)
+                : pageMode
+                ? OtcommerceCartView(pageMode: true, postDelivery: postDelivery)
                 : const SingleChildScrollView(
                     child: Padding(
                       padding: EdgeInsets.all(16),
@@ -150,6 +193,134 @@ Future<void> _mount(
 }
 
 void main() {
+  const allowed = {'id': 7, 'code': '2A-01'};
+  const other = {'id': 8, 'code': '2A-02'};
+  const submitKey = ValueKey('otcommerce-submit-order');
+  Future<_Api> reviewPost(WidgetTester tester, PostRecord overview) async {
+    SharedPreferences.setMockInitialValues({});
+    final api = _Api()
+      ..quote = {'canSubmit': true, 'quoteToken': 'server-quote'}
+      ..overview = overview;
+    await _mount(
+      tester,
+      [_line('one', 100)],
+      review: true,
+      postDelivery: true,
+      api: api,
+    );
+    return api;
+  }
+
+  for (final enabled in [false, true]) {
+    testWidgets('Cargo checkout offers Post only when enabled: $enabled', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final api = _Api()
+        ..quote = {'canSubmit': true, 'quoteToken': 'server-quote'}
+        ..overview = enabled
+            ? {
+                'enabled': true,
+                'codes': [allowed],
+              }
+            : {};
+      await _mount(tester, [_line('one', 100)], review: true, api: api);
+      expect(find.byKey(submitKey), findsOneWidget);
+      expect(
+        find.byType(SwitchListTile),
+        enabled ? findsOneWidget : findsNothing,
+      );
+      if (!enabled) {
+        expect(
+          find.textContaining(RegExp('post', caseSensitive: false)),
+          findsNothing,
+        );
+      }
+      expect(api.submitted, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final data in <PostRecord>[
+    {'enabled': false, 'companyEnabled': false, 'setupRequired': true},
+    {
+      'enabled': true,
+      'codes': [other],
+    },
+    {'enabled': true, 'clientCodes': []},
+    {
+      'enabled': true,
+      'setupRequired': true,
+      'codes': [allowed],
+    },
+    {'enabled': false},
+  ]) {
+    testWidgets(
+      'unavailable POST requires an explicit switch to Cargo: $data',
+      (tester) async {
+        final api = await reviewPost(tester, data);
+        expect(find.byType(SwitchListTile), findsNothing);
+        expect(
+          find.textContaining(
+            data['setupRequired'] == true
+                ? 'Доставка Post пока недоступна'
+                : 'Для этого кода Post недоступен',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Вернуться в корзину'), findsOneWidget);
+        expect(find.byKey(submitKey), findsNothing);
+        await tester.tap(find.text('Выбрать Карго'));
+        await tester.pumpAndSettle();
+        expect(api.submitted, isEmpty);
+        await tester.tap(find.byKey(submitKey));
+        await tester.pumpAndSettle();
+        expect(api.submitted.single.containsKey('serviceDirection'), isFalse);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final data in <PostRecord>[
+    {
+      'enabled': true,
+      'codes': [allowed],
+    },
+    {
+      'enabled': true,
+      'clientCodes': [other, allowed],
+    },
+    {'enabled': true},
+  ]) {
+    testWidgets(
+      'POST keeps the direction and request key after a lost response: $data',
+      (tester) async {
+        final api = await reviewPost(tester, data);
+        expect(
+          tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+          isTrue,
+        );
+        await tester.tap(find.byKey(submitKey));
+        await tester.pumpAndSettle();
+        expect(api.submitted.single['serviceDirection'], 'post');
+        expect(api.checkedKeys.single, api.submitted.single['idempotencyKey']);
+        api.overview = {'enabled': false};
+        ProviderScope.containerOf(
+          tester.element(find.byType(OtcommerceCheckoutReview)),
+          listen: false,
+        ).invalidate(postOverviewProvider);
+        await tester.pumpAndSettle();
+        expect(find.text('Выбрать Карго'), findsNothing);
+        expect(find.text('Проверяем статус заказа 2A POST'), findsOneWidget);
+        await tester.tap(find.byKey(submitKey));
+        await tester.pumpAndSettle();
+        expect(api.submitted, hasLength(2));
+        expect(api.submitted.last, api.submitted.first);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets(
     'available Poizon snapshot keeps selected SKU price and commission',
     (tester) async {
@@ -207,6 +378,42 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  for (final post in [false, true]) {
+    testWidgets(
+      'mobile cart (POST: $post) builds nearby rows and totals every selected item',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        await _mount(
+          tester,
+          List.generate(40, (i) => _line('$i', 10, sku: true)),
+          pageMode: true,
+          postDelivery: post,
+          rate: 2,
+          policy: const OtcommerceCommissionPolicy(
+            mode: 'flat',
+            percentBasisPoints: 500,
+          ),
+        );
+        // POST rows are shorter. Allow the viewport and Flutter's scroll cache.
+        final rows = find.byType(Checkbox, skipOffstage: false);
+        expect(rows.evaluate().length, inInclusiveRange(1, 15));
+        expect(find.text('Товар 0'), findsOneWidget);
+        expect(find.text('Товар 39', skipOffstage: false), findsNothing);
+
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('cart-preview-total')),
+          600,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Товар 39'), findsOneWidget);
+        expect(find.text('840,00 ₽'), findsOneWidget);
+        expect(find.text('Оформить заказ'), findsOneWidget);
+        expect(rows.evaluate().length, inInclusiveRange(1, 15));
+      },
+    );
+  }
 
   testWidgets('cart order commission uses selected basket across providers', (
     tester,
@@ -355,7 +562,7 @@ void main() {
   testWidgets(
     'checkout shows authoritative server RUB without converting again',
     (tester) async {
-      final row = {
+      final row = _QuoteRow({
         'id': 'server',
         'configurationId': null,
         'quantity': 1,
@@ -374,7 +581,7 @@ void main() {
           'commissionRub': '5.00',
           'totalRub': '105.01',
         },
-      };
+      });
       final api = _Api()
         ..quote = {
           'canSubmit': false,
@@ -395,6 +602,11 @@ void main() {
           'issues': <dynamic>[],
         };
       await _mount(tester, [], rate: 99, review: true, api: api);
+      expect(row.productReads, 1);
+      tester.view.physicalSize = const Size(400, 932);
+      await tester.pumpAndSettle();
+      expect(api.quoteReads, 1);
+      expect(row.productReads, 1);
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('checkout-server-total')),

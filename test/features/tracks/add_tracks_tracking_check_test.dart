@@ -27,6 +27,46 @@ void main() {
         .load();
   });
   for (final locale in const [Locale('ru'), Locale('zh')]) {
+    testWidgets('clipboard refusal preserves draft in ${locale.languageCode}', (
+      tester,
+    ) async {
+      final add = _FakeAddRepository();
+      await _pumpLauncher(
+        tester,
+        checkRepository: _UnavailableTracking(),
+        addRepository: add,
+        locale: locale,
+      );
+      await tester.tap(find.text('Добавить треки'));
+      await tester.pumpAndSettle();
+      final field = find.byType(TextField).first;
+      await tester.enterText(field, 'FIRST');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var allowed = false;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method != 'Clipboard.getData') return null;
+        if (!allowed) throw PlatformException(code: 'paste_fail');
+        return {'text': 'SECOND'};
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final zh = locale.languageCode == 'zh';
+      final paste = find.text(zh ? '粘贴' : 'Вставить');
+      await tester.tap(paste);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining(zh ? '剪贴板' : 'буфер обмена'), findsWidgets);
+      expect(tester.widget<TextField>(field).controller!.text, 'FIRST');
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      allowed = true;
+      await tester.tap(paste);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).controller!.text, 'FIRST\nSECOND');
+      expect(add.calls, isEmpty);
+    });
+
     testWidgets(
       'tracking outage preserves the draft in ${locale.languageCode}',
       (tester) async {

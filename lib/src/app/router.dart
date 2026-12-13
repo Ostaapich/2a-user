@@ -1,3 +1,9 @@
+import '../features/post/data/post_api.dart';
+import '../features/post/presentation/post_forms.dart';
+import '../features/post/presentation/post_design.dart';
+import '../features/post/presentation/post_widgets.dart';
+import '../features/post/presentation/post_screen.dart';
+import '../features/post/presentation/post_shipment.dart';
 import '../features/otcommerce/presentation/otcommerce_access_gate.dart';
 import '../features/otcommerce/presentation/otcommerce_orders_screen.dart';
 import 'dart:async';
@@ -16,6 +22,7 @@ import '../core/utils/locale_text.dart';
 import '../features/auth/data/auth_provider.dart';
 import '../features/auth/data/auth_input_safety.dart';
 import '../features/auth/data/auth_form_exit_guards.dart';
+import '../features/auth/data/registration_provider.dart';
 import '../features/auth/data/registration_draft.dart';
 import '../features/auth/data/partner_link_provider.dart';
 import '../features/auth/presentation/client_partner_invite_screen.dart';
@@ -235,6 +242,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         return '/partner-connect/$pendingPartnerToken';
       }
 
+      if (isLoggedIn && !isPostAgent(authState)) {
+        if (path == '/post' || path.startsWith('/post/')) return '/';
+        if ((path == '/shop' || path.startsWith('/shop/')) &&
+            state.uri.queryParameters['delivery'] == 'post') {
+          return '/shop';
+        }
+      }
       return null;
     },
     routes: [
@@ -271,8 +285,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/register',
         onExit: (context, state) async =>
             ref.read(authProvider).isLoggedIn ||
-            await (ref.read(authFormExitGuardsProvider).registration?.call() ??
-                Future.value(true)),
+            (!ref.read(registrationProvider).isLoading &&
+                await (ref
+                        .read(authFormExitGuardsProvider)
+                        .registration
+                        ?.call() ??
+                    Future.value(true))),
         builder: (context, state) => const RegisterScreen(),
       ),
       GoRoute(
@@ -405,6 +423,52 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
+      GoRoute(
+        path: '/post',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) =>
+            PostScreen(initialTab: state.uri.queryParameters['tab']),
+        routes: [
+          GoRoute(
+            path: 'support',
+            builder: (context, state) => const PostSupport(),
+          ),
+          GoRoute(
+            path: 'invoices',
+            builder: (context, state) => PostPage(
+              tab: PostTab.shipments,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    child: PostSectionTitle(
+                      tr(context, ru: 'Оплата отправки', zh: '包裹付款'),
+                      onBack: () => context.pop(),
+                    ),
+                  ),
+                  Expanded(
+                    child: InvoicesScreen(
+                      initialInvoiceId: state.uri.queryParameters['invoiceId'],
+                      initialClientCode:
+                          state.uri.queryParameters['clientCode'],
+                      postDelivery: true,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          GoRoute(
+            path: 'passport',
+            builder: (context, state) => const PostPassportScreen(),
+          ),
+          GoRoute(
+            path: 'shipments/:id',
+            builder: (context, state) =>
+                PostShipmentScreen(shipmentId: state.pathParameters['id']!),
+          ),
+        ],
+      ),
       GoRoute(path: '/more', redirect: (context, state) => '/'),
       GoRoute(path: '/help', redirect: (context, state) => '/'),
       GoRoute(
@@ -471,6 +535,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/payment-chat',
         parentNavigatorKey: _rootNavigatorKey,
         pageBuilder: (context, state) {
+          bool postDelivery = false;
           String? initialMessage;
           String? invoiceId;
           String? invoiceNumber;
@@ -482,6 +547,9 @@ final routerProvider = Provider<GoRouter>((ref) {
 
           if (state.extra is Map<String, dynamic>) {
             final extra = state.extra as Map<String, dynamic>;
+            postDelivery =
+                extra['postDelivery'] == true &&
+                isPostAgent(ref.read(authProvider));
             initialMessage = extra['message'] as String?;
             invoiceId = extra['invoiceId'] as String?;
             invoiceNumber = extra['invoiceNumber'] as String?;
@@ -494,25 +562,26 @@ final routerProvider = Provider<GoRouter>((ref) {
             initialMessage = state.extra as String?;
           }
 
+          final chat = TrainingTarget(
+            id: 'route.payment-chat',
+            child: PaymentChatScreen(
+              postDelivery: postDelivery,
+              initialMessage: initialMessage,
+              invoiceId: invoiceId,
+              invoiceNumber: invoiceNumber,
+              amount: amount,
+              totalCostCny: totalCostCny,
+              totalCostRub: totalCostRub,
+              clientRubRate: clientRubRate,
+              clientYuanRate: clientYuanRate,
+            ),
+          );
           return _adaptivePage(
             context,
             state,
-            AppScaffold(
-              title: 'Чат по оплате',
-              child: TrainingTarget(
-                id: 'route.payment-chat',
-                child: PaymentChatScreen(
-                  initialMessage: initialMessage,
-                  invoiceId: invoiceId,
-                  invoiceNumber: invoiceNumber,
-                  amount: amount,
-                  totalCostCny: totalCostCny,
-                  totalCostRub: totalCostRub,
-                  clientRubRate: clientRubRate,
-                  clientYuanRate: clientYuanRate,
-                ),
-              ),
-            ),
+            postDelivery
+                ? PostPage(tab: PostTab.shipments, child: chat)
+                : AppScaffold(title: 'Чат по оплате', child: chat),
           );
         },
       ),
@@ -671,11 +740,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _adaptivePage(
           context,
           state,
-          AppScaffold(
+          _shopPage(
+            state,
             title: tr(context, ru: 'Магазин', zh: '商城'),
-            child: const TrainingTarget(
+            child: TrainingTarget(
               id: 'route.shop',
-              child: OtcommerceAccessGate(child: OtcommerceShopScreen()),
+              child: OtcommerceAccessGate(
+                child: OtcommerceShopScreen(
+                  postDelivery: state.uri.queryParameters['delivery'] == 'post',
+                ),
+              ),
             ),
           ),
         ),
@@ -687,10 +761,13 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) => _adaptivePage(
               context,
               state,
-              AppScaffold(
+              _shopPage(
+                state,
                 title: tr(context, ru: 'Избранное', zh: '收藏'),
-                child: const OtcommerceAccessGate(
+                child: OtcommerceAccessGate(
                   child: OtcommerceShopScreen(
+                    postDelivery:
+                        state.uri.queryParameters['delivery'] == 'post',
                     section: OtcommerceStoreTab.favorites,
                   ),
                 ),
@@ -704,10 +781,15 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) => _adaptivePage(
               context,
               state,
-              AppScaffold(
+              _shopPage(
+                state,
                 title: tr(context, ru: 'Корзина магазина', zh: '购物车'),
-                child: const OtcommerceAccessGate(
-                  child: OtcommerceShopScreen(section: OtcommerceStoreTab.cart),
+                child: OtcommerceAccessGate(
+                  child: OtcommerceShopScreen(
+                    section: OtcommerceStoreTab.cart,
+                    postDelivery:
+                        state.uri.queryParameters['delivery'] == 'post',
+                  ),
                 ),
               ),
             ),
@@ -754,11 +836,14 @@ final routerProvider = Provider<GoRouter>((ref) {
               return _adaptivePage(
                 context,
                 state,
-                AppScaffold(
+                _shopPage(
+                  state,
                   title: tr(context, ru: 'Товар магазина', zh: '商城商品'),
                   child: OtcommerceAccessGate(
                     provider: provider.code,
                     child: OtcommerceProductPage(
+                      postDelivery:
+                          state.uri.queryParameters['delivery'] == 'post',
                       provider: provider,
                       itemId: itemId,
                       preview: state.extra is OtcommerceProduct
@@ -797,13 +882,16 @@ final routerProvider = Provider<GoRouter>((ref) {
               return _adaptivePage(
                 context,
                 state,
-                AppScaffold(
+                _shopPage(
+                  state,
                   title: tr(context, ru: 'Магазин продавца', zh: '卖家店铺'),
                   child: OtcommerceAccessGate(
                     provider: provider.code,
                     child: OtcommerceSellerScreen(
                       provider: provider,
                       itemId: itemId,
+                      postDelivery:
+                          state.uri.queryParameters['delivery'] == 'post',
                     ),
                   ),
                 ),
@@ -817,9 +905,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) => _adaptivePage(
               context,
               state,
-              AppScaffold(
+              _shopPage(
+                state,
                 title: tr(context, ru: 'Заказы магазина', zh: '商城订单'),
-                child: const OtcommerceOrdersScreen(),
+                child: OtcommerceOrdersScreen(
+                  postDelivery: state.uri.queryParameters['delivery'] == 'post',
+                ),
               ),
             ),
             routes: [
@@ -832,13 +923,19 @@ final routerProvider = Provider<GoRouter>((ref) {
                   return _adaptivePage(
                     context,
                     state,
-                    AppScaffold(
+                    _shopPage(
+                      state,
                       title: tr(context, ru: 'Заказы магазина', zh: '商城订单'),
                       child: id == null || id <= 0
                           ? const _InvalidLinkScreen(
                               reason: 'Некорректный номер заказа',
                             )
-                          : OtcommerceOrdersScreen(orderId: id),
+                          : OtcommerceOrdersScreen(
+                              orderId: id,
+                              postDelivery:
+                                  state.uri.queryParameters['delivery'] ==
+                                  'post',
+                            ),
                     ),
                   );
                 },
@@ -1297,23 +1394,50 @@ final routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
+Widget _shopPage(
+  GoRouterState state, {
+  required String title,
+  required Widget child,
+}) {
+  if (state.uri.queryParameters['delivery'] != 'post') {
+    return AppScaffold(title: title, child: child);
+  }
+  return PostStorePage(
+    orders:
+        state.name == 'otcommerce-orders' ||
+        state.name == 'otcommerce-order-detail',
+    product: state.name == 'otcommerce-product',
+    child: child,
+  );
+}
+
 Page<void> _adaptivePage(
   BuildContext context,
   GoRouterState state,
   Widget child,
 ) {
   if (AppLayout.useSideNavigation(context)) {
-    return NoTransitionPage<void>(key: state.pageKey, child: child);
+    return NoTransitionPage<void>(
+      key: state.pageKey,
+      arguments: (path: state.uri.path),
+      child: child,
+    );
   }
 
-  return MaterialPage<void>(key: state.pageKey, child: child);
+  return MaterialPage<void>(
+    key: state.pageKey,
+    arguments: (path: state.uri.path),
+    child: child,
+  );
 }
 
 /// Notifier that triggers router refresh when auth state changes
 class _AuthRefreshNotifier extends ChangeNotifier {
   _AuthRefreshNotifier(this._ref) {
     _ref.listen(
-      authProvider.select((auth) => (auth.isLoading, auth.isLoggedIn)),
+      authProvider.select(
+        (auth) => (auth.isLoading, auth.isLoggedIn, isPostAgent(auth)),
+      ),
       (_, _) => notifyListeners(),
     );
     _ref.listen(partnerLinkProvider, (_, _) {

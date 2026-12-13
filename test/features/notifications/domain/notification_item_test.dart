@@ -3,6 +3,31 @@ import 'package:twoalogisticcabineuser/src/features/notifications/domain/notific
 
 void main() {
   group('NotificationItem push tap routing', () {
+    for (final type in [
+      'store_order_status_changed',
+      'store_order_tracks_updated',
+    ]) {
+      test('$type opens the same order from inbox, FCM and local push', () {
+        final data = {
+          'type': type,
+          'shopOrderId': '47',
+          'notificationId': '219',
+        };
+        final item = NotificationItem.fromJson({
+          'id': 219,
+          'type': type,
+          'data': data,
+        });
+        expect(item.type, NotificationType.storeOrder);
+        expect(item.route, '/shop/orders/47');
+        expect(NotificationItem.routeFromPushData(data), item.route);
+        final localTap = NotificationItem.tapTargetFromPayload(
+          NotificationItem.tapPayloadFromPushData(data),
+        );
+        expect(localTap.route, item.route);
+        expect(localTap.notificationId, '219');
+      });
+    }
     test('builds track route and notification id from FCM data', () {
       final data = {
         'type': 'track_status_changed',

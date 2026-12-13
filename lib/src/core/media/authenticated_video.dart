@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
+import 'package:twoalogistic_shared/report_video_quality.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
@@ -135,6 +137,7 @@ Future<VideoPlayerController> createAuthenticatedVideoController(
   BuildContext context,
   String url, {
   bool progressivePlayback = false,
+  bool compact = false,
 }) async {
   final path = authenticatedMediaPath(url);
   if (path == null) {
@@ -153,20 +156,58 @@ Future<VideoPlayerController> createAuthenticatedVideoController(
           controller.pause().ignore();
         },
       );
-      controller = _StreamingVideoController(session.url, session: session);
+      controller = _StreamingVideoController(
+        compact ? ReportVideoQuality.compactUri(session.url) : session.url,
+        session: session,
+      );
       return controller;
     }
     final token = await api.getToken();
     if (token == null || token.isEmpty) {
       throw StateError('Media authentication required');
     }
+    final original = Uri.parse('${ApiConfig.baseUrl}$path');
     return _StreamingVideoController(
-      Uri.parse('${ApiConfig.baseUrl}$path'),
-      progressivePlayback: progressivePlayback,
+      compact ? ReportVideoQuality.compactUri(original) : original,
+      progressivePlayback: progressivePlayback && !compact,
       httpHeaders: {'Authorization': 'Bearer $token'},
     );
   }
   final bytes = await loadMediaBytes(mediaApiClient(context), url);
   final mime = mediaMimeType(url, isVideo: true);
   return createPrivateVideoSource(bytes, mime);
+}
+
+/// Probe only an already authorized controller. Older servers ignore the query
+/// and return the original, so the explicit variant header is required.
+Future<bool> compactReportVideoAvailable(
+  VideoPlayerController controller,
+) async {
+  if (controller is! _StreamingVideoController) return false;
+  final original = Uri.parse(controller.dataSource);
+  if (original.hasQuery ||
+      !original.path.contains('/photodesk-videos/') ||
+      !const ['http', 'https'].contains(original.scheme)) {
+    return false;
+  }
+  final dio = Dio();
+  try {
+    final response = await dio
+        .headUri<void>(
+          ReportVideoQuality.compactUri(original),
+          options: Options(
+            headers: controller.httpHeaders,
+            followRedirects: false,
+          ),
+        )
+        .timeout(const Duration(seconds: 4));
+    return response.statusCode == 200 &&
+        response.headers.value('x-video-playback') ==
+            ReportVideoQuality.compactPlayback;
+  } on Exception {
+    // Keep the current decoder and the existing network recovery controls.
+    return false;
+  } finally {
+    dio.close(force: true);
+  }
 }

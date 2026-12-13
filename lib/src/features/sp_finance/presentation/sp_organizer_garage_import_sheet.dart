@@ -1,3 +1,4 @@
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_search_field.dart';
 import 'dart:async';
 
@@ -83,7 +84,8 @@ class _SpOrganizerGarageImportSheetState
             ),
             const SizedBox(height: 12),
             customers.when(
-              loading: () => const LinearProgressIndicator(),
+              loading: () =>
+                  const AppSkeleton(kind: SkeletonKind.row, count: 1),
               error: (_, _) => _GarageImportNotice(
                 icon: Icons.error_outline_rounded,
                 message: tr(
@@ -143,10 +145,7 @@ class _SpOrganizerGarageImportSheetState
             ),
             const SizedBox(height: 12),
             if (_loading)
-              const Padding(
-                padding: EdgeInsets.all(28),
-                child: Center(child: CircularProgressIndicator()),
-              )
+              const AppSkeleton(count: 2)
             else if (_error != null)
               _GarageImportNotice(
                 icon: Icons.error_outline_rounded,

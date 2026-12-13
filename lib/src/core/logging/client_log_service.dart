@@ -447,9 +447,10 @@ class ClientLogService {
       RegExp(r'([A-Za-z0-9._%+-]+)@([A-Za-z0-9.-]+\.[A-Za-z]{2,})'),
       '<email>',
     );
-    result = result.replaceAll(
-      RegExp(r'(?<![A-Za-z0-9])\+?\d[\d\s().-]{8,}\d(?![A-Za-z0-9])'),
-      '<phone>',
+    // Older WebKit cannot parse lookbehind. Keep the leading separator.
+    result = result.replaceAllMapped(
+      RegExp(r'(^|[^A-Za-z0-9])\+?\d[\d\s().-]{8,}\d(?![A-Za-z0-9])'),
+      (match) => '${match[1]}<phone>',
     );
     if (result.length > 500) {
       result = '${result.substring(0, 500)}...';

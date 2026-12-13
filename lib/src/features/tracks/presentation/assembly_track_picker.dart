@@ -1,5 +1,57 @@
 part of 'tracks_screen.dart';
 
+/// An early failure lets the user retry while the other GET is still running.
+/// Share only unfinished reads from this selection, never completed prices.
+class _AssemblyReferenceRequests {
+  _AssemblyReferenceRequests(this.scope);
+
+  final String scope;
+  Future<List<Tariff>>? _tariffs;
+  Future<List<PackagingType>>? _packaging;
+
+  Future<(List<Tariff>, List<PackagingType>)> load(WidgetRef ref) async {
+    final tariffs = _tariffs ??= ref
+        .refresh(tariffsProvider.future)
+        .whenComplete(() => _tariffs = null);
+    final packaging = _packaging ??= ref
+        .refresh(packagingTypesProvider.future)
+        .whenComplete(() => _packaging = null);
+    await Future.wait<Object>([tariffs, packaging], eagerError: true);
+    return (await tariffs, await packaging);
+  }
+}
+
+extension on _TracksScreenState {
+  Future<(List<Tariff>, List<PackagingType>)?> _loadAssemblyReferences(
+    BuildContext context,
+    String scope,
+  ) async {
+    if (_assemblyRequests?.scope != scope) {
+      _assemblyRequests = _AssemblyReferenceRequests(scope);
+    }
+    final requests = _assemblyRequests!;
+    try {
+      return await requests.load(ref);
+    } catch (_) {
+      if (mounted &&
+          context.mounted &&
+          requests == _assemblyRequests &&
+          scope == _currentAssemblyDraftScope()) {
+        _showStyledSnackBar(
+          context,
+          tr(
+            context,
+            ru: 'Не удалось загрузить тарифы или упаковку. Проверьте соединение и откройте форму снова.',
+            zh: '无法加载运价或包装，请检查网络后重新打开表单。',
+          ),
+          isError: true,
+        );
+      }
+      return null;
+    }
+  }
+}
+
 String? _assemblyTrackProductDescription(TrackItem track, {String? localName}) {
   final names = track.allProductInfos
       .map((product) => product.name?.trim() ?? '')
@@ -304,10 +356,7 @@ class _AssemblyTrackPickerState extends ConsumerState<_AssemblyTrackPicker> {
         ),
       ],
       if (state.isLoading)
-        const Padding(
-          padding: EdgeInsets.all(12),
-          child: Center(child: CircularProgressIndicator()),
-        )
+        AppSkeleton(kind: SkeletonKind.row, count: state.tracks.isEmpty ? 3 : 1)
       else if (state.error != null)
         _DirectoryState(
           icon: Icons.error_outline,

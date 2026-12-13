@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../help/presentation/help_ui.dart';
@@ -29,28 +30,25 @@ class PurchaseListsScreen extends ConsumerWidget {
         }
       },
       children: [
-        if (entries.isEmpty) ...[
+        if (entries.isEmpty && state.isLoading && !state.hasError)
+          AppSkeleton(label: label('Загружаем заявки', '正在加载申请'))
+        else if (entries.isEmpty) ...[
           HelpStateCard(
             icon: 'procurementBlank',
             title: state.hasError
                 ? label('Не удалось загрузить заявки', '无法加载申请')
-                : state.isLoading
-                ? label('Загружаем заявки', '正在加载申请')
                 : label('Заявок пока нет', '暂无申请'),
             message: state.hasError
                 ? ErrorUtils.getErrorInfo(state.error!).getMessage(context)
-                : state.isLoading
-                ? null
                 : label(
                     'Здесь будут отправленные заявки на выкуп.',
                     '已提交的代购申请将显示在此。',
                   ),
-            loading: state.isLoading && !state.hasError,
             onRetry: state.hasError
                 ? () => ref.invalidate(purchaseListsProvider)
                 : null,
           ),
-          if (!state.isLoading && !state.hasError) ...[
+          if (!state.hasError) ...[
             const SizedBox(height: 17),
             OutlinedButton(
               style: procurementOutline(context),

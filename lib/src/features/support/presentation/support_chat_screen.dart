@@ -1,4 +1,5 @@
 // ignore_for_file: deprecated_member_use
+import '../../../core/ui/app_skeleton.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -24,6 +25,7 @@ import '../../chat/presentation/cargo_chat_message.dart';
 import '../../chat/presentation/cargo_chat_message_actions.dart';
 import '../../chat/presentation/cargo_chat_quick_send.dart';
 import '../../../core/ui/cargo_design.dart';
+import '../../post/presentation/post_design.dart';
 import '../data/chat_provider.dart';
 import 'package:twoalogistic_shared/twoalogistic_shared.dart';
 import '../../../core/utils/locale_text.dart';
@@ -31,11 +33,13 @@ import '../../../core/utils/locale_text.dart';
 class SupportChatScreen extends ConsumerStatefulWidget {
   final String? initialMessage;
   final bool standalone;
+  final bool post;
 
   const SupportChatScreen({
     super.key,
     this.initialMessage,
     this.standalone = false,
+    this.post = false,
   });
 
   @override
@@ -57,6 +61,7 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
 
   final _scrollController = ScrollController();
   bool _isDisposed = false;
+  bool _opening = true;
   bool? _standaloneRouteActive;
   late final IsChatScreenOpenNotifier _screenOpenNotifier;
   late final ChatPresenceService _chatPresenceService;
@@ -79,8 +84,7 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
     // Загружаем чат и открываем presence
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || _isDisposed) return;
-      final isActive =
-          _isCurrentSupportView && (!widget.standalone || _appIsForeground);
+      final isActive = _isCurrentSupportView && _appIsForeground;
       if (widget.standalone) _standaloneRouteActive = isActive;
       _screenOpenNotifier.set(isActive);
       _chatController.setRealtimeActive(isActive);
@@ -93,15 +97,14 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
       }
       await _chatController.loadConversation();
       if (!mounted || _isDisposed) return;
+      setState(() => _opening = false);
 
       // Если есть начальное сообщение - устанавливаем его в текстовое поле
       if (widget.initialMessage != null && widget.initialMessage!.isNotEmpty) {
         chatTextController.text = widget.initialMessage!;
       }
 
-      // A standalone route may have been covered while conversation loading awaited.
-      if (isActive &&
-          (!widget.standalone || (_isCurrentSupportView && _appIsForeground))) {
+      if (isActive && _isCurrentSupportView && _appIsForeground) {
         await _notifyServerChatOpened();
       }
     });
@@ -183,18 +186,17 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!mounted || _isDisposed) return;
     if (!_isCurrentSupportView) return;
+    _screenOpenNotifier.set(state == AppLifecycleState.resumed);
     if (widget.standalone) {
       final active = state == AppLifecycleState.resumed;
       _standaloneRouteActive = active;
-      _screenOpenNotifier.set(active);
       if (!active) unawaited(_chatPresenceService.closeChat(ChatType.support));
     }
     debugPrint('App lifecycle state changed to: $state');
 
     if (state == AppLifecycleState.resumed) {
       _chatController.setRealtimeActive(true);
-      // Обновляем сообщения при возврате в приложение
-      _chatController.refreshVisibleHistory();
+      // setRealtimeActive restores visible history, including edits and deletions.
       // Уведомляем сервер что чат снова открыт
       _notifyServerChatOpened();
     } else {
@@ -475,7 +477,7 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
   Widget build(BuildContext context) {
     ref.listen<int>(activeShellBranchIndexProvider, (previous, next) {
       if (widget.standalone || previous == next) return;
-      _setScreenActive(next == ShellBranchIndex.support);
+      _setScreenActive(next == ShellBranchIndex.support && _appIsForeground);
     });
     if (widget.standalone) _syncStandaloneRouteActivity();
     ref.listen(chatControllerProvider, (before, next) {
@@ -489,11 +491,12 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
       }
     });
 
+    final postal = widget.post ? PostDesign(context) : null;
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-    final shellBottomInset = widget.standalone
+    final shellBottomInset = widget.standalone && !widget.post
         ? AppLayout.bottomBarObstruction(context) + 12
         : MediaQuery.viewPaddingOf(context).bottom + 12;
-    final keyboardBottomInset = keyboardInset + 10;
+    final keyboardBottomInset = widget.post ? 10.0 : keyboardInset + 10;
     final composerBottomInset =
         AppKeyboardDismissRegion.isKeyboardVisibleOf(context)
         ? keyboardBottomInset
@@ -525,7 +528,9 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
         ),
       ],
       child: Scaffold(
-        backgroundColor: CargoDesign(context).background,
+        backgroundColor: postal != null
+            ? (postal.wide ? postal.surface : postal.background)
+            : CargoDesign(context).background,
         resizeToAvoidBottomInset: false,
         body: SafeArea(
           top: false,
@@ -561,14 +566,20 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
   Widget _buildMessagesList() {
     final chatState = ref.watch(chatControllerProvider);
 
-    if (chatState.isLoading) {
-      return const SupportChatStatus(isLoading: true);
+    if ((_opening || chatState.isLoading) && chatState.messages.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: AppSkeleton(
+          kind: SkeletonKind.chat,
+          post: widget.post,
+          label: tr(context, ru: 'Загружаем переписку', zh: '正在加载聊天记录'),
+        ),
+      );
     }
     final messages = chatState.messages;
     if (messages.isEmpty) {
       final failure = chatState.loadFailure;
       return SupportChatStatus(
-        isLoading: false,
         failure: failure,
         onRetry:
             failure == null ||
@@ -579,10 +590,13 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
       );
     }
     if (!_scrollController.hasClients) _scrollToBottom();
+    final quotes = ChatMessageQuotes(messages);
 
     final list = ListView.builder(
       controller: _scrollController,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: widget.post && PostDesign(context).wide
+          ? const EdgeInsets.symmetric(horizontal: 19, vertical: 6)
+          : const EdgeInsets.symmetric(horizontal: 16),
       itemCount: messages.length + (chatState.hasMoreHistory ? 1 : 0),
       addAutomaticKeepAlives: false,
       addSemanticIndexes: false,
@@ -617,7 +631,9 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
                 !DateUtils.isSameDay(messages[i - 1].createdAt.toLocal(), date))
               CargoChatDateDivider(
                 date: date,
-                padding: const EdgeInsets.only(bottom: 13),
+                padding: widget.post
+                    ? const EdgeInsets.only(top: 13, bottom: 7)
+                    : const EdgeInsets.only(bottom: 13),
               ),
             CargoChatSwipeRow(
               key: ValueKey('support.chat.swipe.${message.id}'),
@@ -626,10 +642,9 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
               onReply: () => beginReply(message),
               actions: messageActions(message),
               child: CargoChatMessageBubble(
+                post: widget.post,
                 message: message,
-                quotedMessage: messages
-                    .where((item) => item.id == message.replyToMessageId)
-                    .firstOrNull,
+                quotedMessage: quotes[message.replyToMessageId],
                 staffIcon: 'supportChatAvatar',
                 staffIconSize: 20,
                 bubbleKey: ValueKey('support.chat.message.${message.id}'),
@@ -672,6 +687,7 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
   Widget _buildInputField() {
     final chatState = ref.watch(chatControllerProvider);
     return CargoChatComposer(
+      post: widget.post,
       key: _inputAreaKey,
       controller: chatTextController,
       trainingTargetId: 'support.message',

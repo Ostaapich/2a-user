@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_search_field.dart';
 import '../../../core/ui/unsaved_changes_guard.dart';
 import '../../../core/utils/error_utils.dart';
@@ -81,7 +82,7 @@ class _OrderCustomerPickerState extends State<_OrderCustomerPicker> {
                   );
                 }
                 if (!state.hasData) {
-                  return const Center(child: CircularProgressIndicator());
+                  return const AppSkeleton(kind: SkeletonKind.row);
                 }
                 final query = _query.text.trim().toLowerCase();
                 final digits = query.replaceAll(RegExp(r'\D'), '');

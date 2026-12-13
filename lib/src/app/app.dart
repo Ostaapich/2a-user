@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../core/cache/stale_data_cache.dart';
 import '../core/logging/client_log_service.dart';
+import '../core/media/authenticated_media.dart' show releaseCachedMediaBytes;
 import '../core/network/api_client.dart';
 import '../core/network/api_config.dart';
 import '../core/services/app_activity_reporter.dart';
@@ -25,9 +26,12 @@ import '../core/ui/app_keyboard_dismiss.dart';
 import '../core/ui/app_toast.dart';
 import '../core/ui/app_update_gate.dart';
 import '../core/ui/demo_mode_banner.dart';
+import '../core/utils/locale_text.dart';
 import '../features/auth/application/sentry_context_provider.dart';
 import '../features/auth/data/auth_provider.dart';
 import '../features/notifications/application/notifications_controller.dart';
+import '../features/otcommerce/data/otcommerce_store_api.dart'
+    show otcommerceReadCacheProvider;
 import '../features/profile/data/problem_report_repository.dart';
 import '../features/training/presentation/training_tour_host.dart';
 import 'router.dart';
@@ -146,6 +150,15 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   }
 
   @override
+  void didHaveMemoryPressure() {
+    // Flutter clears decoded images. Release our encoded copies as well.
+    releaseCachedMediaBytes(ref.read(apiClientProvider));
+    if (ref.read(otcommerceReadCacheProvider.exists)) {
+      ref.read(otcommerceReadCacheProvider).releaseMemory();
+    }
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
     _activityReporter.lifecycleChanged(state);
@@ -249,19 +262,30 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
       });
     });
 
+    final router = ref.watch(routerProvider);
     ref.listen<StaleDataNotice?>(staleDataNoticeProvider, (previous, next) {
       if (next == null) return;
       if (previous?.createdAt == next.createdAt) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
+        if (!mounted || !identical(ref.read(staleDataNoticeProvider), next)) {
+          return;
+        }
+        final overlay =
+            router.routerDelegate.navigatorKey.currentState?.overlay;
+        if (overlay == null || !overlay.mounted) return;
         AppToast.show(
-          context,
-          next.message,
+          overlay.context,
+          tr(
+            overlay.context,
+            ru: 'Показаны сохранённые данные. Обновите страницу, чтобы увидеть свежие данные.',
+            zh: '当前显示的是已保存的数据。请刷新页面获取最新数据。',
+          ),
           icon: Icons.sync_problem_rounded,
           backgroundColor: const Color(0xFFF59E0B),
           duration: const Duration(seconds: 6),
         );
       });
+      WidgetsBinding.instance.ensureVisualUpdate();
     });
 
     // WebSocket + delta sync: watch ensures re-trigger on auth state change
@@ -270,7 +294,6 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
     ref.watch(sentryContextProvider);
     ref.watch(pushNotificationBrandingProvider);
 
-    final router = ref.watch(routerProvider);
     final brandColors = ref.watch(brandColorsProvider);
     final language = ref.watch(appLanguageProvider);
     final themeMode = ref.watch(appThemeModeProvider);

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' show max;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show Icons;
@@ -471,12 +472,11 @@ class ChatController extends Notifier<ChatState> {
             message.conversationId == state.conversation!.id) {
           _observeAssistantReply(message);
           // Проверка на дубликаты
-          final existingIds = state.messages.map((m) => m.id).toSet();
-          if (!existingIds.contains(message.id)) {
-            final newMessages = [...state.messages, message];
+          if (!state.messages.reversed.any((m) => m.id == message.id)) {
+            final newMessages = appendChatMessages(state.messages, [message]);
             state = state.copyWith(
               messages: newMessages,
-              lastMessageId: message.id,
+              lastMessageId: max(state.lastMessageId ?? 0, message.id),
             );
 
             // Показать локальное уведомление если чат закрыт
@@ -573,15 +573,10 @@ class ChatController extends Notifier<ChatState> {
           data['readBy'] != 'support') {
         return;
       }
-      state = state.copyWith(
-        messages: [
-          for (final message in state.messages)
-            if (message.isFromClient && !message.isRead)
-              message.copyWith(isRead: true)
-            else
-              message,
-        ],
-      );
+      final messages = markClientMessagesRead(state.messages);
+      if (!identical(messages, state.messages)) {
+        state = state.copyWith(messages: messages);
+      }
     });
   }
 
@@ -626,8 +621,16 @@ class ChatController extends Notifier<ChatState> {
       if (_wsService.currentStatus != SocketConnectionStatus.connected) {
         _startFallbackPolling();
       }
-      unawaited(refreshVisibleHistory());
-      unawaited(_refreshAssistantActivity());
+      // При открытии экран сразу запускает loadConversation. Только при
+      // возврате без новой загрузки нужно сверить ранее видимую историю.
+      final generation = _generation;
+      scheduleMicrotask(() {
+        if (!ref.mounted || generation != _generation || state.isLoading) {
+          return;
+        }
+        unawaited(refreshVisibleHistory());
+        unawaited(_refreshAssistantActivity());
+      });
     }
   }
 
@@ -758,6 +761,9 @@ class ChatController extends Notifier<ChatState> {
       if (_isRealtimeActive) {
         _wsService.joinConversation(conversation.id);
         _wsService.sendPresence(conversation.id, true);
+        if (_wsService.currentStatus != SocketConnectionStatus.connected) {
+          _startFallbackPolling();
+        }
       }
       ClientLogService.instance.add(
         type: 'support_chat_loaded',
@@ -1051,17 +1057,21 @@ class ChatController extends Notifier<ChatState> {
         // Фильтруем дубликаты по id
         final existingIds = state.messages.map((m) => m.id).toSet();
         final uniqueNewMessages = newMessages
-            .where((m) => !existingIds.contains(m.id))
+            .where((m) => existingIds.add(m.id))
             .toList();
 
         if (uniqueNewMessages.isNotEmpty) {
           for (final message in uniqueNewMessages) {
             _observeAssistantReply(message);
           }
-          final allMessages = [...state.messages, ...uniqueNewMessages];
-          final lastId = allMessages.isNotEmpty
-              ? allMessages.last.id
-              : lastMessageId;
+          final allMessages = appendChatMessages(
+            state.messages,
+            uniqueNewMessages,
+          );
+          final lastId = max(
+            state.lastMessageId ?? lastMessageId,
+            allMessages.last.id,
+          );
 
           state = state.copyWith(messages: allMessages, lastMessageId: lastId);
           ClientLogService.instance.add(

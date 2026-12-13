@@ -1,5 +1,6 @@
 import 'package:twoalogisticcabineuser/src/core/media/authenticated_media.dart';
 import 'package:flutter/material.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -92,12 +93,14 @@ class SpAssemblyDetailScreen extends ConsumerStatefulWidget {
 class _SpAssemblyDetailScreenState
     extends ConsumerState<SpAssemblyDetailScreen> {
   final ScrollController _scrollController = ScrollController();
+  bool _loadScheduled = true;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
+        setState(() => _loadScheduled = false);
         ref.read(spAssembliesControllerProvider.notifier).loadAssemblies();
       }
     });
@@ -112,9 +115,6 @@ class _SpAssemblyDetailScreenState
       (a) => a.id == widget.assemblyId,
     );
     if (assembly == null) {
-      if (state.isLoading) {
-        return const Center(child: CircularProgressIndicator());
-      }
       final failed = state.error != null;
       return ListView(
         padding: EdgeInsets.fromLTRB(
@@ -128,20 +128,23 @@ class _SpAssemblyDetailScreenState
             title: tr(context, ru: 'Сборка закупки', zh: '采购集运'),
           ),
           const SizedBox(height: 17),
-          HelpStateCard(
-            icon: 'procurementBlank',
-            title: failed
-                ? tr(context, ru: 'Не удалось загрузить сборку', zh: '无法加载集运')
-                : tr(context, ru: 'Сборка не найдена', zh: '未找到集运'),
-            message: tr(
-              context,
-              ru: 'Обновите данные или вернитесь к закупкам.',
-              zh: '刷新数据或返回采购。',
+          if (_loadScheduled || state.isLoading)
+            const AppSkeleton(kind: SkeletonKind.detail)
+          else
+            HelpStateCard(
+              icon: 'procurementBlank',
+              title: failed
+                  ? tr(context, ru: 'Не удалось загрузить сборку', zh: '无法加载集运')
+                  : tr(context, ru: 'Сборка не найдена', zh: '未找到集运'),
+              message: tr(
+                context,
+                ru: 'Обновите данные или вернитесь к закупкам.',
+                zh: '刷新数据或返回采购。',
+              ),
+              onRetry: () => ref
+                  .read(spAssembliesControllerProvider.notifier)
+                  .loadAssemblies(),
             ),
-            onRetry: () => ref
-                .read(spAssembliesControllerProvider.notifier)
-                .loadAssemblies(),
-          ),
         ],
       );
     }

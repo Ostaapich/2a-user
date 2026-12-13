@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
+import 'package:twoalogistic_shared/report_video_quality.dart';
 
 import '../../../core/media/authenticated_video.dart';
 import '../../../core/utils/locale_text.dart';
@@ -43,9 +45,16 @@ class PhotoReportVideoPlayer extends StatefulWidget {
 
 class _PhotoReportVideoPlayerState extends State<PhotoReportVideoPlayer> {
   VideoPlayerController? _controller;
+  VideoPlayerController? _opening;
+  Future<void>? _closingWebPlayer;
   int _generation = 0;
   bool _started = false, _failed = false;
   Duration _position = Duration.zero;
+  ReportVideoQuality? _quality;
+  bool _compact = false;
+  bool _originalRequested = false;
+  bool? _resume;
+  double _volume = 1;
 
   @override
   void didChangeDependencies() {
@@ -57,6 +66,12 @@ class _PhotoReportVideoPlayerState extends State<PhotoReportVideoPlayer> {
   void didUpdateWidget(covariant PhotoReportVideoPlayer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.url != widget.url || !widget.active) {
+      _stopWatching();
+      _releaseOpening();
+      _compact = false;
+      _originalRequested = false;
+      _resume = null;
+      _volume = 1;
       _generation++;
       final old = _controller;
       _position = oldWidget.url == widget.url
@@ -65,7 +80,7 @@ class _PhotoReportVideoPlayerState extends State<PhotoReportVideoPlayer> {
       _controller = null;
       _started = false;
       _failed = false;
-      if (old != null) unawaited(old.dispose());
+      if (old != null) _disposeController(old);
     }
     _startIfActive();
   }
@@ -79,45 +94,134 @@ class _PhotoReportVideoPlayerState extends State<PhotoReportVideoPlayer> {
   bool _current(int generation) =>
       mounted && widget.active && generation == _generation;
 
+  void _disposeController(VideoPlayerController player) {
+    final closing = player.dispose();
+    // A late cookie clear must not invalidate the replacement web stream.
+    if (kIsWeb) _closingWebPlayer = closing;
+    unawaited(closing);
+  }
+
+  void _releaseOpening() {
+    final pending = _opening;
+    _opening = null;
+    if (pending != null) _disposeController(pending);
+  }
+
+  void _stopWatching() {
+    _quality?.cancel();
+    _quality = null;
+    _controller?.removeListener(_observe);
+  }
+
+  void _observe() {
+    final value = _controller?.value;
+    if (value == null) return;
+    _quality?.observe(
+      position: value.position,
+      playing: value.isPlaying && !value.isCompleted && !value.hasError,
+    );
+  }
+
+  void _changeQuality(bool compact) {
+    final old = _controller;
+    if (old == null) return;
+    _stopWatching();
+    _resume = old.value.isPlaying && !old.value.isCompleted;
+    _position = old.value.position;
+    _volume = old.value.volume;
+    _originalRequested = !compact;
+    _compact = compact;
+    setState(() => _controller = null);
+    _disposeController(old);
+    unawaited(_initialize(++_generation));
+  }
+
+  Widget _withQualityButton(Widget child) {
+    if (!_compact || _controller == null) return child;
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        child,
+        Positioned(
+          top: 4,
+          right: 4,
+          child: IconButton.filledTonal(
+            onPressed: () => _changeQuality(false),
+            tooltip: tr(context, ru: 'Показать оригинал', zh: '查看原视频'),
+            icon: const Icon(Icons.hd_outlined),
+          ),
+        ),
+      ],
+    );
+  }
+
   Future<void> _initialize(int generation) async {
     VideoPlayerController? pending;
     try {
-      pending = await widget.controllerFactory(context, widget.url);
+      final closing = _closingWebPlayer;
+      if (closing != null) {
+        _closingWebPlayer = null;
+        await closing.timeout(const Duration(seconds: 10));
+        if (!mounted || !widget.active || generation != _generation) return;
+      }
+      pending = _compact
+          ? await createAuthenticatedVideoController(
+              context,
+              widget.url,
+              progressivePlayback: true,
+              compact: true,
+            )
+          : await widget.controllerFactory(context, widget.url);
       if (!_current(generation)) {
         await pending.dispose();
         return;
       }
-      await pending.initialize();
-      if (!_current(generation)) {
-        await pending.dispose();
-        return;
-      }
-      await pending.setLooping(true);
-      if (!_current(generation)) {
-        await pending.dispose();
-        return;
-      }
-      if (_position > Duration.zero) await pending.seekTo(_position);
-      if (!_current(generation)) {
-        await pending.dispose();
-        return;
-      }
-      if (!widget.reportLayout) await pending.play();
-      if (!_current(generation)) {
-        await pending.dispose();
-        return;
-      }
-      setState(() => _controller = pending);
-    } catch (_) {
-      await pending?.dispose();
+      _opening = pending;
+      await pending.initialize().timeout(const Duration(seconds: 30));
       if (!_current(generation)) return;
-      setState(() => _failed = true);
+      await pending.setLooping(true);
+      if (!_current(generation)) return;
+      if (_position > Duration.zero) await pending.seekTo(_position);
+      if (!_current(generation)) return;
+      if (_volume != 1) {
+        await pending.setVolume(_volume);
+        if (!_current(generation)) return;
+      }
+      if (_resume ?? !widget.reportLayout) await pending.play();
+      if (!_current(generation)) return;
+      _opening = null;
+      setState(() => _controller = pending);
+      if (!_compact && !_originalRequested) {
+        final player = pending;
+        _quality = ReportVideoQuality(
+          available: () => compactReportVideoAvailable(player),
+          switchToCompact: () {
+            if (_current(generation)) _changeQuality(true);
+          },
+        );
+        player.addListener(_observe);
+        _observe();
+      }
+    } catch (_) {
+      if (!_current(generation)) return;
+      _releaseOpening();
+      if (_compact) {
+        _compact = false;
+        _originalRequested = true;
+        unawaited(_initialize(++_generation));
+        return;
+      }
+      setState(() {
+        _failed = true;
+      });
     }
   }
 
   @override
   void dispose() {
+    _stopWatching();
     _generation++;
+    _releaseOpening();
     unawaited(_controller?.dispose() ?? Future<void>.value());
     super.dispose();
   }
@@ -131,11 +235,13 @@ class _PhotoReportVideoPlayerState extends State<PhotoReportVideoPlayer> {
       }
     } catch (_) {
       if (!mounted || controller != _controller) return;
+      _stopWatching();
       setState(() {
         _controller = null;
+        _compact = false;
         _failed = true;
       });
-      unawaited(controller.dispose());
+      _disposeController(controller);
     }
   }
 
@@ -166,26 +272,28 @@ class _PhotoReportVideoPlayerState extends State<PhotoReportVideoPlayer> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Flexible(
-            child: GestureDetector(
-              onTap: () =>
-                  value.isPlaying ? controller.pause() : controller.play(),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  AspectRatio(
-                    aspectRatio: value.aspectRatio > 0
-                        ? value.aspectRatio
-                        : 16 / 9,
-                    child: VideoPlayer(controller),
-                  ),
-                  if (value.isBuffering) const MediaLoadingIndicator(),
-                  if (!value.isPlaying && !value.isBuffering)
-                    const Icon(
-                      Icons.play_arrow_rounded,
-                      color: Colors.white,
-                      size: 44,
+            child: _withQualityButton(
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _togglePlayback(controller),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    AspectRatio(
+                      aspectRatio: value.aspectRatio > 0
+                          ? value.aspectRatio
+                          : 16 / 9,
+                      child: _videoFrame(controller),
                     ),
-                ],
+                    if (value.isBuffering) const MediaLoadingIndicator(),
+                    if (!value.isPlaying && !value.isBuffering)
+                      const Icon(
+                        Icons.play_arrow_rounded,
+                        color: Colors.white,
+                        size: 44,
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -194,6 +302,10 @@ class _PhotoReportVideoPlayerState extends State<PhotoReportVideoPlayer> {
       ),
     );
   }
+
+  // The web platform view otherwise consumes taps when the play icon is hidden.
+  Widget _videoFrame(VideoPlayerController controller) =>
+      IgnorePointer(child: VideoPlayer(controller));
 
   Widget _reportPlayer(
     BuildContext context,
@@ -235,7 +347,7 @@ class _PhotoReportVideoPlayerState extends State<PhotoReportVideoPlayer> {
                       aspectRatio: value.aspectRatio > 0
                           ? value.aspectRatio
                           : 1,
-                      child: VideoPlayer(controller),
+                      child: _videoFrame(controller),
                     ),
                   ),
                   if (value.isBuffering)
@@ -269,7 +381,7 @@ class _PhotoReportVideoPlayerState extends State<PhotoReportVideoPlayer> {
 
     final surface = ColoredBox(
       color: photoOverlayInk,
-      child: Center(child: frame),
+      child: Center(child: _withQualityButton(frame)),
     );
     return Stack(
       children: [

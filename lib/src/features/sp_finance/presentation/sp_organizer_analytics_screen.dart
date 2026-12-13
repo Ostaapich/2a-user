@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/branding/company_branding_provider.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/cargo_design.dart';
@@ -72,7 +73,7 @@ class _SpOrganizerAnalyticsScreenState
                 const SizedBox(height: 12),
               ],
               capabilitiesAsync.when(
-                loading: () => const _AnalyticsLoadingCard(),
+                loading: () => const AppSkeleton(kind: SkeletonKind.tiles),
                 error: (_, _) => _AnalyticsUnavailableCard(
                   onRetry: _refresh,
                   title: tr(
@@ -138,10 +139,7 @@ class _SpOrganizerAnalyticsScreenState
         ),
         const SizedBox(height: 12),
         analyticsAsync.when(
-          loading: () => const Padding(
-            padding: EdgeInsets.symmetric(vertical: 60),
-            child: Center(child: CircularProgressIndicator()),
-          ),
+          loading: () => const AppSkeleton(kind: SkeletonKind.tiles),
           error: (error, _) => HelpStateCard(
             icon: 'menuJoint',
             title: tr(
@@ -2060,19 +2058,6 @@ class _FormulaNotice extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _AnalyticsLoadingCard extends StatelessWidget {
-  const _AnalyticsLoadingCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 180,
-      decoration: SpFinanceUi.cardDecoration(context),
-      child: const Center(child: CircularProgressIndicator()),
     );
   }
 }

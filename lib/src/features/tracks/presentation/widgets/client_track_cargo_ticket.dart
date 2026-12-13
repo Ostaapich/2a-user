@@ -265,6 +265,7 @@ class _ClientTrackCargoTicket extends StatelessWidget {
                   : Alignment.center,
               child: CargoIcon(
                 'more',
+                rasterize: true,
                 width: 18.06,
                 height: 3.69,
                 color: design.ink,
@@ -491,6 +492,7 @@ class _ClientTrackCargoTicket extends StatelessWidget {
                             2 => 'trackPhoto',
                             _ => 'trackQuestion',
                           },
+                          rasterize: true,
                           width: product ? 18 : 16,
                           height: 16,
                           color: design.ink,
@@ -549,6 +551,7 @@ class _ClientTrackCargoTicket extends StatelessWidget {
             if (product)
               CargoIcon(
                 complete ? 'trackProductCheck' : 'trackProductAdd',
+                rasterize: true,
                 width: 16,
                 height: 16,
                 color: ink,

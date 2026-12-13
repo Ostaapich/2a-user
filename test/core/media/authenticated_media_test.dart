@@ -40,6 +40,41 @@ class TestMediaApi extends ApiClient {
 }
 
 void main() {
+  test('cover thumbnails preserve detail within the original decode cap', () {
+    const tile = (width: 320, height: 270, maxSide: 420);
+    void check(int w, int h, int expectedWidth, int expectedHeight) {
+      final target = tile.targetSize(w, h);
+      expect((target.width, target.height), (expectedWidth, expectedHeight));
+    }
+
+    check(720, 720, 320, 320);
+    check(720, 540, 360, 270);
+    check(540, 720, 315, 420);
+    check(720, 320, 420, 186);
+    check(120, 90, 120, 90);
+    check(1, 4000, 1, 420);
+  });
+
+  test(
+    'tile bounds separate decoded previews from each other and originals',
+    () async {
+      final api = TestMediaApi();
+      Future<AuthenticatedMediaImage> key([MediaCoverDecode? cover]) =>
+          AuthenticatedMediaImage(
+            '/uploads/a.jpg',
+            api,
+            coverDecode: cover,
+          ).obtainKey(ImageConfiguration.empty);
+      const small = (width: 320, height: 270, maxSide: 420);
+      final first = await key(small);
+      expect(await key(small), first);
+      expect(await key(), isNot(first));
+      expect(await key((width: 360, height: 300, maxSide: 420)), isNot(first));
+      api.token = 'second-session';
+      expect(await key(small), isNot(first));
+    },
+  );
+
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
     'logout and re-login do not reuse decoded keys with the same credential',

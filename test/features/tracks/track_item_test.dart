@@ -2,6 +2,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:twoalogisticcabineuser/src/features/tracks/domain/track_item.dart';
 
 void main() {
+  test('active details use the first non-cancelled item in server order', () {
+    final now = DateTime(2026, 7, 29);
+    TrackItem sample(List<String> statuses) => TrackItem(
+      code: 'TEST',
+      status: 'На складе',
+      date: now,
+      createdAt: now,
+      updatedAt: now,
+      photoRequests: [
+        for (final (i, status) in statuses.indexed)
+          PhotoRequest(id: i, status: status, createdAt: now),
+      ],
+      questions: [
+        for (final (i, status) in statuses.indexed)
+          TrackQuestion(id: i, question: '?', status: status, createdAt: now),
+      ],
+    );
+    final track = sample(['cancelled', 'completed', 'new']);
+    expect(track.activePhotoRequest?.id, 1);
+    expect(track.activeQuestion?.id, 1);
+    final cancelled = sample(['cancelled']);
+    expect(cancelled.hasActivePhotoRequest, isFalse);
+    expect(cancelled.hasActiveQuestion, isFalse);
+  });
+
   group('TrackItem.isPending', () {
     TrackItem track({required String status, required String statusCode}) {
       final now = DateTime(2026, 7, 29);

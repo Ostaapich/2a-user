@@ -19,6 +19,11 @@ class OtcommerceCategoryUpdate {
   final List<OtcommerceCategory> categories;
 }
 
+typedef _CategorySnapshot = ({
+  String version,
+  List<OtcommerceCategory> categories,
+});
+
 /// Public category snapshots only. A scope is one authenticated owner and API origin.
 /// No expiry: last-good content survives temporary supplier and network failures.
 class OtcommerceCategoryCache {
@@ -32,7 +37,7 @@ class OtcommerceCategoryCache {
   final bool Function()? _isCurrent;
   static const storageKey = 'otcommerce.public_categories.v1';
   static const maxEntryBytes = 2 * 1024 * 1024, maxTotalBytes = 8 * 1024 * 1024;
-  final _memory = <String, Map<String, dynamic>>{};
+  final _memory = <String, _CategorySnapshot>{};
   final _pending = <String, Future<List<OtcommerceCategory>>>{};
   final _blocked = <String>{};
   final _checked = <String, DateTime>{};
@@ -47,7 +52,7 @@ class OtcommerceCategoryCache {
   String _key(OtcommerceMarketplace p, String language) =>
       jsonEncode([scope, p.code, language]);
 
-  List<OtcommerceCategory> _parse(
+  _CategorySnapshot _parse(
     Map<String, dynamic> data,
     OtcommerceMarketplace provider,
   ) {
@@ -68,9 +73,14 @@ class OtcommerceCategoryCache {
     }
 
     validate(data['categories'] as List);
-    return (data['categories'] as List)
-        .map((v) => OtcommerceCategory.fromJson(v as Map<String, dynamic>))
-        .toList(growable: false);
+    return (
+      version: data['version'] as String,
+      categories: List<OtcommerceCategory>.unmodifiable(
+        (data['categories'] as List).map(
+          (v) => OtcommerceCategory.fromJson(v as Map<String, dynamic>),
+        ),
+      ),
+    );
   }
 
   Map<String, dynamic> _stored() {
@@ -82,7 +92,7 @@ class OtcommerceCategoryCache {
     }
   }
 
-  Map<String, dynamic>? _restore(String key, OtcommerceMarketplace provider) {
+  _CategorySnapshot? _restore(String key, OtcommerceMarketplace provider) {
     try {
       final encoded = _stored()[key];
       if (encoded is! String || encoded.length > maxEntryBytes) return null;
@@ -99,8 +109,7 @@ class OtcommerceCategoryCache {
       final decoded = GZipDecoder().decodeBytes(compressed);
       if (decoded.length > 16 * 1024 * 1024) return null;
       final data = jsonDecode(utf8.decode(decoded)) as Map<String, dynamic>;
-      _parse(data, provider);
-      return data;
+      return _parse(data, provider);
     } catch (_) {
       return null;
     }
@@ -156,15 +165,14 @@ class OtcommerceCategoryCache {
               language,
               key,
               cached,
-              false,
             ).catchError((Object _) => <OtcommerceCategory>[]),
           );
         }
         _check();
-        return _parse(cached, provider);
+        return cached.categories;
       }
     }
-    return _refresh(api, provider, language, key, cached, forceRefresh);
+    return _refresh(api, provider, language, key, cached);
   }
 
   Future<List<OtcommerceCategory>> _refresh(
@@ -172,8 +180,7 @@ class OtcommerceCategoryCache {
     OtcommerceMarketplace provider,
     String language,
     String key,
-    Map<String, dynamic>? cached,
-    bool force,
+    _CategorySnapshot? cached,
   ) {
     final pending = _pending[key];
     if (pending != null) return pending;
@@ -191,7 +198,7 @@ class OtcommerceCategoryCache {
               options: Options(
                 receiveTimeout: const Duration(seconds: 55),
                 headers: {
-                  if (cached != null) 'If-None-Match': '"${cached['version']}"',
+                  if (cached != null) 'If-None-Match': '"${cached.version}"',
                 },
                 validateStatus: (status) =>
                     status != null &&
@@ -203,31 +210,29 @@ class OtcommerceCategoryCache {
               if (cached == null) {
                 throw const FormatException('Category 304 without snapshot');
               }
-              return _parse(cached, provider);
+              return cached.categories;
             }
             final data = response.data as Map<String, dynamic>;
-            final categories = _parse(data, provider);
-            if (cached != null && cached['version'] == data['version']) {
-              return _parse(cached, provider);
+            if (cached != null && cached.version == data['version']) {
+              return cached.categories;
             }
-            if (cached?['version'] != data['version']) {
-              _memory[key] = data;
-              try {
-                await _persist(key, data);
-              } catch (_) {
-                _check();
-              }
+            final snapshot = _parse(data, provider);
+            _memory[key] = snapshot;
+            try {
+              await _persist(key, data);
+            } catch (_) {
               _check();
-              _updates.add(
-                OtcommerceCategoryUpdate(
-                  provider,
-                  language,
-                  data['version'] as String,
-                  categories,
-                ),
-              );
             }
-            return categories;
+            _check();
+            _updates.add(
+              OtcommerceCategoryUpdate(
+                provider,
+                language,
+                snapshot.version,
+                snapshot.categories,
+              ),
+            );
+            return snapshot.categories;
           } on DioException catch (error) {
             _check();
             if ([401, 403, 409].contains(error.response?.statusCode)) {
@@ -236,11 +241,11 @@ class OtcommerceCategoryCache {
               await _persist(key, null);
               rethrow;
             }
-            if (cached != null) return _parse(cached, provider);
+            if (cached != null) return cached.categories;
             rethrow;
           } catch (_) {
             _check();
-            if (cached != null) return _parse(cached, provider);
+            if (cached != null) return cached.categories;
             rethrow;
           }
         })().whenComplete(() {

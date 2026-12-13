@@ -6,6 +6,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// The platform interface supplies the in-memory backend for SharedPreferencesAsync.
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+import 'package:twoalogisticcabineuser/src/app/app.dart';
 import 'package:twoalogisticcabineuser/main.dart' as entrypoint;
 import 'package:twoalogisticcabineuser/src/core/ui/startup_screen.dart';
 import 'package:twoalogisticcabineuser/src/features/splash/presentation/splash_screen.dart';
@@ -29,6 +36,10 @@ void main() {
         FlutterError.onError = originalErrorHandler;
         ui.PlatformDispatcher.instance.onError = originalPlatformErrorHandler;
       });
+      final platform = SharedPreferencesAsyncPlatform.instance;
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      addTearDown(() => SharedPreferencesAsyncPlatform.instance = platform);
       SharedPreferences.resetStatic();
       final originalPlatform = debugDefaultTargetPlatformOverride;
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -67,6 +78,7 @@ void main() {
       FlutterError.onError = originalErrorHandler;
       ui.PlatformDispatcher.instance.onError = originalPlatformErrorHandler;
       expect(find.byType(StartupScreen), findsNothing);
+      expect(find.byType(App), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 30));

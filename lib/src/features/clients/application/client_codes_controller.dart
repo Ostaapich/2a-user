@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -49,7 +51,7 @@ class ClientCodesController extends AsyncNotifier<ClientCodesState> {
   }
 
   @override
-  Future<ClientCodesState> build() async {
+  FutureOr<ClientCodesState> build() {
     final prefs = ref.watch(sharedPreferencesProvider);
     final authState = ref.watch(authProvider);
 
@@ -78,39 +80,38 @@ class ClientCodesController extends AsyncNotifier<ClientCodesState> {
     // Legacy keys were shared by all clients on a device. Only server-confirmed
     // codes may migrate; a previous account's cached codes must never fan out
     // into this client's switcher and background count requests.
+    final cachedCodes = prefs.getStringList(keys.codes);
     final savedCodes =
-        prefs.getStringList(keys.codes) ??
-        (prefs.getStringList(_codesKey) ?? [])
-            .where(authCodes.contains)
-            .toList();
-
-    // Объединяем: auth + локально добавленные (чтобы PIN-коды не терялись после перезапуска)
-    final merged = <String>{...authCodes, ...savedCodes}.toList()..sort();
-    final codes = merged;
-
-    // Сохраняем актуальный объединённый список
-    if (codes.isNotEmpty) {
-      await prefs.setStringList(keys.codes, codes);
-    }
-
-    // Если кодов всё ещё нет - возвращаем пустой state
+        cachedCodes ??
+        (prefs.getStringList(_codesKey) ?? []).where(authCodes.contains);
+    final codes = <String>{...authCodes, ...savedCodes}.toList()..sort();
     if (codes.isEmpty) {
       return const ClientCodesState(codes: [], activeCode: null);
     }
 
-    // Восстанавливаем сохранённый активный код
-    final storedActive =
-        prefs.getString(keys.active) ?? prefs.getString(_activeKey);
-    final active = (storedActive != null && codes.contains(storedActive))
+    final cachedActive = prefs.getString(keys.active);
+    final storedActive = cachedActive ?? prefs.getString(_activeKey);
+    final active = storedActive != null && codes.contains(storedActive)
         ? storedActive
         : codes.first;
-
-    await prefs.setString(keys.active, active);
-
-    return ClientCodesState(
+    final selection = ClientCodesState(
       codes: List.unmodifiable(codes),
       activeCode: active,
     );
+
+    // A transient loading state clears the active code and causes Home to
+    // request its data again when /auth/me refreshes an unchanged selection.
+    final saveCodes = !listEquals(cachedCodes, codes);
+    final saveActive = cachedActive != active;
+    if (!saveCodes && !saveActive) return selection;
+
+    Future<ClientCodesState> persist() async {
+      if (saveCodes) await prefs.setStringList(keys.codes, codes);
+      if (saveActive) await prefs.setString(keys.active, active);
+      return selection;
+    }
+
+    return persist();
   }
 
   Future<void> selectClient(String code) async {

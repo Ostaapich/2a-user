@@ -63,8 +63,12 @@ class _Repo implements NotificationsRepository {
     markAllCalls++;
   }
 
+  Completer<void>? readGate;
   @override
-  Future<void> markAsRead(List<int> ids) async {}
+  Future<void> markAsRead(List<int> ids) async {
+    await readGate?.future;
+  }
+
   @override
   Future<void> markTypesAsRead(List<String> types) async {}
 }
@@ -115,6 +119,47 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets('store order updates open the matching order from the inbox', (
+    tester,
+  ) async {
+    final repo = _Repo(
+      total: 2,
+      unread: 2,
+      notifications: [
+        for (final (id, type) in [
+          (47, 'store_order_status_changed'),
+          (84, 'store_order_tracks_updated'),
+        ])
+          NotificationItem.fromJson({
+            'id': id,
+            'type': type,
+            'title': 'Заказ IM-$id',
+            'body': id == 47
+                ? 'Теперь заказ можно оплатить.'
+                : 'Обновлены трек-номера товаров.',
+            'createdAt': '2026-12-10T12:00:00Z',
+            'data': {'shopOrderId': '$id', 'route': '/shop/orders/$id'},
+          }),
+      ],
+    );
+    final routes = <String>[];
+    await tester.pumpApp(
+      Scaffold(
+        body: NotificationsSheet(clientCode: '2A-01', onNavigate: routes.add),
+      ),
+      overrides: [
+        activeClientCodeProvider.overrideWithValue('2A-01'),
+        notificationsRepositoryProvider.overrideWithValue(repo),
+      ],
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Заказ IM-47'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Заказ IM-84'));
+    await tester.pumpAndSettle();
+    expect(routes, ['/shop/orders/47', '/shop/orders/84']);
+  });
 
   testWidgets('self-buyout events show their titles and open the service', (
     tester,
@@ -227,6 +272,56 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('late markRead does not refresh a different client', (
+    tester,
+  ) async {
+    final repo = _Repo()..readGate = Completer<void>();
+    var code = '2A-01';
+    final container = ProviderContainer(
+      overrides: [
+        activeClientCodeProvider.overrideWith((ref) => code),
+        notificationsRepositoryProvider.overrideWithValue(repo),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(notificationsControllerProvider, (_, _) {});
+    await container.read(notificationsControllerProvider.future);
+    final pending = container
+        .read(notificationsControllerProvider.notifier)
+        .markRead('999');
+    await tester.pump();
+    code = '2A-02';
+    container.invalidate(activeClientCodeProvider);
+    await container.read(notificationsControllerProvider.future);
+    repo.readGate!.complete();
+    await pending;
+    await tester.pump(const Duration(seconds: 1));
+    expect(repo.pages, [1, 1]);
+  });
+
+  testWidgets('immediate inbox refresh absorbs a pending resume request', (
+    tester,
+  ) async {
+    final repo = _Repo();
+    final container = ProviderContainer(
+      overrides: [
+        activeClientCodeProvider.overrideWithValue('TEST'),
+        notificationsRepositoryProvider.overrideWithValue(repo),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(notificationsControllerProvider, (_, _) {});
+    await container.read(notificationsControllerProvider.future);
+    final controller = container.read(notificationsControllerProvider.notifier);
+    controller.refreshDebounced();
+    await controller.refresh();
+    await tester.pump(const Duration(seconds: 1));
+    expect(repo.pages, [1, 1]);
+    controller.refreshDebounced();
+    await tester.pump(const Duration(seconds: 1));
+    expect(repo.pages, [1, 1, 1]);
+  });
 
   test('history loads older rows and polling keeps all loaded pages', () async {
     final repo = _Repo();

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -68,6 +70,53 @@ void main() {
     expect(find.text('Гуанчжоу'), findsOneWidget);
     expect(find.text('快件已送达'), findsNothing);
     expect(find.textContaining('фактическим сканированием'), findsOneWidget);
+  });
+
+  const manualOnly = TrackWarehouseDelivery(
+    configured: true,
+    trackNumber: '79025360024440',
+    trackStatus: 'pending',
+    automatic: false,
+    subscriptionStatus: 'idle',
+    isDelivered: false,
+  );
+
+  testWidgets('unverified track stays available for a manual lookup only', (
+    tester,
+  ) async {
+    final repository = _FakeGateway(delivery: manualOnly);
+    await _pumpPanel(tester, repository: repository, track: _track('pending'));
+    expect(repository.requestCalls, isEmpty);
+    await tester.tap(find.text('Получить информацию'));
+    await tester.pumpAndSettle();
+    expect(repository.requestCalls, [false]);
+  });
+
+  testWidgets('an old lookup cannot start a subscription on the next track', (
+    tester,
+  ) async {
+    final delayed = Completer<TrackWarehouseDelivery>();
+    final repository = _FakeGateway(delivery: manualOnly)
+      ..onRead = (id) => id == 15 ? delayed.future : Future.value(manualOnly);
+    await _pumpPanel(tester, repository: repository, track: _track('pending'));
+    await _pumpPanel(
+      tester,
+      repository: repository,
+      track: _track('pending', id: 16),
+    );
+    delayed.complete(
+      const TrackWarehouseDelivery(
+        configured: true,
+        trackNumber: '79025360024440',
+        trackStatus: 'pending',
+        automatic: true,
+        subscriptionStatus: 'idle',
+        isDelivered: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.requestCalls, isEmpty);
+    expect(find.text('Получить информацию'), findsOneWidget);
   });
 
   testWidgets('pending трек автоматически включает отслеживание', (
@@ -153,10 +202,10 @@ Future<void> _pumpPanel(
   await tester.pump();
 }
 
-TrackItem _track(String statusCode, {bool includeId = true}) {
+TrackItem _track(String statusCode, {bool includeId = true, int id = 15}) {
   final now = DateTime(2026, 8, 13);
   return TrackItem(
-    id: includeId ? 15 : null,
+    id: includeId ? id : null,
     code: '79025360024440',
     status: switch (statusCode) {
       'pending' => 'В ожидании',
@@ -175,10 +224,13 @@ class _FakeGateway implements TrackWarehouseDeliveryGateway {
   final Map<String, String> translations;
   final List<bool> requestCalls = [];
 
+  Future<TrackWarehouseDelivery> Function(int)? onRead;
+
   _FakeGateway({required this.delivery, this.translations = const {}});
 
   @override
-  Future<TrackWarehouseDelivery> get(int trackId) async => delivery;
+  Future<TrackWarehouseDelivery> get(int trackId) async =>
+      onRead?.call(trackId) ?? Future.value(delivery);
 
   @override
   Future<TrackWarehouseDelivery> request(

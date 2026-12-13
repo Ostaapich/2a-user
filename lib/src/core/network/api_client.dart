@@ -29,10 +29,28 @@ typedef OnUnauthorizedCallback = void Function();
 typedef OnAppUpdateRequiredCallback =
     void Function(Map<String, dynamic> payload);
 
+final clientSocketCredentialRevisionProvider =
+    NotifierProvider<ClientSocketCredentialRevision, int>(
+      ClientSocketCredentialRevision.new,
+    );
+
+class ClientSocketCredentialRevision extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void advance() => state++;
+}
+
 /// Провайдер для ApiClient
-final apiClientProvider = Provider<ApiClient>((ref) {
-  return ApiClient();
-});
+final apiClientProvider = Provider<ApiClient>(
+  (ref) => ApiClient(
+    onSocketCredentialChanged: () {
+      if (ref.mounted) {
+        ref.read(clientSocketCredentialRevisionProvider.notifier).advance();
+      }
+    },
+  ),
+);
 
 class _GetRequestLane {
   _GetRequestLane(this.limit);
@@ -73,7 +91,9 @@ class ApiClient {
 
   void prepareForLogout() {
     _clientAuthGeneration++;
+    final notify = !_clientLoggingOut;
     _clientLoggingOut = true;
+    if (notify) _onSocketCredentialChanged?.call();
   }
 
   static String? _mediaIdentityToken;
@@ -114,6 +134,7 @@ class ApiClient {
   final HttpClientAdapter Function()? _adapterFactory;
   final Future<Map<String, String>> Function()? _runtimeHeaders;
   final Duration _requestTimeout;
+  final void Function()? _onSocketCredentialChanged;
   DateTime? _lastConnectionResetAt;
   String? _baseUrlOverride;
   DateTime? _fallbackActivatedAt;
@@ -141,9 +162,11 @@ class ApiClient {
     HttpClientAdapter Function()? adapterFactory,
     Future<Map<String, String>> Function()? runtimeHeaders,
     Duration requestTimeout = ApiConfig.overallRequestTimeout,
+    void Function()? onSocketCredentialChanged,
   }) : _adapterFactory = adapterFactory,
        _runtimeHeaders = runtimeHeaders,
-       _requestTimeout = requestTimeout {
+       _requestTimeout = requestTimeout,
+       _onSocketCredentialChanged = onSocketCredentialChanged {
     _dio = _createDio();
     ClientLogService.instance.add(
       type: 'api_base_url_config',
@@ -264,6 +287,7 @@ class ApiClient {
       message: 'Возвращаем API на основной домен после fallback TTL',
       data: {'baseUrl': ApiConfig.baseUrl},
     );
+    _onSocketCredentialChanged?.call();
   }
 
   bool _switchToFallbackBaseUrl(DioException error) {
@@ -294,6 +318,7 @@ class ApiClient {
         'path': error.requestOptions.path,
       },
     );
+    _onSocketCredentialChanged?.call();
     return true;
   }
 
@@ -303,7 +328,9 @@ class ApiClient {
     required String reason,
   }) {
     try {
-      dio.close(force: force);
+      // New requests already use the replacement. A transport reset must
+      // not interrupt a concurrent mutation waiting for its acknowledgement.
+      dio.close(force: force && _inFlightRequests == 0);
     } catch (error) {
       // Native URLSession/Cronet can throw while previous requests are still
       // winding down. Reset must remain best-effort: new Dio is already active,
@@ -548,21 +575,10 @@ class ApiClient {
             token.isNotEmpty &&
             !_clientLoggingOut &&
             !_isPublicAuthenticationPost(options)) {
-          final original = token;
-          token = await _clientRenewal.tokenForRequest(
-            token: original,
+          token = await _renewClientToken(
+            token,
             origin: origin,
             generation: generation,
-            isCurrent: () =>
-                _clientAuthGeneration == generation &&
-                activeBaseUrl == origin &&
-                !_clientLoggingOut,
-            request: (clientId, agentId) =>
-                _requestClientRenewal(original, origin, clientId, agentId),
-            persist: (renewed) =>
-                _persistClientRenewal(original, renewed, generation, origin),
-            invalidate: () =>
-                _scheduleUnauthorizedCallback(expectedGeneration: generation),
           );
           if (token == null ||
               generation != _clientAuthGeneration ||
@@ -992,9 +1008,11 @@ class ApiClient {
   Map<String, dynamic> _sentryHttpContext(DioException error) {
     final options = error.requestOptions;
     final route = safeSentryRoute(ClientLogService.instance.currentScreen);
+    final path = safeSentryPath(_safeRequestPath(options));
     return {
+      ...catalogFailureContext(path, error.response?.data),
       'method': options.method,
-      'path': safeSentryPath(_safeRequestPath(options)),
+      'path': path,
       'status_code': error.response?.statusCode,
       'request_id': _responseRequestId(error.response, options),
       'duration_ms': _durationMs(options),
@@ -1259,6 +1277,56 @@ class ApiClient {
         );
   }
 
+  Future<String?> _renewClientToken(
+    String token, {
+    required String origin,
+    required int generation,
+  }) => _clientRenewal.tokenForRequest(
+    token: token,
+    origin: origin,
+    generation: generation,
+    isCurrent: () =>
+        generation == _clientAuthGeneration &&
+        activeBaseUrl == origin &&
+        !_clientLoggingOut,
+    request: (clientId, agentId) =>
+        _requestClientRenewal(token, origin, clientId, agentId),
+    persist: (renewed) =>
+        _persistClientRenewal(token, renewed, generation, origin),
+    invalidate: () =>
+        _scheduleUnauthorizedCallback(expectedGeneration: generation),
+  );
+
+  /// Uses the same session rules as HTTP and never retries a rejected token.
+  Future<String?> getWebSocketToken({String? rejectedToken}) async {
+    final generation = _clientAuthGeneration;
+    final origin = activeBaseUrl;
+    if (_clientLoggingOut) return null;
+    final token = await getToken();
+    if (generation != _clientAuthGeneration ||
+        activeBaseUrl != origin ||
+        _clientLoggingOut ||
+        token == null ||
+        token.isEmpty) {
+      return null;
+    }
+    // An HTTP request may already have replaced the rejected credential.
+    final current = rejectedToken != null && token != rejectedToken
+        ? token
+        : await _renewClientToken(
+            token,
+            origin: origin,
+            generation: generation,
+          );
+    if (generation != _clientAuthGeneration ||
+        _clientLoggingOut ||
+        activeBaseUrl != origin ||
+        current == rejectedToken) {
+      return null;
+    }
+    return current;
+  }
+
   // Renewal deliberately uses a bare transport: no recursive auth interceptor,
   // response-token logging, or global unauthorized callback before ownership checks.
   Future<Map<String, dynamic>> _requestClientRenewal(
@@ -1285,6 +1353,7 @@ class ApiClient {
     if (adapter != null) client.httpClientAdapter = adapter;
     if (kIsWeb) client.transformer = SyncTransformer();
     try {
+      client.options.headers['X-App-Distribution'] = appDistribution;
       try {
         client.options.headers.addAll(
           await (_runtimeHeaders?.call() ?? AppRuntimeInfo.instance.headers())
@@ -1296,7 +1365,6 @@ class ApiClient {
       } catch (_) {
         /* Existing runtime metadata remains best effort. */
       }
-      client.options.headers['X-App-Distribution'] = appDistribution;
       final response = await client.post<dynamic>(
         '/auth/client/renew',
         data: {'expectedClientId': clientId, 'expectedAgentId': agentId},
@@ -1359,6 +1427,7 @@ class ApiClient {
           cancelActiveBrowserMediaExports();
           PaintingBinding.instance.imageCache.clear();
           PaintingBinding.instance.imageCache.clearLiveImages();
+          _onSocketCredentialChanged?.call();
           _scheduleUnauthorizedCallback(
             expectedGeneration: _clientAuthGeneration,
           );
@@ -1392,9 +1461,15 @@ class ApiClient {
         }
       }
     }, requireLock: kIsWeb);
-    return generation == _clientAuthGeneration && !_clientLoggingOut
-        ? accepted
-        : null;
+    if (generation != _clientAuthGeneration || _clientLoggingOut) {
+      return null;
+    }
+    if (accepted != null &&
+        accepted != previous &&
+        _inMemoryToken == accepted) {
+      _onSocketCredentialChanged?.call();
+    }
+    return accepted;
   }
 
   // Token management
@@ -1707,8 +1782,7 @@ class ApiClient {
 
   Future<void> clearToken() async {
     _mediaSessionEpoch++;
-    _clientAuthGeneration++;
-    _clientLoggingOut = true;
+    prepareForLogout();
     cancelActiveBrowserMediaExports();
     PaintingBinding.instance.imageCache.clear();
     PaintingBinding.instance.imageCache.clearLiveImages();
@@ -1774,12 +1848,34 @@ class ApiClient {
 
   // HTTP methods
 
+  // Only the exact future returned by get owns the transport. A derived
+  // future (e.g. a shared batch of home counters) must not cancel its source.
+  static final _metadataTokens = Expando<CancelToken>();
+
+  static void cancelSupersededGet(Future<Response<dynamic>> request) {
+    _metadataTokens[request]?.cancel('Superseded cached GET');
+  }
+
   /// GET запрос
   Future<Response<T>> get<T>(
     String path, {
     Map<String, dynamic>? queryParameters,
     Options? options,
-  }) => _get<T>(path, queryParameters: queryParameters, options: options);
+  }) {
+    final token = CancelToken();
+    final response = _get<T>(
+      path,
+      queryParameters: queryParameters,
+      options: options,
+      externalCancelToken: token,
+    );
+    if (!_isMediaGet(options)) _metadataTokens[response] = token;
+    return response;
+  }
+
+  static bool _isMediaGet(Options? options) =>
+      options?.responseType == ResponseType.bytes ||
+      options?.responseType == ResponseType.stream;
 
   /// Media downloads share the authenticated request guards and media lane.
   Future<Response<T>> getWithProgress<T>(
@@ -1821,10 +1917,7 @@ class ApiClient {
       ),
       cancelToken,
       _effectiveOverallTimeout(options),
-      options?.responseType == ResponseType.bytes ||
-              options?.responseType == ResponseType.stream
-          ? _mediaGetLane
-          : _metadataGetLane,
+      _isMediaGet(options) ? _mediaGetLane : _metadataGetLane,
     );
   }
 
@@ -1995,10 +2088,54 @@ String resolveSentryRequestId({String? responseValue, String? clientValue}) {
 }
 
 @visibleForTesting
+Map<String, String> catalogFailureContext(String path, Object? data) {
+  final route = path.startsWith('/api/') ? path.substring(4) : path;
+  const favorites = '/shop/otcommerce/favorites';
+  if (data is! Map ||
+      !const {
+        '/shop/otcommerce',
+        '/shop/otcommerce/product-content',
+        favorites,
+      }.contains(route)) {
+    return const {};
+  }
+  final reason = data['reason'];
+  if (reason is! String) return const {};
+  final storageFailure =
+      route == favorites &&
+      const {
+        'store_schema_not_ready',
+        'store_storage_unavailable',
+      }.contains(reason);
+  if (!storageFailure &&
+      !const {
+        'not_configured',
+        'http_error',
+        'upstream_error',
+        'invalid_response',
+        'timeout',
+        'network_error',
+        'internal_error',
+      }.contains(reason)) {
+    return const {};
+  }
+  return {'catalog_reason': reason};
+}
+
+@visibleForTesting
 String safeSentryPath(String value) {
-  final path = value.split('?').first;
-  return path
-      .split('/')
+  final path = value.split('?').first.split('#').first;
+  if (path.isEmpty) return '/';
+  final parts = path.split('/');
+  final uploads = parts.indexOf('uploads');
+  if (uploads >= 0 &&
+      parts.length > uploads + 2 &&
+      const {'thumb', 'preview'}.contains(parts[uploads + 1])) {
+    // PhotoDesk names contain report identifiers and checksums, even for
+    // otherwise identical requests. Keep only the route in diagnostics.
+    parts.last = ':file';
+  }
+  return parts
       .map((segment) {
         if (RegExp(r'^\d+$').hasMatch(segment) ||
             RegExp(

@@ -7,6 +7,7 @@ import 'package:twoalogisticcabineuser/src/core/media/authenticated_media.dart';
 import 'package:flutter/material.dart';
 
 import '../network/api_config.dart';
+import 'app_skeleton.dart';
 
 enum AppMediaImageVariant { thumbnail, full }
 
@@ -21,6 +22,7 @@ class AppCachedMediaImage extends StatelessWidget {
     this.variant = AppMediaImageVariant.thumbnail,
     this.thumbnailSize = 360,
     this.fit,
+    this.coverDecode,
     this.memCacheWidth,
     this.memCacheHeight,
     this.maxWidthDiskCache,
@@ -38,6 +40,7 @@ class AppCachedMediaImage extends StatelessWidget {
   final AppMediaImageVariant variant;
   final int thumbnailSize;
   final BoxFit? fit;
+  final MediaCoverDecode? coverDecode;
   final int? memCacheWidth;
   final int? memCacheHeight;
   final int? maxWidthDiskCache;
@@ -73,6 +76,7 @@ class AppCachedMediaImage extends StatelessWidget {
     return AuthenticatedCachedImage(
       imageUrl: imageUrl,
       fit: fit,
+      coverDecode: coverDecode,
       memCacheWidth: memCacheWidth,
       memCacheHeight: memCacheHeight,
       maxWidthDiskCache: maxWidthDiskCache,
@@ -91,9 +95,8 @@ class AppCachedMediaImage extends StatelessWidget {
   }
 
   static Widget _defaultPlaceholder(BuildContext context, String url) {
-    return Container(
-      color: Colors.black.withValues(alpha: 0.06),
-      child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+    return const ExcludeSemantics(
+      child: AppSkeleton(kind: SkeletonKind.bar, height: 96),
     );
   }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_keyboard_dismiss.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_skeleton.dart';
 import '../keyboard/keyboard_form_probe.dart';
 import '../../helpers/keyboard_acceptance.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -88,10 +89,20 @@ void main() {
             ),
           ),
         );
+        expect(
+          tester.widget<AppSkeleton>(find.byType(AppSkeleton)).kind,
+          track ? SkeletonKind.form : SkeletonKind.detail,
+        );
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(
+          find.text(track ? 'Трек закупки не найден' : 'Сборка не найдена'),
+          findsNothing,
+        );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 600));
         await tester.pump();
         expect(controller.loads, 1);
+        expect(find.byType(AppSkeleton), findsNothing);
         expect(
           find.textContaining(track ? 'RESTORED-TRACK' : 'Recovered assembly'),
           findsWidgets,

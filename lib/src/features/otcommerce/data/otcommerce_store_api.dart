@@ -80,12 +80,88 @@ final otcommerceStoreApiProvider = Provider<OtcommerceStoreApi>((ref) {
     categoryCache: ref.watch(otcommerceCategoryCacheProvider),
   );
 });
-final otcommerceFavoritesProvider = FutureProvider<List<OtcommerceProduct>>((
-  ref,
-) {
-  if (ref.watch(otcommerceIdentityProvider) == null) return const [];
-  return ref.watch(otcommerceStoreApiProvider).favorites();
+final otcommerceFavoritesProvider =
+    AsyncNotifierProvider<OtcommerceFavorites, List<OtcommerceProduct>>(
+      OtcommerceFavorites.new,
+    );
+
+final otcommerceFavoriteIdsProvider = Provider.autoDispose<Set<String>>((ref) {
+  final saved = ref.watch(otcommerceFavoritesProvider);
+  if (saved.isLoading && !saved.isRefreshing) return const {};
+  return {
+    for (final item in saved.asData?.value ?? const <OtcommerceProduct>[])
+      item.identity,
+  };
 });
+
+class OtcommerceFavorites extends AsyncNotifier<List<OtcommerceProduct>> {
+  final _pending = <(String, String)>{};
+  int _generation = 0;
+
+  @override
+  Future<List<OtcommerceProduct>> build() async {
+    _generation++;
+    if (ref.watch(otcommerceIdentityProvider) == null) return const [];
+    return ref.watch(otcommerceStoreApiProvider).favorites();
+  }
+
+  Future<void> setFavorite(OtcommerceProduct product, bool enabled) async {
+    final owner = ref.read(otcommerceIdentityProvider);
+    if (owner == null) return;
+    final id = product.identity;
+    final key = (owner, id);
+    if (!_pending.add(key)) return;
+    final api = ref.read(otcommerceStoreApiProvider);
+    bool current() =>
+        ref.mounted &&
+        owner == ref.read(otcommerceIdentityProvider) &&
+        identical(api, ref.read(otcommerceStoreApiProvider));
+    try {
+      // Do not invert a stale heart while the initial read is still pending.
+      if (state.isLoading) await future;
+      if (!current()) return;
+      final saved = state.asData?.value;
+      bool matches(OtcommerceProduct value) =>
+          value.provider == product.provider && value.id == product.id;
+      if (saved != null && saved.any(matches) == enabled) {
+        return;
+      }
+      final generation = _generation;
+      final ({OtcommerceProduct? item})? result;
+      try {
+        result = await api.favorite(product, enabled);
+      } on DioException catch (error) {
+        final status = error.response?.statusCode;
+        if (!current()) return;
+        if (status != null && (status < 500 || status >= 600)) rethrow;
+
+        // A gateway can lose the reply after the write has committed.
+        // Keep the item pending until a fresh read confirms the desired state.
+        ref.invalidateSelf();
+        final confirmed = await future;
+        if (!current() || confirmed.any(matches) == enabled) return;
+        rethrow;
+      }
+      if (!current()) return;
+      // A refresh may have raced the write. Reconcile incomplete responses
+      // with a read, never by submitting the write again.
+      final items = state.asData?.value;
+      if (generation != _generation || items == null || result == null) {
+        ref.invalidateSelf();
+        return;
+      }
+      // Merge into the latest list so parallel changes to other items survive.
+      state = AsyncData([
+        if (result.item case final item?) item,
+        for (final entry in items)
+          if (!matches(entry)) entry,
+      ]);
+    } finally {
+      _pending.remove(key);
+    }
+  }
+}
+
 final otcommerceCartProvider = FutureProvider<List<OtcommerceCartLine>>((ref) {
   final scope = ref.watch(otcommerceCartScopeProvider);
   if (scope == null) return const [];
@@ -148,12 +224,29 @@ class OtcommerceStoreApi {
         .toList(growable: false);
   }
 
-  Future<void> favorite(OtcommerceProduct product, bool enabled) async {
+  /// Null means the server did not supply a usable confirmation.
+  Future<({OtcommerceProduct? item})?> favorite(
+    OtcommerceProduct product,
+    bool enabled,
+  ) async {
+    const path = '/shop/otcommerce/favorites';
     final data = {'provider': product.provider.code, 'itemId': product.id};
-    if (enabled) {
-      await api.put('/shop/otcommerce/favorites', data: data);
-    } else {
-      await api.delete('/shop/otcommerce/favorites', data: data);
+    if (!enabled) {
+      final body = (await api.delete(path, data: data)).data;
+      return body is Map && body['deleted'] == true ? (item: null) : null;
+    }
+    final body = (await api.put(path, data: data)).data;
+    if (body is! Map || body['item'] is! Map<String, dynamic>) return null;
+    try {
+      final item = OtcommerceProduct.fromJson(
+        body['item'] as Map<String, dynamic>,
+      );
+      if (item.expired || item.identity != product.identity) return null;
+      return (item: item);
+    } on FormatException {
+      return null;
+    } on TypeError {
+      return null;
     }
   }
 

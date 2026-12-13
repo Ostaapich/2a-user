@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_cached_media_image.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_search_field.dart';
@@ -267,7 +268,8 @@ class _SpOrganizerTrackImportSheetState
         ],
         onChanged: _saving ? null : _changeRecipient,
       ),
-      if (customers.isLoading) const LinearProgressIndicator(),
+      if (customers.isLoading && recipients.isEmpty)
+        const AppSkeleton(kind: SkeletonKind.bar, height: 4),
       if (customers.hasError) ...[
         const SizedBox(height: 8),
         _TrackImportNotice(
@@ -363,10 +365,7 @@ class _SpOrganizerTrackImportSheetState
     ];
   }
 
-  Widget _loadingIndicator() => const Padding(
-    padding: EdgeInsets.symmetric(vertical: 34),
-    child: Center(child: CircularProgressIndicator()),
-  );
+  Widget _loadingIndicator() => const AppSkeleton(kind: SkeletonKind.row);
 
   Widget _loadFailure(Object error, {bool append = false}) =>
       _TrackImportNotice(

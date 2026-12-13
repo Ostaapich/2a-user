@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:twoalogisticcabineuser/src/features/otcommerce/domain/otcommerce_product_pages.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,6 +73,49 @@ class _Api implements ApiClient {
 }
 
 void main() {
+  test('appending products keeps supplier order and replaces repeated IDs', () {
+    OtcommerceProduct item(String provider, String title) =>
+        OtcommerceProduct.fromJson({
+          'provider': provider,
+          'id': '1',
+          'title': title,
+        });
+    final pages = OtcommerceProductPages();
+    final first = item('1688', 'First');
+    final second = item('taobao', 'Second');
+    pages.addPage([first, second]);
+    final updated = item('1688', 'Updated');
+    final last = item('poizon', 'Last');
+    pages.addPage([last, first, updated, last]);
+    expect(pages.items, [updated, second, last]);
+    expect(() => pages.items.clear(), throwsUnsupportedError);
+  });
+
+  test(
+    'invalid pages never enter the cache and concurrent readers stay isolated',
+    () async {
+      final api = _Api();
+      final catalog = OtcommerceCatalog(api);
+      Future<OtcommerceSearchPage> read() =>
+          catalog.searchMarketplaces(query: 'shoes', sort: 'default');
+      final valid = api.response;
+      api.response = {
+        'items': [
+          {'provider': 'unknown', 'id': '123'},
+        ],
+      };
+      await expectLater(read(), throwsFormatException);
+      api.response = valid;
+      final pages = await Future.wait([read(), read()]);
+      expect(api.calls, hasLength(2));
+      expect(pages.first.items, hasLength(3));
+      expect(pages.last.items.first, isNot(same(pages.first.items.first)));
+      final cached = await read();
+      expect(cached.items, hasLength(3));
+      expect(api.calls, hasLength(2));
+    },
+  );
+
   test('expired search items stay hidden when reading the cache', () async {
     final api = _Api();
     api.response['items'] = [

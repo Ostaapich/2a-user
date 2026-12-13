@@ -268,3 +268,114 @@ class _AppOutlinedInputFrameState extends State<AppOutlinedInputFrame> {
     return result;
   }
 }
+
+InputDecoration cargoModalInputDecoration(
+  CargoDesign design,
+  String hint, {
+  bool numeric = false,
+  bool requiredEmpty = false,
+  Color? fillColor,
+  Color? borderColor,
+  Color? focusColor,
+}) {
+  final outline = appInputBorder(borderColor ?? design.border);
+  return InputDecoration(
+    hintText: hint,
+    hintStyle: design.text(
+      14,
+      FontWeight.w600,
+      color: design.secondary,
+      lineHeight: 18,
+    ),
+    isDense: true,
+    constraints: const BoxConstraints(minHeight: 36),
+    prefixIconConstraints: const BoxConstraints(),
+    enabledBorder: requiredEmpty ? appInputBorder(design.accent) : outline,
+    disabledBorder: outline,
+    focusedBorder: appInputBorder(focusColor ?? design.accent),
+    filled: true,
+    fillColor: fillColor ?? (numeric ? design.inset : design.surface),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+  );
+}
+
+class CargoDeclaredValueField extends StatelessWidget {
+  const CargoDeclaredValueField({
+    super.key,
+    required this.label,
+    required this.hint,
+    required this.helper,
+    required this.controller,
+    required this.enabled,
+    required this.error,
+    required this.onChanged,
+    this.fieldKey,
+    this.fillColor,
+    this.borderColor,
+    this.focusColor,
+  });
+
+  final String label, hint, helper;
+  final TextEditingController controller;
+  final bool enabled;
+  final String? error;
+  final ValueChanged<String> onChanged;
+  final Key? fieldKey;
+  final Color? fillColor, borderColor, focusColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 5,
+      children: [
+        Text(
+          label,
+          style: design.text(
+            13,
+            FontWeight.w700,
+            color: design.secondary,
+            lineHeight: 17,
+          ),
+        ),
+        Semantics(
+          label: label,
+          child: TextField(
+            key: fieldKey,
+            controller: controller,
+            enabled: enabled,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            textInputAction: TextInputAction.done,
+            onChanged: onChanged,
+            onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+            style: design.text(14, FontWeight.w700, lineHeight: 18),
+            decoration:
+                cargoModalInputDecoration(
+                  design,
+                  hint,
+                  fillColor: fillColor,
+                  borderColor: borderColor,
+                  focusColor: focusColor,
+                ).copyWith(
+                  errorText: error,
+                  errorBorder: appInputBorder(design.dangerInk),
+                  focusedErrorBorder: appInputBorder(design.dangerInk),
+                  errorMaxLines: 3,
+                  errorStyle: TextStyle(color: design.dangerInk),
+                ),
+          ),
+        ),
+        Text(
+          helper,
+          style: design.text(
+            12,
+            FontWeight.w600,
+            color: design.secondary,
+            lineHeight: 16,
+          ),
+        ),
+      ],
+    );
+  }
+}

@@ -20,8 +20,8 @@ self.addEventListener('notificationclick', (event) => {
   })());
 });
 
-importScripts('https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js');
-importScripts('https://www.gstatic.com/firebasejs/8.10.1/firebase-messaging.js');
+importScripts('./vendor/firebase/13.3.0/firebase-app-compat.js');
+importScripts('./vendor/firebase/13.3.0/firebase-messaging-compat.js');
 firebase.initializeApp({
   apiKey: 'AIzaSyDpIETRJbo2aMr0qELkpxZ0dacTiZrrG_0',
   appId: '1:949693718080:web:83f29ac197174e289a49a5',

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../tariffs/data/tariffs_provider.dart';
 import 'auth_pixso.dart';
@@ -102,9 +103,12 @@ class AuthPublicTariffs extends ConsumerWidget {
           if (tariffs.isLoading && rows.isEmpty)
             Padding(
               padding: const EdgeInsets.all(10),
-              child: Text(
-                tr(context, ru: 'Загружаем тарифы…', zh: '正在加载运价…'),
-                style: authText(context, 12, 16, color: palette.muted),
+              child: AppSkeleton(
+                label: tr(context, ru: 'Загружаем тарифы…', zh: '正在加载运价…'),
+                kind: SkeletonKind.tiles,
+                count: 1,
+                height: 52,
+                framed: false,
               ),
             )
           else if (preview.isNotEmpty)

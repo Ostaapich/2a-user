@@ -34,14 +34,14 @@ void main() {
           tester.widget<Scaffold>(scaffold).backgroundColor,
           const Color(0xFFE7F1EB),
         );
-        expect(find.text('Личный кабинет'), findsOneWidget);
+        expect(find.text('Загрузка кабинета…'), findsOneWidget);
         preset.value = 3;
         await tester.pumpAndSettle();
         expect(
           tester.widget<Scaffold>(scaffold).backgroundColor,
           const Color(0xFFE8F1F9),
         );
-        expect(find.text('Личный кабинет'), findsOneWidget);
+        expect(find.text('Загрузка кабинета…'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

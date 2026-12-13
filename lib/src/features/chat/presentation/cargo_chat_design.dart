@@ -10,6 +10,7 @@ import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../payments/presentation/cargo_payment_sheet.dart';
+import '../../post/presentation/post_design.dart';
 import '../../training/presentation/training_target.dart';
 import '../../../core/utils/locale_text.dart';
 
@@ -454,7 +455,7 @@ class CargoChatDateDivider extends StatelessWidget {
           child: Text(
             DateFormat.yMMMMd(
               isZh(context) ? 'zh' : 'ru',
-            ).format(date).replaceFirst(RegExp(r' г\.$'), ''),
+            ).format(date).replaceFirst(RegExp(r'\sг\.$'), ''),
             style: design.text(
               12,
               FontWeight.w700,
@@ -744,8 +745,10 @@ class CargoChatComposer extends StatelessWidget {
     required this.onAttach,
     required this.onSend,
     this.onQuickSend,
+    this.post = false,
   });
 
+  final bool post;
   final TextEditingController controller;
   final String trainingTargetId;
   final ChatMessage? editing;
@@ -764,14 +767,29 @@ class CargoChatComposer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
+    final postal = post ? PostDesign(context) : null;
+    final inputStyle = design.text(
+      14,
+      post ? FontWeight.w500 : FontWeight.w600,
+      lineHeight: post ? 17 : 20,
+    );
     final editing = this.editing;
     final replyTo = this.replyTo;
     final attachmentEnabled = editing == null && !isUploading && !busy;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
-        decoration: design.box(radius: 16, bubbleRadius: 17.16, raised: true),
+        padding: postal?.wide == true
+            ? const EdgeInsets.fromLTRB(2, 14, 2, 13)
+            : post
+            ? const EdgeInsets.all(4)
+            : const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
+        decoration: postal != null && postal.wide
+            ? BoxDecoration(
+                border: Border(top: BorderSide(color: postal.border)),
+              )
+            : postal?.card() ??
+                  design.box(radius: 16, bubbleRadius: 17.16, raised: true),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -799,11 +817,16 @@ class CargoChatComposer extends StatelessWidget {
               _buildPendingAttachments(context, attachments, isUploading),
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
-              spacing: 7,
+              spacing: postal?.wide == true
+                  ? 10
+                  : post
+                  ? 5
+                  : 7,
               children: [
                 if (editing == null)
                   _CargoChatComposerButton(
                     iconName: 'paymentChatAttach',
+                    postIcon: post ? 'attach' : null,
                     onTap: attachmentEnabled ? onAttach : null,
                     onLongPress: attachmentEnabled ? onQuickSend : null,
                     tooltip: tr(context, ru: 'Прикрепить', zh: '附加'),
@@ -812,11 +835,11 @@ class CargoChatComposer extends StatelessWidget {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 44),
                     child: AppOutlinedInputFrame(
-                      radius: 10,
-                      bubbleRadius: 17.6,
+                      radius: post ? 8 : 10,
+                      bubbleRadius: post ? 18 : 17.6,
                       fillColor: design.inset,
-                      borderColor: design.inputBorder,
-                      focusedBorderColor: design.accent,
+                      borderColor: postal?.border ?? design.inputBorder,
+                      focusedBorderColor: postal?.accent ?? design.accent,
                       compact: false,
                       builder: (context, focusNode) {
                         onFocusAvailable(focusNode);
@@ -835,26 +858,21 @@ class CargoChatComposer extends StatelessWidget {
                             decoration: InputDecoration(
                               filled: false,
                               hintText: tr(context, ru: 'Сообщение', zh: '消息'),
-                              hintStyle: design.text(
-                                14,
-                                FontWeight.w600,
+                              hintStyle: inputStyle.copyWith(
                                 color: design.secondary,
-                                lineHeight: 20,
                               ),
                               border: InputBorder.none,
                               enabledBorder: InputBorder.none,
                               focusedBorder: InputBorder.none,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 12,
-                              ),
+                              contentPadding: post
+                                  ? const EdgeInsets.fromLTRB(12, 14, 12, 13)
+                                  : const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 12,
+                                    ),
                               isDense: true,
                             ),
-                            style: design.text(
-                              14,
-                              FontWeight.w600,
-                              lineHeight: 20,
-                            ),
+                            style: inputStyle,
                             textCapitalization: TextCapitalization.sentences,
                           ),
                         );
@@ -874,6 +892,11 @@ class CargoChatComposer extends StatelessWidget {
                       iconName: editing == null
                           ? 'paymentChatSend'
                           : 'trackReviewCheck',
+                      postIcon: !post
+                          ? null
+                          : editing == null
+                          ? 'send'
+                          : 'check',
                       active: true,
                       isLoading: busy,
                       onTap: canSend ? () => onSend(value.text) : null,
@@ -956,6 +979,7 @@ class CargoChatComposer extends StatelessWidget {
 class _CargoChatComposerButton extends StatelessWidget {
   const _CargoChatComposerButton({
     required this.iconName,
+    this.postIcon,
     required this.onTap,
     required this.tooltip,
     this.onLongPress,
@@ -964,6 +988,7 @@ class _CargoChatComposerButton extends StatelessWidget {
   });
 
   final String iconName;
+  final String? postIcon;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final String tooltip;
@@ -973,18 +998,21 @@ class _CargoChatComposerButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
-    final corners = design.corners(12, 22);
+    final postal = postIcon == null ? null : PostDesign(context);
+    final corners = postal == null
+        ? design.corners(12, 22)
+        : design.corners(8, 18);
     final enabled = onTap != null;
     final filled = active && enabled;
     final fill = filled
         ? design.accent
-        : active || !enabled
+        : postal != null || active || !enabled
         ? design.inset
         : design.surface;
     final ink = filled
         ? design.onAccent
         : enabled
-        ? design.ink
+        ? postal?.accent ?? design.ink
         : design.secondary;
     return Tooltip(
       message: tooltip,
@@ -995,7 +1023,9 @@ class _CargoChatComposerButton extends StatelessWidget {
           color: fill,
           shape: RoundedRectangleBorder(
             borderRadius: corners,
-            side: filled ? BorderSide.none : BorderSide(color: design.border),
+            side: filled || postal != null
+                ? BorderSide.none
+                : BorderSide(color: design.border),
           ),
           child: InkWell(
             onTap: onTap,
@@ -1012,6 +1042,8 @@ class _CargoChatComposerButton extends StatelessWidget {
                           color: ink,
                         ),
                       )
+                    : postIcon != null
+                    ? PostIcon(postIcon!, color: ink)
                     : CargoIcon(iconName, width: 21, color: ink),
               ),
             ),

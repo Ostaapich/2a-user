@@ -3,6 +3,7 @@ import 'package:twoalogisticcabineuser/src/features/training/presentation/traini
 import 'package:flutter/material.dart';
 
 import '../../../../core/ui/app_colors.dart';
+import '../../../../core/ui/app_skeleton.dart';
 import '../../domain/shop_item.dart';
 
 class ShopItemCard extends StatelessWidget {
@@ -58,16 +59,10 @@ class ShopItemCard extends StatelessWidget {
                       ? AuthenticatedCachedImage(
                           imageUrl: item.mainImage,
                           fit: BoxFit.cover,
-                          placeholder: (_, _) => Container(
-                            color: Colors.grey.shade100,
-                            child: const Center(
-                              child: SizedBox(
-                                width: 24,
-                                height: 24,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              ),
+                          placeholder: (_, _) => const ExcludeSemantics(
+                            child: AppSkeleton(
+                              kind: SkeletonKind.bar,
+                              framed: false,
                             ),
                           ),
                           errorWidget: (_, _, _) => Container(

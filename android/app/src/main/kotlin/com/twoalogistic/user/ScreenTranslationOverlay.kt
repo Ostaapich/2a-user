@@ -8,10 +8,19 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.view.GestureDetector
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 internal class ScreenTranslationWords(private val chinese: Boolean) {
     private fun text(ru: String, zh: String) = if (chinese) zh else ru
@@ -35,12 +44,12 @@ internal class ScreenTranslationWords(private val chinese: Boolean) {
     val working = text("Переводим экран…", "正在翻译屏幕…")
     val noText = text("Китайский текст не найден или экран защищён.", "未找到中文文字，或此屏幕受保护。")
     val failed = text("Не удалось перевести экран. Попробуйте ещё раз.", "无法翻译屏幕，请重试。")
+    val timeout = text("Перевод занял слишком много времени. Попробуйте ещё раз.", "翻译超时，请重试。")
+    val tooMuchText = text("На экране слишком много текста. Откройте меньшую часть страницы.", "屏幕文字过多，请缩小页面显示范围。")
     val captureFailed = text("Не удалось получить кадр экрана.", "无法获取屏幕画面。")
     val signIn = text("Войдите в аккаунт заново.", "请重新登录账户。")
     val expired = text("Перевод недоступен для этого аккаунта или сеанс истёк.", "此账号无法翻译，或会话已过期。")
     val limited = text("Слишком много запросов. Попробуйте немного позже.", "请求过多，请稍后重试。")
-    val partial = text("Переведена часть текста.", "已翻译部分文字。")
-    val layoutPartial = text("Отдельные подписи не поместились.", "部分文字无法完整显示。")
 }
 
 internal class ScreenTranslationOverlay(
@@ -48,14 +57,13 @@ internal class ScreenTranslationOverlay(
     private val frame: Bitmap,
     private val blocks: List<ScreenTextBlock>,
     private val obstacles: List<Rect>,
-    private val onUnplaced: () -> Unit,
+    private val onUnplaced: (ScreenTranslationOverlay) -> Unit,
 ) : View(context) {
     private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val background = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
     private val viewport = RectF()
     private var labels = emptyList<ScreenTranslationLayout.Label>()
-    private var reported = false
     private var zoom = 1f
     private var offsetX = 0f
     private var offsetY = 0f
@@ -109,10 +117,10 @@ internal class ScreenTranslationOverlay(
         zoom = 1f
         offsetX = 0f
         offsetY = 0f
-        labels = ScreenTranslationLayout(frame, density, scale, viewport).place(blocks, obstacles)
-        if (labels.size < blocks.size && !reported) {
-            reported = true
-            post { if (isAttachedToWindow) onUnplaced() }
+        val placed = ScreenTranslationLayout(frame, density, scale, viewport).place(blocks, obstacles)
+        labels = if (placed.size == blocks.size) placed else emptyList()
+        if (placed.size != blocks.size) {
+            post { if (isAttachedToWindow && labels.isEmpty()) onUnplaced(this) }
         }
     }
 
@@ -157,5 +165,47 @@ internal class ScreenTranslationOverlay(
         val minimum = viewSize - end * zoom
         val maximum = -start * zoom
         return if (minimum <= maximum) offset.coerceIn(minimum, maximum) else (minimum + maximum) / 2
+    }
+}
+
+internal fun screenTranslationTextOverlay(
+    context: Context,
+    words: ScreenTranslationWords,
+    blocks: List<ScreenTextBlock>,
+    close: TextView,
+): View {
+    val density = context.resources.displayMetrics.density
+    fun dp(value: Int): Int = (value * density).roundToInt()
+    val margin = dp(16)
+    val title = TextView(context).apply {
+        text = words.title
+        typeface = translationTypeface(context, "Bold")
+        textSize = 20f
+        setTextColor(Color.WHITE)
+    }
+    val header = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(title, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(close, LinearLayout.LayoutParams(dp(48), dp(48)))
+    }
+    val translation = TextView(context).apply {
+        text = blocks.joinToString("\n\n") { it.text }
+        textSize = 16f
+        setTextColor(Color.WHITE)
+        setLineSpacing(dp(4).toFloat(), 1f)
+        setPadding(0, margin, 0, margin)
+    }
+    val scroll = ScrollView(context).apply { addView(translation) }
+    return LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundColor(0xFF382822.toInt())
+        setPadding(margin, margin, margin, margin)
+        addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(margin + bars.left, margin + bars.top, margin + bars.right, margin + bars.bottom)
+            insets
+        }
     }
 }

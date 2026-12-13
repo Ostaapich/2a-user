@@ -1,3 +1,4 @@
+import '../../post/presentation/post_widgets.dart';
 import '../../training/presentation/training_target.dart';
 import 'dart:async';
 import 'dart:typed_data';
@@ -6,6 +7,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
+import '../../../core/ui/modal_route_owner.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:excel/excel.dart' as xls;
@@ -272,6 +274,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _isSaving = false;
   String? _nameError, _emailError, _profileSaveError, _verifiedPhone;
   String? _passwordError;
+  final _profileRoutes = ModalRouteOwner();
   final _sheetUpdates = ValueNotifier<int>(0);
   bool _isExportingTracks = false;
   int _trackExportProcessed = 0;
@@ -315,6 +318,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   void dispose() {
     if (_exitGuards.profile == _confirmProfileExit) _exitGuards.profile = null;
+    _profileRoutes.dispose();
     _sheetUpdates.dispose();
     _scrollController.dispose();
     _fullNameController.dispose();
@@ -351,11 +355,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: cargoProfilePagePadding(context),
             children: [
+              const PostPassportEntry(),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 17,
                 children: [
                   CargoProfileHeader(
+                    rasterizeIcon: true,
                     title: tr(context, ru: 'Профиль', zh: '个人资料'),
                     onBack: _leaveProfile,
                   ),
@@ -367,6 +373,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       child: CargoProfileCard(
                         children: [
                           CargoProfileRow(
+                            rasterizeIcons: true,
                             icon: 'profileBell',
                             title: tr(context, ru: 'Уведомления', zh: '通知'),
                             subtitle: tr(
@@ -378,6 +385,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           ),
                           const CargoProfileDivider(),
                           CargoProfileRow(
+                            rasterizeIcons: true,
                             icon: 'profileLock',
                             title: tr(context, ru: 'Безопасность', zh: '账户安全'),
                             subtitle: tr(
@@ -422,6 +430,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       child: CargoProfileCard(
                         children: [
                           CargoProfileRow(
+                            rasterizeIcons: true,
                             key: _invoicesExportButtonKey,
                             icon: 'profileFile',
                             title: tr(
@@ -434,6 +443,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           ),
                           const CargoProfileDivider(),
                           CargoProfileRow(
+                            rasterizeIcons: true,
                             key: _tracksExportButtonKey,
                             icon: 'profileDelivery',
                             title: tr(
@@ -453,6 +463,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       bubbleRaised: false,
                       children: [
                         CargoProfileRow(
+                          rasterizeIcons: true,
                           icon: 'profileExit',
                           title: tr(
                             context,
@@ -590,6 +601,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
+  Future<void> _showProfileForm(WidgetBuilder builder) =>
+      showCargoProfileSheet<void>(context, _profileRoutes.bind(builder));
+
   Future<void> _startEditing(ClientProfile profile) async {
     if (_isEditing) return;
     _updateProfile(() {
@@ -600,8 +614,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       _originalTerminal = _selectedTerminal = profile.terminal;
       _verifiedPhone = profile.phone;
     });
-    await showCargoProfileSheet<void>(
-      context,
+    await _showProfileForm(
       (sheetContext) => ListenableBuilder(
         listenable: _sheetUpdates,
         builder: (context, _) => PopScope<void>(
@@ -629,12 +642,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               spacing: 12,
               children: [
                 _buildProfileField(
+                  context,
                   controller: _fullNameController,
                   label: tr(context, ru: 'ФИО', zh: '姓名'),
                   error: _nameError,
                   onChanged: (_) => _updateProfile(() => _nameError = null),
                 ),
                 _buildProfileField(
+                  context,
                   controller: _emailController,
                   label: tr(context, ru: 'Почта', zh: '邮箱'),
                   error: _emailError,
@@ -668,7 +683,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     lineHeight: 18,
                   ),
                 ),
-                _buildTerminalSelector(),
+                _buildTerminalSelector(context),
                 if (_profileSaveError case final message?)
                   CargoProfileNotice(title: message),
               ],
@@ -781,11 +796,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return _webUri(trimmed);
   }
 
-  String _terminalLabel(ClientTerminal? terminal) => switch (terminal) {
-    ClientTerminal.lyublino => tr(context, ru: 'Люблино', zh: '柳布利诺'),
-    ClientTerminal.km19 => tr(context, ru: '19 километр', zh: '19 公里'),
-    null => tr(context, ru: 'Не выбрано', zh: '未选择'),
-  };
+  String _terminalLabel(BuildContext context, ClientTerminal? terminal) =>
+      switch (terminal) {
+        ClientTerminal.lyublino => tr(context, ru: 'Люблино', zh: '柳布利诺'),
+        ClientTerminal.km19 => tr(context, ru: '19 километр', zh: '19 公里'),
+        null => tr(context, ru: 'Не выбрано', zh: '未选择'),
+      };
 
   Widget _buildPersonalDataSection(ClientProfile profile) {
     final design = CargoDesign(context);
@@ -839,13 +855,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         const CargoProfileDivider(),
         CargoProfileDatum(
           tr(context, ru: 'Терминал получения', zh: '提货站'),
-          _terminalLabel(profile.terminal),
+          _terminalLabel(context, profile.terminal),
         ),
       ],
     );
   }
 
-  Widget _buildProfileField({
+  Widget _buildProfileField(
+    BuildContext context, {
     required TextEditingController controller,
     required String label,
     String? error,
@@ -931,7 +948,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _buildTerminalSelector() {
+  Widget _buildTerminalSelector(BuildContext context) {
     final design = CargoDesign(context);
     final terminals = [null, ...ClientTerminal.values];
     return Column(
@@ -970,7 +987,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           children: [
                             Expanded(
                               child: Text(
-                                _terminalLabel(terminal),
+                                _terminalLabel(context, terminal),
                                 style: design.text(
                                   14,
                                   terminal == _selectedTerminal
@@ -1004,8 +1021,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Future<void> _openSecurity() {
     _updateProfile(() => _isLoadingPasskeyAvailability = true);
     unawaited(_loadPasskeyState());
-    return showCargoProfileSheet<void>(
-      context,
+    return _showProfileForm(
       (_) => ListenableBuilder(
         listenable: _sheetUpdates,
         builder: (context, _) {
@@ -1083,8 +1099,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       _obscureCurrentPassword = _obscureNewPassword = _obscureConfirmPassword =
           true;
     });
-    await showCargoProfileSheet<void>(
-      context,
+    await _showProfileForm(
       (sheetContext) => ListenableBuilder(
         listenable: _sheetUpdates,
         builder: (context, _) => PopScope<void>(
@@ -1114,6 +1129,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               spacing: 12,
               children: [
                 _buildProfileField(
+                  context,
                   controller: _currentPasswordController,
                   label: tr(context, ru: 'Текущий пароль', zh: '当前密码'),
                   obscure: _obscureCurrentPassword,
@@ -1122,6 +1138,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                 ),
                 _buildProfileField(
+                  context,
                   controller: _newPasswordController,
                   label: tr(context, ru: 'Новый пароль', zh: '新密码'),
                   hint: tr(context, ru: 'Минимум 6 символов.', zh: '至少 6 个字符。'),
@@ -1131,6 +1148,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                 ),
                 _buildProfileField(
+                  context,
                   controller: _confirmPasswordController,
                   label: tr(
                     context,

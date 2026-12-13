@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/persistence/shared_preferences_provider.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../auth/data/auth_provider.dart';
@@ -26,8 +27,11 @@ class TrainingEntryScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authProvider);
     if (auth.clientId == null) {
-      return Center(
-        child: Text(tr(context, ru: 'Загружаем кабинет…', zh: '正在加载账户…')),
+      return Padding(
+        padding: AppLayout.pageHorizontalPadding(context),
+        child: AppSkeleton(
+          label: tr(context, ru: 'Загружаем кабинет…', zh: '正在加载账户…'),
+        ),
       );
     }
     final accountKey = '${auth.userDomain ?? ''}:${auth.clientId}';

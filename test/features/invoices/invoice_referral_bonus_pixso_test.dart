@@ -67,6 +67,29 @@ void main() {
     },
   );
 
+  testWidgets('счёт с бонусами использует свободную высоту над клавиатурой', (
+    tester,
+  ) async {
+    const size = Size(500, 815);
+    const keyboard = 296.0;
+    await _pumpInvoice(tester, GlobalKey(), _BonusApi(), size: size);
+    final title = find.text('Счёт СЧ-2091');
+    final top = tester.getTopLeft(title).dy;
+    expect(top, inExclusiveRange(0, size.height * .2));
+    expect(find.text('Способ оплаты').hitTestable(), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '1,50');
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(title).dy, top);
+    tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
+    await tester.pumpAndSettle();
+    expect(find.text('1,50').hitTestable(), findsOneWidget);
+    final pay = find.text('Оплатить');
+    expect(pay.hitTestable(), findsOneWidget);
+    expect(tester.getBottomLeft(pay).dy, lessThan(size.height - keyboard));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'пустое поле, предварительная скидка, лимит, отправка и подтверждение',
     (tester) async {
@@ -97,8 +120,8 @@ void main() {
         findsOneWidget,
       );
       expect(
-        tester.getRect(find.byType(InvoiceBonusPanel)),
-        const Rect.fromLTWH(16, 539, 408, 330),
+        tester.getSize(find.byType(InvoiceBonusPanel)),
+        const Size(408, 330),
       );
       await _save(tester, key, '10:130151');
       await tester.ensureVisible(apply);
@@ -130,11 +153,7 @@ void main() {
       expect(find.byType(TextField), findsNothing);
       await _save(tester, key, '10:130764');
       AppToast.hide();
-      final statusHistory = find.text('История статусов');
-      expect(statusHistory.hitTestable(), findsNothing);
-      await tester.ensureVisible(statusHistory);
-      await tester.pumpAndSettle();
-      expect(statusHistory.hitTestable(), findsOneWidget);
+      expect(find.text('История статусов').hitTestable(), findsOneWidget);
 
       expect(tester.takeException(), isNull);
     },
@@ -257,11 +276,12 @@ class _BonusApi extends ApiClient {
 Future<void> _pumpInvoice(
   WidgetTester tester,
   GlobalKey key,
-  _BonusApi api,
-) async {
+  _BonusApi api, {
+  Size size = const Size(440, 956),
+}) async {
   final item = api.item;
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(440, 956);
+  tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(

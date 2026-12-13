@@ -1,3 +1,4 @@
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_search_field.dart';
 import 'sp_status_text.dart';
@@ -121,10 +122,9 @@ class _SpV2PurchaseDetailScreenState
             fallbackRoute: '/sp-finance',
           ),
           const SizedBox(height: 17),
-          HelpStateCard(
-            title: tr(context, ru: 'Загружаем закупку', zh: '正在加载采购'),
-            icon: 'menuJoint',
-            loading: true,
+          AppSkeleton(
+            kind: SkeletonKind.detail,
+            label: tr(context, ru: 'Загружаем закупку', zh: '正在加载采购'),
           ),
         ],
       ),
@@ -3058,10 +3058,9 @@ class _CustomersTab extends ConsumerWidget {
                 ref.invalidate(spOrganizerParticipantsProvider(purchase.id)),
           )
         else if (registered?.isLoading == true && customers.isEmpty)
-          HelpStateCard(
-            icon: 'menuProfile',
-            title: label('Загружаем участников', '正在加载参与者'),
-            loading: true,
+          AppSkeleton(
+            kind: SkeletonKind.row,
+            label: label('Загружаем участников', '正在加载参与者'),
           )
         else if (customers.isEmpty)
           HelpStateCard(

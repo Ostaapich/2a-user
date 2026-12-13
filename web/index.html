@@ -16,7 +16,19 @@
   -->
   <base href="$FLUTTER_BASE_HREF">
 
+  <!-- FlutterFire loads these module URLs dynamically. Resolve the entire
+       dependency graph from the same release, including Messaging's app import. -->
+  <script type="importmap">
+    {
+      "imports": {
+        "https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js": "./vendor/firebase/13.3.0/firebase-app.js",
+        "https://www.gstatic.com/firebasejs/13.3.0/firebase-messaging.js": "./vendor/firebase/13.3.0/firebase-messaging.js"
+      }
+    }
+  </script>
+
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="Карго Китай - личный кабинет клиента">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -59,138 +71,108 @@
       font-weight: 500;
       font-display: swap;
     }
-    @font-face {
-      font-family: Gilroy;
-      src: url('assets/assets/fonts/gilroy/Gilroy-Black.ttf') format('truetype');
-      font-weight: 900;
-      font-display: swap;
-    }
     #flutter-splash {
-      --startup-bg: #f1efe9;
-      --startup-surface: #fffdfa;
-      --startup-border: #cec9bb;
-      --startup-ink: #292822;
-      --startup-secondary: #555348;
-      --startup-inset: #f5f2eb;
-      --startup-muted: #e7e4da;
       position: fixed;
       inset: 0;
-      display: flex;
-      overflow: auto;
-      padding: 16px;
-      background: var(--startup-bg);
-      color: var(--startup-ink);
-      text-align: center;
-      font: 500 14px/1.43 Gilroy, system-ui, sans-serif;
       z-index: 9999;
-      transition: opacity 0.35s ease;
-    }
-    html[data-startup-theme="dark"] #flutter-splash {
-      --startup-bg: #1a1917;
-      --startup-surface: #262420;
-      --startup-border: #565146;
-      --startup-ink: #f7f3ec;
-      --startup-secondary: #cfc7bb;
-      --startup-inset: #2d2a25;
-      --startup-muted: #332f29;
-    }
-    html[lang="ru"] #flutter-splash [lang="zh"],
-    html[lang="zh"] #flutter-splash [lang="ru"] {
-      display: none;
+      background: #070d19;
+      color: #fff;
+      font: 500 14px/20px Gilroy, system-ui, sans-serif;
+      text-align: center;
+      transition: opacity 80ms ease-out;
     }
     #flutter-splash.hidden {
       opacity: 0;
       pointer-events: none;
     }
+    html[lang="ru"] #flutter-splash [lang="zh"],
+    html[lang="zh"] #flutter-splash [lang="ru"] {
+      display: none;
+    }
+    #flutter-splash img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: 50% 58%;
+    }
     .startup-content {
-      width: min(100%, 78.54vw, 345.56px);
-      margin: auto;
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: auto;
+      background: linear-gradient(transparent 80%, #070d19 90%);
+      padding: 16px;
+      /* Centre the caption at 90% as in Flutter. The rail ends 23px below it. */
+      padding-bottom: max(17px, 10vh - 23px, env(safe-area-inset-bottom));
+      padding-bottom: max(17px, 10dvh - 23px, env(safe-area-inset-bottom));
     }
-    .startup-title {
-      box-sizing: border-box;
-      display: grid;
-      place-items: center;
-      min-height: clamp(72px, 22.73vw, 100px);
-      margin: 0;
-      padding: 10px 8px;
-      border: 1px solid var(--startup-border);
-      border-radius: 16px;
-      background: var(--startup-surface);
-      font-size: clamp(25px, 9.09vw, 40px);
-      font-weight: 900;
-      letter-spacing: -1px;
-    }
-    #flutter-startup-spinner {
-      margin: 34px auto 0;
-      width: 88px;
-      height: 46px;
-      border-radius: 17px;
-      box-shadow: 0 2px 6px #00000024;
-    }
-    .startup-route-motion {
-      animation: startup-route 1050ms linear infinite;
+    .startup-content:has(#flutter-startup-status[hidden]) {
+      background: linear-gradient(transparent, #070d19 80%);
     }
     .startup-status {
-      margin: 11px 0 0;
-      color: var(--startup-secondary);
-      letter-spacing: .25px;
+      margin: auto auto 0;
+      max-width: 380px;
     }
-    #flutter-startup-error {
-      margin-top: 24px;
+    #flutter-startup-spinner {
+      flex: none;
+      width: min(132px, 100%);
+      height: 3px;
+      margin: 10px auto 0;
+      border-radius: 3px;
+      background: #ffffff40;
+      overflow: hidden;
+    }
+    #flutter-startup-spinner::after {
+      content: "";
+      display: block;
+      width: 33.333%;
+      height: 100%;
+      border-radius: inherit;
+      background: #ffb944;
+      animation: startup-route 1.2s ease-in-out infinite;
+    }
+    @keyframes startup-route {
+      from { transform: translateX(-100%); }
+      to { transform: translateX(300%); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #flutter-startup-spinner::after { animation: none; transform: translateX(100%); }
+      #flutter-splash { transition: none; }
     }
     #flutter-startup-retry {
+      align-self: center;
       min-height: 44px;
       margin-top: 16px;
       padding: 8px 18px;
-      border: 1px solid var(--startup-border);
+      border: 1px solid #ffb944;
       border-radius: 12px;
-      background: var(--startup-surface);
-      color: var(--startup-ink);
+      background: #ffb944;
+      color: #070d19;
       font: inherit;
-      font-weight: 900;
       cursor: pointer;
     }
-    @media (prefers-reduced-motion: reduce) {
-      .startup-route-motion { animation: none; }
-      #flutter-splash { transition: none; }
-    }
-    @keyframes startup-route {
-      to { transform: translateX(56px); }
+    html[data-startup-theme="dark"] #flutter-startup-retry {
+      background: #070d19;
+      color: #ffce79;
     }
   </style>
 </head>
 <body>
   <div id="flutter-splash">
+    <!-- Frame zero of FreightLaunch. The browser fetches just one aspect ratio. -->
+    <picture>
+      <source media="(max-aspect-ratio: 3/5)" srcset="launch/phone-v1.webp">
+      <source media="(max-aspect-ratio: 11/10)" srcset="launch/tablet-v1.webp">
+      <img src="launch/desktop-v1.webp" alt="" fetchpriority="high">
+    </picture>
     <div class="startup-content">
-      <h1 class="startup-title"><span lang="ru">Личный кабинет</span><span lang="zh">个人中心</span></h1>
-      <div id="flutter-startup-spinner" aria-hidden="true">
-        <!-- AppParcelLoadingIndicator and refreshParcel.svg, rendered before Flutter is available. -->
-        <svg viewBox="0 0 88 46" width="88" height="46" fill="none">
-          <rect x="0.5" y="0.5" width="87" height="45" rx="16.5" fill="var(--startup-surface)" stroke="var(--startup-border)" />
-          <g transform="translate(33 5)">
-            <path d="M2.39844 7.1L10.9984 2.3L19.5984 7.1L19.5984 16.8L10.9984 21.7L2.39844 16.8Z" fill="var(--startup-inset)" />
-            <path d="M11 12L19.6 7.1L19.6 16.8L11 21.7Z" fill="var(--startup-muted)" />
-            <path d="M7.30156 4.4L16.1016 9.35L16.1016 14.2L13.6016 15.5L13.6016 10.8L4.85156 5.8Z" fill="#ff5f02" />
-            <path d="M10.9984 2.3L19.5984 7.1L19.5984 16.8L10.9984 21.7L2.39844 16.8L2.39844 7.1L10.9984 2.3ZM2.39844 7.1L10.9984 12L19.5984 7.1M10.9984 12L10.9984 21.7" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.35" />
-          </g>
-          <rect x="16" y="35" width="56" height="2" rx="1" fill="var(--startup-border)" />
-          <svg x="16" y="32" width="56" height="8" viewBox="16 32 56 8" overflow="hidden">
-            <g class="startup-route-motion">
-              <rect x="17" y="34.75" width="7" height="2.5" rx="1.25" fill="currentColor" />
-              <rect x="28" y="34.75" width="13" height="2.5" rx="1.25" fill="#ff6b35" />
-              <rect x="45" y="34.75" width="21" height="2.5" rx="1.25" fill="#ff5f02" />
-              <rect x="-39" y="34.75" width="7" height="2.5" rx="1.25" fill="currentColor" />
-              <rect x="-28" y="34.75" width="13" height="2.5" rx="1.25" fill="#ff6b35" />
-              <rect x="-11" y="34.75" width="21" height="2.5" rx="1.25" fill="#ff5f02" />
-            </g>
-          </svg>
-          <circle cx="16" cy="36" r="2.4" fill="var(--startup-surface)" stroke="var(--startup-secondary)" stroke-width="1.15" />
-          <circle cx="72" cy="36" r="2.4" fill="var(--startup-surface)" stroke="var(--startup-secondary)" stroke-width="1.15" />
-        </svg>
-      </div>
-      <p id="flutter-startup-status" class="startup-status" role="status"><span lang="ru">Загрузка…</span><span lang="zh">正在加载…</span></p>
+      <p id="flutter-startup-status" class="startup-status" role="status"><span lang="ru">Загрузка кабинета…</span><span lang="zh">正在加载个人中心…</span></p>
       <p id="flutter-startup-slow" class="startup-status" role="status" hidden><span lang="ru">Загрузка занимает больше времени.</span><span lang="zh">加载时间比平时更长。</span></p>
       <p id="flutter-startup-error" class="startup-status" role="alert" hidden><span lang="ru">Не удалось загрузить кабинет. Проверьте соединение и повторите.</span><span lang="zh">无法加载个人中心，请检查网络后重试。</span></p>
+      <div id="flutter-startup-spinner" aria-hidden="true"></div>
       <button id="flutter-startup-retry" type="button" hidden><span lang="ru">Повторить</span><span lang="zh">重试</span></button>
     </div>
   </div>

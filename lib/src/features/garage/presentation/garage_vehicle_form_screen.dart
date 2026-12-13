@@ -1,4 +1,5 @@
 import '../../../core/utils/locale_text.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/unsaved_changes_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -57,6 +58,7 @@ class _GarageVehicleFormScreenState
   void initState() {
     super.initState();
     if (widget.vehicleId != null) {
+      _loading = true;
       Future<void>.microtask(_load);
     }
   }
@@ -75,7 +77,7 @@ class _GarageVehicleFormScreenState
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    if (!mounted) return;
     try {
       final cached = ref
           .read(garageVehiclesControllerProvider)
@@ -240,7 +242,7 @@ class _GarageVehicleFormScreenState
           else
             GaragePageHeader(title: title),
           const SizedBox(height: 12),
-          const GarageCard(child: Center(child: CircularProgressIndicator())),
+          const AppSkeleton(kind: SkeletonKind.form),
         ],
       );
     }

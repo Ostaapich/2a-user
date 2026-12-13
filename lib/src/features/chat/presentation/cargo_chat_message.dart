@@ -5,6 +5,7 @@ import 'package:twoalogistic_shared/twoalogistic_shared.dart';
 
 import '../../../core/media/authenticated_media.dart';
 import '../../../core/network/api_config.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/fullscreen_image_overlay.dart';
@@ -12,7 +13,18 @@ import '../../../core/ui/pdf_preview_overlay.dart';
 import '../../../core/utils/file_download_helper.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../../core/utils/safe_url_launcher.dart';
+import '../../post/presentation/post_design.dart';
 import 'cargo_chat_design.dart';
+
+/// Индекс живёт вместе с текущим списком и создаётся только для ответов.
+class ChatMessageQuotes {
+  ChatMessageQuotes(this._messages);
+
+  final List<ChatMessage> _messages;
+  late final _byId = {for (final message in _messages) message.id: message};
+
+  ChatMessage? operator [](int? id) => id == null ? null : _byId[id];
+}
 
 class CargoChatMessageBubble extends StatelessWidget {
   const CargoChatMessageBubble({
@@ -22,8 +34,10 @@ class CargoChatMessageBubble extends StatelessWidget {
     required this.staffIcon,
     this.quotedMessage,
     this.staffIconSize = 17,
+    this.post = false,
   });
 
+  final bool post;
   final ChatMessage message;
   final Key bubbleKey;
   final String staffIcon;
@@ -33,24 +47,25 @@ class CargoChatMessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
+    final postal = post ? PostDesign(context) : null;
     final isMe = message.isFromClient;
     final quoteId = message.replyToMessageId;
     final hasText =
         message.content.isNotEmpty &&
         (message.attachments.isEmpty ||
             (message.content != 'Файл' && message.content != '文件'));
-    final bodyStyle = design.text(
-      15,
-      FontWeight.w600,
-      lineHeight: isMe ? 20 : 21,
-    );
+    final bodyStyle =
+        postal?.text(14, FontWeight.w500, height: 18 / 14) ??
+        design.text(15, FontWeight.w600, lineHeight: isMe ? 20 : 21);
     final readColor = message.isRead
         ? (design.dark ? const Color(0xFF91D2AF) : const Color(0xFF206148))
         : design.secondary;
     final plainOutgoing =
         isMe && message.attachments.isEmpty && quoteId == null;
     final roundedRadius = isMe ? 24.0 : 21.06;
-    final corners = design.bubble
+    final corners = post
+        ? design.corners(12, 22)
+        : design.bubble
         ? plainOutgoing
               ? const BorderRadius.only(
                   topLeft: Radius.circular(15),
@@ -68,25 +83,46 @@ class CargoChatMessageBubble extends StatelessWidget {
           )
         : BorderRadius.circular(13);
     final metaStyle = design.text(
-      12,
-      FontWeight.w600,
+      post ? 11 : 12,
+      post ? FontWeight.w500 : FontWeight.w600,
       color: design.secondary,
-      lineHeight: isMe ? 17 : 16,
+      lineHeight: post
+          ? 13
+          : isMe
+          ? 17
+          : 16,
     );
-    Widget bubbleSurface(Widget child) => plainOutgoing
-        ? child
-        : design.withCardShadow(child, radius: roundedRadius);
+    Widget bubbleSurface(Widget child) {
+      if (postal != null) {
+        if (isMe || !postal.bubble) return child;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: corners,
+            boxShadow: postal.card().boxShadow,
+          ),
+          child: child,
+        );
+      }
+      return plainOutgoing
+          ? child
+          : design.withCardShadow(child, radius: roundedRadius);
+    }
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 13),
+      padding: EdgeInsets.only(bottom: post ? 18 : 13),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final bubbleWidth = constraints.maxWidth - (isMe ? 54 : 84);
+          final availableWidth =
+              constraints.maxWidth -
+              (post ? (isMe ? 44 : 46) : (isMe ? 54 : 84));
+          final bubbleWidth = postal?.wide == true
+              ? availableWidth.clamp(0.0, isMe ? 360.0 : 424.0).toDouble()
+              : availableWidth;
           return Column(
             crossAxisAlignment: isMe
                 ? CrossAxisAlignment.end
                 : CrossAxisAlignment.start,
-            spacing: 5,
+            spacing: post ? 7 : 5,
             children: [
               if (!isMe)
                 Padding(
@@ -97,7 +133,7 @@ class CargoChatMessageBubble extends StatelessWidget {
                       12,
                       FontWeight.w700,
                       color: design.secondary,
-                      lineHeight: 16,
+                      lineHeight: post ? 14 : 16,
                     ),
                   ),
                 ),
@@ -110,22 +146,29 @@ class CargoChatMessageBubble extends StatelessWidget {
                 children: [
                   if (!isMe)
                     Container(
-                      width: 32,
-                      height: 32,
+                      width: post ? 31 : 32,
+                      height: post ? 31 : 32,
+                      margin: post ? const EdgeInsets.only(bottom: 9) : null,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: design.muted,
                         borderRadius: design.corners(8, 16),
                       ),
-                      child: CargoIcon(staffIcon, width: 17, color: design.ink),
+                      child: postal != null
+                          ? PostIcon('chat', size: 16, color: postal.accent)
+                          : CargoIcon(staffIcon, width: 17, color: design.ink),
                     ),
                   Flexible(
                     child: bubbleSurface(
                       Material(
-                        color: isMe ? design.muted : design.surface,
+                        color: !isMe
+                            ? (postal?.wide == true
+                                  ? postal!.inset
+                                  : design.surface)
+                            : postal?.success ?? design.muted,
                         shape: RoundedRectangleBorder(
                           borderRadius: corners,
-                          side: isMe
+                          side: isMe || postal?.wide == true
                               ? BorderSide.none
                               : BorderSide(color: design.border),
                         ),
@@ -134,10 +177,16 @@ class CargoChatMessageBubble extends StatelessWidget {
                           borderRadius: corners,
                           child: Container(
                             width: bubbleWidth > 150 ? bubbleWidth : null,
-                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 9),
+                            padding: post
+                                ? const EdgeInsets.fromLTRB(13, 12, 13, 10)
+                                : const EdgeInsets.fromLTRB(12, 10, 12, 9),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
-                              spacing: isMe ? 7 : 4,
+                              spacing: post
+                                  ? 8
+                                  : isMe
+                                  ? 7
+                                  : 4,
                               children: [
                                 if (quoteId != null)
                                   CargoChatQuote(message: quotedMessage),
@@ -261,12 +310,15 @@ class _CargoChatAttachmentsState extends State<CargoChatAttachments> {
           attachment.fileType,
         );
         final fullUrl = ApiConfig.getMediaUrl(attachment.url);
-        final previewSize = (MediaQuery.sizeOf(context).width * 0.56)
-            .clamp(190.0, 230.0)
-            .toDouble();
-        final previewBg = design.inset;
-
         if (isImage) {
+          final previewSize = (MediaQuery.sizeOf(context).width * 0.56)
+              .clamp(190.0, 230.0)
+              .toDouble();
+          final decodeSize =
+              (previewSize * MediaQuery.devicePixelRatioOf(context))
+                  .ceil()
+                  .clamp(1, 420);
+          final previewBg = design.inset;
           return GestureDetector(
             onTap: () => _showFullImage(fullUrl, attachment.fileName),
             child: Padding(
@@ -285,17 +337,17 @@ class _CargoChatAttachmentsState extends State<CargoChatAttachments> {
                         width: previewSize,
                         height: previewSize,
                         fit: BoxFit.contain,
-                        memCacheWidth: 420,
-                        memCacheHeight: 420,
+                        memCacheWidth: decodeSize,
+                        memCacheHeight: decodeSize,
                         maxWidthDiskCache: 900,
                         maxHeightDiskCache: 900,
                         fadeInDuration: Duration.zero,
                         fadeOutDuration: Duration.zero,
                         filterQuality: FilterQuality.medium,
-                        placeholder: (context, url) => ColoredBox(
-                          color: previewBg,
-                          child: const Center(
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                        placeholder: (context, url) => ExcludeSemantics(
+                          child: AppSkeleton(
+                            kind: SkeletonKind.bar,
+                            height: previewSize,
                           ),
                         ),
                         errorWidget: (context, url, error) => ColoredBox(

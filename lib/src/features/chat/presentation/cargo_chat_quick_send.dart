@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/ui/app_search_field.dart';
-import '../../../core/ui/app_refresh_indicator.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/error_utils.dart';
 import '../../payments/presentation/cargo_payment_sheet.dart';
@@ -319,7 +319,7 @@ class _CargoChatQuickSendSheetState
     final tracksAsync = ref.watch(tracksSimpleListProvider(clientCode));
 
     return tracksAsync.when(
-      loading: () => const Center(child: AppParcelLoadingIndicator()),
+      loading: () => const AppSkeleton(kind: SkeletonKind.row),
       error: (error, _) => _loadError(
         error,
         () => ref.invalidate(tracksSimpleListProvider(clientCode)),
@@ -371,7 +371,7 @@ class _CargoChatQuickSendSheetState
     final invoicesAsync = ref.watch(invoicesListProvider(clientCode));
 
     return invoicesAsync.when(
-      loading: () => const Center(child: AppParcelLoadingIndicator()),
+      loading: () => const AppSkeleton(kind: SkeletonKind.row),
       error: (error, _) => _loadError(
         error,
         () => ref.invalidate(invoicesListProvider(clientCode)),

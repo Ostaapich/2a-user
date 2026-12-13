@@ -2,6 +2,7 @@ import 'package:twoalogisticcabineuser/src/features/training/presentation/traini
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/app_layout.dart';
@@ -52,7 +53,11 @@ class _GarageScreenState extends ConsumerState<GarageScreen> {
 
     return availability.when(
       loading: () => page(const [
-        GarageCard(child: Center(child: CircularProgressIndicator())),
+        AppSkeleton(kind: SkeletonKind.detail),
+        SizedBox(height: 18),
+        AppSkeleton(kind: SkeletonKind.row, count: 1, height: 44),
+        SizedBox(height: 14),
+        AppSkeleton(),
       ]),
       error: (error, _) => page([
         _AccessMessage(
@@ -231,7 +236,7 @@ class _VehiclesSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = ref.watch(garageVehiclesControllerProvider);
     return state.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const AppSkeleton(),
       error: (error, _) => _InlineError(
         text: 'Не удалось загрузить автомобили',
         onRetry: () => ref.invalidate(garageVehiclesControllerProvider),
@@ -321,7 +326,7 @@ class _RequestsSection extends StatelessWidget {
         ref.watch(garageRequestStatusesProvider).asData?.value ??
         const <GarageRequestStatusDefinition>[];
     return requests.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const AppSkeleton(),
       error: (error, _) => _InlineError(
         text: 'Не удалось загрузить заявки',
         onRetry: () => ref.invalidate(garageRequestsProvider),

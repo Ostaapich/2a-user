@@ -1,11 +1,13 @@
 import '../../../core/models/status_timeline_entry.dart';
 import '../../assemblies/domain/box.dart';
 import '../../payments/data/client_payment_summary.dart';
+import '../../payments/data/invoice_payment_gift.dart';
 import 'early_payment_benefit.dart';
 
 class InvoiceItem {
   final String id;
   final bool detailRequired;
+  final bool isPost;
   final String invoiceNumber;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -68,11 +70,13 @@ class InvoiceItem {
   final String? paymentProvider;
   final String? paymentMethod;
   final EarlyPaymentBenefit? earlyPaymentBenefit;
+  final InvoicePaymentGift? paymentGift;
   final List<StatusTimelineEntry> statusHistory;
 
   const InvoiceItem({
     required this.id,
     this.detailRequired = false,
+    this.isPost = false,
     required this.invoiceNumber,
     this.createdAt,
     this.updatedAt,
@@ -134,6 +138,7 @@ class InvoiceItem {
     this.paymentProvider,
     this.paymentMethod,
     this.earlyPaymentBenefit,
+    this.paymentGift,
     this.statusHistory = const [],
   });
 
@@ -482,6 +487,7 @@ class InvoiceItem {
     return InvoiceItem(
       id: json['id'].toString(),
       detailRequired: json['projection'] == 'client_list',
+      isPost: json['serviceDirection'] == 'post',
       invoiceNumber: invoiceNumber,
       createdAt: createdAt,
       updatedAt: updatedAt,
@@ -586,6 +592,7 @@ class InvoiceItem {
       activeTopUp: ClientActiveTopUp.tryParse(json['activeTopUp']),
       paymentProvider: json['paymentProvider'] as String?,
       paymentMethod: json['paymentMethod'] as String?,
+      paymentGift: InvoicePaymentGift.fromJson(json['paymentGift']),
       earlyPaymentBenefit: json['earlyPaymentBenefit'] is Map
           ? EarlyPaymentBenefit.fromJson(
               Map<String, dynamic>.from(json['earlyPaymentBenefit'] as Map),

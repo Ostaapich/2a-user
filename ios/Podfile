@@ -4,9 +4,6 @@ platform :ios, '15.0'
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
 
-# Force older compatible version of SDWebImage
-pod 'SDWebImage', '~> 5.19.0'
-
 project 'Runner', {
   'Debug' => :debug,
   'Profile' => :release,
@@ -33,7 +30,6 @@ flutter_ios_podfile_setup
 target 'Runner' do
   use_frameworks! :linkage => :static
   use_modular_headers!
-  pod 'AppMetricaPush', '3.2.0'
 
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
   target 'RunnerTests' do
@@ -65,22 +61,10 @@ post_install do |installer|
       # Suppress ALL warnings from third-party pods
       config.build_settings['GCC_WARN_INHIBIT_ALL_WARNINGS'] = 'YES'
       config.build_settings['SWIFT_SUPPRESS_WARNINGS'] = 'YES'
-      
-      # Fix double-quoted include warnings in SDWebImage (critical for Xcode 15+)
-      config.build_settings['CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER'] = 'NO'
-      
+
       # Don't treat warnings as errors
       config.build_settings['GCC_TREAT_WARNINGS_AS_ERRORS'] = 'NO'
       config.build_settings['SWIFT_TREAT_WARNINGS_AS_ERRORS'] = 'NO'
-      
-      # Fix SDWebImage header search paths for static frameworks
-      if target.name == 'SDWebImage'
-        config.build_settings['HEADER_SEARCH_PATHS'] = [
-          '$(inherited)',
-          '"${PODS_ROOT}/SDWebImage/SDWebImage/Core"',
-          '"${PODS_ROOT}/SDWebImage/SDWebImage/Private"'
-        ]
-      end
     end
 
   end

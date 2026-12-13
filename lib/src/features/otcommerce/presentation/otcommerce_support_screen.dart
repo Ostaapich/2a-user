@@ -18,31 +18,30 @@ class OtcommerceSupportScreen extends ConsumerWidget {
       constraints: const BoxConstraints(maxWidth: 822),
       child: Column(
         children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              AppLayout.useSideNavigation(context)
-                  ? 0
-                  : AppLayout.topBarTotalHeight(context) - 3,
-              16,
-              13,
+          if (!WidePageHeaderScope.isVisible(context))
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                AppLayout.topBarTotalHeight(context) - 3,
+                16,
+                13,
+              ),
+              child: CargoChatPageHeader(
+                backButtonKey: const ValueKey('store-section-back'),
+                title: tr(context, ru: 'Поддержка магазина', zh: '商城客服'),
+                spacing: 8,
+                onBack: () {
+                  if (context.canPop()) {
+                    context.pop();
+                    return;
+                  }
+                  ref
+                      .read(otcommerceStoreTabProvider.notifier)
+                      .select(OtcommerceStoreTab.home);
+                  context.go('/shop');
+                },
+              ),
             ),
-            child: CargoChatPageHeader(
-              backButtonKey: const ValueKey('store-section-back'),
-              title: tr(context, ru: 'Поддержка магазина', zh: '商城客服'),
-              spacing: 8,
-              onBack: () {
-                if (context.canPop()) {
-                  context.pop();
-                  return;
-                }
-                ref
-                    .read(otcommerceStoreTabProvider.notifier)
-                    .select(OtcommerceStoreTab.home);
-                context.go('/shop');
-              },
-            ),
-          ),
           Expanded(
             child: SupportChatScreen(
               initialMessage: initialMessage,

@@ -50,6 +50,9 @@ final chatPresenceServiceProvider = Provider<ChatPresenceService>((ref) {
 class ChatPresenceService {
   final ApiClient _apiClient;
   Timer? _heartbeatTimer;
+  int _revision = 0;
+  ChatType? _active;
+  bool _paused = false;
 
   // Интервал heartbeat (каждые 2 минуты)
   static const Duration _heartbeatInterval = Duration(minutes: 2);
@@ -58,6 +61,10 @@ class ChatPresenceService {
 
   /// Уведомить сервер что клиент открыл чат
   Future<void> openChat(ChatType chatType, {int? conversationId}) async {
+    _stopHeartbeat();
+    _paused = false;
+    _active = chatType;
+    final revision = _revision;
     try {
       await _apiClient.put(
         '/client/chat-presence',
@@ -71,8 +78,8 @@ class ChatPresenceService {
         '[ChatPresence] Opened ${chatType.name} chat (conversation: $conversationId)',
       );
 
-      // Запускаем heartbeat для поддержания присутствия
-      _startHeartbeat(chatType, conversationId);
+      // A close, logout or another chat may have superseded this request.
+      if (revision == _revision) _startHeartbeat(chatType, conversationId);
     } catch (e) {
       debugPrint('[ChatPresence] Error opening chat: $e');
       // Не выбрасываем ошибку - это не критично для работы приложения
@@ -82,8 +89,7 @@ class ChatPresenceService {
   /// Уведомить сервер что клиент закрыл чат
   Future<void> closeChat(ChatType chatType) async {
     try {
-      // Останавливаем heartbeat
-      _stopHeartbeat();
+      if (_active == chatType) _stopHeartbeat();
 
       await _apiClient.put(
         '/client/chat-presence',
@@ -98,12 +104,15 @@ class ChatPresenceService {
   /// Уведомить сервер что приложение ушло в фон
   /// Закрывает все чаты
   Future<void> onAppPaused() async {
+    if (_paused) return;
+    _paused = true;
+    _stopHeartbeat();
+    final revision = _revision;
     try {
-      _stopHeartbeat();
-
       await _apiClient.delete('/client/chat-presence');
       debugPrint('[ChatPresence] App paused - cleared all presence');
     } catch (e) {
+      if (revision == _revision) _paused = false;
       debugPrint('[ChatPresence] Error clearing presence on pause: $e');
     }
   }
@@ -118,8 +127,6 @@ class ChatPresenceService {
 
   /// Запустить heartbeat для поддержания присутствия
   void _startHeartbeat(ChatType chatType, int? conversationId) {
-    _stopHeartbeat();
-
     _heartbeatTimer = Timer.periodic(_heartbeatInterval, (_) async {
       try {
         await _apiClient.put(
@@ -139,6 +146,8 @@ class ChatPresenceService {
 
   /// Остановить heartbeat
   void _stopHeartbeat() {
+    _revision++;
+    _active = null;
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
   }

@@ -17,9 +17,13 @@ class OtcommerceCategory {
         id: json['id'] as String,
         name: json['name'] as String,
         provider: OtcommerceMarketplace.parse(json['provider']),
-        children: (json['children'] as List? ?? [])
-            .map((v) => OtcommerceCategory.fromJson(v as Map<String, dynamic>))
-            .toList(growable: false),
+        children: json['children'] == null || (json['children'] as List).isEmpty
+            ? const []
+            : List<OtcommerceCategory>.unmodifiable(
+                (json['children'] as List).map(
+                  (v) => OtcommerceCategory.fromJson(v as Map<String, dynamic>),
+                ),
+              ),
       );
 }
 
@@ -106,10 +110,14 @@ OtcommerceSku? resolveOtcommerceSku(
     return skus.single;
   }
   if (skus.isEmpty || selection.isEmpty) return null;
-  final matches = skus.where(
-    (sku) =>
-        sku.options.isNotEmpty &&
-        sku.options.every((o) => selection[o.propertyId] == o.valueId),
-  );
-  return matches.length == 1 ? matches.single : null;
+  OtcommerceSku? match;
+  for (final sku in skus) {
+    if (sku.options.isEmpty ||
+        !sku.options.every((o) => selection[o.propertyId] == o.valueId)) {
+      continue;
+    }
+    if (match != null) return null;
+    match = sku;
+  }
+  return match;
 }

@@ -17,19 +17,24 @@ extension _SpPurchaseWorkflowDialogs on _SpV2PurchaseDetailScreenState {
             fallbackRoute: '/sp-finance',
           ),
           const SizedBox(height: 13),
-          HelpStateCard(
-            title: workflow.isLoading
-                ? tr(context, ru: 'Загружаем закупку', zh: '正在加载采购')
-                : tr(context, ru: 'Не удалось загрузить закупку', zh: '无法加载采购'),
-            icon: 'menuJoint',
-            loading: workflow.isLoading,
-            message: error == null
-                ? null
-                : ErrorUtils.getErrorInfo(error).getMessage(context),
-            onRetry: workflow.isLoading
-                ? null
-                : () => ref.invalidate(spWorkflowProvider(purchase.id)),
-          ),
+          if (workflow.isLoading)
+            AppSkeleton(
+              kind: SkeletonKind.detail,
+              label: tr(context, ru: 'Загружаем закупку', zh: '正在加载采购'),
+            )
+          else
+            HelpStateCard(
+              title: tr(
+                context,
+                ru: 'Не удалось загрузить закупку',
+                zh: '无法加载采购',
+              ),
+              icon: 'menuJoint',
+              message: error == null
+                  ? null
+                  : ErrorUtils.getErrorInfo(error).getMessage(context),
+              onRetry: () => ref.invalidate(spWorkflowProvider(purchase.id)),
+            ),
         ],
       );
     }

@@ -1,5 +1,6 @@
 import '../../help/presentation/help_ui.dart';
 import '../../../core/utils/error_utils.dart';
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/cargo_design.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -80,9 +81,9 @@ class SpOrganizerFulfillmentPanel extends ConsumerWidget {
           ],
         ),
         overviewAsync.when(
-          loading: () => HelpStateCard(
-            title: tr(context, ru: 'Загружаем логистику', zh: '正在加载物流'),
-            loading: true,
+          loading: () => AppSkeleton(
+            kind: SkeletonKind.detail,
+            label: tr(context, ru: 'Загружаем логистику', zh: '正在加载物流'),
           ),
           error: (error, _) => HelpStateCard(
             title: tr(

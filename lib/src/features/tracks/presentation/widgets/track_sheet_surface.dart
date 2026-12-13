@@ -31,6 +31,9 @@ class TrackSheetSurface extends StatelessWidget {
   final String title;
   final String subtitle;
   final Widget child;
+
+  /// The body owns its viewport and padding, including the bottom safe area.
+  final bool childScrolls;
   final Widget? pinnedChild;
   final Widget? header;
   final Widget? titleAction;
@@ -52,6 +55,7 @@ class TrackSheetSurface extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.child,
+    this.childScrolls = false,
     this.pinnedChild,
     this.header,
     this.titleAction,
@@ -188,17 +192,19 @@ class TrackSheetSurface extends StatelessWidget {
                       child: pinnedChild,
                     ),
                   Flexible(
-                    child: SingleChildScrollView(
-                      controller: scrollController,
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: footer == null
-                          ? contentPadding.add(
-                              EdgeInsets.only(bottom: bottomPadding),
-                            )
-                          : contentPadding,
-                      child: child,
-                    ),
+                    child: childScrolls
+                        ? child
+                        : SingleChildScrollView(
+                            controller: scrollController,
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.onDrag,
+                            padding: footer == null
+                                ? contentPadding.add(
+                                    EdgeInsets.only(bottom: bottomPadding),
+                                  )
+                                : contentPadding,
+                            child: child,
+                          ),
                   ),
                   if (footer != null) ...[
                     ColoredBox(

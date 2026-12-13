@@ -471,6 +471,18 @@ class ReferralHistory extends StatelessWidget {
         'referralGift',
         tr(context, ru: 'Бонус за раннюю оплату', zh: '提前付款奖励'),
       ),
+      'payment_gift_bonus' => (
+        'referralGift',
+        tr(context, ru: 'Подарок за оплату', zh: '付款赠礼'),
+      ),
+      'payment_gift_reversal' => (
+        'referralMinus',
+        tr(context, ru: 'Отменён подарок за оплату', zh: '付款赠礼已撤销'),
+      ),
+      'payment_gift_use_cancelled' => (
+        'referralCheck',
+        tr(context, ru: 'Бонусные кг возвращены', zh: '奖励公斤数已退回'),
+      ),
       _ => ('referralInfo', tr(context, ru: 'Операция с бонусами', zh: '奖励交易')),
     };
     final expired = entry.type == 'expired';

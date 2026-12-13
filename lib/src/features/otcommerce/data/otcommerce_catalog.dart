@@ -30,8 +30,9 @@ class OtcommerceCatalog {
     String path,
     Map<String, dynamic> query, {
     bool forceRefresh = false,
-  }) async {
-    final data = await _cache.read(
+  }) {
+    return _cache.readParsed(
+      parse: OtcommerceSearchPage.fromJson,
       key: OtcommerceReadCache.requestKey(path, query),
       ttl: const Duration(minutes: 2),
       forceRefresh: forceRefresh,
@@ -51,12 +52,9 @@ class OtcommerceCatalog {
             ),
           ),
         );
-        final data = response.data as Map<String, dynamic>;
-        OtcommerceSearchPage.fromJson(data);
-        return data;
+        return response.data as Map<String, dynamic>;
       },
     );
-    return OtcommerceSearchPage.fromJson(data);
   }
 
   /// A single server cursor owns all selected supplier streams and their order.
@@ -228,7 +226,7 @@ class OtcommerceCatalog {
     String id, {
     String language = 'ru',
     bool forceRefresh = false,
-  }) async {
+  }) {
     const path = '/shop/otcommerce';
     final query = {
       'operation': 'product',
@@ -245,7 +243,8 @@ class OtcommerceCatalog {
       return product;
     }
 
-    final data = await _cache.read(
+    return _cache.readParsed(
+      parse: parse,
       key: OtcommerceReadCache.requestKey(path, query),
       ttl: const Duration(seconds: 30),
       forceRefresh: forceRefresh,
@@ -257,9 +256,7 @@ class OtcommerceCatalog {
             queryParameters: query,
             options: Options(receiveTimeout: const Duration(seconds: 55)),
           );
-          final data = response.data as Map<String, dynamic>;
-          parse(data);
-          return data;
+          return response.data as Map<String, dynamic>;
         } on DioException catch (error) {
           final body = error.response?.data;
           if (body is Map && body['reason'] == 'product_stale') {
@@ -269,6 +266,5 @@ class OtcommerceCatalog {
         }
       },
     );
-    return parse(data);
   }
 }

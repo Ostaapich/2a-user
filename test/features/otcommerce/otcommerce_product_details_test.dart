@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/data/otcommerce_product_content_api.dart';
@@ -10,6 +11,8 @@ import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otco
 import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_product_supplement.dart';
 
 class _Api implements ApiClient {
+  _Api({this.withImages = true});
+  final bool withImages;
   final calls = <Map<String, dynamic>>[];
   @override
   Future<Response<T>> get<T>(
@@ -35,7 +38,7 @@ class _Api implements ApiClient {
         : {
             'available': true,
             'text': 'Complete description',
-            'imageUrls': ['https://example.org/1.jpg'],
+            if (withImages) 'imageUrls': ['https://example.org/1.jpg'],
             'partial': false,
           };
     return Response<T>(
@@ -50,6 +53,39 @@ class _Api implements ApiClient {
 }
 
 void main() {
+  testWidgets('specifications follow changed article, locale and product', (
+    tester,
+  ) async {
+    OtcommerceProduct product(String brand) => OtcommerceProduct.fromJson({
+      'id': '345',
+      'provider': '1688',
+      'brandName': brand,
+    });
+    Future<void> show(OtcommerceProduct item, String article, String lang) =>
+        tester.pumpWidget(
+          MaterialApp(
+            home: Localizations(
+              locale: Locale(lang),
+              delegates: const [DefaultWidgetsLocalizations.delegate],
+              child: Scaffold(
+                body: OtcommerceProductContent(product: item, article: article),
+              ),
+            ),
+          ),
+        );
+    final initial = product('Brand A');
+    await show(initial, 'A1', 'ru');
+    expect(find.text('Артикул'), findsOneWidget);
+    await show(initial, 'A2', 'ru');
+    expect(find.text('A1'), findsNothing);
+    expect(find.text('A2'), findsOneWidget);
+    await show(initial, 'A2', 'zh');
+    expect(find.text('货号'), findsOneWidget);
+    await show(product('Brand B'), 'A2', 'zh');
+    expect(find.text('Brand A'), findsNothing);
+    expect(find.text('Brand B'), findsOneWidget);
+  });
+
   test('seller scores retain only actual finite five-point values', () {
     final valid = OtcommerceVendor.fromJson({
       'id': 'seller',
@@ -194,6 +230,103 @@ void main() {
       expect(empty.available, isFalse);
     },
   );
+  testWidgets(
+    'closing a product releases both sections and reuses cached reads',
+    (tester) async {
+      final source = _Api(withImages: false);
+      final cache = OtcommerceReadCache();
+      final container = ProviderContainer(
+        overrides: [
+          otcommerceProductContentApiProvider.overrideWithValue(
+            OtcommerceProductContentApi(source, cache),
+          ),
+        ],
+      );
+      addTearDown(cache.dispose);
+      addTearDown(container.dispose);
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(navigatorKey: navigator, home: const Scaffold()),
+        ),
+      );
+      const request = (
+        provider: OtcommerceMarketplace.poizon,
+        itemId: '123',
+        language: 'ru',
+      );
+      final overview = otcommerceProductOverviewProvider(request);
+      final description = otcommerceProductDescriptionProvider(request);
+      final product = OtcommerceProduct.fromJson({
+        'provider': 'poizon',
+        'id': '123',
+      });
+      for (var visit = 0; visit < 3; visit++) {
+        final closed = navigator.currentState!.push<void>(
+          MaterialPageRoute(
+            builder: (_) => Scaffold(
+              body: SingleChildScrollView(
+                child: OtcommerceProductSupplement(product: product),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Complete description'), findsOneWidget);
+        expect(container.read(overview.exists), isTrue);
+        expect(container.read(description.exists), isTrue);
+        expect(source.calls, hasLength(2));
+        navigator.currentState!.pop();
+        await tester.pumpAndSettle();
+        await closed;
+        await tester.pump();
+        expect(container.read(overview.exists), isFalse);
+        expect(container.read(description.exists), isFalse);
+        expect(cache.entryCount, 2);
+      }
+    },
+  );
+
+  test(
+    'seller keeps the overview until the last reader leaves and respects expiry',
+    () async {
+      final source = _Api();
+      var now = DateTime.utc(2026);
+      final cache = OtcommerceReadCache(now: () => now);
+      final container = ProviderContainer(
+        overrides: [
+          otcommerceProductContentApiProvider.overrideWithValue(
+            OtcommerceProductContentApi(source, cache),
+          ),
+        ],
+      );
+      addTearDown(cache.dispose);
+      addTearDown(container.dispose);
+      final overview = otcommerceProductOverviewProvider((
+        provider: OtcommerceMarketplace.taobao,
+        itemId: '456',
+        language: 'zh',
+      ));
+      final product = container.listen(overview, (_, _) {});
+      final seller = container.listen(overview, (_, _) {});
+      final data = await container.read(overview.future);
+      product.close();
+      await container.pump();
+      expect(container.read(overview.exists), isTrue);
+      expect(await container.read(overview.future), same(data));
+      seller.close();
+      await container.pump();
+      expect(container.read(overview.exists), isFalse);
+      now = now.add(const Duration(minutes: 3));
+      final next = container.listen(overview, (_, _) {});
+      await container.read(overview.future);
+      expect(source.calls, hasLength(2));
+      expect(source.calls.last['language'], 'zh');
+      next.close();
+    },
+  );
+
   test(
     'content API paginates server reviews and reuses owner cache by section',
     () async {

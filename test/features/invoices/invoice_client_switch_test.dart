@@ -1,7 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -10,19 +9,11 @@ import 'package:twoalogisticcabineuser/src/features/clients/application/client_c
 import 'package:twoalogisticcabineuser/src/features/clients/domain/client_codes_state.dart';
 import 'package:twoalogisticcabineuser/src/features/invoices/data/invoices_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/invoices/domain/invoice_item.dart';
-import 'package:twoalogisticcabineuser/src/features/invoices/presentation/invoices_screen.dart';
 import 'package:twoalogisticcabineuser/src/features/payments/data/payment_operator_status.dart';
+import 'package:twoalogisticcabineuser/src/features/post/data/post_api.dart';
 import 'package:twoalogisticcabineuser/src/features/referral/data/referral_provider.dart';
 
-class _Auth extends AuthNotifier {
-  @override
-  AuthState build() => const AuthState(
-    isLoggedIn: true,
-    isLoading: false,
-    clientId: 42,
-    userDomain: 'test',
-  );
-}
+import 'invoice_test_app.dart';
 
 class _Codes extends ClientCodesController {
   _Codes(this.initialCode);
@@ -52,6 +43,7 @@ InvoiceItem _invoice(String id, String clientCode) => InvoiceItem.fromJson({
 
 Future<void> _showInvoices(
   WidgetTester tester, {
+  bool post = false,
   required _Codes codes,
   required String? incomingCode,
   required Future<InvoiceItem?> Function() loadIncomingInvoice,
@@ -61,7 +53,8 @@ Future<void> _showInvoices(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        authProvider.overrideWith(_Auth.new),
+        authProvider.overrideWith(InvoiceTestAuth.new),
+        postOverviewProvider.overrideWith((_) async => {'enabled': true}),
         clientCodesControllerProvider.overrideWith(() => codes),
         invoiceDirectoryProvider.overrideWith(
           (_, query) async => InvoiceDirectoryPage(
@@ -83,16 +76,10 @@ Future<void> _showInvoices(
           (_) => Stream.value(PaymentOperatorStatus.workingFallback),
         ),
       ],
-      child: MaterialApp(
-        locale: const Locale('ru'),
-        supportedLocales: const [Locale('ru')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        home: Scaffold(
-          body: InvoicesScreen(
-            initialInvoiceId: 'LINKED-INVOICE',
-            initialClientCode: incomingCode,
-          ),
-        ),
+      child: invoiceTestApp(
+        initialId: post ? '72' : 'LINKED-INVOICE',
+        initialCode: incomingCode,
+        post: post,
       ),
     ),
   );
@@ -107,6 +94,38 @@ Future<void> _frames(WidgetTester tester) async {
 
 void main() {
   setUpAll(() => initializeDateFormatting('ru'));
+
+  for (final direction in ['post', 'cargo']) {
+    testWidgets(
+      'Post payment link checks invoice direction and selected code ($direction)',
+      (tester) async {
+        final codes = _Codes('A-002');
+        await _showInvoices(
+          tester,
+          post: true,
+          codes: codes,
+          incomingCode: 'A-001',
+          loadIncomingInvoice: () async => InvoiceItem.fromJson({
+            'id': '72',
+            'invoiceNumber': 'POST-0072',
+            'serviceDirection': direction,
+            'clientCode': {'code': 'A-001'},
+            'status': 'paid',
+          }),
+        );
+        expect(codes.activeCode, 'A-001');
+        expect(
+          find.text('Счёт POST-0072'),
+          direction == 'post' ? findsOneWidget : findsNothing,
+        );
+        expect(find.text('INVOICE-A-001'), findsNothing);
+        await codes.selectClient('A-002');
+        await _frames(tester);
+        expect(find.text('Счёт POST-0072'), findsNothing);
+        expect(find.textContaining('Счёт отправки недоступен'), findsOneWidget);
+      },
+    );
+  }
 
   for (final initialCode in ['A-001', 'A-002']) {
     testWidgets('manual switch takes precedence over link from $initialCode', (

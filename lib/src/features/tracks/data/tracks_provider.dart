@@ -8,7 +8,7 @@ import 'package:http_parser/http_parser.dart';
 import '../../../core/cache/stale_data_cache.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/demo_mode_provider.dart';
-import '../../../core/services/websocket_provider.dart';
+import '../../../core/services/realtime_list_refresh.dart';
 import '../../shell/application/shell_branch_provider.dart';
 import '../domain/track_item.dart';
 import '../domain/photo_report_options.dart';
@@ -174,6 +174,11 @@ class TracksFilterParams {
     this.sortBy = 'createdAt',
   });
 
+  // /tracks ranks exact numbers before prefixes and other text matches.
+  // The grouped endpoint instead pages whole assemblies by date.
+  bool get usesServerRanking =>
+      viewMode != 'groups' && (search?.trim().isNotEmpty ?? false);
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -293,24 +298,18 @@ class PaginatedTracksState {
 
 /// Notifier для управления пагинированным списком треков
 /// Использует Provider.family для создания экземпляров с разными фильтрами
-class PaginatedTracksNotifier {
+class PaginatedTracksNotifier implements Listenable {
   final Ref _ref;
   static const int _pageSize = 50;
-  static const _silentRefreshCooldown = Duration(seconds: 2);
+  static const int _maxPageSize = 200;
 
   PaginatedTracksState _state;
   PaginatedTracksState get state => _state;
 
   final List<void Function()> _listeners = [];
 
-  StreamSubscription? _deltaSub;
-  StreamSubscription? _dataChangedSub;
-  StreamSubscription? _reconnectSub;
-  Timer? _debounceTimer;
-  Timer? _silentRefreshTimer;
-  DateTime? _lastSilentRefreshStartedAt;
+  late final RealtimeListRefresh _realtime;
   bool _silentRefreshInProgress = false;
-  bool _isRealtimeRefreshEnabled = false;
   int _foregroundRevision = 0;
 
   static const _tracksTypes = {
@@ -321,119 +320,45 @@ class PaginatedTracksNotifier {
   };
 
   PaginatedTracksNotifier(this._ref, TracksFilterParams initialFilters)
-    : _state = PaginatedTracksState(filters: initialFilters) {
-    // Загружаем начальные данные при создании
-    loadInitial();
-  }
-
-  void dispose() {
-    _isRealtimeRefreshEnabled = false;
-    _deltaSub?.cancel();
-    _dataChangedSub?.cancel();
-    _reconnectSub?.cancel();
-    _debounceTimer?.cancel();
-    _silentRefreshTimer?.cancel();
-  }
-
-  void setRealtimeRefreshEnabled(bool enabled) {
-    if (_isRealtimeRefreshEnabled == enabled) return;
-    _isRealtimeRefreshEnabled = enabled;
-
-    if (enabled) {
-      _subscribeRealtimeRefresh();
-      if (_state.nextSkip > 0) {
-        _debouncedSilentRefresh();
-      }
-      return;
-    }
-
-    _cancelRealtimeRefresh();
-    _debounceTimer?.cancel();
-    _debounceTimer = null;
-    _silentRefreshTimer?.cancel();
-    _silentRefreshTimer = null;
-  }
-
-  void _subscribeRealtimeRefresh() {
-    if (_deltaSub != null || _dataChangedSub != null || _reconnectSub != null) {
-      return;
-    }
-
-    // Delta/data_changed sync is handled silently to preserve scroll and pagination.
-    final wsService = _ref.read(webSocketServiceProvider);
-    _deltaSub = wsService.deltas
-        .where((delta) => _tracksTypes.contains(delta.type))
-        .listen((_) => _debouncedSilentRefresh());
-    _dataChangedSub = wsService.dataChanged
-        .where((event) => _tracksTypes.contains(event['type']))
-        .listen((_) => _debouncedSilentRefresh());
-    _reconnectSub = wsService.reconnected.listen(
-      (_) => _debouncedSilentRefresh(),
+    : _state = PaginatedTracksState(filters: initialFilters, isLoading: true) {
+    _realtime = RealtimeListRefresh(
+      _ref,
+      types: _tracksTypes,
+      listenToBroadcasts: true,
+      busy: () => _state.isLoading || _silentRefreshInProgress,
+      refresh: () => loadInitial(silent: true),
     );
-  }
-
-  void _cancelRealtimeRefresh() {
-    unawaited(_deltaSub?.cancel());
-    unawaited(_dataChangedSub?.cancel());
-    unawaited(_reconnectSub?.cancel());
-    _deltaSub = null;
-    _dataChangedSub = null;
-    _reconnectSub = null;
-  }
-
-  void _debouncedSilentRefresh() {
-    if (!_isRealtimeRefreshEnabled) return;
-    _debounceTimer?.cancel();
-    _debounceTimer = Timer(const Duration(milliseconds: 500), () {
-      _scheduleSilentRefresh();
+    // The screen can supply route filters synchronously on its first watch.
+    // Non-widget callers still get an automatic first page.
+    scheduleMicrotask(() {
+      if (!_ref.mounted) return;
+      _state = _state.copyWith(isLoading: false);
+      unawaited(loadInitial());
     });
   }
 
-  void _scheduleSilentRefresh() {
-    if (!_isRealtimeRefreshEnabled) return;
-    if (_silentRefreshInProgress) {
-      _queueSilentRefresh(_silentRefreshCooldown);
-      return;
+  void seedInitialFilters(TracksFilterParams filters) {
+    if (_foregroundRevision == 0 && _state.filters != filters) {
+      assert(_state.filters.clientCode == filters.clientCode);
+      _state = _state.copyWith(filters: filters);
     }
-
-    if (_state.isLoading) {
-      _queueSilentRefresh(const Duration(milliseconds: 300));
-      return;
-    }
-
-    final lastStartedAt = _lastSilentRefreshStartedAt;
-    if (lastStartedAt != null) {
-      final elapsed = DateTime.now().difference(lastStartedAt);
-      if (elapsed < _silentRefreshCooldown) {
-        _queueSilentRefresh(_silentRefreshCooldown - elapsed);
-        return;
-      }
-    }
-
-    _lastSilentRefreshStartedAt = DateTime.now();
-    unawaited(loadInitial(silent: true));
   }
 
-  void _queueSilentRefresh(Duration delay) {
-    if (_silentRefreshTimer != null) {
-      return;
-    }
+  void dispose() => _realtime.setEnabled(false);
 
-    _silentRefreshTimer = Timer(delay, () {
-      _silentRefreshTimer = null;
-      _scheduleSilentRefresh();
-    });
-  }
+  void setRealtimeRefreshEnabled(bool enabled) => _realtime.setEnabled(enabled);
 
   ApiClient get _apiClient => _ref.read(apiClientProvider);
 
-  void addListener(void Function() listener) {
+  @override
+  void addListener(VoidCallback listener) {
     if (!_listeners.contains(listener)) {
       _listeners.add(listener);
     }
   }
 
-  void removeListener(void Function() listener) {
+  @override
+  void removeListener(VoidCallback listener) {
     _listeners.remove(listener);
   }
 
@@ -446,6 +371,7 @@ class PaginatedTracksNotifier {
   void _updateState(PaginatedTracksState newState) {
     _state = newState;
     _notifyListeners();
+    if (!newState.isLoading) _realtime.onIdle();
   }
 
   /// Загрузить начальную страницу
@@ -468,7 +394,7 @@ class PaginatedTracksNotifier {
     }
     if (_state.isLoading) {
       if (silent) {
-        _queueSilentRefresh(const Duration(milliseconds: 300));
+        _realtime.schedule();
       }
       return;
     }
@@ -488,6 +414,8 @@ class PaginatedTracksNotifier {
     _silentRefreshInProgress = true;
     final requestFilters = _state.filters;
     final foregroundRevision = _foregroundRevision;
+    final refreshEpoch = _realtime.epoch;
+    final prefetched = <int, Response<dynamic>>{};
     final take = _state.nextSkip > _pageSize ? _state.nextSkip : _pageSize;
     final tracks = <TrackItem>[];
     final assemblies = <TrackAssembly>[];
@@ -500,15 +428,24 @@ class PaginatedTracksNotifier {
     try {
       do {
         final remaining = take - skip;
+        final pageSize = remaining < _pageSize ? remaining : _pageSize;
         final page = await _fetchTracks(
           skip: skip,
-          take: remaining < _pageSize ? remaining : _pageSize,
+          take: pageSize,
           filters: requestFilters,
+          // Only singles have fixed offsets, with no assembly boundary to cross.
+          request: skip > 0 && requestFilters.viewMode == 'singles'
+              ? (query) => _readSinglePage(query, remaining, prefetched)
+              : null,
         );
-        if (!_ref.mounted) return;
+        if (!_ref.mounted ||
+            refreshEpoch != _realtime.epoch ||
+            _realtime.deferIfHidden()) {
+          return;
+        }
         if (_state.filters != requestFilters ||
             _foregroundRevision != foregroundRevision) {
-          _queueSilentRefresh(Duration.zero);
+          _realtime.schedule();
           return;
         }
         if (skip != 0 && total != page.total) {
@@ -537,7 +474,7 @@ class PaginatedTracksNotifier {
 
       _updateState(
         _state.copyWith(
-          tracks: _sortTracksDesc(tracks, requestFilters.sortBy),
+          tracks: _orderDirectoryTracks(tracks, requestFilters),
           boxOnlyAssemblies: assemblies,
           nextSkip: skip,
           total: total,
@@ -549,13 +486,14 @@ class PaginatedTracksNotifier {
       debugPrint('[TracksProvider] Silent refresh error: $e');
     } finally {
       _silentRefreshInProgress = false;
+      _realtime.onIdle();
     }
   }
 
   /// Загрузить следующую страницу
   Future<void> loadMore({int pageSize = _pageSize}) async {
     if (_state.isLoading || !_state.hasMore) return;
-    await _loadPage(take: pageSize.clamp(1, 200), reset: false);
+    await _loadPage(take: pageSize.clamp(1, _maxPageSize), reset: false);
   }
 
   Future<void> _loadPage({required int take, required bool reset}) async {
@@ -604,10 +542,10 @@ class PaginatedTracksNotifier {
       _state.copyWith(
         tracks: reset
             ? result.tracks
-            : _sortTracksDesc([
+            : _orderDirectoryTracks([
                 ..._state.tracks,
                 ...result.tracks,
-              ], requestFilters.sortBy),
+              ], requestFilters),
         boxOnlyAssemblies: assembliesById.values.toList(),
         nextSkip: result.nextSkip,
         total: result.total,
@@ -644,10 +582,49 @@ class PaginatedTracksNotifier {
     );
   }
 
+  // Fetch up to four pages together, but pass each through the normal cache
+  // key so the next offline visit sees the same rows as the refreshed list.
+  Future<Response<dynamic>> _readSinglePage(
+    Map<String, dynamic> query,
+    int remaining,
+    Map<int, Response<dynamic>> prefetched,
+  ) async {
+    final offset = query['skip'] as int;
+    final ready = prefetched.remove(offset);
+    if (ready != null) return ready;
+    final limit = remaining.clamp(1, _maxPageSize);
+    final response = await _apiClient.get(
+      '/tracks',
+      queryParameters: {...query, 'take': limit},
+    );
+    final data = response.data as Map<String, dynamic>;
+    final rows = data['data'] as List<dynamic>? ?? const [];
+    if (rows.length <= _pageSize) return response;
+    if (rows.length > limit) throw StateError('Oversized single track page');
+    final total = data['total'] as int;
+    for (var i = 0; i < rows.length; i += _pageSize) {
+      final end = (i + _pageSize).clamp(0, rows.length);
+      prefetched[offset + i] = Response<dynamic>(
+        requestOptions: response.requestOptions,
+        statusCode: response.statusCode,
+        data: <String, dynamic>{
+          ...data,
+          'data': rows.sublist(i, end),
+          'skip': offset + i,
+          'take': end - i,
+          'nextSkip': offset + end,
+          'hasMore': offset + end < total,
+        },
+      );
+    }
+    return prefetched.remove(offset)!;
+  }
+
   Future<_TracksResult> _fetchTracks({
     required int skip,
     required int take,
     TracksFilterParams? filters,
+    Future<Response<dynamic>> Function(Map<String, dynamic>)? request,
   }) async {
     final requestFilters = filters ?? _state.filters;
     final queryParams = <String, dynamic>{
@@ -712,7 +689,9 @@ class PaginatedTracksNotifier {
       ref: _ref,
       cacheKey: StaleDataCache.buildKey('tracks_paginated', queryParams),
       label: 'треки',
-      request: () => _apiClient.get('/tracks', queryParameters: queryParams),
+      request: () =>
+          request?.call(queryParams) ??
+          _apiClient.get('/tracks', queryParameters: queryParams),
     );
 
     final tracksJson = data['data'] as List<dynamic>? ?? [];
@@ -756,7 +735,7 @@ class PaginatedTracksNotifier {
     }
 
     return _TracksResult(
-      tracks: _sortTracksDesc(tracks, requestFilters.sortBy),
+      tracks: _orderDirectoryTracks(tracks, requestFilters),
       boxOnlyAssemblies: boxOnlyAssemblies,
       nextSkip: nextSkip,
       total: total,
@@ -958,6 +937,13 @@ final tracksDigestProvider = FutureProvider.family<List<TrackItem>, String>((
 List<TrackItem> _sortTracksByCreatedAtDesc(List<TrackItem> tracks) {
   return _sortTracksDesc(tracks, 'createdAt');
 }
+
+List<TrackItem> _orderDirectoryTracks(
+  List<TrackItem> tracks,
+  TracksFilterParams filters,
+) => filters.usesServerRanking
+    ? tracks
+    : _sortTracksDesc(tracks, filters.sortBy);
 
 List<TrackItem> _sortTracksDesc(List<TrackItem> tracks, String sortBy) {
   return [...tracks]..sort((a, b) {

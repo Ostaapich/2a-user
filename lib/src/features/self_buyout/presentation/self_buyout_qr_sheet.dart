@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/utils/gallery_image_save_helper.dart';
@@ -337,14 +338,13 @@ class _SelfBuyoutQrSheetState extends ConsumerState<SelfBuyoutQrSheet> {
       ),
       busy: _uploading,
       body: _loading
-          ? SelfBuyoutNotice(
-              title: tr(context, ru: 'Готовим QR', zh: '正在准备二维码'),
-              description: tr(
+          ? AppSkeleton(
+              kind: SkeletonKind.payment,
+              label: tr(
                 context,
-                ru: 'Загружаем реквизиты для оплаты.',
-                zh: '正在加载付款信息。',
+                ru: 'Загружаем реквизиты для оплаты',
+                zh: '正在加载付款信息',
               ),
-              loading: true,
             )
           : ready
           ? Column(

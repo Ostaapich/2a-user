@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_cached_media_image.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_input_decoration.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/photos/data/photos_provider.dart';
@@ -111,6 +112,62 @@ void main() {
     await loadKeyboardAcceptanceFonts();
     await initializeDateFormatting('ru');
     await initializeDateFormatting('zh');
+  });
+
+  testWidgets('typing and clearing before debounce keeps the gallery mounted', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final api = _Api();
+    await tester.pumpWidget(_app(api));
+    await _tick(tester);
+    final field = find.byType(TextField);
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    final grid = tester.widget<SliverGrid>(find.byType(SliverGrid));
+    final initial = api.queries.length;
+    for (final input in ['T', 'TR', 'TRA', 'TRACK']) {
+      await tester.enterText(field, input);
+      await tester.pump(const Duration(milliseconds: 45));
+      expect(tester.widget<SliverGrid>(find.byType(SliverGrid)), same(grid));
+    }
+    await tester.tap(find.byTooltip('Очистить поиск'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byTooltip('Очистить поиск'), findsNothing);
+    expect(api.queries, hasLength(initial));
+    expect(tester.widget<SliverGrid>(find.byType(SliverGrid)), same(grid));
+    await tester.enterText(field, ' TRACK ');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump();
+    expect(api.queries.last['search'], 'TRACK');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(api.queries, hasLength(initial + 1));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _tick(tester);
+  });
+
+  testWidgets('archive previews follow tile size and device pixel ratio', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    addTearDown(tester.view.reset);
+    final api = _Api(includePhoto: true);
+    for (final ratio in [2.0, 3.0]) {
+      tester.view.devicePixelRatio = ratio;
+      tester.view.physicalSize = const Size(360, 800) * ratio;
+      await tester.pumpWidget(_app(api));
+      await _tick(tester);
+      final finder = find.byType(AppCachedMediaImage);
+      final preview = tester.widget<AppCachedMediaImage>(finder);
+      final pixels = tester.getSize(finder) * ratio;
+      expect(preview.thumbnailSize, 720);
+      expect(preview.coverDecode, (
+        width: pixels.width.ceil(),
+        height: pixels.height.ceil(),
+        maxSide: 420,
+      ));
+    }
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('archive photos use the shared fullscreen viewer', (

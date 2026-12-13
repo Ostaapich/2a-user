@@ -201,7 +201,7 @@ class _AssemblyDeliveryHistorySheetState
             if (_loading)
               const Padding(
                 padding: EdgeInsets.all(12),
-                child: Center(child: CircularProgressIndicator.adaptive()),
+                child: AppSkeleton(kind: SkeletonKind.row, count: 2),
               )
             else if (error != null) ...[
               Text(ErrorUtils.getErrorInfo(error).getMessage(context)),

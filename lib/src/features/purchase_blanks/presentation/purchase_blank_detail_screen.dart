@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
@@ -69,26 +70,26 @@ class _PurchaseBlankDetailScreenState
           fallback: '/purchase-blanks',
         ),
         const SizedBox(height: 17),
-        if (blank == null) ...[
+        if (blank == null && state.isLoading && !state.hasError)
+          AppSkeleton(
+            kind: SkeletonKind.detail,
+            label: label('Загружаем бланк', '正在加载表单'),
+          )
+        else if (blank == null) ...[
           HelpStateCard(
             icon: 'procurementBlank',
             title: state.hasError
                 ? label('Не удалось загрузить бланк', '无法加载表单')
-                : state.isLoading
-                ? label('Загружаем бланк', '正在加载表单')
                 : label('Бланк не найден', '未找到表单'),
             message: state.hasError
                 ? label('Проверьте подключение к интернету.', '请检查网络连接。')
-                : state.isLoading
-                ? null
                 : label(
                     'Откройте список и выберите другой бланк.',
                     '请返回列表并选择其他表单。',
                   ),
-            loading: state.isLoading && !state.hasError,
             onRetry: state.hasError ? _reload : null,
           ),
-          if (!state.hasError && !state.isLoading) ...[
+          if (!state.hasError) ...[
             const SizedBox(height: 17),
             FilledButton(
               style: procurementFilled(context),

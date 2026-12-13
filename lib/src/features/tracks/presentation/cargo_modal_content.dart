@@ -59,6 +59,21 @@ class _CargoTaskStatus extends StatelessWidget {
   }
 }
 
+// 46–48 dp square crops. Allow up to 2:1 photos to fill the shorter edge
+// at device resolution, including when the server returns the original.
+int _cargoPreviewPixels(BuildContext context) =>
+    (96 * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(120, 360);
+
+Widget _cargoPreview(BuildContext context, String url) {
+  final size = _cargoPreviewPixels(context);
+  return AppCachedMediaImage(
+    url: url,
+    fit: BoxFit.cover,
+    memCacheWidth: size,
+    memCacheHeight: size,
+  );
+}
+
 class _CargoTrackProductEditor extends StatefulWidget {
   const _CargoTrackProductEditor({
     required this.trackCode,
@@ -85,6 +100,7 @@ class _CargoTrackProductEditorState extends State<_CargoTrackProductEditor> {
     text: (widget.quantity ?? 1).toString(),
   );
   XFile? _selectedImage;
+  Future<Uint8List>? _previewBytes;
   bool _saving = false;
 
   @override
@@ -100,7 +116,11 @@ class _CargoTrackProductEditorState extends State<_CargoTrackProductEditor> {
         source: ImageSource.gallery,
         imageQuality: 85,
       );
-      if (mounted && image != null) setState(() => _selectedImage = image);
+      if (!mounted || image == null) return;
+      setState(() {
+        _selectedImage = image;
+        if (kIsWeb) _previewBytes = image.readAsBytes();
+      });
     } catch (_) {
       if (!mounted) return;
       _showStyledSnackBar(
@@ -149,17 +169,32 @@ class _CargoTrackProductEditorState extends State<_CargoTrackProductEditor> {
         style: design.text(14, FontWeight.w800, lineHeight: 18),
       ),
     );
+    Widget localPreview(ImageProvider provider) {
+      final size = _cargoPreviewPixels(context);
+      return Image(
+        image: ResizeImage(
+          provider,
+          width: size,
+          height: size,
+          policy: ResizeImagePolicy.fit,
+        ),
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) =>
+            Icon(Icons.broken_image_outlined, color: design.secondary),
+      );
+    }
+
     final preview = file != null
         ? kIsWeb
               ? FutureBuilder<Uint8List>(
-                  future: file.readAsBytes(),
+                  future: _previewBytes,
                   builder: (context, snapshot) => snapshot.hasData
-                      ? Image.memory(snapshot.data!, fit: BoxFit.cover)
+                      ? localPreview(MemoryImage(snapshot.data!))
                       : ColoredBox(color: design.muted),
                 )
-              : Image.file(File(file.path), fit: BoxFit.cover)
+              : localPreview(FileImage(File(file.path)))
         : imageUrl != null
-        ? AppCachedMediaImage(url: imageUrl, fit: BoxFit.cover)
+        ? _cargoPreview(context, imageUrl)
         : null;
     return PopScope(
       canPop: !_saving,
@@ -220,7 +255,7 @@ class _CargoTrackProductEditorState extends State<_CargoTrackProductEditor> {
                     enabled: !_saving,
                     textInputAction: TextInputAction.next,
                     style: design.text(15, FontWeight.w700, lineHeight: 19),
-                    decoration: _cargoModalInputDecoration(design, nameLabel)
+                    decoration: cargoModalInputDecoration(design, nameLabel)
                         .copyWith(
                           constraints: const BoxConstraints(minHeight: 41),
                           contentPadding: const EdgeInsets.symmetric(
@@ -252,7 +287,7 @@ class _CargoTrackProductEditorState extends State<_CargoTrackProductEditor> {
                       textInputAction: TextInputAction.done,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       style: design.text(15, FontWeight.w800, lineHeight: 19),
-                      decoration: _cargoModalInputDecoration(design, '1')
+                      decoration: cargoModalInputDecoration(design, '1')
                           .copyWith(
                             constraints: const BoxConstraints(minHeight: 44),
                             suffixText: tr(context, ru: 'шт.', zh: '件'),
@@ -467,36 +502,6 @@ class _CargoFactRow extends StatelessWidget {
   }
 }
 
-InputDecoration _cargoModalInputDecoration(
-  CargoDesign design,
-  String hint, {
-  bool numeric = false,
-  bool requiredEmpty = false,
-}) {
-  OutlineInputBorder border(Color color) => OutlineInputBorder(
-    borderSide: BorderSide(color: color),
-    borderRadius: BorderRadius.circular(10),
-  );
-  return InputDecoration(
-    hintText: hint,
-    hintStyle: design.text(
-      14,
-      FontWeight.w600,
-      color: design.secondary,
-      lineHeight: 18,
-    ),
-    isDense: true,
-    constraints: const BoxConstraints(minHeight: 36),
-    prefixIconConstraints: const BoxConstraints(),
-    enabledBorder: border(requiredEmpty ? design.accent : design.border),
-    disabledBorder: border(design.border),
-    focusedBorder: border(design.accent),
-    filled: true,
-    fillColor: numeric ? design.inset : design.surface,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-  );
-}
-
 class _CargoModalSwitch extends StatelessWidget {
   const _CargoModalSwitch({
     required this.value,
@@ -554,18 +559,52 @@ class _CargoModalSwitch extends StatelessWidget {
   }
 }
 
+String _assemblyDescriptionHint(BuildContext context, List<TrackItem> tracks) {
+  if (tracks.isEmpty) {
+    return tr(
+      context,
+      ru: 'Для этого тарифа укажите, какие товары входят в сборку.',
+      zh: '此运价需要填写整单商品描述。',
+    );
+  }
+  if (tracks.length == 1) {
+    final code = tracks.single.code;
+    return tr(
+      context,
+      ru: 'В треке $code не указан товар. Опишите, что входит в сборку.',
+      zh: '运单 $code 缺少商品名称，请填写整单商品描述。',
+    );
+  }
+  final codes = tracks.take(3).map((t) => t.code).join(', ');
+  final more = tracks.length - 3;
+  final shortList = more > 0
+      ? tr(
+          context,
+          ru: '$codes и ещё $more',
+          zh: '$codes 等共 ${tracks.length} 个运单',
+        )
+      : codes;
+  return tr(
+    context,
+    ru: 'Не указаны товары в треках $shortList. Введите общее описание для сборки.',
+    zh: '$shortList 缺少商品名称，请填写整单商品描述。',
+  );
+}
+
 class _CargoLabeledField extends StatelessWidget {
   const _CargoLabeledField({
     required this.label,
     required this.hint,
     required this.controller,
     required this.onChanged,
+    this.focusNode,
     this.numeric = false,
     this.requiredEmpty = false,
     this.singleLine = false,
     this.enabled = true,
   });
 
+  final FocusNode? focusNode;
   final String label, hint;
   final TextEditingController controller;
   final ValueChanged<String>? onChanged;
@@ -591,6 +630,7 @@ class _CargoLabeledField extends StatelessWidget {
           label: label,
           child: TextField(
             controller: controller,
+            focusNode: focusNode,
             enabled: enabled,
             keyboardType: numeric
                 ? TextInputType.number
@@ -605,7 +645,7 @@ class _CargoLabeledField extends StatelessWidget {
             onChanged: onChanged,
             onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
             style: design.text(14, FontWeight.w700, lineHeight: 18),
-            decoration: _cargoModalInputDecoration(
+            decoration: cargoModalInputDecoration(
               design,
               hint,
               numeric: numeric,

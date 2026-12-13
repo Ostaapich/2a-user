@@ -1,4 +1,5 @@
 import '../../../core/utils/commerce_text.dart';
+import '../../../core/ui/app_skeleton.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -786,7 +787,13 @@ class _CategoriesViewState extends ConsumerState<_CategoriesView> {
                 },
               );
             },
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => const Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: AppSkeleton(kind: SkeletonKind.row, count: 6),
+              ),
+            ),
             error: (_, _) => Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,

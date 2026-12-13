@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_toast.dart';
@@ -304,52 +305,17 @@ class ReferralLoading extends StatelessWidget {
   const ReferralLoading({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final design = CargoDesign(context);
-    return Semantics(
-      liveRegion: true,
-      child: DecoratedBox(
-        decoration: design.box(radius: 15),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 12,
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 38),
-                child: Row(
-                  spacing: 8,
-                  children: [
-                    const ReferralGlyph('referralSpin'),
-                    Expanded(
-                      child: Text(
-                        tr(context, ru: 'Загружаем данные…', zh: '正在加载…'),
-                        style: design.referralText(
-                          15,
-                          FontWeight.w800,
-                          lineHeight: 19,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              for (final width in [210.0, 285.0])
-                Container(
-                  width: width,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: design.referralInset,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-            ],
-          ),
-        ),
+  Widget build(BuildContext context) => Column(
+    spacing: 12,
+    children: [
+      AppSkeleton(
+        kind: SkeletonKind.detail,
+        label: tr(context, ru: 'Загружаем данные…', zh: '正在加载数据…'),
       ),
-    );
-  }
+      const AppSkeleton(kind: SkeletonKind.tiles, count: 1),
+      const AppSkeleton(kind: SkeletonKind.row),
+    ],
+  );
 }
 
 class ReferralLoadError extends StatelessWidget {

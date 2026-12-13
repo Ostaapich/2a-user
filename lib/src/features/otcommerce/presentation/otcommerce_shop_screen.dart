@@ -10,32 +10,52 @@ import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
+import '../../post/presentation/post_design.dart';
+import '../../post/presentation/post_widgets.dart';
 import '../data/otcommerce_catalog.dart';
 import '../data/otcommerce_store_api.dart';
 import '../data/otcommerce_store_navigation.dart';
 import '../domain/otcommerce_product.dart';
 import '../domain/otcommerce_store.dart';
+import '../domain/otcommerce_product_pages.dart';
 import 'otcommerce_catalog_header.dart';
+import 'otcommerce_post_delivery.dart';
+import 'otcommerce_pricing_scope.dart';
 import 'otcommerce_image_search_dialog.dart';
 import 'otcommerce_store_design.dart';
 import 'otcommerce_store_widgets.dart';
 import 'otcommerce_cart_view.dart';
 import 'otcommerce_price_filter.dart';
-import 'otcommerce_product_loading.dart';
 import 'otcommerce_category_sheet.dart';
 
 class OtcommerceShopScreen extends ConsumerWidget {
-  const OtcommerceShopScreen({super.key, this.section});
+  const OtcommerceShopScreen({
+    super.key,
+    this.section,
+    this.postDelivery = false,
+  });
+  final bool postDelivery;
   final OtcommerceStoreTab? section;
   @override
-  Widget build(BuildContext context, WidgetRef ref) => _StoreBody(
-    key: ValueKey((ref.watch(otcommerceIdentityProvider), section)),
-    section: section,
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final store = _StoreBody(
+      key: ValueKey((
+        ref.watch(otcommerceIdentityProvider),
+        section,
+        postDelivery,
+      )),
+      section: section,
+      postDelivery: postDelivery,
+    );
+    return postDelivery && !OtcommercePricingScope.contains(context)
+        ? OtcommercePricingScope(child: store)
+        : store;
+  }
 }
 
 class _StoreBody extends ConsumerStatefulWidget {
-  const _StoreBody({super.key, this.section});
+  const _StoreBody({super.key, this.section, required this.postDelivery});
+  final bool postDelivery;
   final OtcommerceStoreTab? section;
   @override
   ConsumerState<_StoreBody> createState() => _StoreBodyState();
@@ -47,10 +67,24 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
   final _searchFocus = FocusNode();
   final _controlsKey = GlobalKey();
   OtcommerceMarketplace _provider = OtcommerceMarketplace.alibaba1688;
+  // Post is embedded above Cargo. Its cart and category selection must not
+  // change the store tab underneath it.
+  OtcommerceStoreTab _postTab = OtcommerceStoreTab.home;
   OtcommerceStoreTab get _tab =>
-      widget.section ?? ref.read(otcommerceStoreTabProvider);
-  void _selectTab(OtcommerceStoreTab tab) =>
+      widget.section ??
+      (widget.postDelivery ? _postTab : ref.read(otcommerceStoreTabProvider));
+
+  void _selectTab(OtcommerceStoreTab tab) {
+    if (!widget.postDelivery) {
       ref.read(otcommerceStoreTabProvider.notifier).select(tab);
+      return;
+    }
+    if (_postTab == tab) return;
+    _searchFocus.unfocus();
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() => _postTab = tab);
+  }
+
   String _query = '', _sort = 'default';
   // One selected scope owns browsing, text/photo search, sorting and filters.
   OtcommerceMarketplace? _searchProvider;
@@ -58,18 +92,31 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
   double? _minPrice, _maxPrice;
   List<OtcommerceCategory> _path = [];
   OtcommerceStorefront? _home;
-  List<OtcommerceProduct> _items = [];
+  var _searchPages = OtcommerceProductPages();
+  List<OtcommerceProduct> get _items => _searchPages.items;
   int _generation = 0, _homeGeneration = 0;
   int _emptySearchPages = 0;
   bool _loading = false,
       _hasMore = false,
-      _partial = false,
+      _searchPartial = false,
+      _feedPartial = false,
       _catalogStarted = false;
+  bool get _partial =>
+      _tab == OtcommerceStoreTab.home ? _feedPartial : _searchPartial;
+  String? _resultsLanguage;
+  bool get _canKeepResults =>
+      _tab == OtcommerceStoreTab.catalog &&
+      _items.isNotEmpty &&
+      !_loading &&
+      !_searchPartial &&
+      _error == null &&
+      _resultsLanguage == (isZh(context) ? 'zh' : 'ru');
+
   Object? _error, _homeError;
-  final Set<String> _favoriteBusy = {};
   bool _catalogOpen = false;
   ModalRoute<dynamic>? _catalogRoute;
-  List<OtcommerceProduct> _homeItems = [];
+  var _homePages = OtcommerceProductPages();
+  List<OtcommerceProduct> get _homeItems => _homePages.items;
   String? _homeCursor;
   int _feedGeneration = 0, _emptyFeedPages = 0;
   bool _feedLoading = false, _feedHasMore = true;
@@ -80,9 +127,9 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     _scroll.addListener(_loadNearEnd);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.section == null) {
-        _warmCategoryTrees();
-        _loadHome();
         _loadHomeFeed(reset: true);
+        _loadHome();
+        unawaited(_warmCategoryTrees());
       }
     });
   }
@@ -109,17 +156,23 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
 
   // Category navigation must not wait for optional storefront selections.
   // The owner-scoped API cache coalesces warming and a simultaneous modal open.
-  void _warmCategoryTrees({bool forceRefresh = false}) {
+  int _warmGeneration = 0;
+  Future<void> _warmCategoryTrees() async {
+    final generation = ++_warmGeneration;
     final api = ref.read(otcommerceStoreApiProvider);
     final language = isZh(context) ? 'zh' : 'ru';
     for (final provider in OtcommerceMarketplace.values) {
+      // Let the feed start before decompressing each saved category tree.
+      await Future<void>.delayed(Duration.zero);
+      if (!mounted ||
+          generation != _warmGeneration ||
+          !identical(api, ref.read(otcommerceStoreApiProvider)) ||
+          language != (isZh(context) ? 'zh' : 'ru')) {
+        return;
+      }
       unawaited(
         api
-            .categories(
-              provider,
-              language: language,
-              forceRefresh: forceRefresh,
-            )
+            .categories(provider, language: language)
             .then<void>((_) {}, onError: (Object _, StackTrace _) {}),
       );
     }
@@ -169,13 +222,14 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     final generation = reset ? ++_feedGeneration : _feedGeneration;
     final provider = _searchProvider;
     if (reset) {
-      _homeItems = [];
+      if (!forceRefresh) _homePages = OtcommerceProductPages();
       _homeCursor = null;
       _emptyFeedPages = 0;
     }
     final cursor = _homeCursor;
     setState(() {
       _feedLoading = true;
+      if (reset) _feedPartial = false;
       _feedError = null;
     });
     try {
@@ -198,13 +252,11 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       if (!mounted) return;
       if (generation != _feedGeneration || provider != _searchProvider) return;
       setState(() {
-        final previous = _homeItems.length;
-        _homeItems = <String, OtcommerceProduct>{
-          for (final item in _homeItems) item.identity: item,
-          for (final item in result.items) item.identity: item,
-        }.values.toList();
+        final previous = reset ? 0 : _homeItems.length;
+        if (reset && forceRefresh) _homePages = OtcommerceProductPages();
+        _homePages.addPage(result.items);
         _homeCursor = result.nextCursor;
-        _partial = result.partial;
+        _feedPartial = result.partial;
         _feedHasMore =
             result.hasMore &&
             result.nextCursor != null &&
@@ -235,7 +287,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       (_feedError as DioException).response?.statusCode == 410;
 
   void _retryHomeFeed() {
-    final reset = _feedSessionExpired;
+    final reset = _feedSessionExpired || _homeCursor == null;
     if (reset && _scroll.hasClients) _scroll.jumpTo(0);
     _loadHomeFeed(reset: reset, forceRefresh: true);
   }
@@ -260,7 +312,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
   Future<void> _refresh() async {
     switch (_tab) {
       case OtcommerceStoreTab.home:
-        _warmCategoryTrees();
+        unawaited(_warmCategoryTrees());
         await Future.wait([
           _loadHome(forceRefresh: true),
           _loadHomeFeed(reset: true, forceRefresh: true),
@@ -290,9 +342,9 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       _loading = true;
       _error = null;
       if (reset) {
-        _items = [];
+        if (!forceRefresh) _searchPages = OtcommerceProductPages();
         _hasMore = false;
-        _partial = false;
+        _searchPartial = false;
         _searchCursor = null;
         _emptySearchPages = 0;
       }
@@ -314,12 +366,11 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       );
       if (!mounted) return;
       if (generation != _generation) return;
-      final previousCount = _items.length;
+      final previousCount = reset ? 0 : _items.length;
       setState(() {
-        _items = <String, OtcommerceProduct>{
-          for (final item in _items) item.identity: item,
-          for (final item in result.items) item.identity: item,
-        }.values.toList();
+        if (reset && forceRefresh) _searchPages = OtcommerceProductPages();
+        _searchPages.addPage(result.items);
+        if (reset) _resultsLanguage = language;
         final previousCursor = _searchCursor;
         _searchCursor = result.nextCursor;
         _hasMore =
@@ -333,7 +384,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
             result.unavailableReason != null) {
           _error = StateError(result.unavailableReason!);
         }
-        _partial = result.partial;
+        _searchPartial = result.partial;
         _loading = false;
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -378,12 +429,12 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       _searchProvider = provider;
       _searchCursor = null;
       _path = [];
-      _items = [];
+      _searchPages = OtcommerceProductPages();
       _catalogStarted = false;
       _loading = false;
-      _partial = false;
+      _searchPartial = false;
       _home = null;
-      _homeItems = [];
+      _homePages = OtcommerceProductPages();
       _homeCursor = null;
       _feedHasMore = true;
       _feedLoading = false;
@@ -452,7 +503,8 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       _query = '';
       _search.clear();
       _path = [];
-      _items = result.items;
+      _searchPages = OtcommerceProductPages()..addPage(result.items);
+      _resultsLanguage = isZh(context) ? 'zh' : 'ru';
       _emptySearchPages = _items.isEmpty ? 1 : 0;
       _catalogStarted = true;
       _loading = false;
@@ -461,7 +513,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
           result.hasMore &&
           result.photoToken != null &&
           result.nextCursor != null;
-      _partial = result.partial;
+      _searchPartial = result.partial;
     });
     _selectTab(OtcommerceStoreTab.catalog);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -472,30 +524,9 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
   void _openProduct(OtcommerceProduct product) => context.pushNamed(
     'otcommerce-product',
     pathParameters: {'provider': product.provider.code, 'itemId': product.id},
+    queryParameters: {if (widget.postDelivery) 'delivery': 'post'},
     extra: product,
   );
-  Future<void> _favorite(OtcommerceProduct product, bool selected) async {
-    final identity = ref.read(otcommerceIdentityProvider);
-    if (identity == null) return;
-    setState(() => _favoriteBusy.add(product.identity));
-    try {
-      await ref.read(otcommerceStoreApiProvider).favorite(product, !selected);
-      if (!mounted) return;
-      if (identity != ref.read(otcommerceIdentityProvider)) return;
-      ref.invalidate(otcommerceFavoritesProvider);
-    } catch (error) {
-      if (!mounted) return;
-      if (identity != ref.read(otcommerceIdentityProvider)) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(ErrorUtils.getErrorInfo(error).getMessage(context)),
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _favoriteBusy.remove(product.identity));
-    }
-  }
-
   Future<void> _filters() async {
     final result =
         await showBlurredModalBottomSheet<
@@ -516,12 +547,19 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
         );
     if (!mounted) return;
     if (result != null) {
+      if (_canKeepResults &&
+          _searchProvider == result.provider &&
+          _minPrice == result.min &&
+          _maxPrice == result.max &&
+          _query == _search.text.trim()) {
+        return;
+      }
       if (_searchProvider != result.provider) {
         _path = [];
         _homeGeneration++;
         _feedGeneration++;
         _home = null;
-        _homeItems = [];
+        _homePages = OtcommerceProductPages();
         _homeCursor = null;
         _feedLoading = false;
       }
@@ -542,6 +580,9 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     final provider = _provider;
     final selectedScope = _searchProvider;
     final identity = ref.read(otcommerceIdentityProvider);
+    // The root sheet may rebuild while its caller is being removed.
+    // Keep its requests bound to the same account-scoped cache.
+    final api = ref.read(otcommerceStoreApiProvider);
     final language = isZh(context) ? 'zh' : 'ru';
     final path = await showBlurredModalBottomSheet<List<OtcommerceCategory>>(
       context: context,
@@ -554,14 +595,11 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
         return OtcommerceCategorySheet(
           provider: provider,
           initialPath: initialPath,
-          categoryUpdates: ref.read(otcommerceStoreApiProvider).categoryUpdates,
+          categoryUpdates: api.categoryUpdates,
           language: language,
-          loadProviderCategories: (selectedProvider) => ref
-              .read(otcommerceStoreApiProvider)
-              .categories(selectedProvider, language: language),
-          loadCategories: () => ref
-              .read(otcommerceStoreApiProvider)
-              .categories(provider, language: language),
+          loadProviderCategories: (selectedProvider) =>
+              api.categories(selectedProvider, language: language),
+          loadCategories: () => api.categories(provider, language: language),
         );
       },
     );
@@ -591,7 +629,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
           _homeGeneration++;
           _feedGeneration++;
           _home = null;
-          _homeItems = [];
+          _homePages = OtcommerceProductPages();
           _homeCursor = null;
           _feedHasMore = true;
 
@@ -604,7 +642,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       _query = '';
       _search.clear();
       _photoToken = null;
-      _items = [];
+      _searchPages = OtcommerceProductPages();
       _loading = false;
       _catalogStarted = false;
       _error = null;
@@ -615,20 +653,30 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
   }
 
   void _returnToStore() {
+    // Cargo's tab listener also handles returns from the navigation bar.
+    // Let it perform the reset once. Post owns its tab locally.
+    if (!widget.postDelivery && _tab != OtcommerceStoreTab.home) {
+      _selectTab(OtcommerceStoreTab.home);
+      return;
+    }
     _generation++;
     setState(() {
       _search.clear();
       _query = '';
       _photoToken = null;
+      _searchPages = OtcommerceProductPages();
+      _catalogStarted = false;
+      _hasMore = false;
+      _error = null;
       _searchCursor = null;
       _minPrice = null;
       _maxPrice = null;
       _sort = 'default';
       _path = [];
-      _partial = false;
+      _searchPartial = false;
       _loading = false;
     });
-    _selectTab(OtcommerceStoreTab.home);
+    if (widget.postDelivery) _selectTab(OtcommerceStoreTab.home);
     _loadHome();
     _loadHomeFeed(reset: true);
     if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -639,7 +687,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       context.pop();
     } else {
       _selectTab(OtcommerceStoreTab.home);
-      context.go('/shop');
+      context.go(widget.postDelivery ? '/post?tab=shop' : '/shop');
     }
   }
 
@@ -665,33 +713,212 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     );
   }
 
+  Widget _postControls(BuildContext context, Widget searchResultsHeader) {
+    final d = PostDesign(context);
+    final wide = d.wide;
+    final orders = tr(context, ru: 'Заказы', zh: '订单');
+    final cart = tr(context, ru: 'Корзина', zh: '购物车');
+    final catalog = tr(context, ru: 'Каталог', zh: '分类');
+    final favorites = tr(context, ru: 'Избранное', zh: '收藏');
+    void showOrders() => context.push('/shop/orders?delivery=post');
+    void showCart() => _selectTab(OtcommerceStoreTab.cart);
+    void showFavorites() => _selectTab(OtcommerceStoreTab.favorites);
+    OutlineInputBorder searchBorder(Color color) => OutlineInputBorder(
+      borderSide: BorderSide(color: color),
+      borderRadius: BorderRadius.circular(
+        wide ? (d.bubble ? 18 : 8) : (d.bubble ? 22 : 12),
+      ),
+    );
+    ButtonStyle buttonStyle(double height) => OutlinedButton.styleFrom(
+      minimumSize: Size(0, height),
+      visualDensity: VisualDensity.standard,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      backgroundColor: d.inset,
+      foregroundColor: d.ink,
+      side: BorderSide(color: d.border),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(
+          height == 44
+              ? (d.bubble ? 22 : 12)
+              : d.bubble
+              ? 18
+              : d.controlRadius,
+        ),
+      ),
+      textStyle: d.text(height == 44 ? 13 : 12, FontWeight.w700),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_tab == OtcommerceStoreTab.catalog)
+          searchResultsHeader
+        else ...[
+          Row(
+            spacing: wide ? 12 : 9,
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _search,
+                  focusNode: _searchFocus,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _submit(),
+                  onTapOutside: (_) => _searchFocus.unfocus(),
+                  style: wide
+                      ? d.text(14, FontWeight.w500)
+                      : d.text(13, FontWeight.w700),
+                  decoration: InputDecoration(
+                    enabledBorder: searchBorder(d.border),
+                    focusedBorder: searchBorder(d.accent),
+                    prefixIcon: wide
+                        ? Center(child: PostIcon('search', color: d.secondary))
+                        : null,
+                    prefixIconConstraints: wide
+                        ? const BoxConstraints.tightFor(width: 40, height: 44)
+                        : null,
+                    hintText: tr(context, ru: 'Поиск товаров', zh: '搜索商品'),
+                    hintStyle: wide
+                        ? d.text(14, FontWeight.w500, color: d.secondary)
+                        : d.text(13, FontWeight.w700, color: d.secondary),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 10,
+                    ),
+                    suffixIconConstraints: const BoxConstraints.tightFor(
+                      width: 38,
+                      height: 44,
+                    ),
+                    suffixIcon: IconButton(
+                      tooltip: tr(context, ru: 'Поиск по фото', zh: '以图搜图'),
+                      onPressed: _photoSearch,
+                      icon: PostIcon('camera', size: 17, color: d.secondary),
+                    ),
+                  ),
+                ),
+              ),
+              if (wide) ...[
+                PostWideButton(
+                  orders,
+                  width: 124,
+                  outlined: true,
+                  onPressed: showOrders,
+                ),
+                PostWideButton(
+                  cart,
+                  width: 140,
+                  outlined: true,
+                  onPressed: showCart,
+                ),
+              ] else
+                SizedBox(
+                  width: 103,
+                  child: OutlinedButton.icon(
+                    style: buttonStyle(44),
+                    onPressed: showOrders,
+                    icon: const PostIcon('calculator', size: 14),
+                    label: Text(orders),
+                  ),
+                ),
+            ],
+          ),
+          SizedBox(height: wide ? 14 : 13),
+          Row(
+            children: [
+              Expanded(
+                child: PostStoreTabs<OtcommerceMarketplace?>(
+                  options: {
+                    null: tr(context, ru: 'Все', zh: '全部'),
+                    for (final market in OtcommerceMarketplace.values)
+                      market: market.label,
+                  },
+                  selected: _searchProvider,
+                  onSelect: _changeProvider,
+                  keyFor: (market) =>
+                      ValueKey('store-provider-${market?.name ?? 'all'}'),
+                ),
+              ),
+              if (wide) ...[
+                TextButton.icon(
+                  style: buttonStyle(34),
+                  onPressed: _openCatalog,
+                  icon: const PostIcon('menu', size: 16),
+                  label: Text(catalog),
+                ),
+                const SizedBox(width: 8),
+                TextButton.icon(
+                  style: buttonStyle(34),
+                  onPressed: showFavorites,
+                  icon: const Icon(Icons.favorite_border_rounded, size: 16),
+                  label: Text(favorites),
+                ),
+              ],
+            ],
+          ),
+          if (_partial)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                tr(
+                  context,
+                  ru: 'Часть данных временно недоступна. Повторите поиск.',
+                  zh: '部分数据暂时不可用，请重试。',
+                ),
+                style: d.text(12, FontWeight.w600, color: d.secondary),
+              ),
+            ),
+        ],
+        if (!wide || _tab == OtcommerceStoreTab.catalog) ...[
+          const SizedBox(height: 11),
+          Row(
+            spacing: 6,
+            children: [
+              for (final (label, action) in <(String, VoidCallback)>[
+                (catalog, _openCatalog),
+                (favorites, showFavorites),
+                (cart, showCart),
+              ])
+                Expanded(
+                  child: OutlinedButton(
+                    style: buttonStyle(39),
+                    onPressed: action,
+                    child: Text(label, textAlign: TextAlign.center),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _grid(
     List<OtcommerceProduct> products,
-    Set<String> favorites,
-    double width,
-  ) => SliverGrid(
-    gridDelegate: storeProductGrid(context, width),
-    delegate: SliverChildBuilderDelegate((context, index) {
+    double width, {
+    required bool loading,
+  }) => storeProductSliver(
+    context,
+    width,
+    itemCount: products.length,
+    loading: loading,
+    postDelivery: widget.postDelivery,
+    itemBuilder: (context, index) {
       final item = products[index];
-      return OtcommerceProductCard(
+      return OtcommerceStoreGridTile(
         key: ValueKey(item.identity),
         product: item,
-        favorite: favorites.contains(item.identity),
-        onOpen: () => _openProduct(item),
-        onFavorite: () => _favoriteBusy.contains(item.identity)
-            ? null
-            : _favorite(item, favorites.contains(item.identity)),
+        postDelivery: widget.postDelivery,
+        onOpen: _openProduct,
       );
-    }, childCount: products.length),
+    },
   );
   @override
   Widget build(BuildContext context) {
-    if (widget.section == null) {
+    if (widget.section == null && !widget.postDelivery) {
       ref.watch(otcommerceStoreTabProvider);
       ref.listen(otcommerceStoreTabProvider, (previous, next) {
         if (previous == next) return;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
+          if (!mounted || next != _tab) return;
           if (next == OtcommerceStoreTab.home) {
             _returnToStore();
           } else if (_scroll.hasClients) {
@@ -707,24 +934,32 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     if (_tab == OtcommerceStoreTab.cart) {
       return OtcommerceCartView(
         pageMode: true,
+        postDelivery: widget.postDelivery,
         onBack: widget.section == null ? _returnToStore : null,
       );
     }
-    final favoriteState = ref.watch(otcommerceFavoritesProvider);
-    final favorites = favoriteState.isLoading
-        ? <OtcommerceProduct>[]
-        : favoriteState.asData?.value ?? [];
-    final favoriteIds = favorites.map((item) => item.identity).toSet();
+    final favoriteState = _tab == OtcommerceStoreTab.favorites
+        ? ref.watch(otcommerceFavoritesProvider)
+        : null;
+    final canDeliverToPost =
+        widget.postDelivery && ref.watch(otcommercePostDeliveryProvider);
     return LayoutBuilder(
       builder: (context, constraints) {
+        final postWide = widget.postDelivery && PostDesign(context).wide;
+        final inset = postWide ? 0.0 : 16.0;
         Widget block(Widget child) => SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.symmetric(horizontal: inset),
           sliver: SliverToBoxAdapter(child: child),
         );
-        Widget grid(List<OtcommerceProduct> products) => SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          sliver: _grid(products, favoriteIds, constraints.maxWidth - 32),
-        );
+        Widget grid(List<OtcommerceProduct> products, {bool loading = false}) =>
+            SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: inset),
+              sliver: _grid(
+                products,
+                constraints.maxWidth - 2 * inset,
+                loading: loading,
+              ),
+            );
         final wideHeader = WidePageHeaderScope.isVisible(context);
         final hasCatalogControls =
             _tab == OtcommerceStoreTab.home ||
@@ -748,17 +983,64 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
           onClearPhotoSearch: _clearPhotoSearch,
           onProviderChanged: _changeProvider,
           onSortChanged: (value) {
+            if (_sort == value && _canKeepResults) return;
             _sort = value;
             _load();
           },
         );
         final widgets = <Widget>[
-          if (hasCatalogControls) ...[
+          if (hasCatalogControls && widget.postDelivery) ...[
+            block(
+              Padding(
+                padding: EdgeInsets.only(bottom: postWide ? 24 : 17),
+                child: PostStoreHeading(
+                  title: tr(context, ru: 'Магазин', zh: '商城'),
+                  subtitle: canDeliverToPost
+                      ? tr(
+                          context,
+                          ru: postWide
+                              ? 'Товары с доставкой через 2A Post'
+                              : 'Доставка заказов через 2A Post',
+                          zh: '订单通过 2A Post 配送',
+                        )
+                      : tr(
+                          context,
+                          ru: 'Доставка Post пока недоступна. Можно выбирать товары и добавлять их в корзину.',
+                          zh: 'Post 配送暂不可用，您仍可选购商品并加入购物车。',
+                        ),
+                  onBack: _tab == OtcommerceStoreTab.catalog
+                      ? _returnToStore
+                      : null,
+                ),
+              ),
+            ),
+            ListenableBuilder(
+              listenable: _searchFocus,
+              builder: (_, _) {
+                final toolbar = ColoredBox(
+                  key: _controlsKey,
+                  color: PostDesign(context).background,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      inset,
+                      0,
+                      inset,
+                      postWide ? 19 : 11,
+                    ),
+                    child: _postControls(context, header),
+                  ),
+                );
+                return _searchFocus.hasFocus
+                    ? PinnedHeaderSliver(child: toolbar)
+                    : SliverToBoxAdapter(child: toolbar);
+              },
+            ),
+          ] else if (hasCatalogControls) ...[
             if (!wideHeader)
               block(
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 9),
-                  child: _StoreHeading(),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 9),
+                  child: _StoreHeading(postDelivery: widget.postDelivery),
                 ),
               ),
             ListenableBuilder(
@@ -782,7 +1064,19 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
                     ),
             ),
             const SliverToBoxAdapter(child: SizedBox(height: 10)),
-          ] else
+          ] else if (postWide)
+            block(
+              Padding(
+                padding: const EdgeInsets.only(bottom: 24),
+                child: PostWideTitle(
+                  tr(context, ru: 'Избранное', zh: '收藏'),
+                  onBack: widget.section == null
+                      ? _returnToStore
+                      : _backFromSection,
+                ),
+              ),
+            )
+          else if (!wideHeader || widget.section == null)
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
               sliver: SliverToBoxAdapter(
@@ -865,26 +1159,13 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
               );
             }
           }
-          widgets.add(block(_title(tr(context, ru: 'Товары', zh: '商品'))));
-          widgets.add(grid(_homeItems));
-          if (_feedLoading && _homeItems.isEmpty) {
-            widgets.add(block(const OtcommerceProductLoading(cards: true)));
-          } else if (_feedLoading) {
-            widgets.add(
-              block(
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Center(
-                    child: SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          } else if (_feedError != null) {
+          if (!widget.postDelivery) {
+            widgets.add(block(_title(tr(context, ru: 'Товары', zh: '商品'))));
+          }
+          widgets.add(
+            grid(_homeItems, loading: _feedLoading || _feedGeneration == 0),
+          );
+          if (_feedError != null) {
             widgets.add(
               block(
                 OtcommerceStoreNotice(
@@ -908,12 +1189,13 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
                 ),
               ),
             );
-          } else if (_feedHasMore &&
+          } else if (!_feedLoading &&
+              _feedHasMore &&
               _emptyFeedPages >= otcommerceMaxEmptyAutoPages) {
             widgets.add(
               block(OtcommerceContinueBrowsing(onPressed: _loadHomeFeed)),
             );
-          } else if (_homeItems.isEmpty && !_feedHasMore) {
+          } else if (!_feedLoading && _homeItems.isEmpty && !_feedHasMore) {
             widgets.add(
               block(
                 OtcommerceStoreNotice(
@@ -985,9 +1267,6 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
               ),
             );
           }
-          if (_loading && _items.isEmpty) {
-            widgets.add(block(const OtcommerceProductLoading(cards: true)));
-          }
           if (_error != null) {
             widgets.add(
               block(
@@ -1033,7 +1312,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
               ),
             );
           }
-          widgets.add(grid(_items));
+          widgets.add(grid(_items, loading: _loading));
           if (!_loading &&
               _error == null &&
               _hasMore &&
@@ -1046,25 +1325,11 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
               ),
             );
           }
-          if (_loading && _items.isNotEmpty) {
-            widgets.add(
-              block(
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Center(
-                    child: SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }
-        } else if (_tab == OtcommerceStoreTab.favorites) {
-          if (favoriteState.isLoading) {
-            widgets.add(block(const OtcommerceProductLoading(cards: true)));
+        } else if (favoriteState != null) {
+          final favorites =
+              favoriteState.asData?.value ?? const <OtcommerceProduct>[];
+          if (favoriteState.isLoading && !favoriteState.isRefreshing) {
+            widgets.add(grid(const [], loading: true));
           } else if (favoriteState.hasError) {
             widgets.add(
               block(
@@ -1109,7 +1374,10 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
           }
         }
         widgets.add(const SliverToBoxAdapter(child: SizedBox(height: 8)));
-        final footer = wideHeader || MediaQuery.viewInsetsOf(context).bottom > 0
+        final footer =
+            widget.postDelivery ||
+                wideHeader ||
+                MediaQuery.viewInsetsOf(context).bottom > 0
             ? 0.0
             : MediaQuery.paddingOf(context).bottom +
                   62 +
@@ -1120,7 +1388,9 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
           child: AppRefreshIndicator(
             onRefresh: _refresh,
             child: CustomScrollView(
-              key: const PageStorageKey('otcommerce-store'),
+              key: PageStorageKey(
+                widget.postDelivery ? 'post-store-$_tab' : 'otcommerce-store',
+              ),
               controller: _scroll,
               cacheExtent: 160,
               physics: const AlwaysScrollableScrollPhysics(),
@@ -1134,11 +1404,13 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
 }
 
 class _StoreHeading extends StatelessWidget {
-  const _StoreHeading();
+  const _StoreHeading({required this.postDelivery});
+
+  final bool postDelivery;
 
   @override
   Widget build(BuildContext context) => StorePageHeading(
     title: tr(context, ru: 'Магазин', zh: '商城'),
-    action: const StoreOrdersButton(),
+    action: StoreOrdersButton(postDelivery: postDelivery),
   );
 }

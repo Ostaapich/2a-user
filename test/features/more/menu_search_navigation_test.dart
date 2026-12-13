@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
@@ -14,8 +15,10 @@ import 'package:twoalogisticcabineuser/src/features/self_buyout/data/self_buyout
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/more/presentation/more_sheet.dart';
 import 'package:twoalogisticcabineuser/src/features/partner_program/data/client_partner_program_provider.dart';
+import 'package:twoalogisticcabineuser/src/features/payments/data/payment_operator_status.dart';
 import 'package:twoalogisticcabineuser/src/features/profile/data/profile_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/self_buyout/data/self_buyout_service.dart';
+import 'package:twoalogisticcabineuser/src/features/self_buyout/presentation/self_buyout_screen.dart';
 import 'package:twoalogisticcabineuser/src/features/shop/data/shop_availability_provider.dart';
 
 class _MenuAuth extends AuthNotifier {
@@ -70,6 +73,7 @@ Future<GoRouter> _pumpMenu(
   double width, {
   bool services = true,
   bool signedIn = true,
+  bool showSelfBuyoutScreen = false,
   Locale? locale,
 }) async {
   tester.view.devicePixelRatio = 1;
@@ -92,8 +96,11 @@ Future<GoRouter> _pumpMenu(
       for (final route in _destinations.keys)
         GoRoute(
           path: route,
-          builder: (context, state) =>
-              Scaffold(body: Text('Destination ${state.uri.path}')),
+          builder: (context, state) => Scaffold(
+            body: showSelfBuyoutScreen && route == '/self-buyout'
+                ? const SelfBuyoutScreen()
+                : Text('Destination ${state.uri.path}'),
+          ),
         ),
     ],
   );
@@ -120,12 +127,21 @@ Future<GoRouter> _pumpMenu(
           AsyncData(
             SelfBuyoutAvailability(
               available: services,
+              reason: services ? null : 'agent_disabled',
               firstExchangeActive: false,
               showFirstExchangeOnboarding: false,
               requiresAlipayExperienceAnswer: false,
             ),
           ),
         ),
+        if (showSelfBuyoutScreen) ...[
+          selfBuyoutRequestsProvider.overrideWith((_) async => []),
+          paymentOperatorStatusProvider.overrideWith(
+            (_) => Stream.value(
+              const PaymentOperatorStatus(sleeping: false, reachable: true),
+            ),
+          ),
+        ],
         clientPartnerProgramProvider.overrideWithValue(
           AsyncData(
             ClientPartnerProgramData.fromJson({
@@ -159,7 +175,57 @@ Future<void> _finish(WidgetTester tester, GoRouter router) async {
 }
 
 void main() {
-  setUpAll(loadKeyboardAcceptanceFonts);
+  if (!kIsWeb) setUpAll(loadKeyboardAcceptanceFonts);
+  for (final (language, title, query, reason, support, create) in [
+    (
+      'ru',
+      'Самовыкуп',
+      null,
+      'Самовыкуп отключён для вашего агента.',
+      'Написать в поддержку',
+      'Создать заявку',
+    ),
+    ('zh', '自助采购', 'alipay', '您的代理当前未开通自助代购。', '联系在线客服', '创建申请'),
+  ]) {
+    testWidgets(
+      'an account with closed self-buyout can open the reason and support in $language',
+      (tester) async {
+        final router = await _pumpMenu(
+          tester,
+          TargetPlatform.iOS,
+          320,
+          services: false,
+          showSelfBuyoutScreen: true,
+          locale: Locale(language),
+        );
+        await tester.tap(find.text('Open menu'));
+        await tester.pumpAndSettle();
+        if (query != null) {
+          final search = find.descendant(
+            of: find.byKey(const ValueKey('more-menu-search')),
+            matching: find.byType(TextField),
+          );
+          await tester.enterText(search, query);
+          await tester.pumpAndSettle();
+        }
+        final item = find.text(title);
+        await tester.ensureVisible(item);
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(SelfBuyoutScreen), findsOneWidget);
+        expect(find.text(reason), findsOneWidget);
+        expect(find.text(create), findsNothing);
+        expect(find.byType(MoreSheet), findsNothing);
+        await tester.ensureVisible(find.text(support));
+        await tester.tap(find.text(support));
+        await tester.pumpAndSettle();
+        expect(find.text('Destination /support'), findsOneWidget);
+        await _finish(tester, router);
+      },
+    );
+  }
+
   testWidgets('unavailable store toast is localized and announced in Chinese', (
     tester,
   ) async {
@@ -251,7 +317,7 @@ void main() {
             'Партнёрская программа',
             'Партнёрская программа временно недоступна',
           ),
-          ('屏幕翻译', 'Переводчик', 'Переводчик временно недоступен'),
+          if (!kIsWeb) ('屏幕翻译', 'Переводчик', 'Переводчик временно недоступен'),
           ('商城订单', 'Магазин', 'Магазин временно недоступен'),
           (
             '邀请好友',
@@ -273,6 +339,7 @@ void main() {
           await tester.pump();
         }
         for (final query in [
+          if (kIsWeb) '屏幕翻译',
           '汽配',
           'Диагностика сети',
           'Сообщить о проблеме',

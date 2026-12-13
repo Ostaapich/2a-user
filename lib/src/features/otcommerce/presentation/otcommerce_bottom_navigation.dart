@@ -27,11 +27,14 @@ class OtcommerceBottomNavigation extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tab = ref.watch(otcommerceStoreTabProvider);
-    final favorites = ref.watch(otcommerceFavoritesProvider);
+    final favoriteCount = ref.watch(
+      otcommerceFavoritesProvider.select(
+        (saved) => saved.isLoading && !saved.isRefreshing
+            ? 0
+            : saved.asData?.value.length ?? 0,
+      ),
+    );
     final cart = ref.watch(otcommerceCartProvider);
-    final favoriteCount = favorites.isLoading
-        ? 0
-        : favorites.asData?.value.length ?? 0;
     final cartCount = cart.isLoading
         ? 0
         : cart.asData?.value.fold<int>(0, (sum, item) => sum + item.quantity) ??
@@ -144,13 +147,21 @@ class OtcommerceBottomNavigation extends ConsumerWidget {
                   : items[index].label,
               isSelected: selected == index,
               onPressed: () => open(index),
-              style: bubble
-                  ? IconButton.styleFrom(backgroundColor: design.inset)
+              style: selected == index || bubble
+                  ? IconButton.styleFrom(
+                      backgroundColor: selected == index
+                          ? design.accent
+                          : design.inset,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: design.corners(10, 22),
+                      ),
+                    )
                   : null,
               icon: Badge(
                 isLabelVisible: items[index].count > 0,
-                backgroundColor: design.accent,
-                textColor: design.onAccent,
+                offset: selected == index ? const Offset(11, -14) : null,
+                backgroundColor: selected == index ? design.ink : design.accent,
+                textColor: selected == index ? design.surface : design.onAccent,
                 label: Text(
                   items[index].count > 99 ? '99+' : '${items[index].count}',
                 ),
@@ -158,7 +169,7 @@ class OtcommerceBottomNavigation extends ConsumerWidget {
                   'procurement${assets[index]}',
                   width: 20,
                   height: 20,
-                  color: design.ink,
+                  color: selected == index ? design.onAccent : design.ink,
                 ),
               ),
             ),
