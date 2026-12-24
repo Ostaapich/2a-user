@@ -320,6 +320,7 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
         return;
       }
       ref.invalidate(paginatedTracksProvider(code));
+      ref.invalidate(tracksDigestProvider(code));
       ref.invalidate(tracksListProvider(TracksListParams(clientCode: code)));
       final skipped = {
         ..._skipped,
@@ -741,8 +742,8 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
           title: tr(context, ru: 'Часть запросов не создана', zh: '部分报告未创建'),
           message: tr(
             context,
-            ru: 'Эти треки или их активные запросы уже существуют: ${result.photoReportsSkipped.join(', ')}.',
-            zh: '以下运单或其有效报告请求已存在：${result.photoReportsSkipped.join('、')}。',
+            ru: 'Новый фотоотчёт не создан. Проверьте запрос в карточке каждого трека — ${result.photoReportsSkipped.join(', ')}.',
+            zh: '以下运单未创建新报告，请在运单详情中核对申请。${result.photoReportsSkipped.join('、')}。',
           ),
           color: design.dangerInk,
         ),

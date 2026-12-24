@@ -23,6 +23,18 @@ Map<String, dynamic> productJson({String provider = '1688'}) => {
 };
 
 void main() {
+  test('catalog block takes precedence over a positive sale flag', () {
+    final legacy = {...productJson(), 'isSellAllowed': true};
+    expect(OtcommerceProduct.fromJson(legacy).unavailable, isFalse);
+    expect(
+      OtcommerceProduct.fromJson({
+        ...legacy,
+        'catalogBlocked': true,
+      }).unavailable,
+      isTrue,
+    );
+  });
+
   test('identity separates equal product numbers by marketplace', () {
     final a = OtcommerceProduct.fromJson(productJson());
     final b = OtcommerceProduct.fromJson(productJson(provider: 'poizon'));

@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'package:file_picker/file_picker.dart';
+import 'package:twoalogisticcabineuser/src/features/otcommerce/domain/otcommerce_order_payment.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/data/otcommerce_store_navigation.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_category_sheet.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_shop_screen.dart';
@@ -11,6 +14,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:twoalogisticcabineuser/src/features/post/data/post_api.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -84,6 +88,7 @@ class _Api implements ApiClient {
   Completer<Map<String, dynamic>>? pendingFirst;
   FutureOr<Map<String, dynamic>> Function(int page)? historyPage;
   Map<String, dynamic>? detail;
+  Map<String, dynamic>? lastPostQuery;
   @override
   Future<Response<T>> post<T>(
     String path, {
@@ -91,6 +96,7 @@ class _Api implements ApiClient {
     Map<String, dynamic>? queryParameters,
     Options? options,
   }) async {
+    lastPostQuery = queryParameters;
     calls.add({'path': path, ...?data as Map<String, dynamic>?});
     if (failReason != null) {
       throw DioException(
@@ -179,6 +185,122 @@ class _Api implements ApiClient {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _Picker extends FilePicker {
+  @override
+  Future<FilePickerResult?> pickFiles({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    bool allowCompression = false,
+    int compressionQuality = 0,
+    bool allowMultiple = false,
+    bool withData = false,
+    bool withReadStream = false,
+    bool lockParentWindow = false,
+    bool readSequential = false,
+  }) async => FilePickerResult([
+    PlatformFile(
+      name: 'proof.pdf',
+      size: 4,
+      bytes: Uint8List.fromList([37, 80, 68, 70]),
+    ),
+  ]);
+}
+
+Map<String, dynamic> _methodPayment(String method, int id) => {
+  'id': id,
+  'status': 'pending',
+  'method': method,
+  'currency': method == 'bank_qr' ? 'RUB' : 'CNY',
+  'amount': method == 'bank_qr' ? '8496.00' : '649',
+  'amountRub': '8496.00',
+  'purpose': 'Заказ IM-7',
+  'qrPayload': method == 'bank_qr' ? 'ST00012|Name=Fixture|Sum=849600' : '',
+  if (method != 'bank_qr') 'qrImageUrl': '/uploads/agent-brand/$method.png',
+};
+
+class _MethodApi extends _Api {
+  _MethodApi({String method = 'bank_qr'}) {
+    existingPayment = _methodPayment(method, 8);
+    detail = {
+      'totalRub': '8496.00',
+      'paymentMethods': ['bank_qr', 'alipay', 'wechat'],
+    };
+  }
+  bool loseResponse = false;
+  bool wrongMethod = false;
+  final files = <FormData>[];
+
+  @override
+  Future<String> getMediaCacheIdentity() async => 'shop-fixture';
+
+  @override
+  Future<Response<T>> getWithProgress<T>(
+    String path, {
+    Options? options,
+    required ProgressCallback onReceiveProgress,
+  }) async => Response<T>(
+    requestOptions: RequestOptions(path: path),
+    statusCode: 200,
+    data:
+        base64Decode(
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=',
+            )
+            as T,
+  );
+
+  @override
+  Future<Response<T>> post<T>(
+    String path, {
+    dynamic data,
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+  }) async {
+    final request = RequestOptions(path: path);
+    if (data is FormData) {
+      files.add(data);
+      if (!this.fail) {
+        orderStatus = 'payment_review';
+        existingPayment = {
+          ...existingPayment!,
+          'receipt': {'id': 55, 'status': 'pending_review'},
+        };
+      }
+    } else {
+      calls.add({'path': path, ...data as Map<String, dynamic>});
+      if (!this.fail && !wrongMethod) {
+        existingPayment = _methodPayment(
+          data['method'] as String,
+          (existingPayment!['id'] as int) + 1,
+        );
+      }
+    }
+    if (this.fail || loseResponse) {
+      throw DioException(
+        requestOptions: request,
+        type: DioExceptionType.connectionError,
+      );
+    }
+    return Response<T>(
+      requestOptions: request,
+      statusCode: 200,
+      data: {'payment': existingPayment} as T,
+    );
+  }
+}
+
+Future<void> _decode(WidgetTester tester, String method) async {
+  await tester.pump();
+  final qr = find.byKey(ValueKey('/uploads/agent-brand/$method.png'));
+  expect(qr, findsOneWidget);
+  await tester.runAsync(
+    () => precacheImage(tester.widget<Image>(qr).image, tester.element(qr)),
+  );
+  await tester.pumpAndSettle();
+}
+
 class _ShopNotifications extends NotificationsController {
   @override
   Future<List<NotificationItem>> build() async => [];
@@ -220,6 +342,63 @@ Future<void> _mount(
     ),
   );
   await tester.pump();
+}
+
+Future<GoRouter> _mountOrderRoutes(
+  WidgetTester tester,
+  _Api api, {
+  bool post = false,
+  bool wide = false,
+  bool zh = false,
+  _ShopNotifications? notifications,
+}) async {
+  Widget screen(BuildContext context, GoRouterState state) =>
+      WidePageHeaderScope(
+        visible: wide,
+        child: Scaffold(
+          body: OtcommerceOrdersScreen(
+            orderId: int.tryParse(state.pathParameters['id'] ?? ''),
+            postDelivery: state.uri.queryParameters['delivery'] == 'post',
+          ),
+        ),
+      );
+  final router = GoRouter(
+    initialLocation: post ? '/shop/orders?delivery=post' : '/shop/orders',
+    routes: [
+      GoRoute(
+        path: '/shop/orders',
+        builder: screen,
+        routes: [GoRoute(path: ':id', builder: screen)],
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        apiClientProvider.overrideWithValue(api),
+        otcommerceIdentityProvider.overrideWithValue('site:1'),
+        otcommerceCartScopeProvider.overrideWithValue((
+          identity: 'site:1',
+          codeId: 1,
+        )),
+        postOverviewProvider.overrideWithValue(
+          const AsyncData({'hasHistory': true}),
+        ),
+        notificationsControllerProvider.overrideWith(
+          () => notifications ?? _ShopNotifications(),
+        ),
+      ],
+      child: MaterialApp.router(
+        locale: zh ? const Locale('zh') : const Locale('ru'),
+        supportedLocales: const [Locale('zh'), Locale('ru')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        routerConfig: router,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return router;
 }
 
 void main() {
@@ -461,6 +640,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(api.queries.single.containsKey('serviceDirection'), isFalse);
+      expect(api.queries.single['paymentUi'], 2);
       expect(find.text('IM-1'), findsOneWidget);
       expect(find.byKey(const ValueKey('orders-post')), findsNothing);
       expect(
@@ -481,15 +661,16 @@ void main() {
         tester,
         api,
         const OtcommerceOrdersScreen(postDelivery: true),
+        postOverview: const {'enabled': true},
       );
       expect(api.queries.single['serviceDirection'], 'post');
-      expect(find.text('Заказы в режиме Post'), findsOneWidget);
+      expect(find.byType(StorePageHeading), findsOneWidget);
       expect(find.text('Карго'), findsOneWidget);
       expect(find.text('Post'), findsOneWidget);
       api.pendingFirst = null;
       await tester.tap(find.byKey(const ValueKey('orders-cargo')));
       await tester.pumpAndSettle();
-      expect(find.text('Заказы в режиме Карго'), findsOneWidget);
+      expect(find.byType(StoreTicket), findsOneWidget);
       expect(api.queries.last.containsKey('serviceDirection'), isFalse);
       expect(api.queries.last['page'], 1);
       expect(find.text('IM-1'), findsOneWidget);
@@ -506,6 +687,54 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.queries.last['page'], 1);
       expect(api.queries.last['serviceDirection'], 'post');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'both order directions share tickets and open the selected history in Chinese',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 800);
+      addTearDown(tester.view.reset);
+      final api = _Api()
+        ..orderStatus = 'order_review'
+        ..detail = {
+          'serviceDirection': 'post',
+          'postWarehouse': {'address': '仓库 A-01'},
+        }
+        ..historyPage = (_) => {
+          'items': [order(7, status: 'order_review')],
+          'hasMore': false,
+        };
+      await _mountOrderRoutes(tester, api, zh: true);
+      expect(api.queries.single.containsKey('serviceDirection'), isFalse);
+      final list = tester.widget<ListView>(find.byType(ListView));
+      expect(
+        list.padding!.resolve(TextDirection.ltr).bottom,
+        closeTo(62 + 8.8 + 12, .01),
+      );
+      final position = tester.getRect(find.byType(StoreTicket));
+      await tester.tap(find.text('Post'));
+      await tester.pumpAndSettle();
+      expect(api.queries.last['serviceDirection'], 'post');
+      expect(tester.getRect(find.byType(StoreTicket)), position);
+      await tester.tap(find.text('IM-7'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<OtcommerceOrdersScreen>(find.byType(OtcommerceOrdersScreen))
+            .postDelivery,
+        isTrue,
+      );
+      expect(find.text('仓库 A-01'), findsOneWidget);
+      expect(find.text('您的订单正在审核'), findsOneWidget);
+      expect(find.text('付款'), findsNothing);
+      expect(api.calls, isEmpty);
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byType(StoreTicket)), position);
+      expect(api.queries, hasLength(3));
       expect(tester.takeException(), isNull);
     },
   );
@@ -568,82 +797,61 @@ void main() {
     expect(find.text('CATALOGUE'), findsNothing);
     expect(find.text('Мои заказы'), findsOneWidget);
   });
-  testWidgets(
-    'wide order detail reuses pages and updates the ticket on notification',
-    (tester) async {
-      tester.view.physicalSize = const Size(1280, 932);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final notifications = _ShopNotifications();
-      final api = _Api()
-        ..orderStatus = 'order_review'
-        ..historyPage = (page) => {
-          'items': List.generate(
-            20,
-            (i) => order(i + 1, status: 'order_review'),
-          ),
-          'hasMore': true,
-        };
-      Widget screen([int? id]) => WidePageHeaderScope(
-        visible: true,
-        child: Scaffold(body: OtcommerceOrdersScreen(orderId: id)),
-      );
-      final router = GoRouter(
-        initialLocation: '/shop/orders',
-        routes: [
-          GoRoute(
-            path: '/shop/orders',
-            builder: (_, _) => screen(),
-            routes: [
-              GoRoute(
-                path: ':id',
-                builder: (_, state) =>
-                    screen(int.parse(state.pathParameters['id']!)),
-              ),
-            ],
-          ),
-        ],
-      );
-      addTearDown(router.dispose);
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            apiClientProvider.overrideWithValue(api),
-            otcommerceIdentityProvider.overrideWithValue('site:1'),
-            otcommerceCartScopeProvider.overrideWithValue((
-              identity: 'site:1',
-              codeId: 1,
-            )),
-            notificationsControllerProvider.overrideWith(() => notifications),
-          ],
-          child: MaterialApp.router(routerConfig: router),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final position = tester
-          .state<ScrollableState>(find.byType(Scrollable).first)
-          .position;
-      position.jumpTo(400);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('IM-7'));
-      await tester.pumpAndSettle();
-      expect(find.text('Заказ IM-7'), findsOneWidget);
-      expect(api.queries.map((q) => q['path']), [
-        '/shop/otcommerce/orders',
-        '/shop/otcommerce/orders/7',
-      ]);
-      api.orderStatus = 'paid';
-      notifications.publish('store_order_status_changed', 'revision-2');
-      await tester.pumpAndSettle();
-      router.pop();
-      await tester.pumpAndSettle();
-      expect(position.pixels, 400);
-      expect(find.text('IM-7').hitTestable(), findsOneWidget);
-      expect(find.text('• Оплачено'), findsOneWidget);
-      expect(api.queries, hasLength(3));
-      expect(api.queries.last['path'], '/shop/otcommerce/orders/7');
-    },
-  );
+  for (final post in [false, true]) {
+    testWidgets(
+      'wide order detail reuses pages and updates the ticket on notification (POST: $post)',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 932);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final notifications = _ShopNotifications();
+        final api = _Api()
+          ..orderStatus = 'order_review'
+          ..detail = {'serviceDirection': post ? 'post' : 'cargo'}
+          ..historyPage = (page) => {
+            'items': List.generate(
+              20,
+              (i) => order(i + 1, status: 'order_review'),
+            ),
+            'hasMore': true,
+          };
+        final router = await _mountOrderRoutes(
+          tester,
+          api,
+          wide: true,
+          post: post,
+          notifications: notifications,
+        );
+        expect(api.queries.single['serviceDirection'], post ? 'post' : null);
+        expect(find.text('Заказ IM-7'), findsNothing);
+        final list = tester.widget<ListView>(find.byType(ListView));
+        expect(list.padding!.resolve(TextDirection.ltr).bottom, 12);
+        final position = tester
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position;
+        position.jumpTo(400);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('IM-7'));
+        await tester.pumpAndSettle();
+        expect(find.text('Заказ IM-7'), findsOneWidget);
+        expect(api.queries.map((q) => q['path']), [
+          '/shop/otcommerce/orders',
+          '/shop/otcommerce/orders/7',
+        ]);
+        api.orderStatus = 'paid';
+        notifications.publish('store_order_status_changed', 'revision-2');
+        await tester.pumpAndSettle();
+        router.pop();
+        await tester.pumpAndSettle();
+        expect(position.pixels, 400);
+        expect(find.text('IM-7').hitTestable(), findsOneWidget);
+        expect(find.text('• Оплачено'), findsOneWidget);
+        expect(api.queries, hasLength(3));
+        expect(api.queries.last['path'], '/shop/otcommerce/orders/7');
+        expect(api.queries.last['paymentUi'], 2);
+      },
+    );
+  }
 
   testWidgets(
     'history deduplicates page boundaries and refreshes after a failed read',
@@ -862,6 +1070,143 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  test('shop rejects a mismatched method, amount, image or attempt', () {
+    final source = _methodPayment('wechat', 7);
+    for (final invalid in [
+      {'id': 6},
+      {'method': 'alipay'},
+      {'currency': 'RUB'},
+      {'amount': '648.6'},
+      {'amountRub': '8495.99'},
+      {'qrImageUrl': ''},
+      {'qrImageUrl': 'https://example.org/qr.png'},
+      {'qrPayload': 'ST00012|Sum=849600'},
+    ]) {
+      expect(
+        () => OtcommerceOrderPayment.fromJson(
+          {...source, ...invalid},
+          totalRub: '8496.00',
+          expectedPaymentId: 7,
+          requestedMethod: 'wechat',
+        ),
+        throwsFormatException,
+      );
+    }
+  });
+
+  testWidgets('no fallback bank attempt when no methods are available', (
+    tester,
+  ) async {
+    final api = _MethodApi()
+      ..existingPayment = null
+      ..detail = {'paymentMethods': []};
+    final router = await _mountOrderRoutes(tester, api);
+    router.go('/shop/orders/7');
+    await tester.pumpAndSettle();
+    expect(find.text('Оплата пока недоступна'), findsOneWidget);
+    expect(find.text('Оплатить'), findsNothing);
+    expect(api.calls, isEmpty);
+  });
+
+  for (final post in [false, true]) {
+    testWidgets(
+      'shop switches bank to WeChat to Alipay and restores a lost response post=$post',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 810);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final api = _MethodApi()..loseResponse = true;
+        final router = await _mountOrderRoutes(
+          tester,
+          api,
+          post: post,
+          zh: post,
+        );
+        router.go(post ? '/shop/orders/7?delivery=post' : '/shop/orders/7');
+        await tester.pumpAndSettle();
+        expect(find.byType(QrImageView), findsOneWidget);
+        for (final (method, oldId) in [('wechat', 8), ('alipay', 9)]) {
+          final target = find.byKey(ValueKey('order.payment.method.$method'));
+          await tester.ensureVisible(target);
+          await tester.pumpAndSettle();
+          await tester.tap(target);
+          await tester.tap(target);
+          await _decode(tester, method);
+          expect(api.calls.last, {
+            'path': '/shop/otcommerce/orders/7/payment',
+            'method': method,
+            'currentPaymentId': oldId,
+          });
+          expect(find.byType(QrImageView), findsNothing);
+          expect(find.text('649 ¥'), findsOneWidget);
+          expect(find.text('Заказ IM-7'), findsNothing);
+          expect(
+            find.text(post ? '保存二维码' : 'Сохранить QR-код'),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+          api.loseResponse = false;
+        }
+        expect(api.calls.length, 2);
+      },
+    );
+  }
+
+  testWidgets(
+    'wrong method response hides the old QR until the order is refreshed',
+    (tester) async {
+      final api = _MethodApi()..wrongMethod = true;
+      await _mount(tester, api, const OtcommerceOrdersScreen(orderId: 7));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('order.payment.method.wechat')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(QrImageView), findsNothing);
+      expect(find.text('Прикрепить чек'), findsNothing);
+      expect(find.text('Обновить заказ'), findsOneWidget);
+      await tester.tap(find.text('Обновить заказ'));
+      await tester.pumpAndSettle();
+      expect(find.byType(QrImageView), findsOneWidget);
+      expect(api.calls.length, 1);
+    },
+  );
+
+  testWidgets(
+    'WeChat receipt is kept for retry, uses the same payment ID and recovers a lost reply',
+    (tester) async {
+      FilePicker.platform = _Picker();
+      final api = _MethodApi(method: 'wechat')..fail = true;
+      await _mount(tester, api, const OtcommerceOrdersScreen(orderId: 7));
+      await _decode(tester, 'wechat');
+      final attach = find.text('Прикрепить чек');
+      await tester.scrollUntilVisible(attach, 180);
+      await tester.pumpAndSettle();
+      await tester.tap(attach);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Файлы').hitTestable());
+      await tester.pumpAndSettle();
+      expect(api.files.length, 1);
+      expect(find.text('Отправить чек ещё раз'), findsOneWidget);
+      expect(find.byType(QrImageView), findsNothing);
+      api.fail = false;
+      api.loseResponse = true;
+      await tester.tap(find.text('Отправить чек ещё раз'));
+      await tester.pumpAndSettle();
+      expect(api.files.length, 2);
+      for (final form in api.files) {
+        expect(Map.fromEntries(form.fields), {'paymentId': '8'});
+        expect(form.files.single.value.filename, 'proof.pdf');
+      }
+      expect(find.text('Оплата на проверке'), findsOneWidget);
+      expect(find.text('Прикрепить чек'), findsNothing);
+      expect(find.text('Способ оплаты'), findsNothing);
+      expect(find.text('Юани · WeChat'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('paid order does not offer a second payment', (tester) async {
     await _mount(
       tester,
@@ -873,23 +1218,33 @@ void main() {
     expect(find.text('Оплатить'), findsNothing);
     expect(tester.takeException(), isNull);
   });
-  testWidgets('awaiting payment opens frozen QR and purpose', (tester) async {
-    final api = _Api();
-    await _mount(tester, api, const OtcommerceOrdersScreen(orderId: 7));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Оплатить'));
-    await tester.tap(find.text('Оплатить'));
-    await tester.pumpAndSettle();
-    expect(find.text('Выкуп товара Taobao 105 CNY'), findsOneWidget);
-    expect(find.text('Скопировать назначение'), findsNothing);
-    expect(find.text('Прикрепить чек'), findsOneWidget);
-    final code = find.text('2A-01');
-    final amount = find.text('1\u00a0050,00 ₽').first;
-    expect(tester.widget<Text>(code).textAlign, TextAlign.end);
-    expect(tester.getRect(code).right, tester.getRect(amount).right);
-    expect(api.calls.single['path'], '/shop/otcommerce/orders/7/payment');
-    expect(tester.takeException(), isNull);
-  });
+  for (final post in [false, true]) {
+    testWidgets('awaiting payment opens frozen QR and purpose (POST: $post)', (
+      tester,
+    ) async {
+      final api = _Api()
+        ..detail = {'serviceDirection': post ? 'post' : 'cargo'};
+      await _mount(
+        tester,
+        api,
+        OtcommerceOrdersScreen(orderId: 7, postDelivery: post),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Оплатить'));
+      await tester.tap(find.text('Оплатить'));
+      await tester.pumpAndSettle();
+      expect(find.text('Выкуп товара Taobao 105 CNY'), findsOneWidget);
+      expect(find.text('Скопировать назначение'), findsNothing);
+      expect(find.text('Прикрепить чек'), findsOneWidget);
+      final code = find.text('2A-01');
+      final amount = find.text('1\u00a0050,00 ₽').first;
+      expect(tester.widget<Text>(code).textAlign, TextAlign.end);
+      expect(tester.getRect(code).right, tester.getRect(amount).right);
+      expect(api.calls.single['path'], '/shop/otcommerce/orders/7/payment');
+      expect(api.lastPostQuery, {'paymentUi': 2});
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('store order deep link stays locked until the manager approval', (
     tester,

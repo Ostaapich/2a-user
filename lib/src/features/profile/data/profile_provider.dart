@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/logging/client_log_service.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/models/cargo_market.dart';
 import '../../auth/data/auth_provider.dart';
 
 const _kClientProfileCacheKey = 'client_profile_cache_v1';
@@ -47,6 +48,8 @@ enum ClientTerminal {
   }
 }
 
+typedef TerminalMarket = CargoMarket;
+
 /// Модель профиля клиента
 class ClientProfile {
   final int id;
@@ -60,6 +63,9 @@ class ClientProfile {
   final DateTime createdAt;
   final DateTime? updatedAt;
   final ClientTerminal? terminal;
+  final int? terminalMarketId;
+  final TerminalMarket? terminalMarket;
+  final List<TerminalMarket>? terminalMarkets;
 
   const ClientProfile({
     required this.id,
@@ -73,11 +79,34 @@ class ClientProfile {
     required this.createdAt,
     this.updatedAt,
     this.terminal,
+    this.terminalMarketId,
+    this.terminalMarket,
+    this.terminalMarkets,
   });
+
+  /// A preference for another market must not silently fall back to the default.
+  CargoMarket? preferredArrivalMarket(
+    List<CargoMarket> markets,
+    int? defaultMarketId,
+  ) {
+    if (terminalMarketId == null && terminal == ClientTerminal.lyublino) {
+      return markets
+          .where((m) => m.name.toLowerCase() == 'люблино')
+          .singleOrNull;
+    }
+    final preferredId = terminalMarketId ?? defaultMarketId;
+    return markets.where((m) => m.id == preferredId).firstOrNull;
+  }
 
   factory ClientProfile.fromJson(Map<String, dynamic> json) {
     final codesJson = json['codes'] as List<dynamic>? ?? [];
     final agentJson = json['agent'] as Map<String, dynamic>?;
+    // Only older servers omit the directory. An empty list grants no choices.
+    final markets = json.containsKey('terminalMarkets')
+        ? parseCargoMarkets(json['terminalMarkets'])
+        : null;
+    final marketId = json['terminalMarketId'];
+    final selected = parseCargoMarket(json['terminalMarket']);
 
     // Balance может приходить как String или num
     double parseBalance(dynamic value) {
@@ -105,6 +134,11 @@ class ClientProfile {
           ? DateTime.tryParse(json['updatedAt'].toString())
           : null,
       terminal: ClientTerminal.fromJson(json['terminal'] as String?),
+      terminalMarketId: marketId is int && marketId > 0 ? marketId : null,
+      terminalMarket: selected?.id == marketId
+          ? selected
+          : markets?.where((row) => row.id == marketId).firstOrNull,
+      terminalMarkets: markets,
     );
   }
 }
@@ -121,6 +155,13 @@ class ClientCodeInfo {
       code: json['code'] as String? ?? '',
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ClientCodeInfo && id == other.id && code == other.code;
+
+  @override
+  int get hashCode => Object.hash(id, code);
 }
 
 class AgentInfo {
@@ -310,7 +351,19 @@ final clientProfileProvider = FutureProvider<ClientProfile?>((ref) async {
           final cachedAgent = cachedProfile.agent;
           final agent = profile.agent;
           if (isCurrent() &&
-              (agent?.id != cachedAgent?.id ||
+              (profile.updatedAt != cachedProfile.updatedAt ||
+                  profile.fullName != cachedProfile.fullName ||
+                  profile.email != cachedProfile.email ||
+                  profile.phone != cachedProfile.phone ||
+                  !listEquals(profile.codes, cachedProfile.codes) ||
+                  profile.terminal != cachedProfile.terminal ||
+                  profile.terminalMarketId != cachedProfile.terminalMarketId ||
+                  profile.terminalMarket != cachedProfile.terminalMarket ||
+                  !listEquals(
+                    profile.terminalMarkets,
+                    cachedProfile.terminalMarkets,
+                  ) ||
+                  agent?.id != cachedAgent?.id ||
                   agent?.clientThemePreset != cachedAgent?.clientThemePreset ||
                   agent?.hasClientThemePreset !=
                       cachedAgent?.hasClientThemePreset)) {
@@ -365,11 +418,9 @@ Future<void> _refreshCachedClientProfile(
   }
 }
 
-Future<void> cacheClientProfileData(Map<String, dynamic> profileData) {
-  if (!_hasFullAgentProfileData(profileData)) {
-    return Future<void>.value();
-  }
-  return _cacheClientProfile(profileData);
+Future<void> cacheClientProfileData(Map<String, dynamic> profileData) async {
+  if (!_hasFullAgentProfileData(profileData)) return;
+  await _cacheClientProfile(profileData, source: _ProfileSource.auth);
 }
 
 Future<void> clearCachedClientProfile() async {
@@ -400,17 +451,115 @@ Future<ClientProfile?> _fetchAndCacheClientProfile(
   if (profileData == null || profileData['id'] != clientId) return null;
 
   final profile = ClientProfile.fromJson(profileData);
-  await _cacheClientProfile(profileData, isCurrent: isCurrent);
-  return isCurrent() ? profile : null;
+  final saved = await _cacheClientProfile(profileData, isCurrent: isCurrent);
+  if (!isCurrent()) return null;
+  return identical(saved, profileData)
+      ? profile
+      : ClientProfile.fromJson(saved);
 }
 
-Future<void> _cacheClientProfile(
+enum _ProfileSource { profile, auth, patch }
+
+const _terminalFields = [
+  'terminal',
+  'terminalMarketId',
+  'terminalMarket',
+  'terminalMarkets',
+];
+
+Map<String, dynamic>? _cachedData(SharedPreferences prefs, int id) {
+  final raw = prefs.getString(_kClientProfileCacheKey);
+  if (raw == null || raw.isEmpty) return null;
+  try {
+    final data = jsonDecode(raw);
+    if (data is! Map<String, dynamic> || data['id'] != id) return null;
+    return data;
+  } on FormatException {
+    return null;
+  }
+}
+
+bool _isOlderProfile(
+  Map<String, dynamic> incoming,
+  Map<String, dynamic> cached,
+) {
+  final version = DateTime.tryParse(incoming['updatedAt']?.toString() ?? '');
+  final stored = DateTime.tryParse(cached['updatedAt']?.toString() ?? '');
+  return version != null && stored != null && version.isBefore(stored);
+}
+
+// Auth or PATCH can carry just the selection. GET also supplies the directory
+// and can describe an inactive market absent from that directory.
+Map<String, dynamic> _mergePartialProfile(
+  Map<String, dynamic> incoming,
+  Map<String, dynamic> profile, {
+  bool patch = false,
+}) {
+  const contacts = ['fullName', 'email', 'phone'];
+  final merged = patch
+      ? {
+          ...profile,
+          // A partial PATCH must not carry the previous snapshot's version.
+          'updatedAt': incoming['updatedAt'],
+          for (final field in [...contacts, ..._terminalFields])
+            if (incoming.containsKey(field)) field: incoming[field],
+        }
+      : {
+          for (final field in _terminalFields)
+            if (profile.containsKey(field)) field: profile[field],
+          ...incoming,
+        };
+  final id = merged['terminalMarketId'];
+  if (id != profile['terminalMarketId'] && !incoming.containsKey('terminal')) {
+    merged.remove('terminal');
+  }
+  if (id == null || parseCargoMarket(merged['terminalMarket'])?.id != id) {
+    merged.remove('terminalMarket');
+  }
+  const editable = [...contacts, 'terminal', 'terminalMarketId'];
+  if (!patch &&
+      merged['updatedAt'] == null &&
+      profile['updatedAt'] != null &&
+      editable.every((key) => merged[key] == profile[key])) {
+    merged['updatedAt'] = profile['updatedAt'];
+  }
+  return merged;
+}
+
+Future<Map<String, dynamic>> _cacheClientProfile(
   Map<String, dynamic> profileData, {
   bool Function()? isCurrent,
+  _ProfileSource source = _ProfileSource.profile,
 }) async {
   try {
     final prefs = await SharedPreferences.getInstance();
-    if (isCurrent != null && !isCurrent()) return;
+    if (isCurrent != null && !isCurrent()) return profileData;
+    final id = profileData['id'];
+    if (id is int) {
+      final cached = _cachedData(prefs, id);
+      final agentId = profileData['agent']?['id'];
+      final sameAgent =
+          agentId != null &&
+          cached?['agent'] is Map &&
+          cached?['agent']['id'] == agentId;
+      if (source == _ProfileSource.patch) {
+        // PATCH may omit the agent. The repository checks the session and ID.
+        if (cached == null || (agentId != null && !sameAgent)) {
+          return profileData;
+        }
+        if (_isOlderProfile(profileData, cached)) return cached;
+        profileData = _mergePartialProfile(profileData, cached, patch: true);
+      } else if (sameAgent && cached != null) {
+        final stale = _isOlderProfile(profileData, cached);
+        if (source == _ProfileSource.auth) {
+          if (stale) return cached;
+          profileData = _mergePartialProfile(profileData, cached);
+        } else if (stale) {
+          // GET and /auth/me can finish in either order.
+          profileData = _mergePartialProfile(cached, profileData);
+        }
+      }
+    }
     await prefs.setString(_kClientProfileCacheKey, jsonEncode(profileData));
   } catch (error, stackTrace) {
     ClientLogService.instance.error(
@@ -419,15 +568,14 @@ Future<void> _cacheClientProfile(
       stackTrace: stackTrace,
     );
   }
+  return profileData;
 }
 
 Future<ClientProfile?> _readCachedClientProfile(int clientId) async {
   try {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_kClientProfileCacheKey);
-    if (raw == null || raw.isEmpty) return null;
-    final json = jsonDecode(raw);
-    if (json is! Map<String, dynamic> || json['id'] != clientId) return null;
+    final json = _cachedData(prefs, clientId);
+    if (json == null) return null;
     ClientLogService.instance.add(
       type: 'client_profile_cache_hit',
       level: 'info',
@@ -489,22 +637,34 @@ final clientStatsProvider = FutureProvider.family<ClientStats, String?>((
 /// Репозиторий для работы с профилем клиента
 class ProfileRepository {
   final ApiClient _apiClient;
+  final bool Function(int id)? _isCurrentClient;
 
-  ProfileRepository(this._apiClient);
+  ProfileRepository(this._apiClient, [this._isCurrentClient]);
 
   /// Обновить профиль клиента
   Future<void> updateProfile({
+    DateTime? expectedUpdatedAt,
     String? fullName,
     String? email,
     String? phone,
     ClientTerminal? terminal,
     bool clearTerminal = false,
+    int? terminalMarketId,
+    bool clearTerminalMarket = false,
   }) async {
     final data = <String, dynamic>{};
+    if (expectedUpdatedAt != null) {
+      data['expectedUpdatedAt'] = DateTime.fromMillisecondsSinceEpoch(
+        expectedUpdatedAt.millisecondsSinceEpoch,
+        isUtc: true,
+      ).toIso8601String();
+    }
     if (fullName != null) data['fullName'] = fullName;
     if (email != null) data['email'] = email;
     if (phone != null) data['phone'] = phone;
-    if (clearTerminal) {
+    if (clearTerminalMarket || terminalMarketId != null) {
+      data['terminalMarketId'] = clearTerminalMarket ? null : terminalMarketId;
+    } else if (clearTerminal) {
       data['terminal'] = null;
     } else if (terminal != null) {
       data['terminal'] = terminal.toJson();
@@ -513,8 +673,21 @@ class ProfileRepository {
     final response = await _apiClient.patch('/client/profile', data: data);
 
     if (response.statusCode != 200) {
-      final error = response.data?['error'] as String? ?? 'Ошибка обновления';
-      throw Exception(error);
+      throw DioException.badResponse(
+        statusCode: response.statusCode ?? 0,
+        requestOptions: response.requestOptions,
+        response: response,
+      );
+    }
+    if (response.data case {'data': final Map<String, dynamic> profile}) {
+      final id = profile['id'];
+      if (id is int && _isCurrentClient != null) {
+        await _cacheClientProfile(
+          profile,
+          source: _ProfileSource.patch,
+          isCurrent: () => _isCurrentClient(id),
+        );
+      }
     }
   }
 
@@ -541,5 +714,14 @@ class ProfileRepository {
 
 /// Провайдер для репозитория профиля
 final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
-  return ProfileRepository(ref.read(apiClientProvider));
+  final clientId = ref.watch(authProvider.select((state) => state.clientId));
+  final auth = ref.read(authProvider.notifier);
+  final generation = auth.clientSessionGeneration;
+  return ProfileRepository(
+    ref.read(apiClientProvider),
+    (id) =>
+        ref.mounted &&
+        id == clientId &&
+        auth.isCurrentClientSession(clientId, generation),
+  );
 });

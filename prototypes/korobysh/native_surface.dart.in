@@ -1,0 +1,222 @@
+// Only the standalone mobile game depends on webview_flutter.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
+import 'warehouse_viewport.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+
+const _assets = 'assets/korobysh';
+
+Widget surface(
+  String model,
+  String data,
+  Widget still, {
+  ValueChanged<String>? onEvent,
+  WarehouseCamera? camera,
+}) => _Stage(
+  key: ValueKey(model),
+  model: model,
+  data: data,
+  still: still,
+  onEvent: onEvent,
+  camera: camera,
+);
+
+Future<bool> openViewer(BuildContext context, Uri link) async {
+  final model = link.queryParameters['model'] == 'dragon'
+      ? 'dragon'
+      : 'warehouse';
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (context) => Scaffold(
+        backgroundColor: const Color(0xffe5f1eb),
+        body: SafeArea(
+          child: _Stage(
+            model: model,
+            query: link.query,
+            still: Image.asset('$_assets/$model.png', fit: BoxFit.contain),
+          ),
+        ),
+      ),
+    ),
+  );
+  return true;
+}
+
+class _Stage extends StatefulWidget {
+  const _Stage({
+    super.key,
+    required this.model,
+    required this.still,
+    this.data,
+    this.query,
+    this.onEvent,
+    this.camera,
+  });
+  final String model;
+  final String? data, query;
+  final Widget still;
+  final ValueChanged<String>? onEvent;
+  final WarehouseCamera? camera;
+  bool get viewer => query != null;
+
+  @override
+  State<_Stage> createState() => _StageState();
+}
+
+class _StageState extends State<_Stage> {
+  final controller = WebViewController();
+  bool ready = false;
+  bool failed = false;
+  Timer? timeout;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final page = widget.viewer ? 'viewer' : 'stage';
+      final models = widget.viewer ? ['warehouse', 'dragon'] : [widget.model];
+      final boot = <String, String>{};
+      for (final id in models) {
+        final bytes = await rootBundle.load('$_assets/$id.glb');
+        if (!mounted) return;
+        boot[id] = base64Encode(
+          bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+        );
+      }
+      final html = await rootBundle.loadString('$_assets/$page.html');
+      if (!mounted) return;
+      final content = html.replaceFirst(
+        '/*KOROBYSH_BOOT*/',
+        'window.korobyshModel=${jsonEncode(widget.model)};'
+            'window.korobyshQuery=${jsonEncode(widget.query)};'
+            'window.korobyshBytes=${jsonEncode(boot)};',
+      );
+      await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+      await controller.setBackgroundColor(Colors.transparent);
+      await controller.addJavaScriptChannel(
+        'Korobysh',
+        onMessageReceived: (message) => _event(message.message),
+      );
+      await controller.setNavigationDelegate(
+        NavigationDelegate(
+          onNavigationRequest: (request) =>
+              request.url == 'about:blank' ||
+                  request.url.startsWith('data:text/html')
+              ? NavigationDecision.navigate
+              : NavigationDecision.prevent,
+          onWebResourceError: (e) {
+            if (e.isForMainFrame == true) _unavailable();
+          },
+        ),
+      );
+      if (!mounted) return;
+      timeout = Timer(const Duration(seconds: 20), _unavailable);
+      // A base URL makes Android use loadDataWithBaseURL for multi-MB pages.
+      await controller.loadHtmlString(
+        content,
+        baseUrl: Platform.isAndroid ? 'about:blank' : null,
+      );
+    } on Exception {
+      _unavailable();
+    }
+  }
+
+  void _event(String message) {
+    if (!mounted) return;
+    switch (message) {
+      case 'stage-ready':
+        timeout?.cancel();
+        setState(() {
+          ready = true;
+          failed = false;
+        });
+        unawaited(_sync());
+      case 'close':
+        if (widget.viewer && ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.of(context).pop();
+        }
+      case 'stage-unavailable':
+        _unavailable();
+      default:
+        if (ready) widget.onEvent?.call(message);
+    }
+  }
+
+  void _unavailable() {
+    if (!mounted) return;
+    timeout?.cancel();
+    setState(() {
+      ready = false;
+      failed = true;
+    });
+    widget.onEvent?.call('stage-unavailable');
+  }
+
+  Future<void> _sync([String? viewport]) async {
+    final data = viewport ?? widget.data;
+    if (!ready || data == null) return;
+    try {
+      await controller.runJavaScript('window.receiveState($data);');
+    } on PlatformException {
+      _unavailable();
+    }
+  }
+
+  @override
+  void didUpdateWidget(_Stage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.data != widget.data) unawaited(_sync());
+  }
+
+  @override
+  void dispose() {
+    timeout?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      IgnorePointer(
+        ignoring: !widget.viewer || !ready,
+        child: Opacity(
+          opacity: Platform.isIOS || ready ? 1 : .001,
+          child: WebViewWidget(controller: controller),
+        ),
+      ),
+      if (!ready) widget.still,
+      if (ready && widget.camera != null)
+        WarehouseCameraLink(camera: widget.camera!, send: _sync),
+      if (widget.viewer && !ready)
+        Align(
+          alignment: Alignment.topLeft,
+          child: Row(
+            children: [
+              const BackButton(color: Color(0xff163d35)),
+              if (failed)
+                Expanded(
+                  child: Text(
+                    tr(
+                      context,
+                      ru: '3D недоступно. Показано изображение.',
+                      zh: '三维视图暂不可用，已显示图片。',
+                    ),
+                    style: const TextStyle(color: Color(0xff163d35)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+    ],
+  );
+}

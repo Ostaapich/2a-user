@@ -3,7 +3,13 @@ import 'dart:io' if (dart.library.html) 'src/core/platform/platform_stub.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart'
-    show debugPrint, kIsWeb, kReleaseMode, visibleForTesting;
+    show
+        debugPrint,
+        defaultTargetPlatform,
+        kDebugMode,
+        kIsWeb,
+        kReleaseMode,
+        visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -13,6 +19,7 @@ import 'package:app_tracking_transparency/app_tracking_transparency.dart';
 
 import 'src/app/app.dart';
 import 'src/app/router.dart';
+import 'src/app/theme/web_cjk_font.dart';
 import 'src/core/config/sentry_config.dart';
 import 'src/core/logging/client_log_service.dart';
 import 'src/core/persistence/shared_preferences_provider.dart';
@@ -345,6 +352,7 @@ void _handleUncaughtZoneError(Object error, StackTrace stackTrace) {
   }
 }
 
+int _bootstrapAttempt = 0;
 Future<void>? _bootstrapPending;
 Future<bool>? _sentryStartup;
 String? _initialWebLocation;
@@ -353,6 +361,7 @@ Future<void> _bootstrapApp() => _bootstrapPending ??= _bootstrapAppOnce()
     .whenComplete(() => _bootstrapPending = null);
 
 Future<void> _bootstrapAppOnce() async {
+  final attempt = ++_bootstrapAttempt;
   WidgetsFlutterBinding.ensureInitialized();
   if (kIsWeb) _initialWebLocation ??= webBootLocation(Uri.base);
 
@@ -366,10 +375,59 @@ Future<void> _bootstrapAppOnce() async {
   PaintingBinding.instance.imageCache.maximumSizeBytes =
       100 * 1024 * 1024; // 100 МБ
 
+  if (kIsWeb) await prepareWebCjkFont();
+  // Queue the session read before the first frame and optional native SDKs.
+  final preferences = SharedPreferences.getInstance();
   runApp(const CargoLaunch(child: StartupScreen()));
   // Sentry chains the existing handlers when it finishes initializing.
   _installGlobalErrorLogging();
   final sentryStartup = _sentryStartup ??= _initializeSentry();
+  final SharedPreferences sharedPreferences;
+  try {
+    // A cold iOS debug launch can suspend the isolate while LLDB attaches.
+    final iosDebug =
+        !kIsWeb && kDebugMode && defaultTargetPlatform == TargetPlatform.iOS;
+    sharedPreferences = await preferences.timeout(
+      Duration(seconds: iosDebug ? 30 : 10),
+    );
+  } catch (error, stackTrace) {
+    ClientLogService.instance.error(
+      'Essential local storage unavailable',
+      error: error,
+      stackTrace: stackTrace,
+    );
+    runApp(
+      CargoLaunch(
+        skip: true,
+        child: StartupScreen(
+          onRetry: Zone.current.bindCallback(() {
+            if (attempt == _bootstrapAttempt) unawaited(_bootstrapApp());
+          }),
+        ),
+      ),
+    );
+    unawaited(_reportStorageStartupFailure(sentryStartup, error, stackTrace));
+    if (error is TimeoutException) {
+      // timeout() does not cancel the plugin read. A manual retry takes
+      // ownership of the shared result and invalidates this attempt.
+      unawaited(
+        preferences.then<void>((value) {
+          if (attempt == _bootstrapAttempt) _startClient(value, sentryStartup);
+        }, onError: (Object _, StackTrace _) {}),
+      );
+    }
+    return;
+  }
+
+  _startClient(sharedPreferences, sentryStartup);
+}
+
+void _startClient(
+  SharedPreferences sharedPreferences,
+  Future<bool> sentryStartup,
+) {
+  // Invalidate a retry that was queued just before a late read succeeded.
+  _bootstrapAttempt++;
   // ATT remains before analytics, but neither delays the first visible frame.
   // A stuck ATT request skips analytics rather than bypassing consent ordering.
   if (!_analyticsStartupStarted) {
@@ -383,28 +441,6 @@ Future<void> _bootstrapAppOnce() async {
         debugPrint('Analytics startup failed (non-blocking): $e');
       }
     }());
-  }
-
-  // Инициализация SharedPreferences для showcase
-  final SharedPreferences sharedPreferences;
-  try {
-    sharedPreferences = await SharedPreferences.getInstance().timeout(
-      const Duration(seconds: 10),
-    );
-  } catch (error, stackTrace) {
-    ClientLogService.instance.error(
-      'Essential local storage unavailable',
-      error: error,
-      stackTrace: stackTrace,
-    );
-    runApp(
-      CargoLaunch(
-        skip: true,
-        child: StartupScreen(onRetry: () => unawaited(_bootstrapApp())),
-      ),
-    );
-    unawaited(_reportStorageStartupFailure(sentryStartup, error, stackTrace));
-    return;
   }
 
   runApp(

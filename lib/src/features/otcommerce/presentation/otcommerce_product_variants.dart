@@ -7,6 +7,9 @@ import '../../../core/utils/locale_text.dart';
 import '../domain/otcommerce_product.dart';
 import '../domain/otcommerce_store.dart';
 import 'otcommerce_product_media.dart';
+import 'otcommerce_pricing_scope.dart';
+import 'otcommerce_product_supplement.dart' show OtcommerceSizeChartButton;
+import 'otcommerce_product_terms.dart';
 import 'otcommerce_quantity_editor.dart';
 import 'otcommerce_product_gallery.dart';
 
@@ -33,16 +36,23 @@ Map<String, Map<String, OtcommerceOption>> otcommerceOptionGroups(
   return result;
 }
 
-String? _optionImage(OtcommerceProduct product, OtcommerceOption option) =>
-    option.imageUrl ??
-    product.attributes
-        .where(
-          (value) =>
-              value.propertyId == option.propertyId &&
-              value.valueId == option.valueId,
-        )
-        .firstOrNull
-        ?.imageUrl;
+// A partial selection can already identify a color, even before a size
+// is chosen. Never use an arbitrary configuration for that preview.
+String? otcommerceSelectionImage(
+  OtcommerceProduct product,
+  OtcommerceSku? sku,
+  Map<String, Map<String, OtcommerceOption>> groups,
+  Map<String, String> selection,
+) {
+  if (sku != null) return product.variantImageUrl(sku);
+  for (final group in groups.entries) {
+    final option = group.value[selection[group.key]];
+    if (option == null) continue;
+    final image = product.optionImageUrl(option);
+    if (image != null) return image;
+  }
+  return null;
+}
 
 double? _optionPrice(OtcommerceProduct product, OtcommerceOption option) {
   final prices =
@@ -80,7 +90,7 @@ class OtcommerceProductModels extends StatelessWidget {
         groups.entries
             .where(
               (entry) => entry.value.values.any(
-                (option) => _optionImage(product, option) != null,
+                (option) => product.optionImageUrl(option) != null,
               ),
             )
             .firstOrNull ??
@@ -96,7 +106,7 @@ class OtcommerceProductModels extends StatelessWidget {
         .where((value) => value.isNotEmpty)
         .toList();
     final hasImages = values.any(
-      (option) => _optionImage(product, option) != null,
+      (option) => product.optionImageUrl(option) != null,
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -116,7 +126,7 @@ class OtcommerceProductModels extends StatelessWidget {
             separatorBuilder: (_, _) => const SizedBox(width: 8),
             itemBuilder: (context, index) {
               final option = values[index],
-                  image = _optionImage(product, values[index]);
+                  image = product.optionImageUrl(option);
               final selected = selection[option.propertyId] == option.valueId;
               return SizedBox(
                 width: hasImages ? 112 : 120,
@@ -226,12 +236,14 @@ class OtcommerceVariantPicker extends StatefulWidget {
     required this.initialSelection,
     required this.initialQuantity,
     this.imageBuilder,
+    this.onPreview,
     this.purchaseIntent = false,
   });
   final OtcommerceProduct product;
   final Map<String, String> initialSelection;
   final int initialQuantity;
   final bool purchaseIntent;
+  final ValueChanged<String?>? onPreview;
   final Widget Function(BuildContext, String?)? imageBuilder;
   @override
   State<OtcommerceVariantPicker> createState() => _VariantPickerState();
@@ -243,7 +255,7 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
   late int _quantity = widget.initialQuantity;
   bool _changedCombination = false;
   late Map<String, Map<String, OtcommerceOption>> _groups;
-  final _images = <(String, String), String?>{};
+  final _images = <(String, String), String>{};
   OtcommerceSku? _sku;
   double? _displayPrice;
 
@@ -273,10 +285,13 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
     _images.clear();
     if (_groups.isNotEmpty) {
       for (final attribute in product.attributes) {
-        _images.putIfAbsent((
-          attribute.propertyId,
-          attribute.valueId,
-        ), () => attribute.imageUrl);
+        final image = attribute.imageUrl;
+        if (image != null) {
+          _images.putIfAbsent((
+            attribute.propertyId,
+            attribute.valueId,
+          ), () => image);
+        }
       }
     }
     if (_selection.isEmpty && product.configuredItems.length == 1) {
@@ -327,6 +342,7 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
       }
       _resolveSelection();
     });
+    widget.onPreview?.call(_variantImage);
   }
 
   String? _photo(OtcommerceOption option) =>
@@ -336,21 +352,14 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
       widget.imageBuilder?.call(context, url) ??
       OtcommerceProductImage(
         url: url,
-        // The 30 dp swatch and 67 dp preview share a single cached size.
+        // Swatches share the larger preview's cached size.
         cacheWidth: (_previewSize * MediaQuery.devicePixelRatioOf(context))
             .ceil()
             .clamp(1, 320),
       );
 
-  String? _selectedImage() {
-    for (final group in _groups.entries) {
-      final selected = group.value[_selection[group.key]];
-      if (selected == null) continue;
-      final image = _photo(selected);
-      if (image != null) return image;
-    }
-    return widget.product.imageUrls.firstOrNull;
-  }
+  String? get _variantImage =>
+      otcommerceSelectionImage(widget.product, _sku, _groups, _selection);
 
   @override
   Widget build(BuildContext context) {
@@ -361,37 +370,131 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
         step = product.orderQuantityStep ?? 1;
     final hasConfigurations = product.configuredItems.isNotEmpty;
     final stock = hasConfigurations ? sku?.quantity : product.quantity;
-    var displayPrice = _displayPrice;
-    if (!hasConfigurations) {
-      final tiers =
-          product.priceTiers
-              .where((tier) => tier.minQuantity <= _quantity)
-              .toList()
-            ..sort((a, b) => a.minQuantity.compareTo(b.minQuantity));
-      if (tiers.isNotEmpty) displayPrice = tiers.last.priceCny;
-    }
+    final tier = otcommerceTierPrice(product, _quantity);
+    final displayPrice = hasConfigurations
+        ? _displayPrice
+        : tier ?? _displayPrice;
+    final conflict = otcommerceTierConflict(product, sku, _quantity);
+    final listPrice = hasConfigurations
+        ? sku?.listPriceCny
+        : tier == null
+        ? product.listPriceCny
+        : null;
+    final priced = OtcommercePricingScope.contains(context);
     final valid =
         _quantity >= minimum &&
-        _quantity <= 1000000 &&
+        _quantity <= otcommerceQuantityLimit &&
+        !conflict &&
         (_quantity - minimum) % step == 0 &&
         (!hasConfigurations || sku != null) &&
         product.configurationsAvailable &&
-        product.isSellAllowed != false &&
+        !product.unavailable &&
         displayPrice != null &&
+        displayPrice > 0 &&
         (stock == null || stock >= _quantity);
     final screen = MediaQuery.sizeOf(context);
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final wide = AppLayout.useSideNavigation(context);
-    final compactOptions = product.provider == OtcommerceMarketplace.poizon;
+    final compactGroups = {
+      if (product.provider == OtcommerceMarketplace.poizon)
+        for (final group in groups.entries)
+          if (group.value.values.every(
+            (option) => _photo(option) == null && option.value.length <= 14,
+          ))
+            group.key,
+    };
+    final short = screen.height / textScale < 630;
+    final termsHeight =
+        (product.priceTiers.isEmpty && (sku?.priceTiers.isEmpty ?? true))
+        ? 0.0
+        : 160.0;
     final estimatedHeight =
-        335 * textScale +
+        (335 +
+                termsHeight +
+                (priced ? 72 : 0) +
+                (listPrice == null ? 0 : 30) +
+                (step > 1 || (product.batchLotQuantity ?? 1) > 1 ? 38 : 0)) *
+            textScale +
         groups.values.fold<double>(0, (height, group) {
-          final rows = compactOptions
-              ? (group.length / 4).ceil()
-              : group.length;
-          return height + (35 + rows * 48) * textScale;
+          final compact = compactGroups.contains(group.values.first.propertyId);
+          final rows = compact ? (group.length / 4).ceil() : group.length;
+          final rowHeight = group.values.any((o) => _photo(o) != null)
+              ? 80
+              : 52;
+          return height + (35 + rows * rowHeight) * textScale;
         });
     final safeBottom = MediaQuery.paddingOf(context).bottom;
+    final header = [
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 10,
+        children: [
+          Text(
+            groups.isEmpty
+                ? tr(context, ru: 'Количество', zh: '数量')
+                : tr(context, ru: 'Выберите вариант', zh: '选择商品规格'),
+            style: design.text(22, FontWeight.w800),
+          ),
+          Text(
+            product.marketplaceLabel,
+            style: design.text(13, FontWeight.w600, color: design.secondary),
+          ),
+        ],
+      ),
+      const SizedBox(height: 14),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox.square(
+            dimension: _previewSize,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: _image(
+                context,
+                _variantImage ?? product.imageUrls.firstOrNull,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  product.title.isEmpty ? product.originalTitle : product.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: design.text(14, FontWeight.w600, lineHeight: 18),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  conflict
+                      ? tr(context, ru: 'Цена уточняется', zh: '价格待确认')
+                      : hasConfigurations && sku == null && displayPrice != null
+                      ? tr(
+                          context,
+                          ru: 'От ${otcommercePrice(context, displayPrice)}',
+                          zh: '${otcommercePrice(context, displayPrice)}起',
+                        )
+                      : otcommercePrice(context, displayPrice),
+                  style: design.text(18, FontWeight.w800),
+                ),
+                if (listPrice != null && !conflict)
+                  OtcommerceProductDiscount(
+                    priceCny: displayPrice,
+                    listPriceCny: listPrice,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 8),
+    ];
+    final total = valid && priced
+        ? OtcommerceSelectionTotal(priceCny: displayPrice, quantity: _quantity)
+        : null;
     return SizedBox(
       height: estimatedHeight.clamp(0.0, screen.height * .84),
       child: Padding(
@@ -405,62 +508,15 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (!wide) const CargoSheetHandle(bottom: 8),
-            Text(
-              groups.isEmpty
-                  ? tr(context, ru: 'Количество', zh: '数量')
-                  : tr(context, ru: 'Выберите вариант', zh: '选择商品规格'),
-              style: design.text(24, FontWeight.w800),
-            ),
-            Text(
-              product.provider.label,
-              style: design.text(13, FontWeight.w600, color: design.secondary),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox.square(
-                  dimension: _previewSize,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: _image(context, _selectedImage()),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        product.title.isEmpty
-                            ? product.originalTitle
-                            : product.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: design.text(15, FontWeight.w800),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        hasConfigurations && sku == null && displayPrice != null
-                            ? tr(
-                                context,
-                                ru: 'От ${otcommercePrice(context, displayPrice)}',
-                                zh: '${otcommercePrice(context, displayPrice)}起',
-                              )
-                            : otcommercePrice(context, displayPrice),
-                        style: design.text(17, FontWeight.w800),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
+            if (!short) ...header,
             Expanded(
               child: SingleChildScrollView(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (short) ...header,
+                    if (priced && groups.isNotEmpty)
+                      OtcommerceSizeChartButton(product: product),
                     if (_changedCombination && sku == null)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
@@ -490,7 +546,7 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                       const SizedBox(height: 10),
                       Wrap(
                         spacing: 6,
-                        runSpacing: 6,
+                        runSpacing: 8,
                         children: [
                           for (final (index, option) in group.values.indexed)
                             _optionTile(
@@ -498,7 +554,9 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                               option,
                               group.values,
                               index,
-                              compact: compactOptions,
+                              compact: compactGroups.contains(
+                                option.propertyId,
+                              ),
                             ),
                         ],
                       ),
@@ -507,9 +565,28 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                     Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            tr(context, ru: 'Количество', zh: '数量'),
-                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 3,
+                            children: [
+                              Text(
+                                tr(context, ru: 'Количество', zh: '数量'),
+                                style: design.text(14, FontWeight.w800),
+                              ),
+                              if (stock != null)
+                                Text(
+                                  tr(
+                                    context,
+                                    ru: 'Доступно: $stock шт.',
+                                    zh: '库存：$stock 件',
+                                  ),
+                                  style: design.text(
+                                    13,
+                                    FontWeight.w600,
+                                    color: design.secondary,
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                         IconButton.outlined(
@@ -530,7 +607,7 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                               ? () => setState(
                                   () => _quantity = (_quantity - step).clamp(
                                     minimum,
-                                    1000000,
+                                    otcommerceQuantityLimit,
                                   ),
                                 )
                               : null,
@@ -571,42 +648,40 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                           ),
                           onPressed:
                               _quantity + step >
-                                  (stock ?? 1000000).clamp(0, 1000000)
+                                  otcommerceQuantityMaximum(stock)
                               ? null
                               : () => setState(() => _quantity += step),
                           icon: const Icon(Icons.add_rounded),
                         ),
                       ],
                     ),
-                    if (minimum > 1)
-                      Text(
-                        tr(
-                          context,
-                          ru: 'Минимум $minimum шт.',
-                          zh: '起订量 $minimum 件',
-                        ),
-                        style: design.text(
-                          13,
-                          FontWeight.w600,
-                          color: design.secondary,
-                        ),
-                      ),
-                    if (stock != null)
-                      Text(
-                        tr(
-                          context,
-                          ru: 'Доступно: $stock шт.',
-                          zh: '库存：$stock 件',
-                        ),
-                        style: TextStyle(color: context.appSecondaryInk),
-                      ),
+                    OtcommerceProductTerms(
+                      product: product,
+                      sku: sku,
+                      quantity: _quantity,
+                    ),
+                    if (short && total != null) total,
                     const SizedBox(height: 16),
                   ],
                 ),
               ),
             ),
+            if (!short && total != null) ...[const SizedBox(height: 8), total],
             const SizedBox(height: 12),
-            if (!valid && sku != null)
+            if (_quantity > otcommerceQuantityLimit)
+              Text(
+                tr(
+                  context,
+                  ru: 'Максимум $otcommerceQuantityLimit шт.',
+                  zh: '最多 $otcommerceQuantityLimit 件',
+                ),
+                style: design.text(
+                  13,
+                  FontWeight.w600,
+                  color: design.dangerInk,
+                ),
+              )
+            else if (!valid && !conflict && sku != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
@@ -646,7 +721,7 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                       OtcommerceVariantSelection(
                         options: Map.unmodifiable(_selection),
                         quantity: _quantity,
-                        imageUrl: _selectedImage(),
+                        imageUrl: _variantImage,
                       ),
                     )
                   : null,
@@ -677,15 +752,25 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
         : option.value;
     final title = Text(
       label,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: design.text(13, FontWeight.w700),
+      style: design.text(
+        14,
+        selected || compact ? FontWeight.w700 : FontWeight.w600,
+        lineHeight: 18,
+      ),
     );
     return Material(
-      color: selected ? design.muted : design.surface,
+      color: selected
+          ? Color.alphaBlend(
+              design.accent.withValues(alpha: .08),
+              design.surface,
+            )
+          : design.surface,
       shape: RoundedRectangleBorder(
-        side: BorderSide(color: selected ? design.accent : design.border),
-        borderRadius: design.corners(10, 22),
+        side: BorderSide(
+          color: selected ? design.accent : design.border,
+          width: selected ? 1.5 : 1,
+        ),
+        borderRadius: design.corners(12, compact ? 22 : 16),
       ),
       clipBehavior: Clip.antiAlias,
       child: Semantics(
@@ -702,20 +787,35 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
               minWidth: compact ? 44 : double.infinity,
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 9),
-              child: compact && photo == null
+              padding: EdgeInsets.fromLTRB(10, 9, photo == null ? 10 : 2, 9),
+              child: compact
                   ? Center(widthFactor: 1, child: title)
                   : Row(
                       children: [
                         if (photo != null) ...[
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(5),
-                            child: SizedBox.square(
-                              dimension: 30,
-                              child: _image(context, photo),
-                            ),
+                          Stack(
+                            alignment: Alignment.bottomRight,
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: SizedBox.square(
+                                  dimension: 46,
+                                  child: _image(context, photo),
+                                ),
+                              ),
+                              if (selected)
+                                CircleAvatar(
+                                  backgroundColor: design.accent,
+                                  radius: 9,
+                                  child: Icon(
+                                    Icons.done_rounded,
+                                    color: design.onAccent,
+                                    size: 15,
+                                  ),
+                                ),
+                            ],
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 12),
                         ],
                         Expanded(child: title),
                         if (photo != null)
@@ -728,9 +828,10 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                               ru: 'Увеличить фото ${option.value}',
                               zh: '放大${option.value}图片',
                             ),
-                            icon: const Icon(
-                              Icons.chevron_right_rounded,
-                              size: 19,
+                            icon: Icon(
+                              Icons.zoom_in_rounded,
+                              size: 22,
+                              color: design.secondary,
                             ),
                             onPressed: () {
                               final images = group

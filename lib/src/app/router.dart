@@ -37,6 +37,7 @@ import '../features/news/presentation/news_detail_screen.dart';
 import '../features/news/presentation/news_list_screen.dart';
 import '../features/payment_chat/presentation/payment_chat_screen.dart';
 import '../features/photos/presentation/photos_screen.dart';
+import '../features/korobysh/warehouse_entry.dart';
 import '../features/profile/presentation/profile_screen.dart';
 import '../features/loyalty/presentation/client_loyalty_section.dart';
 import '../features/notifications/presentation/client_notification_preferences_section.dart';
@@ -83,6 +84,8 @@ import '../features/training/presentation/training_modal_ownership.dart';
 import '../features/training/presentation/assembly_practice_screen.dart';
 import '../features/training/presentation/training_target.dart';
 import 'screen_view_tracking.dart';
+import 'web_boot_history_stub.dart'
+    if (dart.library.js_interop) 'web_boot_history_web.dart';
 import 'widgets/app_scaffold.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
@@ -93,8 +96,18 @@ int? _parsePositiveRouteId(String? value) {
 }
 
 // Capture the hash before the bootstrap widget and browser history can update it.
-String? webBootLocation(Uri browserUri) {
-  final fragment = browserUri.fragment;
+String? webBootLocation(
+  Uri browserUri, {
+  void Function(String) replaceAddress = replaceWebBootAddress,
+}) {
+  final directPost = isPostDestinationPath(browserUri.path);
+  // Prefer the active hash even on older URLs with a stale POST prefix.
+  var fragment = browserUri.fragment;
+  if (fragment.isEmpty && directPost) {
+    fragment = browserUri.hasQuery
+        ? '${browserUri.path}?${browserUri.query}'
+        : browserUri.path;
+  }
   if (!fragment.startsWith('/') ||
       fragment.startsWith('//') ||
       fragment.contains('\\')) {
@@ -104,9 +117,14 @@ String? webBootLocation(Uri browserUri) {
   if (location == null ||
       location.hasScheme ||
       location.hasAuthority ||
-      location.hasFragment) {
+      location.hasFragment ||
+      (location.path.startsWith('/post/') &&
+          !isPostDestinationPath(location.path))) {
     return null;
   }
+  // Flutter's hash strategy keeps the path and query for every later page.
+  // Move both into a single hash before the first frame, without a new entry.
+  if (directPost) replaceAddress('/#$location');
   return location.toString();
 }
 
@@ -215,25 +233,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         return isSplashRoute ? null : '/splash';
       }
 
-      // Done loading, redirect from splash to appropriate screen
-      if (isSplashRoute) {
-        if (!isLoggedIn) return '/login';
-        return pendingPartnerToken != null
-            ? '/partner-connect/$pendingPartnerToken'
-            : pendingDestination.location ?? '/';
-      }
-
       // Not logged in and not on auth route - redirect to login
       if (!isLoggedIn && !isAuthRoute && !isClientPartnerInviteRoute) {
         if (!isPartnerLinkRoute) pendingDestination.remember(state.uri);
         return '/login';
-      }
-
-      // Logged in but on auth route - redirect to home
-      if (isLoggedIn && isAuthRoute) {
-        return pendingPartnerToken != null
-            ? '/partner-connect/$pendingPartnerToken'
-            : pendingDestination.location ?? '/';
       }
 
       // Токен мог быть восстановлен после cold start уже на домашнем роуте.
@@ -242,14 +245,27 @@ final routerProvider = Provider<GoRouter>((ref) {
         return '/partner-connect/$pendingPartnerToken';
       }
 
-      if (isLoggedIn && !isPostAgent(authState)) {
-        if (path == '/post' || path.startsWith('/post/')) return '/';
-        if ((path == '/shop' || path.startsWith('/shop/')) &&
-            state.uri.queryParameters['delivery'] == 'post') {
+      if (!isLoggedIn) return null;
+
+      // GoRouter runs the top-level redirect only once. Apply company access
+      // to the restored target too, before returning from splash or login.
+      final resume = isSplashRoute || isAuthRoute;
+      final target = resume
+          ? Uri.parse(pendingDestination.location ?? '/')
+          : state.uri;
+      if (!isPostAgent(authState)) {
+        final targetPath = target.path.toLowerCase();
+        if (targetPath == '/post' || targetPath.startsWith('/post/')) {
+          pendingDestination.didNavigate(target);
+          return '/';
+        }
+        if ((targetPath == '/shop' || targetPath.startsWith('/shop/')) &&
+            target.queryParameters['delivery'] == 'post') {
+          pendingDestination.didNavigate(target);
           return '/shop';
         }
       }
-      return null;
+      return resume ? target.toString() : null;
     },
     routes: [
       // Splash screen
@@ -426,6 +442,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/post',
         parentNavigatorKey: _rootNavigatorKey,
+        redirect: (_, state) {
+          if (state.uri.path != '/post' ||
+              state.uri.queryParameters['tab'] != 'shop') {
+            return null;
+          }
+          const shop = '/shop?delivery=post';
+          // The delegate will acknowledge the canonical shop URL.
+          if (pendingDestination.location == state.uri.toString()) {
+            pendingDestination.remember(Uri.parse(shop));
+          }
+          return shop;
+        },
         builder: (context, state) =>
             PostScreen(initialTab: state.uri.queryParameters['tab']),
         routes: [
@@ -632,6 +660,13 @@ final routerProvider = Provider<GoRouter>((ref) {
             child: TrainingTarget(id: 'route.profile', child: ProfileScreen()),
           ),
         ),
+        routes: [
+          GoRoute(
+            path: WarehouseEntry.segment,
+            pageBuilder: (context, state) =>
+                _adaptivePage(context, state, const WarehouseEntry()),
+          ),
+        ],
       ),
       GoRoute(
         path: '/profile/notifications',
@@ -747,6 +782,9 @@ final routerProvider = Provider<GoRouter>((ref) {
               id: 'route.shop',
               child: OtcommerceAccessGate(
                 child: OtcommerceShopScreen(
+                  collection: state.extra is OtcommerceCollection
+                      ? state.extra as OtcommerceCollection
+                      : null,
                   postDelivery: state.uri.queryParameters['delivery'] == 'post',
                 ),
               ),
@@ -801,7 +839,8 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) => _adaptivePage(
               context,
               state,
-              AppScaffold(
+              _shopPage(
+                state,
                 title: tr(context, ru: 'Поддержка магазина', zh: '商城客服'),
                 child: OtcommerceSupportScreen(
                   initialMessage: state.extra as String?,
@@ -841,14 +880,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                   title: tr(context, ru: 'Товар магазина', zh: '商城商品'),
                   child: OtcommerceAccessGate(
                     provider: provider.code,
-                    child: OtcommerceProductPage(
+                    child: OtcommerceProductPage.fromRoute(
                       postDelivery:
                           state.uri.queryParameters['delivery'] == 'post',
                       provider: provider,
                       itemId: itemId,
-                      preview: state.extra is OtcommerceProduct
-                          ? state.extra as OtcommerceProduct
-                          : null,
+                      extra: state.extra,
                     ),
                   ),
                 ),
@@ -1403,6 +1440,7 @@ Widget _shopPage(
     return AppScaffold(title: title, child: child);
   }
   return PostStorePage(
+    title: title,
     orders:
         state.name == 'otcommerce-orders' ||
         state.name == 'otcommerce-order-detail',

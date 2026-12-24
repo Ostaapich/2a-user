@@ -2,54 +2,6 @@ part of 'cargo_home_widgets.dart';
 
 // The compact Cargo dashboard when 2A Post is available (Pixso 34:208302,
 // 34:220703). It uses the same rates, counts, and actions as regular Cargo.
-Widget _postHomeIdentity(
-  BuildContext context,
-  String name,
-  VoidCallback onProfile,
-) {
-  final design = CargoDesign(context);
-  final corners = design.corners(10, 20);
-  return Semantics(
-    button: true,
-    label: tr(context, ru: 'Открыть профиль', zh: '打开个人资料'),
-    child: Material(
-      color: design.bubble ? design.inset : design.muted,
-      shape: RoundedRectangleBorder(
-        borderRadius: corners,
-        side: BorderSide(color: design.border),
-      ),
-      child: InkWell(
-        onTap: onProfile,
-        borderRadius: corners,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(13, 10, 13, 17),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 7,
-            children: [
-              Text(
-                tr(context, ru: 'Добрый день', zh: '您好'),
-                style: design.text(
-                  12,
-                  FontWeight.w700,
-                  color: design.secondary,
-                  lineHeight: 14,
-                ),
-              ),
-              Text(
-                name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: design.text(22, FontWeight.w800, lineHeight: 26),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
 extension on CargoHomeRates {
   Widget _postHomeRates(
     BuildContext context,

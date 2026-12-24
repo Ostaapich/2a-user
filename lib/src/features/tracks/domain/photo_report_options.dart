@@ -4,11 +4,25 @@ class PhotoReportOption {
 
   const PhotoReportOption({required this.enabled, required this.priceUsd});
 
-  factory PhotoReportOption.fromJson(Map<String, dynamic> json) =>
-      PhotoReportOption(
-        enabled: json['enabled'] == true,
-        priceUsd: '${json['priceUsd'] ?? '0'}',
-      );
+  factory PhotoReportOption.fromJson(Map<String, dynamic> json) {
+    final price = json['priceUsd']?.toString() ?? '';
+    return PhotoReportOption(
+      enabled: json['enabled'] == true && _parseCents(price) != null,
+      priceUsd: price,
+    );
+  }
+
+  // Same bounds as the track batch API. A missing quote is never a free one.
+  static int? _parseCents(String price) {
+    if (!RegExp(r'^\d{1,7}(?:\.\d{1,2})?$').hasMatch(price)) return null;
+    final parts = price.split('.');
+    final cents =
+        int.parse(parts.first) * 100 +
+        (parts.length == 2 ? int.parse(parts.last.padRight(2, '0')) : 0);
+    return cents <= 100000000 ? cents : null;
+  }
+
+  int? get priceCents => _parseCents(priceUsd);
 
   double get price => double.tryParse(priceUsd) ?? 0;
 }

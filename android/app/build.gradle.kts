@@ -1,5 +1,4 @@
 import java.util.Properties
-import java.io.FileInputStream
 
 plugins {
     id("com.android.application")
@@ -8,10 +7,33 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-val keystorePropertiesFile = rootProject.file("key.properties")
-val keystoreProperties = Properties()
-if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+val releaseCredentials = Properties().apply {
+    val ciStore = System.getenv("ANDROID_KEYSTORE_FILE")
+    if (ciStore != null) {
+        setProperty("storeFile", ciStore)
+        setProperty("storePassword", System.getenv("KEYSTORE_PASSWORD").orEmpty())
+        setProperty("keyAlias", System.getenv("KEY_ALIAS").orEmpty())
+        setProperty("keyPassword", System.getenv("KEY_PASSWORD").orEmpty())
+    } else {
+        val propertiesFile = rootProject.file("key.properties")
+        if (propertiesFile.isFile) propertiesFile.inputStream().use { load(it) }
+    }
+}
+val releaseStore = releaseCredentials.getProperty("storeFile")?.takeIf { it.isNotBlank() }?.let { file(it) }
+val hasReleaseCredentials = listOf("storePassword", "keyAlias", "keyPassword").all {
+    !releaseCredentials.getProperty(it).isNullOrBlank()
+}
+
+// Fail only when a release is requested. Gradle sync and debug use the normal debug key.
+val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
+    doLast {
+        check(hasReleaseCredentials && releaseStore?.isFile == true) {
+            "Release signing requires a valid keystore and complete android/key.properties or CI credentials."
+        }
+    }
+}
+tasks.matching { it.name.startsWith("pre") && it.name.endsWith("ReleaseBuild") }.configureEach {
+    dependsOn(verifyReleaseSigning)
 }
 
 android {
@@ -52,22 +74,16 @@ android {
 
     signingConfigs {
         create("release") {
-            if (keystorePropertiesFile.exists()) {
-                keyAlias = keystoreProperties["keyAlias"] as String
-                keyPassword = keystoreProperties["keyPassword"] as String
-                storeFile = file(keystoreProperties["storeFile"] as String)
-                storePassword = keystoreProperties["storePassword"] as String
-            }
+            keyAlias = releaseCredentials.getProperty("keyAlias")
+            keyPassword = releaseCredentials.getProperty("keyPassword")
+            storeFile = releaseStore
+            storePassword = releaseCredentials.getProperty("storePassword")
         }
     }
 
     buildTypes {
         release {
-            signingConfig = if (keystorePropertiesFile.exists()) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             isShrinkResources = false
             ndk {

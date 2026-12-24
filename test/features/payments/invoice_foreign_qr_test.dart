@@ -112,13 +112,13 @@ Future<void> _pump(
               selection: InvoicePaymentSelection(
                 method: method,
                 paymentId: 77,
-                currency: method == 'alipay' ? 'CNY' : 'USDT',
+                currency: method == 'usdt_trc20' ? 'USDT' : 'CNY',
                 amount: amount,
                 qrImageUrl: '/uploads/qr.png',
-                walletAddress: method == 'alipay'
+                walletAddress: method != 'usdt_trc20'
                     ? null
                     : 'TExampleWalletAddress',
-                network: method == 'alipay' ? null : 'TRC20',
+                network: method == 'usdt_trc20' ? 'TRC20' : null,
                 canChange: true,
               ),
               onChangeMethod: onChange,
@@ -193,7 +193,7 @@ void main() {
     });
   }
 
-  for (final method in ['usdt_trc20', 'alipay']) {
+  for (final method in ['usdt_trc20', 'alipay', 'wechat']) {
     testWidgets(
       '$method shows foreign amount and sends receipt against chosen attempt',
       (tester) async {
@@ -202,10 +202,14 @@ void main() {
         await _pump(tester, method, receipts);
         expect(receipts.starts, 0);
         expect(
-          find.text(method == 'alipay' ? '123.45 CNY' : '123.450000 USDT'),
+          find.text(method == 'usdt_trc20' ? '123.450000 USDT' : '123.45 CNY'),
           findsOneWidget,
         );
         expect(find.text('Я понял'), findsNothing);
+        if (method == 'wechat') {
+          expect(find.text('Отсканируйте QR в WeChat'), findsOneWidget);
+          expect(find.textContaining('Alipay'), findsNothing);
+        }
         if (method == 'usdt_trc20') {
           expect(find.text('TExampleWalletAddress'), findsOneWidget);
         }

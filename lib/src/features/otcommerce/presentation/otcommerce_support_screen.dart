@@ -35,10 +35,15 @@ class OtcommerceSupportScreen extends ConsumerWidget {
                     context.pop();
                     return;
                   }
+                  final post =
+                      GoRouterState.of(
+                        context,
+                      ).uri.queryParameters['delivery'] ==
+                      'post';
                   ref
-                      .read(otcommerceStoreTabProvider.notifier)
+                      .read(storeTabsFor(post).notifier)
                       .select(OtcommerceStoreTab.home);
-                  context.go('/shop');
+                  context.go(storeLocation('/shop', post: post));
                 },
               ),
             ),

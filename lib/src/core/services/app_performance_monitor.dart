@@ -33,6 +33,7 @@ class AppPerformanceMonitor {
   static const double _verySlowFrameMs = 33.3;
 
   bool _started = false;
+  Stopwatch? _resumeWatch;
   DateTime _windowStartedAt = DateTime.now();
   DateTime? _lastReportAt;
   int _frames = 0;
@@ -50,8 +51,34 @@ class AppPerformanceMonitor {
 
   void stop() {
     if (!_started) return;
+    _resumeWatch = null;
     SchedulerBinding.instance.removeTimingsCallback(_onTimings);
     _started = false;
+  }
+
+  /// Measure the first completed Flutter frame, not time spent in background.
+  /// A second interruption or stop invalidates the pending callback.
+  void onLifecycleChanged(AppLifecycleState state) {
+    if (!_started) return;
+    if (state != AppLifecycleState.resumed) {
+      _resumeWatch = null;
+      return;
+    }
+    if (_resumeWatch != null) return;
+    final watch = Stopwatch()..start();
+    _resumeWatch = watch;
+    // endOfFrame schedules a frame even if the visible screen is static.
+    SchedulerBinding.instance.endOfFrame.then((_) {
+      if (!identical(watch, _resumeWatch)) return;
+      _resumeWatch = null;
+      watch.stop();
+      ClientLogService.instance.add(
+        type: 'app_resume_frame',
+        level: 'info',
+        message: 'Первый кадр Flutter после возврата в приложение',
+        data: {'elapsedMs': watch.elapsedMilliseconds},
+      );
+    });
   }
 
   void _onTimings(List<FrameTiming> timings) {

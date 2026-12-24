@@ -13,6 +13,9 @@ class AssemblyItem {
   final DateTime updatedAt;
   final int tracksCount;
   final String? tariffName;
+  final int? arrivalMarketId;
+  final String? arrivalMarket;
+  final String? arrivalMarketZh;
   final String? packagingName;
   final bool hasFragileGoods;
   final String placePreference;
@@ -33,6 +36,9 @@ class AssemblyItem {
     required this.updatedAt,
     this.tracksCount = 0,
     this.tariffName,
+    this.arrivalMarketId,
+    this.arrivalMarket,
+    this.arrivalMarketZh,
     this.packagingName,
     this.hasFragileGoods = false,
     this.placePreference = 'unspecified',
@@ -97,6 +103,9 @@ class AssemblyItem {
       updatedAt: updatedAt,
       tracksCount: tracksCount,
       tariffName: tariff?['name'] as String?,
+      arrivalMarketId: int.tryParse(json['arrivalMarketId']?.toString() ?? ''),
+      arrivalMarket: json['arrivalMarket'] as String?,
+      arrivalMarketZh: json['arrivalMarketZh'] as String?,
       packagingName: packaging?['nameRu'] as String?,
       hasFragileGoods:
           json['hasFragileGoods'] == true || json['hasFragileGoods'] == 'true',

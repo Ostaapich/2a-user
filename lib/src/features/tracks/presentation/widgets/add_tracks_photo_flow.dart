@@ -105,8 +105,10 @@ class AddTracksPhotoFlow extends StatefulWidget {
 class _AddTracksPhotoFlowState extends State<AddTracksPhotoFlow> {
   final _choices = <String, _ReportChoice>{};
   final _wishes = <String, String>{};
+  final _needsChoice = <String>{};
   PhotoReportOptions? _options;
   late Future<PhotoReportOptions> _loadingOptions;
+  bool _initializedChoices = false;
   bool _sending = false;
   bool _reviewing = false;
   bool _quoteChanged = false;
@@ -117,29 +119,44 @@ class _AddTracksPhotoFlowState extends State<AddTracksPhotoFlow> {
   @override
   void initState() {
     super.initState();
-    _loadingOptions = widget.loadOptions();
+    _loadingOptions = _loadOptions();
   }
 
-  bool get _standard =>
-      _options?.standard.enabled == true &&
-      _priceCents(_options?.standard.priceUsd) == 0;
-  bool get _custom =>
-      _options?.custom.enabled == true &&
-      (_priceCents(_options?.custom.priceUsd) ?? 0) > 0;
-  List<String> get _paid => widget.trackNumbers
-      .where((number) => _choices[number] == _ReportChoice.custom)
-      .toList(growable: false);
-
-  int? _priceCents(String? price) {
-    if (price == null || !RegExp(r'^\d+(?:\.\d{1,2})?$').hasMatch(price)) {
-      return null;
+  Future<PhotoReportOptions> _loadOptions() async {
+    final options = await widget.loadOptions();
+    if (!mounted) return options;
+    _options = options;
+    // The parent explicitly chose "Add with reports". Never opt into paid work.
+    if (_initializedChoices) {
+      // Keep explicit opt-outs and paid tasks when refreshing a changed quote.
+      _choices.removeWhere((number, choice) {
+        if (_price(choice) != null) return false;
+        // A previously selected report must never disappear silently.
+        _needsChoice.add(number);
+        return true;
+      });
+    } else if (options.supportsTrackBatch && _standardPrice == 0) {
+      for (final number in widget.trackNumbers) {
+        _choices[number] = _ReportChoice.standard;
+      }
     }
-    final parts = price.split('.');
-    final dollars = int.tryParse(parts.first);
-    if (dollars == null || dollars > 1000000) return null;
-    return dollars * 100 +
-        (parts.length == 2 ? int.parse(parts[1].padRight(2, '0')) : 0);
+    _initializedChoices = true;
+    return options;
   }
+
+  int? get _standardPrice =>
+      _options?.standard.enabled == true ? _options?.standard.priceCents : null;
+  int? get _customPrice =>
+      _options?.custom.enabled == true ? _options?.custom.priceCents : null;
+
+  int? _price(_ReportChoice choice) => switch (choice) {
+    _ReportChoice.standard => _standardPrice,
+    _ReportChoice.custom => _customPrice,
+    _ReportChoice.none => null,
+  };
+
+  int get _totalCents =>
+      _choices.values.fold(0, (sum, choice) => sum + _price(choice)!);
 
   String _usd(int cents) {
     final amount = NumberFormat.decimalPatternDigits(
@@ -149,17 +166,17 @@ class _AddTracksPhotoFlowState extends State<AddTracksPhotoFlow> {
     return '\$$amount';
   }
 
-  int get _customPrice => _priceCents(_options?.custom.priceUsd) ?? 0;
+  String _cost(int cents) =>
+      cents == 0 ? tr(context, ru: 'Бесплатно', zh: '免费') : _usd(cents);
 
   void _reload() => setState(() {
-    _choices.clear();
     _options = null;
     _error = null;
     _quoteChanged = false;
     _needsSameBatch = false;
     _requestId = null;
     _reviewing = false;
-    _loadingOptions = widget.loadOptions();
+    _loadingOptions = _loadOptions();
   });
 
   Future<void> _choose(String number) async {
@@ -215,12 +232,10 @@ class _AddTracksPhotoFlowState extends State<AddTracksPhotoFlow> {
                   _ReportChoice.none,
                   tr(context, ru: 'Только добавить трек', zh: '仅添加运单'),
                 ),
-                if (_standard)
-                  option(
-                    _ReportChoice.standard,
-                    tr(context, ru: 'Бесплатно', zh: '免费'),
-                  ),
-                if (_custom) option(_ReportChoice.custom, _usd(_customPrice)),
+                if (_standardPrice case final cents?)
+                  option(_ReportChoice.standard, _cost(cents)),
+                if (_customPrice case final cents?)
+                  option(_ReportChoice.custom, _cost(cents)),
                 if (choice == _ReportChoice.custom)
                   Container(
                     padding: const EdgeInsets.all(11),
@@ -272,6 +287,7 @@ class _AddTracksPhotoFlowState extends State<AddTracksPhotoFlow> {
     );
     if (!mounted || selected == null) return;
     setState(() {
+      _needsChoice.remove(number);
       if (selected == _ReportChoice.none) {
         _choices.remove(number);
       } else {
@@ -285,7 +301,13 @@ class _AddTracksPhotoFlowState extends State<AddTracksPhotoFlow> {
   }
 
   Future<void> _submit() async {
-    if (_sending) return;
+    if (_sending ||
+        _quoteChanged ||
+        _choices.isEmpty ||
+        _needsChoice.isNotEmpty) {
+      return;
+    }
+    if (_totalCents > 0 && !_reviewing && !_needsSameBatch) return;
     final options = _options!;
     final reports = {
       for (final entry in _choices.entries)
@@ -358,10 +380,9 @@ class _AddTracksPhotoFlowState extends State<AddTracksPhotoFlow> {
           children: const [AppSkeleton(kind: SkeletonKind.row, count: 2)],
         );
       }
-      _options = snapshot.data;
       if (snapshot.hasError ||
           _options?.supportsTrackBatch != true ||
-          (!_standard && !_custom)) {
+          (_standardPrice == null && _customPrice == null)) {
         return _section(
           title: tr(context, ru: 'Фотоотчёты для треков', zh: '运单拍照报告'),
           subtitle: tr(context, ru: 'Варианты недоступны', zh: '选项暂不可用'),
@@ -384,7 +405,7 @@ class _AddTracksPhotoFlowState extends State<AddTracksPhotoFlow> {
             if (snapshot.hasError)
               _outline(tr(context, ru: 'Повторить', zh: '重试'), _reload),
             _primary(
-              tr(context, ru: 'Просто добавить', zh: '仅添加运单'),
+              tr(context, ru: 'Добавить без фотоотчётов', zh: '不申请报告，仅添加运单'),
               widget.onAddWithoutPhotos,
             ),
             _back(widget.onBack),
@@ -399,7 +420,8 @@ class _AddTracksPhotoFlowState extends State<AddTracksPhotoFlow> {
 
   Widget _selection() {
     final design = CargoDesign(context);
-    final paid = _paid.length;
+    final hasCost = _totalCents > 0;
+    final needsChoice = _choices.isEmpty || _needsChoice.isNotEmpty;
     return _section(
       title: tr(context, ru: 'Фотоотчёты для треков', zh: '运单拍照报告'),
       subtitle: tr(
@@ -408,10 +430,11 @@ class _AddTracksPhotoFlowState extends State<AddTracksPhotoFlow> {
         zh: '为每个包裹选择报告类型',
       ),
       children: [
-        if (_standard && widget.trackNumbers.length > 1)
+        if (_standardPrice == 0 && widget.trackNumbers.length > 1)
           _outline(
             tr(context, ru: 'Бесплатный для всех', zh: '全部选择免费报告'),
             () => setState(() {
+              _needsChoice.clear();
               for (final number in widget.trackNumbers) {
                 _choices[number] = _ReportChoice.standard;
               }
@@ -420,18 +443,31 @@ class _AddTracksPhotoFlowState extends State<AddTracksPhotoFlow> {
         for (final number in widget.trackNumbers)
           _PhotoOptionRow(
             title: number,
-            subtitle: _choiceDescription(number),
+            subtitle: _needsChoice.contains(number)
+                ? tr(
+                    context,
+                    ru: 'Вариант недоступен. Выберите заново',
+                    zh: '此选项已不可用，请重新选择',
+                  )
+                : _choiceDescription(number),
             onTap: () => _choose(number),
           ),
+        if (_error case final message?) _notice(message),
         Text(
           _summary(),
           style: design.text(13, FontWeight.w600, color: design.secondary),
         ),
         _primary(
-          paid != 0
+          needsChoice
+              ? tr(context, ru: 'Выберите фотоотчёт', zh: '请选择拍照报告')
+              : hasCost
               ? tr(context, ru: 'Проверить стоимость', zh: '核对总费用')
-              : tr(context, ru: 'Добавить треки', zh: '添加运单'),
-          paid != 0 ? () => setState(() => _reviewing = true) : _submit,
+              : tr(context, ru: 'Добавить с фотоотчётом', zh: '添加运单和拍照报告'),
+          needsChoice
+              ? null
+              : hasCost
+              ? () => setState(() => _reviewing = true)
+              : _submit,
         ),
         _back(widget.onBack),
       ],
@@ -440,15 +476,21 @@ class _AddTracksPhotoFlowState extends State<AddTracksPhotoFlow> {
 
   Widget _review() {
     final design = CargoDesign(context);
-    final total = _usd(_paid.length * _customPrice);
+    final total = _usd(_totalCents);
     return _section(
       title: _sending
           ? tr(context, ru: 'Отправляем запросы', zh: '正在提交请求')
           : tr(context, ru: 'Подтверждение фотоотчётов', zh: '确认拍照报告'),
       subtitle: _summary(),
       children: [
-        for (final number in _paid)
-          _PhotoOptionRow(title: number, subtitle: _wishes[number] ?? ''),
+        for (final number in widget.trackNumbers)
+          if (_choices.containsKey(number))
+            _PhotoOptionRow(
+              title: number,
+              subtitle: _choices[number] == _ReportChoice.custom
+                  ? '${_choiceDescription(number)}\n${_wishes[number]}'
+                  : _choiceDescription(number),
+            ),
         Text(
           tr(context, ru: 'Общая стоимость · $total', zh: '总费用 · $total'),
           style: design.text(16, FontWeight.w800),
@@ -469,10 +511,12 @@ class _AddTracksPhotoFlowState extends State<AddTracksPhotoFlow> {
         ),
         if (!_sending && !_needsSameBatch)
           _back(
-            () => setState(() {
-              _reviewing = false;
-              _error = null;
-            }),
+            _quoteChanged
+                ? _reload
+                : () => setState(() {
+                    _reviewing = false;
+                    _error = null;
+                  }),
           ),
       ],
     );
@@ -482,28 +526,32 @@ class _AddTracksPhotoFlowState extends State<AddTracksPhotoFlow> {
     final standard = _choices.values
         .where((choice) => choice == _ReportChoice.standard)
         .length;
-    final paid = _paid.length;
-    if (standard == 0 && paid == 0) {
-      return tr(context, ru: 'Фотоотчёты не выбраны', zh: '尚未选择报告');
+    final custom = _choices.length - standard;
+    if (_choices.isEmpty) {
+      return tr(
+        context,
+        ru: 'Нажмите на трек, чтобы выбрать фотоотчёт.',
+        zh: '请点击运单选择拍照报告。',
+      );
     }
-    final cost = _usd(paid * _customPrice);
+    final cost = _cost(_totalCents);
     return tr(
       context,
-      ru: '$standard бесплатно, $paid по заданию · $cost',
-      zh: '$standard 份免费，$paid 份定制 · $cost',
+      ru: 'Стандартных — $standard, по заданию — $custom · $cost',
+      zh: '$standard 份标准，$custom 份定制 · $cost',
     );
   }
 
   String _choiceDescription(String number) => switch (_choices[number]) {
     _ReportChoice.standard => tr(
       context,
-      ru: 'Стандартный · Бесплатно',
-      zh: '标准报告 · 免费',
+      ru: 'Стандартный · ${_cost(_standardPrice!)}',
+      zh: '标准报告 · ${_cost(_standardPrice!)}',
     ),
     _ReportChoice.custom => tr(
       context,
-      ru: 'По заданию · ${_usd(_customPrice)}',
-      zh: '定制检查 · ${_usd(_customPrice)}',
+      ru: 'По заданию · ${_cost(_customPrice!)}',
+      zh: '定制检查 · ${_cost(_customPrice!)}',
     ),
     _ => _choiceTitle(context, _ReportChoice.none),
   };

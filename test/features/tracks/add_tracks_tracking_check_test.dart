@@ -233,6 +233,97 @@ void main() {
     await tester.pumpAndSettle();
   });
   testWidgets(
+    'adding with photos preselects a free report and never submits an empty batch',
+    (tester) async {
+      final add = _FakeAddWithPhotos();
+      final check = _FakeCheckRepository([
+        const TrackTrackingCheckResult(
+          configured: true,
+          checkAvailable: true,
+          items: [
+            TrackTrackingCheckItem(
+              code: 'TRACK-A',
+              status: TrackTrackingStatus.trackable,
+            ),
+          ],
+        ),
+      ]);
+      await _pumpLauncher(tester, checkRepository: check, addRepository: add);
+      await _tapText(tester, 'Добавить треки');
+      await tester.enterText(find.byType(TextField), 'TRACK-A');
+      await tester.pump();
+      await _tapText(tester, 'Проверить треки');
+      await _tapText(tester, 'Добавить с фотоотчётом');
+      expect(find.text('Стандартный · Бесплатно'), findsOneWidget);
+      await _tapText(tester, 'TRACK-A');
+      await _tapText(tester, 'Без фото');
+      await _tapText(tester, 'Выбрать');
+      final disabled = find.widgetWithText(FilledButton, 'Выберите фотоотчёт');
+      expect(tester.widget<FilledButton>(disabled).onPressed, isNull);
+      expect(add.requests, isEmpty);
+      await _tapText(tester, 'Назад');
+      await _tapText(tester, 'Добавить с фотоотчётом');
+      await _tapText(tester, 'Добавить с фотоотчётом');
+      expect(add.requests.single.reports['TRACK-A']?.reportType, 'standard');
+      await _tapText(tester, 'Повторить запрос');
+      expect(add.requests.first.id, add.requests.last.id);
+      expect(find.text('Запрошено фотоотчётов: 1.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'price refresh keeps tasks and opt-outs and asks for the new total',
+    (tester) async {
+      final add = _FakeAddWithPhotos()..changeQuote = true;
+      final check = _FakeCheckRepository([
+        const TrackTrackingCheckResult(
+          configured: true,
+          checkAvailable: true,
+          items: [
+            TrackTrackingCheckItem(
+              code: 'TRACK-A',
+              status: TrackTrackingStatus.trackable,
+            ),
+            TrackTrackingCheckItem(
+              code: 'TRACK-B',
+              status: TrackTrackingStatus.trackable,
+            ),
+          ],
+        ),
+      ]);
+      await _pumpLauncher(tester, checkRepository: check, addRepository: add);
+      await _tapText(tester, 'Добавить треки');
+      await tester.enterText(find.byType(TextField), 'TRACK-A\nTRACK-B');
+      await tester.pump();
+      await _tapText(tester, 'Проверить треки');
+      await _tapText(tester, 'Добавить с фотоотчётом');
+      await _tapText(tester, 'TRACK-B');
+      await _tapText(tester, 'Без фото');
+      await _tapText(tester, 'Выбрать');
+      await _tapText(tester, 'TRACK-A');
+      await _tapText(tester, 'Проверка по заданию');
+      await tester.enterText(
+        find.byKey(const ValueKey('add-tracks-wish-TRACK-A')),
+        'Проверьте цвет',
+      );
+      await tester.pump();
+      await _tapText(tester, 'Выбрать');
+      await _tapText(tester, 'Проверить стоимость');
+      await _tapText(tester, 'Добавить треки и запросы');
+      await _tapText(tester, 'Обновить варианты');
+      await _tapText(tester, 'Проверить стоимость');
+      expect(add.requests, hasLength(1));
+      expect(find.text(r'Общая стоимость · $4,00'), findsOneWidget);
+      await _tapText(tester, 'Добавить треки и запросы');
+      final sent = add.requests.last;
+      expect(sent.id, isNot(add.requests.first.id));
+      expect(sent.reports.keys, ['TRACK-A']);
+      expect(sent.reports['TRACK-A']?.wish, 'Проверьте цвет');
+      expect(sent.reports['TRACK-A']?.expectedPriceUsd, '4.00');
+    },
+  );
+
+  testWidgets(
     'photo picker captures each paid task and retries the quoted batch',
     (tester) async {
       tester.view.devicePixelRatio = 1;
@@ -638,6 +729,7 @@ Future<void> _tapText(WidgetTester tester, String label) async {
 
 class _FakeAddWithPhotos extends _FakeAddRepository
     implements AddTracksWithPhotosRepository {
+  bool changeQuote = false;
   final requests =
       <
         ({
@@ -649,10 +741,13 @@ class _FakeAddWithPhotos extends _FakeAddRepository
 
   @override
   Future<PhotoReportOptions> loadPhotoOptions(String clientCode) async =>
-      const PhotoReportOptions(
+      PhotoReportOptions(
         supportsTrackBatch: true,
-        standard: PhotoReportOption(enabled: true, priceUsd: '0.00'),
-        custom: PhotoReportOption(enabled: true, priceUsd: '3.25'),
+        standard: const PhotoReportOption(enabled: true, priceUsd: '0.00'),
+        custom: PhotoReportOption(
+          enabled: true,
+          priceUsd: changeQuote && requests.isNotEmpty ? '4.00' : '3.25',
+        ),
       );
 
   @override
@@ -663,6 +758,17 @@ class _FakeAddWithPhotos extends _FakeAddRepository
     required Map<String, PhotoReportSelection> reports,
   }) async {
     requests.add((id: requestId, numbers: trackCodes, reports: reports));
+    if (requests.length == 1 && changeQuote) {
+      final options = RequestOptions(path: '/client/tracks');
+      throw DioException(
+        requestOptions: options,
+        response: Response(
+          requestOptions: options,
+          statusCode: 409,
+          data: {'code': 'photo_report_price_changed'},
+        ),
+      );
+    }
     if (requests.length == 1) {
       throw DioException(
         requestOptions: RequestOptions(path: '/client/tracks'),

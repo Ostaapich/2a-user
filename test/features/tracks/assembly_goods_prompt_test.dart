@@ -1,3 +1,6 @@
+import 'package:twoalogisticcabineuser/src/app/theme/app_theme.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_interface_style.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
@@ -34,13 +37,30 @@ class _Auth extends AuthNotifier {
 
 const _codes = ['YT7365102894', 'SF1532087641'];
 
-enum _Case { unnamed, strict, stale, translated }
+enum _Case {
+  unnamed,
+  strict,
+  stale,
+  translated,
+  belarus,
+  general,
+  priceChanged,
+}
 
 class _GoodsApi extends ApiClient {
   _GoodsApi(this.delegate, this.scenario);
   final ApiClient delegate;
   final _Case scenario;
   final attempts = <Map<String, dynamic>>[];
+  final edits = <Map<String, dynamic>>[];
+
+  Map<String, dynamic> get policy => {
+    'requiresProductNameQuantity': true,
+    'requiresProductPhoto': true,
+    'requiresProductPrice': true,
+    'allowsGoodsDescription': scenario == _Case.general,
+    'hasExplicitProductRules': true,
+  };
 
   @override
   Future<Response<T>> get<T>(
@@ -59,6 +79,12 @@ class _GoodsApi extends ApiClient {
       row['name'] = 'Авто · Стандарт';
       row['nameZh'] = '标准汽运';
       row['requiresCompleteProductInfo'] = scenario == _Case.strict;
+      if (scenario == _Case.belarus || scenario == _Case.general) {
+        row.addAll(policy);
+        row['name'] = scenario == _Case.general
+            ? 'Авто · Стандарт'
+            : 'Беларусь';
+      }
     } else if (path == '/packagings') {
       (data['packagings'].first as Map)['name'] = 'Коробка';
     } else if (path == '/tracks') {
@@ -68,14 +94,28 @@ class _GoodsApi extends ApiClient {
         row['code'] = _codes[index];
         row['note'] = null;
         row['productInfo'] = [
+          if (index == 1 && scenario == _Case.belarus)
+            {
+              'id': 910504,
+              'name': 'Джинсы',
+              'quantity': 2,
+              'priceCny': '110',
+              'imageUrl': '/test/a.jpg',
+            },
           {
+            'id': 910501 + index,
+            if (index == 0 || edits.isNotEmpty) 'priceCny': '50',
             'name': index == 0
                 ? 'Футболки'
-                : scenario == _Case.stale || scenario == _Case.strict
+                : scenario == _Case.stale ||
+                      scenario == _Case.strict ||
+                      scenario == _Case.belarus ||
+                      scenario == _Case.priceChanged
                 ? 'Носки'
                 : '  ',
-            'quantity': 2,
-            if (index == 0 || scenario != _Case.strict)
+            'quantity': 3,
+            if (index == 0 ||
+                (scenario != _Case.strict && scenario != _Case.general))
               'imageUrl': '/test/image.jpg',
           },
         ];
@@ -85,14 +125,82 @@ class _GoodsApi extends ApiClient {
   }
 
   @override
-  Future<Response<T>> post<T>(
+  Future<Response<T>> put<T>(
     String path, {
     dynamic data,
     Map<String, dynamic>? queryParameters,
     Options? options,
   }) async {
+    expect(path, '/tracks/910102');
+    final product = Map<String, dynamic>.from(data['productInfo'] as Map);
+    edits.add(product);
+    return Response<T>(
+      requestOptions: RequestOptions(path: path),
+      statusCode: 200,
+      data:
+          {
+                'data': {
+                  'productInfo': [
+                    if (scenario == _Case.belarus)
+                      {
+                        'id': 910504,
+                        'name': 'Джинсы',
+                        'quantity': 2,
+                        'priceCny': '110',
+                        'imageUrl': '/test/a.jpg',
+                      },
+                    {...product, 'imageUrl': '/test/image.jpg'},
+                  ],
+                },
+              }
+              as T,
+    );
+  }
+
+  @override
+  Future<Response<T>> postOnce<T>(
+    String path, {
+    dynamic data,
+    Options? options,
+  }) async {
     if (path == '/assemblies') {
       attempts.add(Map<String, dynamic>.from(data as Map));
+      if (scenario == _Case.priceChanged && attempts.length == 1) {
+        return Response<T>(
+          requestOptions: RequestOptions(path: path),
+          statusCode: 400,
+          data:
+              {
+                    'code': 'TRACK_PRODUCT_PRICE_REQUIRED',
+                    'details': {
+                      ...policy,
+                      'missingTrackIds': [910102],
+                    },
+                  }
+                  as T,
+        );
+      }
+      // The training API has a fixed unnamed track and does not handle edits.
+      // Validate this fixture against our saved item instead of that snapshot.
+      if (scenario == _Case.belarus || scenario == _Case.priceChanged) {
+        expect(edits.single['priceCny'], '50');
+        expect(data['trackIds'], containsAll([910101, 910102]));
+        expect(data['goodsDescription'], isNull);
+        return Response<T>(
+          requestOptions: RequestOptions(path: path),
+          statusCode: 201,
+          data:
+              {
+                    'id': 501,
+                    'number': 'RB-501',
+                    'status': 'new',
+                    'statusName': 'Новая',
+                    'createdAt': '2026-01-01T00:00:00Z',
+                    'updatedAt': '2026-01-01T00:00:00Z',
+                  }
+                  as T,
+        );
+      }
       if (scenario == _Case.stale && attempts.length == 1) {
         final request = RequestOptions(path: path);
         throw DioException.badResponse(
@@ -112,12 +220,7 @@ class _GoodsApi extends ApiClient {
         );
       }
     }
-    return delegate.post<T>(
-      path,
-      data: data,
-      queryParameters: queryParameters,
-      options: options,
-    );
+    return delegate.postOnce<T>(path, data: data, options: options);
   }
 }
 
@@ -169,14 +272,21 @@ void main() {
       addTearDown(container.dispose);
 
       final key = GlobalKey();
+      final cargo = AppTheme.lightWithColors(
+        BrandColors.fromHex(null, null, themePreset: 6),
+        style: zh || scenario == _Case.general
+            ? AppInterfaceStyle.bubble
+            : AppInterfaceStyle.strict,
+      );
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
           child: MaterialApp(
-            theme: ThemeData(
-              fontFamily: 'Gilroy',
-              fontFamilyFallback: const ['Test Chinese'],
+            theme: cargo.copyWith(
               platform: TargetPlatform.iOS,
+              textTheme: cargo.textTheme.apply(
+                fontFamilyFallback: const ['Test Chinese'],
+              ),
             ),
             locale: Locale(zh ? 'zh' : 'ru'),
             supportedLocales: const [Locale('ru'), Locale('zh')],
@@ -245,10 +355,7 @@ void main() {
 
       if (scenario == _Case.strict) {
         expect(find.text('Описание товаров'), findsNothing);
-        expect(
-          find.textContaining('фотография каждого товара'),
-          findsOneWidget,
-        );
+        expect(find.textContaining('Не хватает фото'), findsOneWidget);
         expect(
           find.descendant(
             of: find.bySubtype<TrackSheetSurface>(),
@@ -257,10 +364,13 @@ void main() {
           findsOneWidget,
         );
         await capture('03-strict');
-        await tester.tap(find.text('К трекам'));
+        await tester.tap(find.text('Заполнить данные'));
         await tester.pumpAndSettle();
         expect(api.attempts, isEmpty);
-        expect(find.bySubtype<TrackSheetSurface>(), findsNothing);
+        expect(find.text('Сохранить'), findsOneWidget);
+        await tester.tap(find.text('Отмена'));
+        await tester.pumpAndSettle();
+        expect(find.text('Заполнить данные'), findsOneWidget);
         return;
       }
 
@@ -272,6 +382,63 @@ void main() {
         await tapTarget('assembly.wizard.next.2');
       }
 
+      if (scenario == _Case.belarus || scenario == _Case.priceChanged) {
+        if (scenario == _Case.priceChanged) {
+          await review();
+          await tapTarget('assembly.review');
+        }
+        expect(find.text('Описание товаров'), findsNothing);
+        expect(find.textContaining('Не хватает цены за штуку'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('assembly-product-910101-0')),
+          findsNothing,
+        );
+        if (scenario == _Case.belarus) {
+          expect(
+            find.byKey(const ValueKey('assembly-product-910102-1')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const ValueKey('assembly-product-910102-0')),
+            findsNothing,
+          );
+          await capture('06-belarus');
+        }
+        await tester.tap(find.text('Заполнить данные'));
+        await tester.pumpAndSettle();
+        if (scenario == _Case.belarus) await capture('07-price');
+        await tester.tap(find.text('Сохранить'));
+        await tester.pumpAndSettle();
+        expect(find.text('Укажите цену за штуку'), findsOneWidget);
+        expect(api.edits, isEmpty);
+        await tester.enterText(
+          find.byKey(const ValueKey('track-product-price-cny')),
+          '50,00',
+        );
+        await tester.tap(find.text('Сохранить'));
+        await tester.pumpAndSettle();
+        expect(api.edits.single, {
+          'id': 910502,
+          'name': 'Носки',
+          'quantity': 3,
+          'priceCny': '50',
+        });
+        expect(find.text('Заполнить данные'), findsNothing);
+        if (scenario == _Case.priceChanged) {
+          expect(find.text('К проверке сборки'), findsOneWidget);
+          await tapTarget('assembly.wizard.next.0');
+        } else {
+          await review();
+        }
+        expect(find.text('По данным треков'), findsOneWidget);
+        await tapTarget('assembly.review');
+        expect(api.attempts.last.containsKey('goodsDescription'), isFalse);
+        expect(api.attempts, hasLength(scenario == _Case.priceChanged ? 2 : 1));
+        expect(find.text('Проверьте сборку'), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pump(const Duration(seconds: 4));
+        return;
+      }
       if (scenario == _Case.stale) {
         expect(find.text('Описание товаров'), findsNothing);
         await review();
@@ -279,7 +446,13 @@ void main() {
         expect(api.attempts.single.containsKey('goodsDescription'), isFalse);
         expect(find.text('technical message'), findsNothing);
       } else {
-        await capture(zh ? '04-zh' : '01-description');
+        await capture(
+          zh
+              ? '04-zh'
+              : scenario == _Case.general
+              ? '08-list'
+              : '01-description',
+        );
         expect(api.attempts, isEmpty);
         await tester.tap(find.text(zh ? '填写商品描述' : 'Описать товары'));
         await tester.pumpAndSettle();

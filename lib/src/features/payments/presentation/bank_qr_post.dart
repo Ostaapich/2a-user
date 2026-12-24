@@ -6,9 +6,8 @@ extension _PostBankPayment on _BankQrPaymentSheetState {
   String get _postAmount {
     final selection = widget.selection;
     final language = Localizations.localeOf(context).languageCode;
-    if (selection != null &&
-        const {'alipay', 'usdt_trc20'}.contains(selection.method)) {
-      final yuan = selection.method == 'alipay';
+    if (selection != null && isForeignInvoiceQr(selection.method)) {
+      final yuan = isCnyQrMethod(selection.method);
       final amount = selection.amount;
       final formatter = NumberFormat.decimalPattern(language)
         ..minimumFractionDigits = yuan && amount == amount.roundToDouble()
@@ -33,6 +32,7 @@ extension _PostBankPayment on _BankQrPaymentSheetState {
     final paused = sleeping && _result == null;
     final title = switch (method) {
       'alipay' => tr(context, ru: 'Оплата через Alipay', zh: '支付宝支付'),
+      'wechat' => tr(context, ru: 'Оплата через WeChat', zh: '微信支付'),
       'usdt_trc20' => tr(context, ru: 'Оплата в USDT', zh: 'USDT 支付'),
       _ => tr(context, ru: 'Оплата в рублях', zh: '卢布支付'),
     };
@@ -128,6 +128,11 @@ extension _PostBankPayment on _BankQrPaymentSheetState {
         context,
         ru: 'Отсканируйте QR-код в Alipay.',
         zh: '请使用支付宝扫描二维码。',
+      ),
+      'wechat' => tr(
+        context,
+        ru: 'Отсканируйте QR-код в WeChat.',
+        zh: '请使用微信扫描二维码。',
       ),
       'usdt_trc20' => tr(
         context,

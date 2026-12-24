@@ -79,6 +79,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('обмен монет показывает начисление в истории бонусов', (
+    tester,
+  ) async {
+    final api = _ReferralApi()
+      ..data = <String, dynamic>{
+        ..._populated,
+        'transactions': [
+          {
+            'id': 41,
+            'type': 'korobysh_exchange',
+            'kgAmount': 1.0,
+            'createdAt': '2026-11-26T12:00:00',
+          },
+        ],
+      };
+    await _pump(tester, GlobalKey(), api);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -700));
+    await tester.pumpAndSettle();
+    expect(find.text('Обмен монет Коробыша'), findsOneWidget);
+    expect(find.text('+1 кг'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('заполненные карточки, восемь типов и прокрутка', (tester) async {
     final boundary = GlobalKey();
     final api = _ReferralApi()..data = _populated;

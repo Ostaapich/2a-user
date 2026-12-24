@@ -8,6 +8,8 @@ import '../../../core/utils/locale_text.dart';
 import '../data/otcommerce_product_content_api.dart';
 import '../data/otcommerce_store_api.dart';
 import '../domain/otcommerce_product_details.dart';
+import '../domain/otcommerce_product.dart';
+import '../../photos/presentation/photo_report_video_player.dart';
 import 'otcommerce_cached_image.dart';
 import 'otcommerce_product_gallery.dart';
 
@@ -17,11 +19,11 @@ class OtcommerceProductReviews extends ConsumerStatefulWidget {
     required this.request,
     this.compact = false,
     this.knownReviewCount,
-    this.sellerAction,
+    this.product,
   });
   final OtcommerceContentRequest request;
   final bool compact;
-  final Widget? sellerAction;
+  final OtcommerceProduct? product;
   final int? knownReviewCount;
   @override
   ConsumerState<OtcommerceProductReviews> createState() => _ReviewsState();
@@ -66,7 +68,7 @@ class _ReviewsState extends ConsumerState<OtcommerceProductReviews> {
         _loading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || identity != ref.read(otcommerceIdentityProvider)) return;
       setState(() {
         _error = error;
         _loading = false;
@@ -75,99 +77,104 @@ class _ReviewsState extends ConsumerState<OtcommerceProductReviews> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.compact
-      ? _summary(context)
-      : Padding(
-          padding: const EdgeInsets.only(top: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      tr(context, ru: 'Отзывы покупателей', zh: '买家评价'),
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
+  Widget build(BuildContext context) {
+    final page = _page;
+    if (page != null &&
+        page.available &&
+        page.items.isEmpty &&
+        !page.partial &&
+        !page.hasMore &&
+        (page.total == null || page.total == 0)) {
+      return const SizedBox.shrink();
+    }
+    return widget.compact
+        ? _summary(context)
+        : Padding(
+            padding: const EdgeInsets.only(top: 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        tr(context, ru: 'Отзывы покупателей', zh: '买家评价'),
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  ),
-                  if (_page?.total != null)
-                    Text(
-                      '${_page!.total}',
-                      style: TextStyle(color: context.appSecondaryInk),
+                    if (_page?.total != null)
+                      Text(
+                        '${_page!.total}',
+                        style: TextStyle(color: context.appSecondaryInk),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (_loading)
+                  const OtcommerceProductLoading()
+                else if (_error != null)
+                  _reviewRetry(context, () => _load(refresh: true))
+                else if (_page?.available != true || _page!.items.isEmpty)
+                  Text(
+                    tr(context, ru: 'Отзывы пока недоступны.', zh: '评价暂不可用。'),
+                    style: TextStyle(color: context.appSecondaryInk),
+                  )
+                else ...[
+                  for (final review in _page!.items.take(3))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _ReviewCard(
+                        review: review,
+                        product: widget.product,
+                      ),
+                    ),
+                  if (_page!.items.length > 3 || _page!.hasMore)
+                    OutlinedButton(
+                      onPressed: () => showBlurredModalBottomSheet<void>(
+                        context: context,
+                        useRootNavigator: true,
+                        isScrollControlled: true,
+                        backgroundColor: context.appSurface(Colors.white),
+                        builder: (_) => _ReviewsSheet(
+                          request: widget.request,
+                          initial: _page!,
+                          product: widget.product,
+                        ),
+                      ),
+                      child: Text(tr(context, ru: 'Все отзывы', zh: '全部评价')),
                     ),
                 ],
-              ),
-              const SizedBox(height: 12),
-              if (_loading)
-                const OtcommerceProductLoading()
-              else if (_error != null)
-                _reviewRetry(context, () => _load(refresh: true))
-              else if (_page?.available != true)
-                Text(
-                  tr(
-                    context,
-                    ru: 'Отзывы поставщика пока недоступны.',
-                    zh: '商家评价暂不可用。',
-                  ),
-                  style: TextStyle(color: context.appSecondaryInk),
-                )
-              else if (_page!.items.isEmpty)
-                Text(
-                  tr(
-                    context,
-                    ru: 'У этого товара пока нет отзывов.',
-                    zh: '此商品暂无评价。',
-                  ),
-                  style: TextStyle(color: context.appSecondaryInk),
-                )
-              else ...[
-                for (final review in _page!.items.take(3))
+                if (_page?.partial == true)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: _ReviewCard(review: review),
-                  ),
-                if (_page!.items.length > 3 || _page!.hasMore)
-                  OutlinedButton(
-                    onPressed: () => showBlurredModalBottomSheet<void>(
-                      context: context,
-                      useRootNavigator: true,
-                      isScrollControlled: true,
-                      backgroundColor: context.appSurface(Colors.white),
-                      builder: (_) => _ReviewsSheet(
-                        request: widget.request,
-                        initial: _page!,
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      tr(
+                        context,
+                        ru: 'Часть отзывов временно недоступна.',
+                        zh: '部分评价暂不可用。',
+                      ),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: context.appSecondaryInk,
                       ),
                     ),
-                    child: Text(tr(context, ru: 'Все отзывы', zh: '全部评价')),
                   ),
               ],
-              if (_page?.partial == true)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    tr(
-                      context,
-                      ru: 'Часть отзывов временно недоступна.',
-                      zh: '部分评价暂不可用。',
-                    ),
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: context.appSecondaryInk,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
+            ),
+          );
+  }
 
   Widget _summary(BuildContext context) {
     final page = _page;
     final design = CargoDesign(context);
     final photos =
-        page?.items.expand((review) => review.imageUrls).take(3).toList() ??
+        page?.items
+            .expand((review) => review.imageUrls)
+            .take(MediaQuery.sizeOf(context).width < 390 ? 1 : 3)
+            .toList() ??
         <String>[];
     return Material(
       color: design.surface,
@@ -178,10 +185,6 @@ class _ReviewsState extends ConsumerState<OtcommerceProductReviews> {
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          if (widget.sellerAction case final action?) ...[
-            action,
-            Divider(height: 1, indent: 10, endIndent: 10, color: design.border),
-          ],
           InkWell(
             onTap: page?.available == true && page!.items.isNotEmpty
                 ? () => showBlurredModalBottomSheet<void>(
@@ -192,8 +195,11 @@ class _ReviewsState extends ConsumerState<OtcommerceProductReviews> {
                     mobileBorderRadius: const BorderRadius.vertical(
                       top: Radius.circular(29),
                     ),
-                    builder: (_) =>
-                        _ReviewsSheet(request: widget.request, initial: page),
+                    builder: (_) => _ReviewsSheet(
+                      request: widget.request,
+                      initial: page,
+                      product: widget.product,
+                    ),
                   )
                 : _error != null
                 ? () => _load(refresh: true)
@@ -239,14 +245,10 @@ class _ReviewsState extends ConsumerState<OtcommerceProductReviews> {
                                     ru: 'Повторить загрузку',
                                     zh: '重新加载',
                                   )
-                                : page?.available != true
+                                : page == null ||
+                                      !page.available ||
+                                      page.items.isEmpty
                                 ? tr(context, ru: 'Пока недоступны', zh: '暂不可用')
-                                : page!.total == 0
-                                ? tr(
-                                    context,
-                                    ru: 'Пока нет отзывов',
-                                    zh: '暂无评价',
-                                  )
                                 : page.total != null
                                 ? '${page.total}'
                                 : tr(
@@ -292,7 +294,12 @@ class _ReviewsState extends ConsumerState<OtcommerceProductReviews> {
 }
 
 class _ReviewsSheet extends ConsumerStatefulWidget {
-  const _ReviewsSheet({required this.request, required this.initial});
+  const _ReviewsSheet({
+    required this.request,
+    required this.initial,
+    this.product,
+  });
+  final OtcommerceProduct? product;
   final OtcommerceContentRequest request;
   final OtcommerceReviewsPage initial;
   @override
@@ -344,7 +351,7 @@ class _ReviewsSheetState extends ConsumerState<_ReviewsSheet> {
         _loading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || identity != ref.read(otcommerceIdentityProvider)) return;
       setState(() {
         _error = error;
         _loading = false;
@@ -376,6 +383,7 @@ class _ReviewsSheetState extends ConsumerState<_ReviewsSheet> {
                   ),
                 ),
               ),
+              const CloseButton(),
             ],
           ),
           const SizedBox(height: 12),
@@ -386,7 +394,10 @@ class _ReviewsSheetState extends ConsumerState<_ReviewsSheet> {
               separatorBuilder: (_, _) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
                 if (index < _items.length) {
-                  return _ReviewCard(review: _items[index]);
+                  return _ReviewCard(
+                    review: _items[index],
+                    product: widget.product,
+                  );
                 }
                 if (_loading) {
                   return const Padding(
@@ -423,8 +434,20 @@ Widget _reviewRetry(BuildContext context, VoidCallback retry) => Column(
 );
 
 class _ReviewCard extends StatelessWidget {
-  const _ReviewCard({required this.review});
+  const _ReviewCard({required this.review, this.product});
   final OtcommerceReview review;
+  final OtcommerceProduct? product;
+
+  String? get _details {
+    final sku = review.configurationId == null
+        ? null
+        : product?.configuredItems
+              .where((sku) => sku.id == review.configurationId)
+              .firstOrNull;
+    final labels = {...?sku?.optionLabels, ...review.features};
+    return labels.isEmpty ? null : labels.join(' · ');
+  }
+
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(14),
@@ -467,11 +490,11 @@ class _ReviewCard extends StatelessWidget {
               style: TextStyle(fontSize: 12, color: context.appSecondaryInk),
             ),
           ),
-        if (review.features.isNotEmpty)
+        if (_details case final String details)
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
-              review.features.join(' · '),
+              details,
               style: TextStyle(fontSize: 12, color: context.appSecondaryInk),
             ),
           ),
@@ -492,6 +515,44 @@ class _ReviewCard extends StatelessWidget {
             padding: const EdgeInsets.only(top: 10),
             child: _ReviewPhotos(urls: review.imageUrls),
           ),
+        if (review.videoUrls.isNotEmpty)
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (index, url) in review.videoUrls.indexed)
+                TextButton.icon(
+                  onPressed: () =>
+                      Navigator.of(context, rootNavigator: true).push<void>(
+                        MaterialPageRoute(
+                          builder: (context) => Scaffold(
+                            backgroundColor: Colors.black,
+                            appBar: AppBar(
+                              foregroundColor: Colors.white,
+                              backgroundColor: Colors.black,
+                              title: Text(
+                                tr(context, ru: 'Видео из отзыва', zh: '评价视频'),
+                              ),
+                            ),
+                            body: PhotoReportVideoPlayer(
+                              url: url,
+                              active: true,
+                            ),
+                          ),
+                        ),
+                      ),
+                  icon: const Icon(Icons.play_circle_outline_rounded),
+                  label: Text(
+                    review.videoUrls.length == 1
+                        ? tr(context, ru: 'Видео из отзыва', zh: '评价视频')
+                        : tr(
+                            context,
+                            ru: 'Видео ${index + 1}',
+                            zh: '视频 ${index + 1}',
+                          ),
+                  ),
+                ),
+            ],
+          ),
         for (final answer in review.answers)
           Container(
             margin: const EdgeInsets.only(top: 12),
@@ -505,7 +566,7 @@ class _ReviewCard extends StatelessWidget {
               children: [
                 Text(
                   answer.author.isEmpty
-                      ? tr(context, ru: 'Ответ продавца', zh: '商家回复')
+                      ? tr(context, ru: 'Ответ', zh: '回复')
                       : answer.author,
                   style: const TextStyle(
                     fontWeight: FontWeight.w600,

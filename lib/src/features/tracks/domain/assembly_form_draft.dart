@@ -3,6 +3,8 @@
 class AssemblyFormDraft {
   AssemblyFormDraft({
     this.tariffId,
+    this.arrivalMarketId,
+    this.explicitArrivalMarket = false,
     Set<int> packagingIds = const {},
     this.fragile = false,
     this.placePreference,
@@ -13,6 +15,8 @@ class AssemblyFormDraft {
   }) : packagingIds = Set.unmodifiable(packagingIds);
 
   final int? tariffId;
+  final int? arrivalMarketId;
+  final bool explicitArrivalMarket;
   final Set<int> packagingIds;
   final bool fragile;
   final String? placePreference;

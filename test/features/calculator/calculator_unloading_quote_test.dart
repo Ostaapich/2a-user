@@ -1,11 +1,14 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:twoalogisticcabineuser/src/app/theme/app_theme.dart';
 import '../../helpers/keyboard_acceptance.dart';
 import '../../helpers/pixso_render.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/cargo_design.dart';
 import 'package:twoalogisticcabineuser/src/features/profile/presentation/cargo_profile_ui.dart';
+import 'package:twoalogisticcabineuser/src/features/profile/data/profile_provider.dart'
+    show ClientProfile, clientProfileProvider;
 import 'package:twoalogisticcabineuser/src/core/ui/app_keyboard_dismiss.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +27,10 @@ class _Api implements ApiClient {
   final double packagingCost;
   final bool density;
   bool failNextQuote = false;
+  String? quoteRejection;
+  double? quotedPrice;
+  List<Map<String, dynamic>>? tariffs;
+  List<Map<String, dynamic>>? packagings;
   final requests = <Map<String, dynamic>>[];
 
   @override
@@ -33,6 +40,7 @@ class _Api implements ApiClient {
     Options? options,
   }) async {
     final data = switch (path) {
+      '/tariffs' when tariffs != null => {'tariffs': tariffs},
       '/tariffs' => {
         'tariffs': [
           if (pixso) ...[
@@ -68,6 +76,7 @@ class _Api implements ApiClient {
         ],
       },
       '/photo-report-coefficients' => {'coefficients': <dynamic>[]},
+      '/packagings' when packagings != null => {'packagings': packagings},
       '/packagings' => {
         'packagings': [
           if (pixso) ...[
@@ -102,6 +111,18 @@ class _Api implements ApiClient {
   }) async {
     expect(path, '/client/unloading-quote');
     requests.add(Map<String, dynamic>.from(data as Map));
+    if (quoteRejection case final code?) {
+      final request = RequestOptions(path: path);
+      throw DioException.badResponse(
+        statusCode: 400,
+        requestOptions: request,
+        response: Response(
+          requestOptions: request,
+          statusCode: 400,
+          data: {'code': code, 'message': 'internal diagnostics'},
+        ),
+      );
+    }
     if (failNextQuote) {
       failNextQuote = false;
       throw DioException(
@@ -112,7 +133,7 @@ class _Api implements ApiClient {
     return Response<T>(
       data:
           {
-                'data': {'clientCostUsd': pixso ? 7.5 : 9.23},
+                'data': {'clientCostUsd': quotedPrice ?? (pixso ? 7.5 : 9.23)},
               }
               as T,
       requestOptions: RequestOptions(path: path),
@@ -136,6 +157,210 @@ Future<void> _settleQuote(WidgetTester tester) async {
 
 void main() {
   setUpAll(loadPixsoFonts);
+  const south = {'id': 401, 'name': 'Южные ворота (19 км)'};
+  const east = {
+    'id': 403,
+    'name': 'Уссурийск',
+    'nameZh': '乌苏里斯克',
+    'disabledPackagingTypeIds': [11, 12],
+  };
+  Map<String, dynamic> route(int id, List<Object> markets) => {
+    'id': id,
+    'name': 'Тариф №$id',
+    'baseCost': 4,
+    'arrivalMarkets': markets,
+    'defaultArrivalMarketId': 401,
+  };
+
+  Future<void> open(
+    WidgetTester tester,
+    _Api api, {
+    int? preferred,
+    bool zh = false,
+  }) async {
+    tester.view.physicalSize = zh ? const Size(320, 690) : const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          apiClientProvider.overrideWithValue(api),
+          authProvider.overrideWith(_Auth.new),
+          clientProfileProvider.overrideWith(
+            (ref) async => ClientProfile.fromJson({
+              'id': 17,
+              'terminalMarketId': preferred,
+            }),
+          ),
+        ],
+        child: MaterialApp(
+          locale: Locale(zh ? 'zh' : 'ru'),
+          supportedLocales: const [Locale('ru'), Locale('zh')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: const Scaffold(body: CalculatorScreen()),
+        ),
+      ),
+    );
+    await _settleQuote(tester);
+  }
+
+  Future<void> choose(WidgetTester tester, String title) async {
+    final item = find.text(title);
+    await tester.ensureVisible(item);
+    await tester.pumpAndSettle();
+    await tester.tap(item);
+    await tester.pumpAndSettle();
+    await _settleQuote(tester);
+  }
+
+  testWidgets('market filters primary and addon packaging and keys the quote', (
+    tester,
+  ) async {
+    final api = _Api()
+      ..tariffs = [
+        route(1, [south, east]),
+      ]
+      ..packagings = [
+        {'id': 10, 'name': 'Коробка'},
+        {'id': 11, 'name': 'Палета'},
+        {'id': 12, 'name': 'Плёнка', 'kind': 'addon'},
+      ];
+    await open(tester, api);
+    expect(find.text('Южные ворота (19 км)'), findsOneWidget);
+    await choose(tester, 'Основная упаковка');
+    await choose(tester, 'Палета');
+    await choose(tester, 'Дополнительная защита');
+    await choose(tester, 'Плёнка');
+    await choose(tester, 'Применить');
+    await tester.enterText(_field('Вес, кг'), '8');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await _settleQuote(tester);
+    expect(api.requests.single['arrivalMarketId'], 401);
+    expect(api.requests.single['packagingTypeIds'], [11, 12]);
+    await choose(tester, 'Южные ворота (19 км)');
+    await choose(tester, 'Уссурийск');
+    expect(find.text('Палета'), findsNothing);
+    expect(find.text('Плёнка'), findsNothing);
+    expect(api.requests.last['tariffId'], 1);
+    expect(api.requests.last['arrivalMarketId'], 403);
+    expect(api.requests.last['packagingTypeIds'], [10]);
+    await choose(tester, 'Уссурийск');
+    await choose(tester, 'Южные ворота (19 км)');
+    expect(api.requests.last['arrivalMarketId'], 401);
+    expect(api.requests.last['packagingTypeIds'], [10]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'a ZH client sees the updated quote for 20 kg after changing the market',
+    (tester) async {
+      final api = _Api()
+        ..quotedPrice = 3
+        ..tariffs = [
+          route(1, [
+            {...south, 'nameZh': '南门（19公里）'},
+            east,
+          ]),
+        ];
+      await open(tester, api, preferred: 403, zh: true);
+      expect(find.text('乌苏里斯克'), findsOneWidget);
+      await tester.enterText(_field('重量，公斤'), '20');
+      await tester.enterText(_field('体积，m³'), '0.2');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 270);
+      await _settleQuote(tester);
+      tester.view.resetViewInsets();
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(find.text(r'$3.00'), findsOneWidget);
+      api.quotedPrice = 5.2;
+      await choose(tester, '乌苏里斯克');
+      await choose(tester, '南门（19公里）');
+      expect(find.text(r'$3.00'), findsNothing);
+      expect(find.text(r'$5.20'), findsOneWidget);
+      expect(api.requests.last['arrivalMarketId'], 401);
+      expect(api.requests.last['weightKg'], 20);
+      expect(api.requests.last['volumeM3'], .2);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('profile market and tariff invalidate identical cargo quotes', (
+    tester,
+  ) async {
+    final api = _Api()
+      ..tariffs = [
+        route(1, [south, east]),
+        route(2, [east]),
+        route(3, []),
+      ];
+    await open(tester, api, preferred: 403);
+    await choose(tester, 'Выбрать тариф');
+    await choose(tester, 'Тариф №1');
+    await tester.enterText(_field('Вес, кг'), '8');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await _settleQuote(tester);
+    expect(api.requests.single['arrivalMarketId'], 403);
+    await choose(tester, 'Тариф №1');
+    await choose(tester, 'Тариф №2');
+    expect(api.requests.last['tariffId'], 2);
+    expect(api.requests.last['arrivalMarketId'], 403);
+    expect(
+      tester
+          .widget<CargoProfileRow>(
+            find.byKey(const ValueKey('calculator.market')),
+          )
+          .onTap,
+      isNull,
+    );
+    await choose(tester, 'Тариф №2');
+    await choose(tester, 'Тариф №3');
+    expect(find.text('Нет доступных рынков прибытия'), findsOneWidget);
+    expect(api.requests, hasLength(2));
+  });
+
+  testWidgets('stale market restriction offers refresh without losing inputs', (
+    tester,
+  ) async {
+    final api = _Api()
+      ..tariffs = [
+        route(1, [east]),
+      ]
+      ..quoteRejection = 'MARKET_PACKAGING_UNAVAILABLE';
+    await open(tester, api);
+    await tester.enterText(_field('Вес, кг'), '8');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await _settleQuote(tester);
+    expect(find.textContaining('Эта упаковка недоступна'), findsOneWidget);
+    expect(find.textContaining('internal diagnostics'), findsNothing);
+    api.quoteRejection = null;
+    api.tariffs = [
+      route(1, [south]),
+    ];
+    await choose(tester, 'Повторить');
+    expect(api.requests.last['arrivalMarketId'], 401);
+    expect(api.requests.last['weightKg'], 8);
+    expect(api.requests, hasLength(2));
+  });
+
+  testWidgets('no request when all primary packaging is disabled', (
+    tester,
+  ) async {
+    final api = _Api()
+      ..tariffs = [
+        route(1, [east]),
+      ]
+      ..packagings = [
+        {'id': 11, 'name': 'Палета'},
+      ];
+    await open(tester, api);
+    await tester.enterText(_field('Вес, кг'), '8');
+    await _settleQuote(tester);
+    expect(find.text('Палета'), findsNothing);
+    expect(find.text('Нет доступных вариантов'), findsOneWidget);
+    expect(api.requests, isEmpty);
+  });
+
   testWidgets('Pixso calculator states and selectors at 440 dp', (
     tester,
   ) async {
@@ -351,6 +576,7 @@ void main() {
       await tester.enterText(_field('Вес, кг'), '8,5');
       await _settleQuote(tester);
       expect(api.requests.last, {
+        'tariffId': 1,
         'weightKg': 8.5,
         'volumeM3': 0.0,
         'placesCount': 1,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 
@@ -10,6 +12,13 @@ import 'otcommerce_read_cache.dart';
 import 'otcommerce_category_cache.dart';
 import '../../../core/persistence/shared_preferences_provider.dart';
 export 'otcommerce_category_cache.dart' show OtcommerceCategoryUpdate;
+
+bool otcommerceWriteUncertain(Object error) {
+  if (error is TimeoutException || error is FormatException) return true;
+  if (error is! DioException) return false;
+  final status = error.response?.statusCode;
+  return status == null || status == 408 || status >= 500;
+}
 
 final otcommerceIdentityProvider = Provider<String?>((ref) {
   final auth = ref.watch(
@@ -83,6 +92,7 @@ final otcommerceStoreApiProvider = Provider<OtcommerceStoreApi>((ref) {
 final otcommerceFavoritesProvider =
     AsyncNotifierProvider<OtcommerceFavorites, List<OtcommerceProduct>>(
       OtcommerceFavorites.new,
+      retry: (_, _) => null,
     );
 
 final otcommerceFavoriteIdsProvider = Provider.autoDispose<Set<String>>((ref) {
@@ -130,10 +140,9 @@ class OtcommerceFavorites extends AsyncNotifier<List<OtcommerceProduct>> {
       final ({OtcommerceProduct? item})? result;
       try {
         result = await api.favorite(product, enabled);
-      } on DioException catch (error) {
-        final status = error.response?.statusCode;
+      } catch (error) {
         if (!current()) return;
-        if (status != null && (status < 500 || status >= 600)) rethrow;
+        if (!otcommerceWriteUncertain(error)) rethrow;
 
         // A gateway can lose the reply after the write has committed.
         // Keep the item pending until a fresh read confirms the desired state.
@@ -148,6 +157,10 @@ class OtcommerceFavorites extends AsyncNotifier<List<OtcommerceProduct>> {
       final items = state.asData?.value;
       if (generation != _generation || items == null || result == null) {
         ref.invalidateSelf();
+        final confirmed = await future;
+        if (current() && confirmed.any(matches) != enabled) {
+          throw const OtcommerceFavoriteUnconfirmed();
+        }
         return;
       }
       // Merge into the latest list so parallel changes to other items survive.
@@ -162,11 +175,33 @@ class OtcommerceFavorites extends AsyncNotifier<List<OtcommerceProduct>> {
   }
 }
 
+class OtcommerceFavoriteUnconfirmed implements Exception {
+  const OtcommerceFavoriteUnconfirmed();
+}
+
 final otcommerceCartProvider = FutureProvider<List<OtcommerceCartLine>>((ref) {
   final scope = ref.watch(otcommerceCartScopeProvider);
   if (scope == null) return const [];
   return ref.watch(otcommerceStoreApiProvider).cart(scope.codeId);
-});
+}, retry: (_, _) => null);
+
+/// Apply the same identity, option and revision checks to an acknowledgement
+/// and to a fresh cart fetched after a missing acknowledgement.
+extension OtcommerceCartConfirmation on OtcommerceCartLine {
+  bool confirmsAddition(OtcommerceProduct item, String? sku, int count) =>
+      product.identity == item.identity &&
+      configurationId == sku &&
+      quantity == count &&
+      selected;
+
+  bool confirmsChange(OtcommerceCartLine previous, int? count, bool? checked) =>
+      id == previous.id &&
+      revision > previous.revision &&
+      product.identity == previous.product.identity &&
+      configurationId == previous.configurationId &&
+      quantity == (count ?? previous.quantity) &&
+      selected == (checked ?? previous.selected);
+}
 
 class OtcommerceStoreApi {
   OtcommerceStoreApi(
@@ -184,8 +219,14 @@ class OtcommerceStoreApi {
     OtcommerceMarketplace provider, {
     String language = 'ru',
     bool forceRefresh = false,
-  }) =>
-      _categoryCache.read(api, provider, language, forceRefresh: forceRefresh);
+    bool waitForRefresh = false,
+  }) => _categoryCache.read(
+    api,
+    provider,
+    language,
+    forceRefresh: forceRefresh,
+    waitForRefresh: waitForRefresh,
+  );
 
   Future<OtcommerceStorefront> storefront(
     OtcommerceMarketplace provider, {
@@ -220,7 +261,7 @@ class OtcommerceStoreApi {
     final r = await api.get('/shop/otcommerce/favorites');
     return ((r.data as Map<String, dynamic>)['items'] as List)
         .map((v) => OtcommerceProduct.fromJson(v as Map<String, dynamic>))
-        .where((product) => !product.expired)
+        .where((product) => !product.unavailable)
         .toList(growable: false);
   }
 
@@ -235,13 +276,17 @@ class OtcommerceStoreApi {
       final body = (await api.delete(path, data: data)).data;
       return body is Map && body['deleted'] == true ? (item: null) : null;
     }
-    final body = (await api.put(path, data: data)).data;
+    final body = (await api.put(
+      path,
+      data: data,
+      options: Options(receiveTimeout: const Duration(seconds: 35)),
+    )).data;
     if (body is! Map || body['item'] is! Map<String, dynamic>) return null;
     try {
       final item = OtcommerceProduct.fromJson(
         body['item'] as Map<String, dynamic>,
       );
-      if (item.expired || item.identity != product.identity) return null;
+      if (item.unavailable || item.identity != product.identity) return null;
       return (item: item);
     } on FormatException {
       return null;
@@ -266,8 +311,9 @@ class OtcommerceStoreApi {
     String? configurationId,
     int quantity,
   ) async {
-    await api.post(
+    final response = await api.post(
       '/shop/otcommerce/cart',
+      options: Options(receiveTimeout: const Duration(seconds: 35)),
       data: {
         'clientCodeId': codeId,
         'provider': product.provider.code,
@@ -276,6 +322,24 @@ class OtcommerceStoreApi {
         'quantity': quantity,
       },
     );
+    final item = _confirmedLine(response.data);
+    if (!item.confirmsAddition(product, configurationId, quantity)) {
+      throw const FormatException('cart_add_unconfirmed');
+    }
+  }
+
+  OtcommerceCartLine _confirmedLine(Object? body) {
+    if (body is Map && body['item'] is Map<String, dynamic>) {
+      try {
+        final data = body['item'] as Map<String, dynamic>;
+        if (data['id'] is String && data['selected'] is bool) {
+          return OtcommerceCartLine.fromJson(data);
+        }
+      } on TypeError {
+        throw const FormatException('cart_line_invalid');
+      }
+    }
+    throw const FormatException('cart_line_missing');
   }
 
   Future<void> update(
@@ -284,8 +348,9 @@ class OtcommerceStoreApi {
     int? quantity,
     bool? selected,
   }) async {
-    await api.patch(
+    final response = await api.patch(
       '/shop/otcommerce/cart',
+      options: Options(receiveTimeout: const Duration(seconds: 35)),
       data: {
         'clientCodeId': codeId,
         'id': line.id,
@@ -294,18 +359,27 @@ class OtcommerceStoreApi {
         if (selected != null) 'selected': selected,
       },
     );
+    final item = _confirmedLine(response.data);
+    if (!item.confirmsChange(line, quantity, selected)) {
+      throw const FormatException('cart_update_unconfirmed');
+    }
   }
 
   Future<void> remove(int codeId, OtcommerceCartLine line) async {
-    await api.delete(
+    final response = await api.delete(
       '/shop/otcommerce/cart',
       data: {'clientCodeId': codeId, 'id': line.id, 'revision': line.revision},
     );
+    final body = response.data;
+    if (body is! Map || body['deleted'] != true) {
+      throw const FormatException('cart_delete_unconfirmed');
+    }
   }
 
   Future<Map<String, dynamic>> quote(int codeId) async {
     final r = await api.post(
       '/shop/otcommerce/quote',
+      options: Options(receiveTimeout: const Duration(seconds: 50)),
       data: {'clientCodeId': codeId},
     );
     return r.data as Map<String, dynamic>;

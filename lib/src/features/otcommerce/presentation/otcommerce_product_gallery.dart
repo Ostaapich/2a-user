@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../../../core/ui/app_colors.dart';
@@ -54,6 +55,17 @@ Future<int?> showOtcommerceImageGallery(
 }
 
 class OtcommerceProductGallery extends StatefulWidget {
+  // Keep square supplier photos at full width when there is room for the price.
+  static double detailAspectRatio(
+    BuildContext context,
+    double width, {
+    required bool wide,
+  }) {
+    if (wide) return 1.1;
+    final limit = (MediaQuery.sizeOf(context).height * .48).clamp(210.0, 540.0);
+    return width > limit ? width / limit : 1;
+  }
+
   const OtcommerceProductGallery({
     super.key,
     required this.imageUrls,
@@ -79,8 +91,20 @@ class OtcommerceProductGallery extends StatefulWidget {
 }
 
 class _ProductGalleryState extends State<OtcommerceProductGallery> {
-  final _pages = PageController();
-  int _index = 0;
+  late int _index;
+  late PageController _pages;
+  int get _selectedIndex {
+    final index = _images.indexOf(widget.selectedImageUrl ?? '');
+    return index < 0 ? 0 : index;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _index = _selectedIndex;
+    _pages = PageController(initialPage: _index, keepPage: false);
+  }
+
   List<String> get _images => {
     ...widget.imageUrls,
     if (widget.selectedImageUrl?.isNotEmpty == true) widget.selectedImageUrl!,
@@ -89,15 +113,18 @@ class _ProductGalleryState extends State<OtcommerceProductGallery> {
   @override
   void didUpdateWidget(covariant OtcommerceProductGallery oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.selectedImageUrl != widget.selectedImageUrl) {
-      final index = _images.indexOf(widget.selectedImageUrl ?? '');
-      if (index >= 0) {
-        _index = index;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _pages.hasClients) _pages.jumpToPage(index);
-        });
-      }
+    final selected = widget.selectedImageUrl;
+    if (oldWidget.selectedImageUrl == selected &&
+        (selected == null ||
+            listEquals(oldWidget.imageUrls, widget.imageUrls)) &&
+        _index < _images.length) {
+      return;
     }
+    // The variant may add a page beyond the old scroll extent. Starting
+    // on that page keeps the counter and the visible photo in sync.
+    _index = _selectedIndex;
+    _pages.dispose();
+    _pages = PageController(initialPage: _index, keepPage: false);
   }
 
   @override
@@ -135,7 +162,11 @@ class _ProductGalleryState extends State<OtcommerceProductGallery> {
                     : Stack(
                         children: [
                           Positioned.fill(
+                            child: ColoredBox(color: design.surface),
+                          ),
+                          Positioned.fill(
                             child: PageView.builder(
+                              key: ObjectKey(_pages),
                               controller: _pages,
                               itemCount: images.length,
                               onPageChanged: (index) =>

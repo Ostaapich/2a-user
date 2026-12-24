@@ -8,6 +8,7 @@ import 'package:twoalogisticcabineuser/src/app/router.dart';
 import 'package:twoalogisticcabineuser/src/core/services/demo_mode_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/auth/data/partner_link_provider.dart';
+import 'package:twoalogisticcabineuser/src/features/shop/data/shop_availability_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/sp_finance/data/sp_organizer_models.dart';
 import 'package:twoalogisticcabineuser/src/features/sp_finance/data/sp_organizer_provider.dart';
 
@@ -17,6 +18,9 @@ void main() {
   test('разделы СП собраны в stateful shell-вкладки, а не вложены в /news', () {
     final container = ProviderContainer(
       overrides: [
+        shopAvailabilityProvider.overrideWithValue(
+          const AsyncData(MarketplaceAvailability.unavailable),
+        ),
         authProvider.overrideWith(_AuthenticatedAuthNotifier.new),
         partnerLinkProvider.overrideWith(_IdlePartnerLinkNotifier.new),
         demoModeProvider.overrideWith(_EnabledDemoModeNotifier.new),
@@ -103,6 +107,9 @@ void main() {
   ) async {
     final container = ProviderContainer(
       overrides: [
+        shopAvailabilityProvider.overrideWithValue(
+          const AsyncData(MarketplaceAvailability.unavailable),
+        ),
         authProvider.overrideWith(_AuthenticatedAuthNotifier.new),
         partnerLinkProvider.overrideWith(_IdlePartnerLinkNotifier.new),
         demoModeProvider.overrideWith(_EnabledDemoModeNotifier.new),
@@ -156,6 +163,9 @@ void main() {
   testWidgets('SP invalid deep link is localized to Chinese', (tester) async {
     final container = ProviderContainer(
       overrides: [
+        shopAvailabilityProvider.overrideWithValue(
+          const AsyncData(MarketplaceAvailability.unavailable),
+        ),
         authProvider.overrideWith(_AuthenticatedAuthNotifier.new),
         partnerLinkProvider.overrideWith(_IdlePartnerLinkNotifier.new),
         demoModeProvider.overrideWith(_EnabledDemoModeNotifier.new),

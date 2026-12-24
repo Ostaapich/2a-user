@@ -7,8 +7,8 @@ import '../../../core/utils/error_utils.dart';
 import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/cargo_design.dart';
-import '../../post/presentation/post_design.dart';
 import '../../shop/data/shop_availability_provider.dart';
+import '../data/otcommerce_markets.dart';
 import '../domain/otcommerce_store.dart';
 import 'otcommerce_product_page.dart';
 import 'otcommerce_seller_screen.dart';
@@ -45,79 +45,113 @@ class OtcommerceAccessGate extends ConsumerWidget {
           favorites: shop?.section == OtcommerceStoreTab.favorites,
         );
       },
-      error: (error, _) => _unavailable(context, ref, failure: error),
+      error: (error, _) =>
+          _unavailable(context, ref, failure: ErrorUtils.getErrorInfo(error)),
       data: (value) =>
-          value.otcommerceAvailable &&
-              (provider == null || value.otcommerceProviders.contains(provider))
+          value.markets.isNotEmpty &&
+              (provider == null ||
+                  value.markets.any((market) => market.code == provider))
           ? child
-          : _unavailable(context, ref),
+          : _unavailable(
+              context,
+              ref,
+              failure: value.checkError,
+              reason: value.otcommerceReason,
+            ),
     );
   }
 
   Widget _unavailable(
     BuildContext context,
     WidgetRef ref, {
-    Object? failure,
-  }) => Align(
-    alignment: Alignment.topCenter,
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 80),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (provider != null || !WidePageHeaderScope.isVisible(context)) ...[
-            StorePageHeading(
-              title: provider == null
-                  ? tr(context, ru: 'Магазин', zh: '商城')
-                  : tr(context, ru: 'Каталог $provider', zh: '$provider 商品目录'),
-              back: provider == null
-                  ? null
-                  : StoreBackButton(
-                      onPressed: () => context.canPop()
-                          ? context.pop()
-                          : context.go(
-                              _postDelivery ? '/post?tab=shop' : '/shop',
-                            ),
+    ErrorInfo? failure,
+    String? reason,
+  }) {
+    final checkFailed = failure != null || reason == 'availability_unavailable';
+    return Align(
+      alignment: Alignment.topCenter,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          0,
+          16,
+          storeNavigationInset(context) + 12,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (provider != null ||
+                !WidePageHeaderScope.isVisible(context)) ...[
+              StorePageHeading(
+                title: provider == null
+                    ? tr(context, ru: 'Магазин', zh: '商城')
+                    : tr(
+                        context,
+                        ru: 'Каталог $provider',
+                        zh: '$provider 商品目录',
+                      ),
+                back: provider == null
+                    ? null
+                    : StoreBackButton(
+                        onPressed: () => context.canPop()
+                            ? context.pop()
+                            : context.go(
+                                _postDelivery ? '/shop?delivery=post' : '/shop',
+                              ),
+                      ),
+              ),
+              const SizedBox(height: 14),
+            ],
+            OtcommerceStoreNotice(
+              tone: !checkFailed && provider == null
+                  ? OtcommerceNoticeTone.neutral
+                  : OtcommerceNoticeTone.error,
+              title: checkFailed || (provider != null && reason == null)
+                  ? tr(
+                      context,
+                      ru: 'Не удалось проверить доступность',
+                      zh: '无法确认是否可用',
+                    )
+                  : tr(context, ru: 'Магазин недоступен', zh: '商城暂不可用'),
+              message:
+                  failure?.getMessage(context) ??
+                  switch (reason) {
+                    'agent_marketplaces_disabled' ||
+                    'agent_platform_disabled' => tr(
+                      context,
+                      ru: 'Ваш агент пока не включил магазин.',
+                      zh: '您的代理尚未启用商城。',
                     ),
+                    'client_inactive' => tr(
+                      context,
+                      ru: 'Магазин недоступен для неактивного аккаунта.',
+                      zh: '未激活的账户无法使用商城。',
+                    ),
+                    _ => tr(
+                      context,
+                      ru: provider == null
+                          ? 'Попробуйте открыть магазин чуть позже.'
+                          : 'Попробуйте открыть товар ещё раз.',
+                      zh: provider == null ? '请稍后重新打开商城。' : '请尝试重新打开商品。',
+                    ),
+                  },
+              actionLabel: tr(context, ru: 'Проверить снова', zh: '重新检查'),
+              onRetry: () => ref.invalidate(shopAvailabilityProvider),
             ),
-            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              style: CargoDesign(context).outline(),
+              onPressed: () => context.push(
+                _postDelivery ? '/shop/orders?delivery=post' : '/shop/orders',
+              ),
+              icon: const Icon(Icons.receipt_long_rounded),
+              label: Text(tr(context, ru: 'Мои заказы', zh: '我的订单')),
+            ),
           ],
-          OtcommerceStoreNotice(
-            tone: failure == null && provider == null
-                ? OtcommerceNoticeTone.neutral
-                : OtcommerceNoticeTone.error,
-            title: failure != null || provider != null
-                ? tr(
-                    context,
-                    ru: 'Не удалось проверить доступность',
-                    zh: '无法确认是否可用',
-                  )
-                : tr(context, ru: 'Магазин недоступен', zh: '商城暂不可用'),
-            message: failure != null
-                ? ErrorUtils.getErrorInfo(failure).getMessage(context)
-                : tr(
-                    context,
-                    ru: provider != null
-                        ? 'Попробуйте открыть товар ещё раз.'
-                        : 'Ваш агент пока не включил магазин.',
-                    zh: provider != null ? '请尝试重新打开商品。' : '您的代理尚未启用商城。',
-                  ),
-            actionLabel: tr(context, ru: 'Проверить снова', zh: '重新检查'),
-            onRetry: () => ref.invalidate(shopAvailabilityProvider),
-          ),
-          OutlinedButton.icon(
-            style: CargoDesign(context).outline(),
-            onPressed: () => context.push(
-              _postDelivery ? '/shop/orders?delivery=post' : '/shop/orders',
-            ),
-            icon: const Icon(Icons.receipt_long_rounded),
-            label: Text(tr(context, ru: 'Мои заказы', zh: '我的订单')),
-          ),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Availability can resolve before the page starts its own data request.
@@ -135,7 +169,6 @@ class StorePageSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final wide = postDelivery && PostDesign(context).wide;
     final home = !product && !cart && !favorites && !seller;
     final title = product
         ? tr(context, ru: 'Товар магазина', zh: '商城商品')
@@ -147,7 +180,7 @@ class StorePageSkeleton extends StatelessWidget {
         ? tr(context, ru: 'Избранное', zh: '收藏')
         : tr(context, ru: 'Магазин', zh: '商城');
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: wide ? 0 : 16),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: CustomScrollView(
         physics: const NeverScrollableScrollPhysics(),
         slivers: [
@@ -163,44 +196,36 @@ class StorePageSkeleton extends StatelessWidget {
                           onPressed: () => context.canPop()
                               ? context.pop()
                               : context.go(
-                                  postDelivery ? '/post?tab=shop' : '/shop',
+                                  postDelivery
+                                      ? '/shop?delivery=post'
+                                      : '/shop',
                                 ),
                         ),
                 ),
               ),
             ),
           if (home)
-            SliverToBoxAdapter(
+            const SliverToBoxAdapter(
               child: ExcludeSemantics(
                 child: Column(
                   children: [
-                    AppSkeleton(
-                      kind: SkeletonKind.bar,
-                      post: postDelivery,
-                      height: 44,
-                    ),
-                    const SizedBox(height: 10),
-                    AppSkeleton(
-                      kind: SkeletonKind.bar,
-                      post: postDelivery,
-                      height: 42,
-                    ),
-                    const SizedBox(height: 16),
+                    AppSkeleton(kind: SkeletonKind.bar, height: 44),
+                    SizedBox(height: 10),
+                    AppSkeleton(kind: SkeletonKind.bar, height: 42),
+                    SizedBox(height: 16),
                   ],
                 ),
               ),
             ),
           if (product)
-            SliverToBoxAdapter(
-              child: StoreProductDetailSkeleton(postDelivery: postDelivery),
-            )
+            const SliverToBoxAdapter(child: StoreProductDetailSkeleton())
           else if (cart)
-            SliverToBoxAdapter(
+            const SliverToBoxAdapter(
               child: Column(
                 children: [
-                  AppSkeleton(post: postDelivery, count: 2),
-                  const SizedBox(height: 12),
-                  AppSkeleton(post: postDelivery, kind: SkeletonKind.detail),
+                  AppSkeleton(count: 2),
+                  SizedBox(height: 12),
+                  AppSkeleton(kind: SkeletonKind.detail),
                 ],
               ),
             )
@@ -209,7 +234,6 @@ class StorePageSkeleton extends StatelessWidget {
               builder: (context, constraints) => storeProductSliver(
                 context,
                 constraints.crossAxisExtent,
-                postDelivery: postDelivery,
                 loading: true,
               ),
             ),

@@ -4,55 +4,7 @@ extension _BankQrCode on _BankQrPaymentSheetState {
   Widget _qrImage() => SizedBox(
     width: 220,
     child: widget.selection?.qrImageUrl != null
-        ? Image(
-            image: authenticatedImageProvider(
-              context,
-              ApiConfig.getMediaUrl(widget.selection!.qrImageUrl!),
-            ),
-            width: 220,
-            height: 220,
-            fit: BoxFit.contain,
-            frameBuilder: (context, child, frame, synchronous) {
-              if (synchronous || frame != null) {
-                return child;
-              }
-              return SizedBox(
-                width: 220,
-                height: 220,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Expanded(
-                      child: ExcludeSemantics(
-                        child: AspectRatio(
-                          aspectRatio: 1,
-                          child: AppSkeleton(kind: SkeletonKind.bar),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      tr(context, ru: 'Загрузка QR-кода…', zh: '正在加载二维码…'),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: context.appSecondaryInk,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-            errorBuilder: (_, error, stack) => SizedBox(
-              width: 220,
-              height: 220,
-              child: Center(
-                child: Text(
-                  tr(context, ru: 'Не удалось загрузить QR', zh: '无法加载二维码'),
-                ),
-              ),
-            ),
-          )
+        ? PaymentQrArtwork(widget.selection!.qrImageUrl!)
         : QrImageView(
             data: _result!.qrPayload,
             version: QrVersions.auto,

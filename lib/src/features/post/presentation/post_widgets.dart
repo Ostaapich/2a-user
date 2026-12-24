@@ -321,6 +321,7 @@ class PostFormButton extends StatelessWidget {
       child: FilledButton(
         onPressed: onPressed,
         style: FilledButton.styleFrom(
+          visualDensity: VisualDensity.standard,
           minimumSize: const Size(0, 48),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
           shape: RoundedRectangleBorder(
@@ -497,6 +498,7 @@ class PostWideButton extends StatelessWidget {
       child: FilledButton(
         onPressed: onPressed,
         style: FilledButton.styleFrom(
+          visualDensity: VisualDensity.standard,
           minimumSize: const Size(44, 44),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           shape: RoundedRectangleBorder(

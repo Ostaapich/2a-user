@@ -2,6 +2,7 @@ import '../utils/payment_qr_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 
+import '../../../app/theme/web_cjk_font.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/ui/cargo_design.dart';
@@ -98,6 +99,7 @@ class PaymentQrTimingNotice extends StatelessWidget {
           tr(context, ru: 'Условия оплаты и зачисления', zh: '付款及入账说明'),
           style: TextStyle(
             fontFamily: 'Gilroy',
+            fontFamilyFallback: webCjkFallback,
             fontSize: 14,
             fontWeight: FontWeight.w800,
             color: context.appInk,
@@ -108,6 +110,7 @@ class PaymentQrTimingNotice extends StatelessWidget {
             paymentQrTimingRules(context),
             style: TextStyle(
               fontFamily: 'Gilroy',
+              fontFamilyFallback: webCjkFallback,
               fontSize: 13.5,
               height: 1.4,
               fontWeight: FontWeight.w600,
@@ -138,6 +141,7 @@ class PaymentRecipientWarning extends StatelessWidget {
       textAlign: TextAlign.center,
       style: const TextStyle(
         fontFamily: 'Gilroy',
+        fontFamilyFallback: webCjkFallback,
         color: Color(0xFFB91C1C),
         fontSize: 16,
         fontWeight: FontWeight.w900,

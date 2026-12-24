@@ -2,6 +2,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
 import 'invoice_payment_gift.dart';
+import 'payment_ui.dart';
+
+bool isCnyQrMethod(String? method) => method == 'alipay' || method == 'wechat';
+
+bool isForeignInvoiceQr(String? method) =>
+    method == 'usdt_trc20' || isCnyQrMethod(method);
+
+bool isInvoiceQrMethod(String? method) =>
+    method == 'bank_qr' || isForeignInvoiceQr(method);
 
 class InvoicePaymentMethodOption {
   const InvoicePaymentMethodOption({
@@ -74,12 +83,12 @@ class InvoicePaymentSelection {
       receiptOnly: json['receiptOnly'] == true,
       hasReceiptOnlyDecision: json.containsKey('receiptOnly'),
     );
-    if ((method == 'usdt_trc20' || method == 'alipay') &&
-        (selection.paymentId == null ||
-            selection.currency != (method == 'alipay' ? 'CNY' : 'USDT') ||
+    if (isForeignInvoiceQr(method) &&
+        ((selection.paymentId ?? 0) <= 0 ||
+            selection.currency != (isCnyQrMethod(method) ? 'CNY' : 'USDT') ||
             !amount.isFinite ||
             amount <= 0 ||
-            selection.qrImageUrl?.isNotEmpty != true ||
+            selection.qrImageUrl?.trim().isNotEmpty != true ||
             (method == 'usdt_trc20' &&
                 selection.walletAddress?.isNotEmpty != true))) {
       throw const FormatException('Incomplete invoice payment details');
@@ -127,7 +136,7 @@ class InvoicePaymentOptions {
         (existing.paymentId ?? 0) <= 0 ||
         !existing.canChange ||
         existing.method != activeMethod ||
-        !const {'bank_qr', 'usdt_trc20', 'alipay'}.contains(existing.method)) {
+        !isInvoiceQrMethod(existing.method)) {
       return null;
     }
     if (draftMethod != null &&
@@ -141,7 +150,7 @@ class InvoicePaymentOptions {
     final option = matching.isEmpty ? null : matching.first;
     final legacyReceiptOnly =
         !existing.hasReceiptOnlyDecision &&
-        const {'usdt_trc20', 'alipay'}.contains(existing.method) &&
+        isForeignInvoiceQr(existing.method) &&
         option != null &&
         !option.available;
     if (hasResumeDecision && !canResumeActivePayment && !legacyReceiptOnly) {
@@ -203,6 +212,7 @@ class InvoicePaymentOptionsService {
   Future<InvoicePaymentOptions> fetch(String invoiceId) async {
     final response = await api.get(
       '/client/invoices/$invoiceId/payment-options',
+      queryParameters: paymentUiQuery,
     );
     return InvoicePaymentOptions.fromJson(_data(response.data));
   }
@@ -231,9 +241,14 @@ class InvoicePaymentOptionsService {
   ) async {
     final response = await api.post(
       '/client/invoices/$invoiceId/payment-method',
+      queryParameters: paymentUiQuery,
       data: {'method': method},
     );
-    return InvoicePaymentSelection.fromJson(_data(response.data));
+    final selected = InvoicePaymentSelection.fromJson(_data(response.data));
+    if (selected.method != method) {
+      throw const FormatException('Unexpected invoice payment method');
+    }
+    return selected;
   }
 }
 

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../auth/data/auth_provider.dart';
+import '../../auth/data/client_company.dart';
 
 typedef PostRecord = Map<String, dynamic>;
 
@@ -14,15 +15,7 @@ PostRecord postRecord(Object? value) =>
 List<PostRecord> postRows(Object? value) =>
     value is List ? value.whereType<Map>().map(postRecord).toList() : [];
 
-// Use the company returned by login / auth/me, never the selected code or
-// an agent's display name. Older saved profiles only have the nested agent.
-bool isPostAgent(AuthState auth) {
-  if (!auth.isLoggedIn) return false;
-  final client = auth.clientData;
-  final agent = postRecord(client?['agent']);
-  final id = client?['agentId'] ?? agent['id'];
-  return id == 1 || (id == null && agent['domain'] == '2a-logistic.ru');
-}
+bool isPostAgent(AuthState auth) => auth.is2aAgent;
 
 bool postEnabled(PostRecord? overview) =>
     overview?['visible'] != false &&

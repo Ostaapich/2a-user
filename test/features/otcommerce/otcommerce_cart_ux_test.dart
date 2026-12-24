@@ -39,6 +39,7 @@ Map<String, dynamic> cartLine(
 };
 
 class _Store implements OtcommerceStoreApi {
+  List<OtcommerceCartLine>? savedLines;
   var quantity = 1;
   var reads = 0, writes = 0, removes = 0, quotes = 0;
   bool checkStaleProduct = false;
@@ -49,6 +50,7 @@ class _Store implements OtcommerceStoreApi {
   Future<List<OtcommerceCartLine>> cart(int codeId) async {
     reads++;
     if (reads > 1 && refreshPending != null) return refreshPending!.future;
+    if (savedLines case final rows?) return rows;
     return [
       line(quantity),
       if (checkStaleProduct && !removedIds.contains('stale-line'))
@@ -265,6 +267,34 @@ void main() {
     await tester.tap(find.text('Вернуться'));
     await tester.pumpAndSettle();
     expect(find.text('Товар в корзине'), findsOneWidget);
+  });
+  testWidgets('opening another color from the basket keeps its SKU', (
+    tester,
+  ) async {
+    final rows = [
+      for (final color in ['red', 'blue'])
+        OtcommerceCartLine.fromJson({
+          ...cartLine(1, id: color),
+          'configurationId': color,
+          'product': {
+            'provider': '1688',
+            'id': '123',
+            'title': 'Товар',
+            'configuredItems': [
+              {'id': color, 'priceCny': 10},
+            ],
+          },
+        }),
+    ];
+    await mount(tester, _Store()..savedLines = rows);
+    for (final row in rows) {
+      await tester.tap(find.byKey(ValueKey('cart-product-image-${row.id}')));
+      await tester.pumpAndSettle();
+      final context = tester.element(find.text('Открыт товар 123'));
+      expect(GoRouterState.of(context).extra, same(row));
+      await tester.tap(find.text('Вернуться'));
+      await tester.pumpAndSettle();
+    }
   });
   testWidgets(
     'cart opens checkout and respects a server response without submission readiness',

@@ -401,7 +401,7 @@ void main() {
 
   for (final passport in [true, false]) {
     testWidgets(
-      'More restores a ${passport ? "passport" : "store"} page in Chinese',
+      'More restores a ${passport ? "passport" : "tracks"} page in Chinese',
       (tester) async {
         await _mount(
           tester,
@@ -409,11 +409,11 @@ void main() {
           _Api(),
           passport
               ? const PostPassportScreen()
-              : const PostStorePage(child: Text('store item')),
+              : const PostScreen(initialTab: 'tracks'),
           language: 'zh',
           size: const Size(320, 680),
         );
-        final original = find.text(passport ? '护照资料' : 'store item');
+        final original = find.text(passport ? '护照资料' : '按快递单号搜索');
         final before = tester.element(original);
         await _tap(tester, find.text('更多'));
         expect(original, findsNothing);

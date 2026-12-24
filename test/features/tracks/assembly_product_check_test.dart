@@ -76,4 +76,88 @@ void main() {
       expect(result.tracks.single.id, 1);
     },
   );
+
+  for (var mask = 0; mask < 16; mask++) {
+    test(
+      'independent item requirements $mask override legacy export flags',
+      () {
+        final names = mask & 1 != 0;
+        final photos = mask & 2 != 0;
+        final prices = mask & 4 != 0;
+        final allow = mask & 8 != 0;
+        final any = names || photos || prices;
+        final rules = Tariff.fromJson({
+          'requiresProductInfo': !names,
+          'requiresCompleteProductInfo': !photos,
+          'requiresProductNameQuantity': names,
+          'requiresProductPhoto': photos,
+          'requiresProductPrice': prices,
+          'allowsGoodsDescription': allow,
+        }).productRules;
+        final empty = AssemblyProductCheck(
+          selected: [track(1, [])],
+          rules: rules,
+        );
+        expect(empty.needsDescription, any && allow);
+        expect(empty.needsIndividualItems, any && !allow);
+        expect(empty.showDescription, allow);
+        expect(empty.missing.expand((item) => item.issues), [
+          if (names) ProductInfoCompleteness.missingNameOrQuantity,
+          if (photos) ProductInfoCompleteness.missingPhoto,
+          if (prices) ProductInfoCompleteness.missingPrice,
+        ]);
+        final complete = ProductInfo(
+          name: names ? 'Футболка' : null,
+          quantity: names ? 3 : 0,
+          imageUrl: photos ? '/uploads/1.jpg' : null,
+          priceCny: prices ? '50' : null,
+        );
+        expect(
+          AssemblyProductCheck(
+            selected: [
+              track(1, [complete]),
+            ],
+            rules: rules,
+          ).missing,
+          isEmpty,
+        );
+      },
+    );
+  }
+
+  test(
+    'only one item needs a price, including on a track with a name and a photo',
+    () {
+      final row = Tariff.fromJson({
+        'requiresProductNameQuantity': true,
+        'requiresProductPhoto': true,
+        'requiresProductPrice': true,
+        'allowsGoodsDescription': false,
+      });
+      final check = AssemblyProductCheck(
+        rules: row.productRules,
+        selected: [
+          track(1, const [
+            ProductInfo(
+              name: 'А',
+              quantity: 3,
+              imageUrl: '/a.jpg',
+              priceCny: '50',
+            ),
+            ProductInfo(
+              name: 'Б',
+              quantity: 1,
+              imageUrl: '/b.jpg',
+              priceCny: '0',
+            ),
+          ]),
+        ],
+      );
+      expect(check.missing.single.index, 1);
+      expect(check.missing.single.issues, [
+        ProductInfoCompleteness.missingPrice,
+      ]);
+      expect(check.showDescription, isFalse);
+    },
+  );
 }

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Flutter falls back to opening Runner.xcworkspace if LLDB rejects the attach.
+case "$*" in
+  *Xcode.app*|*Runner.xcworkspace*)
+    echo 'Не удалось подключить LLDB. Проверьте USB и разблокировку iPhone.' >&2
+    exit 1
+    ;;
+esac
+exec /usr/bin/open "$@"

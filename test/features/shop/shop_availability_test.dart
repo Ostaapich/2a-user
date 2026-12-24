@@ -1,22 +1,57 @@
-import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
+import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/shop/data/shop_availability_provider.dart';
 
 class _Auth extends AuthNotifier {
+  _Auth([this.agentId = 2]);
+  final int agentId;
   @override
-  AuthState build() =>
-      const AuthState(isLoggedIn: true, clientId: 1, userDomain: 'site');
+  AuthState build() => AuthState(
+    isLoggedIn: true,
+    clientId: 1,
+    userDomain: 'site',
+    clientData: {
+      'agentId': agentId,
+      'agent': {'prefix': '2A', 'domain': '2a-logistic.ru'},
+    },
+  );
   void select(int id) =>
       state = AuthState(isLoggedIn: true, clientId: id, userDomain: 'site');
 }
 
 void main() {
+  for (final (agent, enabled, expected) in [
+    (false, false, false),
+    (false, true, true),
+    (true, false, true),
+    (true, true, true),
+  ]) {
+    test('Cargo entry for 2A=$agent, OTCommerce=$enabled', () {
+      final value = MarketplaceAvailability.fromJson({
+        'available': !enabled,
+        'otcommerce': {'available': enabled},
+      });
+      final container = ProviderContainer(
+        overrides: [
+          authProvider.overrideWith(() => _Auth(agent ? 1 : 2)),
+          shopAvailabilityProvider.overrideWithValue(AsyncData(value)),
+        ],
+      );
+      addTearDown(container.dispose);
+      expect(container.read(showCargoShopProvider), expected);
+      expect(
+        container.read(shopAvailabilityProvider).value?.otcommerceAvailable,
+        enabled,
+      );
+    });
+  }
+
   test(
     'same client code does not reuse another account availability',
     () async {

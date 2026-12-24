@@ -69,7 +69,8 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(find.byType(OtcommerceProductLoading), findsNothing);
-      expect(find.text('Пока нет отзывов'), findsOneWidget);
+      expect(find.text('Отзывы покупателей'), findsNothing);
+      expect(find.text('Пока нет отзывов'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

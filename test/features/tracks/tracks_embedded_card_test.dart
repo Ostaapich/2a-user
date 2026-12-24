@@ -31,6 +31,7 @@ class _DeliveryApi extends AssembliesApiService {
   @override
   Future<AssemblyDeliveryUpdateResult> updateAssemblyDelivery({
     required int assemblyId,
+    int? expectedTariffId,
     required String deliveryMethod,
     ({int? kopeks})? declaredValueUpdate,
     String? recipientName,

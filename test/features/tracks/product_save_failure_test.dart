@@ -18,13 +18,16 @@ class _FailingProductService extends TracksApiService {
   Future<TrackReturnInfo?> getTrackReturn(int trackId) async => null;
 
   @override
-  Future<bool> updateProductInfo({
+  Future<List<ProductInfo>?> updateProductInfo({
     required int trackId,
+    int? productInfoId,
     required String productName,
     required int quantity,
+    String? priceCny,
+    bool clearPriceCny = false,
     File? imageFile,
     String? imageUrl,
-  }) async => false;
+  }) async => null;
 }
 
 void main() {
@@ -104,9 +107,13 @@ void main() {
         await tester.tap(find.text('Изменить'));
         await tester.pumpAndSettle();
         expect(find.text('Данные о товаре'), findsOneWidget);
-        expect(await exerciseCurrentRouteEditors(tester), 2);
+        expect(await exerciseCurrentRouteEditors(tester), 3);
         final field = find.byType(TextField).first;
         await tester.enterText(field, 'Новое название');
+        await tester.enterText(
+          find.byKey(const ValueKey('track-product-price-cny')),
+          '50,25',
+        );
         if (removeList) {
           visible.value = false;
           await tester.pumpAndSettle();
@@ -117,6 +124,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(TextField), findsWidgets);
         expect(find.text('Новое название'), findsOneWidget);
+        expect(find.text('50,25'), findsOneWidget);
         expect(find.text('Данные о товаре'), findsOneWidget);
         await tester.tap(find.text('Отмена'));
         await tester.pumpAndSettle();

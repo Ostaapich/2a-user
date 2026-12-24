@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/app/router.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
@@ -109,18 +110,32 @@ void main() {
           ('/post/passport', '/'),
           ('/post/invoices', '/'),
           ('/post/shipments/12', '/'),
+          ('/shop?delivery=post', '/shop'),
           ('/shop/basket?delivery=post', '/shop'),
           ('/shop/orders?delivery=post', '/shop'),
           ('/shop/products/1688/123?delivery=post', '/shop'),
           ('/shop/basket', '/shop/basket'),
         ]) {
-          final matches = await router.configuration.applyTopLegacyRedirect(
+          final redirects = <RouteMatchList>[];
+          final permitted = router.configuration.applyTopLegacyRedirect(
             context,
             router.configuration.findMatch(Uri.parse(path)),
-            redirectHistory: [],
+            redirectHistory: redirects,
+          );
+          final matches = await router.configuration.redirect(
+            context,
+            permitted,
+            redirectHistory: redirects,
           );
           expect(matches.isError, isFalse, reason: path);
-          expect(matches.uri.toString(), agent == 1 ? path : fallback);
+          final destination = path == '/post?tab=shop'
+              ? '/shop?delivery=post'
+              : path;
+          expect(
+            matches.uri.toString(),
+            agent == 1 ? destination : fallback,
+            reason: path,
+          );
         }
       }
     },

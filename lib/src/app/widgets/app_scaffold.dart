@@ -39,12 +39,14 @@ String? _currentPath(BuildContext context) {
 class AppScaffold extends ConsumerWidget {
   final String title;
   final Widget child;
+  final bool postStore;
   final bool showBack;
 
   const AppScaffold({
     super.key,
     required this.title,
     required this.child,
+    this.postStore = false,
     this.showBack = true,
   });
 
@@ -79,6 +81,9 @@ class AppScaffold extends ConsumerWidget {
         path == '/sp-finance' || (path?.startsWith('/sp-finance/') ?? false);
     final inStore = path == '/shop' || (path?.startsWith('/shop/') ?? false);
     final wideStore = inStore && useSideNavigation;
+    // Product pages already own Back, marketplace, favourite and share.
+    final productToolbar =
+        !useSideNavigation && (path?.startsWith('/shop/products/') ?? false);
     final storeSection =
         const {
           '/shop/favorites',
@@ -175,6 +180,8 @@ class AppScaffold extends ConsumerWidget {
                           wideStore ? storeMargin - 16 : 0,
                           wideStore
                               ? 13
+                              : productToolbar
+                              ? 8
                               : storeOwnsMobileInset
                               ? AppLayout.topBarTotalHeight(bodyContext) -
                                     statusTop -
@@ -204,7 +211,7 @@ class AppScaffold extends ConsumerWidget {
                   left: 0,
                   bottom: 0,
                   width: sideNavWidth,
-                  child: const DesktopSideNav(),
+                  child: DesktopSideNav(postStore: postStore),
                 ),
               if (useSideNavigation)
                 Positioned(
@@ -219,7 +226,9 @@ class AppScaffold extends ConsumerWidget {
                             key: const ValueKey('store-section-back'),
                             onPressed: () => context.canPop()
                                 ? context.pop()
-                                : context.go('/shop'),
+                                : context.go(
+                                    postStore ? '/shop?delivery=post' : '/shop',
+                                  ),
                           )
                         : null,
                     actions: wideStore
@@ -231,6 +240,7 @@ class AppScaffold extends ConsumerWidget {
                                 StoreOrdersButton(
                                   key: const ValueKey('store-orders'),
                                   compact: compactStore,
+                                  postDelivery: postStore,
                                 ),
                               const OtcommerceBottomNavigation(
                                 cargo: true,
@@ -241,7 +251,7 @@ class AppScaffold extends ConsumerWidget {
                         : null,
                   ),
                 ),
-              if (!useSideNavigation)
+              if (!useSideNavigation && !productToolbar)
                 Positioned(
                   top: partnerProgram || selfBuyout || referral ? 1 : 0,
                   left: useSideNavigation ? sideNavWidth : 0,
@@ -252,33 +262,27 @@ class AppScaffold extends ConsumerWidget {
                 ),
               if (inStore &&
                   !wideStore &&
-                  MediaQuery.viewInsetsOf(context).bottom == 0)
-                Positioned(
+                  MediaQuery.viewInsetsOf(context).bottom == 0) ...[
+                // The strict Cargo home reserves solid space below its list.
+                // Paint that space behind the menu without shrinking the
+                // store viewport a second time during keyboard transitions.
+                if (!design.bubble)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: AppLayout.bottomBarObstruction(context) + 8,
+                    child: IgnorePointer(child: ColoredBox(color: background)),
+                  ),
+                const Positioned(
                   left: 0,
                   right: 0,
                   bottom: 0,
-                  child: BubbleBottomNavBackdrop(
-                    child: SafeArea(
-                      top: false,
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          0,
-                          16,
-                          AppLayout.bottomBarBottomMarginFor(context),
-                        ),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 560),
-                            child: const OtcommerceBottomNavigation(
-                              cargo: true,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                  child: CargoBottomNavFrame(
+                    child: OtcommerceBottomNavigation(cargo: true),
                   ),
                 ),
+              ],
             ],
           ),
         ),
@@ -468,7 +472,11 @@ class _ActionsPill extends ConsumerWidget {
     final path = _currentPath(context);
     if (path == null) return;
     if (path == '/shop' || path.startsWith('/shop/')) {
-      if (path != '/shop/support') context.push('/shop/support');
+      if (path != '/shop/support') {
+        final post =
+            GoRouterState.of(context).uri.queryParameters['delivery'] == 'post';
+        context.push(post ? '/shop/support?delivery=post' : '/shop/support');
+      }
     } else if (path != '/support') {
       context.go('/support');
     }

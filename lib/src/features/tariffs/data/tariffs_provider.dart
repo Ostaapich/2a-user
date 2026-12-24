@@ -1,9 +1,11 @@
+import '../../tracks/domain/forwarding_policy.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../tracks/domain/photo_report_options.dart';
+import '../../tracks/domain/tariff_product_rules.dart';
 import '../../../core/services/demo_mode_provider.dart';
 
 // ============================================================
@@ -71,7 +73,10 @@ class UserDeliveryTariff {
   final bool isCurrentlyActive;
   final DateTime? validFrom;
   final DateTime? validTo;
-  final bool requiresProductInfo;
+  final ForwardingPolicy? forwardingPolicy;
+  final TariffProductRules? productRules;
+  final bool _requiresProductInfo;
+  bool get requiresProductInfo => productRules?.any ?? _requiresProductInfo;
 
   const UserDeliveryTariff({
     required this.id,
@@ -87,7 +92,9 @@ class UserDeliveryTariff {
     this.isCurrentlyActive = true,
     this.validFrom,
     this.validTo,
-    this.requiresProductInfo = false,
+    this.forwardingPolicy,
+    this.productRules,
+    this._requiresProductInfo = false,
   });
 
   bool get isDensityBased => pricingType == 'density';
@@ -131,10 +138,8 @@ class UserDeliveryTariff {
           true,
       validFrom: _parseDate(json['validFrom']),
       validTo: _parseDate(json['validTo']),
-      // Effective requirement for the read-only client catalog.
-      requiresProductInfo:
-          (json['requiresProductInfo'] as bool? ?? false) ||
-          (json['requiresCompleteProductInfo'] as bool? ?? false),
+      forwardingPolicy: ForwardingPolicy.parse(json['forwardingPolicy']),
+      productRules: TariffProductRules.fromJson(json),
     );
   }
 }

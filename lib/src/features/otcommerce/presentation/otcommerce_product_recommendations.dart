@@ -20,26 +20,31 @@ class OtcommerceProductRecommendations extends StatelessWidget {
     super.key,
     required this.product,
     required this.onOpen,
+    this.brandAction,
   });
+  final Widget? brandAction;
   final OtcommerceProduct product;
   final ValueChanged<OtcommerceProduct> onOpen;
 
   @override
   Widget build(BuildContext context) => SliverMainAxisGroup(
     slivers: [
-      SliverToBoxAdapter(
-        child: OtcommerceDeferredMedia(
-          key: ValueKey('${product.identity}:seller-deferred'),
-          placeholder: const SizedBox(height: 120),
-          preloadExtent: 0,
-          builder: (_) => _DiscoverySection(
-            key: ValueKey('${product.identity}:seller'),
-            source: product,
-            kind: 'seller',
-            onOpen: onOpen,
+      if (product.hasMeaningfulSeller)
+        SliverToBoxAdapter(
+          child: OtcommerceDeferredMedia(
+            key: ValueKey('${product.identity}:seller-deferred'),
+            placeholder: const SizedBox(height: 120),
+            preloadExtent: 0,
+            builder: (_) => _DiscoverySection(
+              key: ValueKey('${product.identity}:seller'),
+              source: product,
+              kind: 'seller',
+              onOpen: onOpen,
+            ),
           ),
-        ),
-      ),
+        )
+      else if (brandAction != null)
+        SliverToBoxAdapter(child: brandAction),
       _DeferredSimilar(
         key: ValueKey('${product.identity}:similar-deferred'),
         product: product,
@@ -102,7 +107,6 @@ class _DiscoverySectionState extends ConsumerState<_DiscoverySection> {
   bool _partial = false;
   int _page = 0, _emptyPages = 0;
   Object? _error;
-  String? _unavailableReason;
   bool get _similar => widget.kind == 'similar';
 
   @override
@@ -194,7 +198,6 @@ class _DiscoverySectionState extends ConsumerState<_DiscoverySection> {
             result.hasMore && (_items.length > before || result.items.isEmpty);
         _emptyPages = result.items.isEmpty ? _emptyPages + 1 : 0;
         _partial = result.partial;
-        _unavailableReason = result.unavailableReason;
         _loading = false;
       });
       _scheduleNearEnd();
@@ -242,23 +245,6 @@ class _DiscoverySectionState extends ConsumerState<_DiscoverySection> {
           _error == null &&
           _emptyPages >= otcommerceMaxEmptyAutoPages)
         OtcommerceContinueBrowsing(onPressed: _load),
-      if (!_showSkeletons && !_hasMore && _items.isEmpty && _error == null)
-        Text(
-          tr(
-            context,
-            ru: _unavailableReason != null
-                ? 'Подборка пока недоступна.'
-                : _similar
-                ? 'Похожие товары пока не найдены.'
-                : 'Других товаров продавца пока нет.',
-            zh: _unavailableReason != null
-                ? '推荐暂时不可用。'
-                : _similar
-                ? '暂未找到相似商品。'
-                : '暂无该卖家的其他商品。',
-          ),
-          style: TextStyle(color: context.appSecondaryInk),
-        ),
       if (_partial && _items.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 8),
@@ -290,6 +276,11 @@ class _DiscoverySectionState extends ConsumerState<_DiscoverySection> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_showSkeletons && !_hasMore && _items.isEmpty && _error == null) {
+      return _similar
+          ? const SliverToBoxAdapter(child: SizedBox.shrink())
+          : const SizedBox.shrink();
+    }
     if (_similar) {
       return SliverMainAxisGroup(
         slivers: [
@@ -376,7 +367,7 @@ class _DiscoveryCard extends StatelessWidget {
           spacing: 3,
           children: [
             Text(
-              item.provider.label,
+              item.marketplaceLabel,
               style: design.text(11, FontWeight.w800, color: design.secondary),
             ),
             Text(

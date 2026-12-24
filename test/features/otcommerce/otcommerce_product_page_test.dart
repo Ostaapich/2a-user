@@ -1,15 +1,22 @@
+import 'package:twoalogisticcabineuser/src/features/otcommerce/domain/otcommerce_store.dart';
+import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_product_actions.dart';
+import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_product_gallery.dart';
+import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_product_media.dart';
+import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_product_variants.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_cached_image.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_keyboard_dismiss.dart';
 import 'package:twoalogisticcabineuser/src/app/widgets/app_scaffold.dart';
 import 'package:twoalogisticcabineuser/src/core/services/push_notification_service.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
@@ -21,6 +28,9 @@ import 'package:twoalogisticcabineuser/src/features/otcommerce/data/otcommerce_s
 import 'package:twoalogisticcabineuser/src/features/otcommerce/data/otcommerce_pricing_api.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/domain/otcommerce_pricing.dart';
 import 'package:twoalogisticcabineuser/src/features/home/data/current_cny_rate_provider.dart';
+import 'package:twoalogisticcabineuser/src/features/post/data/post_api.dart';
+import 'package:twoalogisticcabineuser/src/features/post/presentation/post_screen.dart';
+import 'package:twoalogisticcabineuser/src/features/shop/data/shop_availability_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/domain/otcommerce_product.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_product_page.dart';
 
@@ -76,6 +86,7 @@ class _Api implements ApiClient {
   bool paginateSimilar = false;
   bool productStale = false;
   int productLoads = 0;
+  Completer<void>? productPending;
   int cartWrites = 0;
   Map<String, dynamic>? productOverride;
   final similarNext = Completer<Map<String, dynamic>>();
@@ -142,6 +153,7 @@ class _Api implements ApiClient {
       }
     } else {
       productLoads++;
+      if (productPending != null) await productPending!.future;
       if (productStale) {
         final request = RequestOptions(path: path);
         throw DioException.badResponse(
@@ -194,9 +206,12 @@ Future<GoRouter> _mount(
   WidgetTester tester,
   _Api api, {
   double width = 440,
+  Locale? locale,
   ScrollController? catalogScroll,
   GlobalKey? boundary,
   double height = 1000,
+  int postCodeId = 84,
+  bool standalone = false,
 }) async {
   tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
@@ -232,18 +247,21 @@ Future<GoRouter> _mount(
           GoRoute(
             name: 'otcommerce-product',
             path: 'products/:provider/:itemId',
-            builder: (_, state) => AppScaffold(
-              title: 'Товар',
-              child: OtcommerceProductPage(
+            builder: (_, state) {
+              final post = state.uri.queryParameters['delivery'] == 'post';
+              final product = OtcommerceProductPage.fromRoute(
                 provider: OtcommerceMarketplace.parse(
                   state.pathParameters['provider'],
                 ),
                 itemId: state.pathParameters['itemId']!,
-                preview: state.extra is OtcommerceProduct
-                    ? state.extra as OtcommerceProduct
-                    : null,
-              ),
-            ),
+                extra: state.extra,
+                postDelivery: post,
+              );
+              if (standalone) return Scaffold(body: product);
+              return post
+                  ? PostStorePage(title: 'Товар', product: true, child: product)
+                  : AppScaffold(title: 'Товар', child: product);
+            },
           ),
         ],
       ),
@@ -254,6 +272,16 @@ Future<GoRouter> _mount(
     ProviderScope(
       overrides: [
         apiClientProvider.overrideWithValue(api),
+        showCargoShopProvider.overrideWithValue(true),
+        postOverviewProvider.overrideWithValue(
+          AsyncData({
+            'visible': true,
+            'enabled': true,
+            'codes': [
+              {'id': postCodeId, 'code': '2A-01'},
+            ],
+          }),
+        ),
         otcommercePricingProvider.overrideWith(
           (ref) async => OtcommercePricingMetadata(
             policy: const OtcommerceCommissionPolicy(
@@ -281,6 +309,12 @@ Future<GoRouter> _mount(
       child: RepaintBoundary(
         key: boundary,
         child: MaterialApp.router(
+          builder: (context, child) => AppKeyboardDismissRegion(child: child!),
+          locale: locale,
+          supportedLocales: [locale ?? const Locale('en')],
+          localizationsDelegates: locale == null
+              ? null
+              : GlobalMaterialLocalizations.delegates,
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
             fontFamily: 'Gilroy',
@@ -358,13 +392,22 @@ void main() {
           '/shop/products/1688/123',
         );
         expect(find.byTooltip('Закрыть'), findsNothing);
+        expect(find.byType(AppFloatingTopBar), findsNothing);
         expect(find.text('От 10,00 ₽'), findsOneWidget);
+        expect(find.text('Комиссия 5%'), findsOneWidget);
+        expect(find.byKey(const ValueKey('product-total-price')), findsNothing);
         await _capture(tester, boundary, 'store-product-page-${width.toInt()}');
         final fixedBackY = tester.getTopLeft(find.byTooltip('Назад')).dy;
         final viewport = tester.getRect(
           find.byKey(const ValueKey('otcommerce-product-scroll')),
         );
         final page = tester.getRect(find.byType(OtcommerceProductPage));
+        final gallery = tester.getRect(find.byType(OtcommerceProductGallery));
+        expect(gallery.height, closeTo(width - 32, 1));
+        expect(
+          tester.getBottomLeft(find.text('От 10,00 ₽')).dy,
+          lessThan(viewport.bottom),
+        );
         expect(viewport.top, page.top);
         expect(
           viewport.bottom,
@@ -410,6 +453,11 @@ void main() {
         );
         expect(api.added?['configurationId'], 'sku-Red');
         expect(api.added?['quantity'], 2);
+        final purchase = tester.getRect(add);
+        final menu = tester.getRect(
+          find.byKey(const ValueKey('store-bottom-navigation')),
+        );
+        expect(menu.top - purchase.bottom, closeTo(12, 1));
         for (var i = 0; i < 6; i++) {
           await tester.drag(
             find.byKey(const ValueKey('otcommerce-product-scroll')),
@@ -418,6 +466,14 @@ void main() {
           await tester.pumpAndSettle();
         }
         expect(tester.getTopLeft(find.byTooltip('Назад')).dy, fixedBackY);
+        expect(tester.getRect(add), purchase);
+        final last = find.byKey(const ValueKey('discovery-similar-1688:789'));
+        expect(last.hitTestable(), findsOneWidget);
+        expect(
+          purchase.top - tester.getRect(last).bottom,
+          inInclusiveRange(1, 16),
+        );
+        await _capture(tester, boundary, 'store-product-end-${width.toInt()}');
         expect(
           find.byKey(const ValueKey('product-quantity-edit')),
           findsNothing,
@@ -441,6 +497,335 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'changing the variant previews its photo immediately, cancel restores and confirm commits the same SKU',
+    (tester) async {
+      const cover = 'https://example.org/cover.jpg';
+      const blue = 'https://example.org/blue.jpg';
+      const red = 'https://example.org/red.jpg';
+      final detail = _product('123', 'Product 123')..['mainImageUrl'] = cover;
+      (detail['configuredItems'] as List).last['imageUrl'] = blue;
+      detail['attributes'] = [
+        {
+          'propertyId': 'color',
+          'valueId': 'Red',
+          'imageUrl': red,
+          'isConfigurator': true,
+        },
+      ];
+      final api = _Api()..productOverride = detail;
+      await _mount(tester, api);
+      await tester.tap(find.text('Open product'));
+      await tester.pumpAndSettle();
+      String? preview() => tester
+          .widgetList<OtcommerceProductImage>(
+            find.descendant(
+              of: find.byType(OtcommerceVariantPicker),
+              matching: find.byType(OtcommerceProductImage),
+            ),
+          )
+          .first
+          .url;
+      String? gallery() => tester
+          .widget<OtcommerceProductGallery>(
+            find.byType(OtcommerceProductGallery, skipOffstage: false).first,
+          )
+          .selectedImageUrl;
+      Future<void> tap(String key) async {
+        final target = find.byKey(ValueKey(key));
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap('otcommerce-add-to-cart');
+      expect(preview(), cover);
+      await tap('variant-choice-color-Red');
+      expect(preview(), red);
+      expect(gallery(), red);
+      await tap('variant-choice-color-Blue');
+      expect(preview(), blue);
+      expect(gallery(), blue);
+      Navigator.of(tester.element(find.byType(OtcommerceVariantPicker))).pop();
+      await tester.pumpAndSettle();
+      expect(gallery(), isNull);
+      expect(api.cartWrites, 0);
+      await tap('otcommerce-add-to-cart');
+      await tap('variant-choice-color-Blue');
+      await tap('variant-confirm');
+      expect(gallery(), blue);
+      expect(api.added?['configurationId'], 'sku-Blue');
+      expect(api.added?.containsKey('imageUrl'), isFalse);
+      expect(api.cartWrites, 1);
+      await tap('otcommerce-add-to-cart');
+      expect(preview(), blue);
+      await tap('variant-choice-color-Red');
+      expect(gallery(), red);
+      Navigator.of(tester.element(find.byType(OtcommerceVariantPicker))).pop();
+      await tester.pumpAndSettle();
+      expect(gallery(), blue);
+      expect(api.cartWrites, 1);
+    },
+  );
+
+  testWidgets('cart image follows the saved SKU through a fresh product read', (
+    tester,
+  ) async {
+    const cover = 'https://example.org/cover.jpg';
+    const blue = 'https://example.org/blue.jpg';
+    final detail = _product('123', 'Product 123')..['mainImageUrl'] = cover;
+    detail['attributes'] = [
+      {
+        'propertyId': 'color',
+        'valueId': 'Blue',
+        'imageUrl': blue,
+        'isConfigurator': true,
+      },
+    ];
+    final api = _Api()..productOverride = detail;
+    final router = await _mount(tester, api);
+    final line = OtcommerceCartLine(
+      id: 'line-2',
+      product: OtcommerceProduct.fromJson(detail),
+      configurationId: 'sku-Blue',
+      quantity: 2,
+      selected: true,
+      revision: 1,
+    );
+    unawaited(router.push<void>('/shop/products/1688/123', extra: line));
+    await tester.pumpAndSettle();
+    expect(api.productLoads, 1);
+    expect(
+      tester
+          .widget<OtcommerceProductGallery>(
+            find.byType(OtcommerceProductGallery),
+          )
+          .selectedImageUrl,
+      blue,
+    );
+    expect(
+      tester
+          .widget<OtcommerceCachedImage>(
+            find.descendant(
+              of: find.byKey(const ValueKey('product-gallery-image-1')),
+              matching: find.byType(OtcommerceCachedImage),
+            ),
+          )
+          .url,
+      blue,
+    );
+    await tester.tap(find.byKey(const ValueKey('otcommerce-add-to-cart')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<OtcommerceVariantPicker>(find.byType(OtcommerceVariantPicker))
+          .initialSelection,
+      {'color': 'Blue'},
+    );
+    expect(api.cartWrites, 0);
+  });
+
+  for (final (width, height) in [
+    (320.0, 640.0),
+    (440.0, 956.0),
+    (1024.0, 768.0),
+  ]) {
+    testWidgets(
+      'POST matches Cargo gallery, price, toolbar and purchase action at $width',
+      (tester) async {
+        final api = _Api()
+          ..productOverride = _product('123', 'Машинка для куклы');
+        final boundary = GlobalKey();
+        final router = await _mount(
+          tester,
+          api,
+          width: width,
+          height: height,
+          locale: const Locale('ru'),
+          boundary: boundary,
+        );
+        Future<({List<Rect> layout, Color? color})> measure({
+          required bool post,
+        }) async {
+          final query = post ? '?delivery=post' : '';
+          unawaited(router.push<void>('/shop/products/1688/123$query'));
+          await tester.pumpAndSettle();
+          final action = find.byKey(const ValueKey('otcommerce-add-to-cart'));
+          expect(action.hitTestable(), findsOneWidget);
+          expect(find.text('От 10,00 ₽'), findsOneWidget);
+          expect(find.text('Комиссия 5%'), findsOneWidget);
+          expect(
+            find.textContaining('Доставка Post пока недоступна'),
+            findsNothing,
+          );
+          final color = tester
+              .widget<FilledButton>(action)
+              .style
+              ?.backgroundColor
+              ?.resolve({});
+          final layout = [
+            tester.getRect(find.byType(OtcommerceGalleryActions)),
+            tester.getRect(find.byType(OtcommerceProductGallery)),
+            tester.getRect(find.byType(OtcommerceProductPriceBlock)),
+            tester.getRect(action),
+          ];
+          final suffix = '${post ? "post" : "cargo"}-${width.toInt()}';
+          await _capture(tester, boundary, 'product-$suffix');
+          await tester.tap(action);
+          await tester.pumpAndSettle();
+          final picker = find.byType(OtcommerceVariantPicker);
+          layout.add(tester.getRect(picker));
+          layout.add(
+            tester.getRect(find.byKey(const ValueKey('variant-confirm'))),
+          );
+          await tester.tap(
+            find.byKey(const ValueKey('variant-choice-color-Red')),
+          );
+          await tester.pumpAndSettle();
+          await _capture(tester, boundary, 'variant-$suffix');
+          Navigator.of(tester.element(picker)).pop();
+          await tester.pumpAndSettle();
+          expect(api.cartWrites, 0);
+          await tester.tap(find.byTooltip('Назад'));
+          await tester.pumpAndSettle();
+          expect(find.text('Open product'), findsOneWidget);
+          return (layout: layout, color: color);
+        }
+
+        final cargo = await measure(post: false);
+        final post = await measure(post: true);
+        expect(post.layout, cargo.layout);
+        expect(post.color, isNotNull);
+        expect(post.color, isNot(cargo.color));
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'POST explains unavailable delivery for the current code while keeping the cart usable',
+    (tester) async {
+      final api = _Api();
+      final router = await _mount(tester, api, postCodeId: 55);
+      unawaited(router.push<void>('/shop/products/1688/123?delivery=post'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Доставка Post пока недоступна'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('otcommerce-add-to-cart')));
+      await tester.pumpAndSettle();
+      expect(find.byType(OtcommerceVariantPicker), findsOneWidget);
+      expect(api.cartWrites, 0);
+      await tester.tap(find.byKey(const ValueKey('variant-choice-color-Red')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('variant-confirm')));
+      await tester.pumpAndSettle();
+      expect(api.cartWrites, 1);
+      expect(api.added?['configurationId'], 'sku-Red');
+      expect(
+        find.textContaining('Доставка Post пока недоступна'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'POST keeps the selected color through size changes and clears the old photo',
+    (tester) async {
+      const blue = 'https://example.org/blue.jpg';
+      final detail = {
+        ..._product('123', 'Product 123'),
+        'mainImageUrl': 'https://example.org/cover.jpg',
+        'attributes': [
+          {
+            'propertyId': 'color',
+            'valueId': 'Blue',
+            'imageUrl': blue,
+            'isConfigurator': true,
+          },
+        ],
+        'configuredItems': [
+          for (final color in ['Blue', 'Plain'])
+            for (final size in ['M', 'L'])
+              {
+                'id': '$color-$size',
+                'priceCny': 12,
+                'quantity': 10,
+                'options': [
+                  {
+                    'propertyId': 'size',
+                    'valueId': size,
+                    'value': size,
+                    'name': 'Размер',
+                  },
+                  {
+                    'propertyId': 'color',
+                    'valueId': color,
+                    'value': color,
+                    'name': 'Цвет',
+                  },
+                ],
+              },
+        ],
+      };
+      final api = _Api()..productOverride = detail;
+      final router = await _mount(tester, api, locale: const Locale('zh'));
+      unawaited(router.push<void>('/shop/products/1688/123?delivery=post'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('otcommerce-add-to-cart')));
+      await tester.pumpAndSettle();
+      expect(find.byType(OtcommerceVariantPicker), findsOneWidget);
+      Future<void> choose(
+        String key,
+        String? expected, {
+        bool deselected = false,
+      }) async {
+        final target = find.byKey(ValueKey('variant-choice-$key'));
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        expect(target.hitTestable(), findsOneWidget);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSemantics(target).flagsCollection.isSelected,
+          deselected ? ui.Tristate.isFalse : ui.Tristate.isTrue,
+        );
+        expect(
+          tester
+              .widget<OtcommerceProductGallery>(
+                find.byType(OtcommerceProductGallery, skipOffstage: false),
+              )
+              .selectedImageUrl,
+          expected,
+        );
+      }
+
+      await choose('color-Blue', blue);
+      await choose('size-M', blue);
+      await choose('size-L', blue);
+      await choose('size-L', blue, deselected: true);
+      await choose('color-Plain', null);
+      expect(api.cartWrites, 0);
+      await choose('size-L', null);
+      await choose('color-Blue', blue);
+      await tester.tap(find.byKey(const ValueKey('variant-confirm')));
+      await tester.pumpAndSettle();
+      expect(api.cartWrites, 1);
+      expect(api.added?['configurationId'], 'Blue-L');
+      expect(
+        tester
+            .widget<OtcommerceProductGallery>(
+              find.byType(OtcommerceProductGallery),
+            )
+            .selectedImageUrl,
+        blue,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('sticky purchase action opens SKU selection before adding', (
     tester,
@@ -499,6 +884,36 @@ void main() {
     );
     expect(tester.widget<FilledButton>(action).onPressed, isNotNull);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('product releases navigation space while the keyboard is open', (
+    tester,
+  ) async {
+    await _mount(tester, _Api(), width: 320, height: 640);
+    await tester.tap(find.text('Open product'));
+    await tester.pumpAndSettle();
+    final action = find.byKey(const ValueKey('otcommerce-add-to-cart'));
+    final menu = find.byKey(const ValueKey('store-bottom-navigation'));
+    final original = tester.getRect(action);
+    expect(menu, findsOneWidget);
+    addTearDown(tester.view.resetViewInsets);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+    await tester.pumpAndSettle();
+    expect(menu, findsNothing);
+    expect(tester.getRect(action).bottom, closeTo(640 - 260 - 12, 1));
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(tester.getRect(action), original);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('wide standalone product needs no mobile footer', (tester) async {
+    await _mount(tester, _Api(), width: 834, height: 900, standalone: true);
+    await tester.tap(find.text('Open product'));
+    await tester.pumpAndSettle();
+    final action = find.byKey(const ValueKey('otcommerce-add-to-cart'));
+    expect(tester.getRect(action).bottom, closeTo(900 - 19, 1));
+    expect(tester.takeException(), isNull);
   });
 
   for (final width in [834.0, 1440.0]) {
@@ -574,12 +989,18 @@ void main() {
           matching: find.byType(Scrollable),
         )
         .first;
-    await tester.scrollUntilVisible(
-      find.text('Seller fixture'),
-      400,
-      scrollable: vertical,
-    );
+    // Wait for the description and seller list to expand between gestures.
+    // A fixed fling can move past the horizontal list while it is loading.
+    final seller = find.text('Seller fixture');
+    for (var i = 0; i < 8 && seller.evaluate().isEmpty; i++) {
+      await tester.drag(vertical, const Offset(0, -180));
+      await tester.pumpAndSettle();
+    }
+    expect(seller, findsOneWidget);
+    // Keep the seller clear of the fixed gallery toolbar.
+    await Scrollable.ensureVisible(tester.element(seller), alignment: .5);
     await tester.pumpAndSettle();
+    expect(seller.hitTestable(), findsOneWidget);
     expect(
       api.discoveryCalls.where((x) => x['kind'] == 'seller'),
       hasLength(1),
@@ -591,15 +1012,87 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  for (final legacyResponse in [false, true]) {
+  for (final zh in [false, true]) {
     testWidgets(
-      'expired product from a saved card is unavailable ($legacyResponse)',
+      'preview stock is hidden and retry only refreshes the product (zh: $zh)',
+      (tester) async {
+        final pending = Completer<void>();
+        final api = _Api()..productPending = pending;
+        final router = await _mount(
+          tester,
+          api,
+          locale: Locale(zh ? 'zh' : 'ru'),
+        );
+        final preview = {
+          ..._product('123', 'Preview'),
+          'quantity': 0,
+          'availableFields': {'configuredItems': false},
+          'configuredItems': [],
+        };
+        router.pushNamed(
+          'otcommerce-product',
+          pathParameters: {'provider': '1688', 'itemId': '123'},
+          extra: OtcommerceProduct.fromJson(preview),
+        );
+        await tester.pumpAndSettle();
+        final zero = find.text(zh ? '库存：0 件' : 'В наличии 0 шт.');
+        final unavailable = find.text(
+          zh ? '规格暂不可用' : 'Варианты пока недоступны',
+        );
+        final cart = find.byKey(const ValueKey('otcommerce-add-to-cart'));
+        expect(api.productLoads, 1);
+        expect(find.byKey(const ValueKey('product-total-price')), findsNothing);
+        expect(zero, findsNothing);
+        expect(unavailable, findsNothing);
+        expect(tester.widget<FilledButton>(cart).onPressed, isNull);
+        pending.completeError(
+          DioException.connectionError(
+            requestOptions: RequestOptions(path: '/shop/otcommerce'),
+            reason: 'connection failed',
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(zero, findsNothing);
+        expect(unavailable, findsNothing);
+        expect(cart, findsNothing);
+        final retry = find.text(zh ? '刷新商品详情' : 'Обновить карточку');
+        expect(retry, findsOneWidget);
+        expect(find.text(zh ? '重新加载' : 'Повторить загрузку'), findsNothing);
+        expect(find.byKey(const ValueKey('product-total-price')), findsNothing);
+        api.productPending = Completer<void>();
+        api.productOverride = {
+          ...preview,
+          'availableFields': {'configuredItems': true},
+          'isSellAllowed': false,
+        };
+        await tester.tap(retry);
+        await tester.tap(retry);
+        await tester.pump();
+        expect(api.productLoads, 2);
+        expect(zero, findsNothing);
+        expect(retry, findsNothing);
+        api.productPending!.complete();
+        await tester.pumpAndSettle();
+        expect(zero, findsOneWidget);
+        expect(find.text(zh ? '商品已停售' : 'Товар не продаётся'), findsOneWidget);
+        expect(tester.widget<FilledButton>(cart).onPressed, isNull);
+        expect(api.cartWrites, 0);
+        expect(api.added, isNull);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  for (final reason in ['server', 'expired', 'catalogBlocked']) {
+    testWidgets(
+      'unavailable product from a saved card cannot be ordered ($reason)',
       (tester) async {
         final api = _Api()
-          ..productStale = !legacyResponse
+          ..productStale = reason == 'server'
           ..productOverride = {
             ..._product('123', 'Старая карточка'),
-            'expired': true,
+            if (reason != 'server') reason: true,
           };
         final router = await _mount(tester, api);
         router.pushNamed(
@@ -857,6 +1350,10 @@ void main() {
       await _mount(tester, api);
       await tester.tap(find.text('Open product'));
       await tester.pumpAndSettle();
+      expect(
+        find.byTooltip('Выбрать количество и добавить в корзину'),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const ValueKey('product-select-variant')),
         findsNothing,

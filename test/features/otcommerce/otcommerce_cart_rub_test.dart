@@ -3,9 +3,12 @@ import 'dart:collection';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_keyboard_dismiss.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_layout.dart';
 import 'package:twoalogisticcabineuser/src/features/home/data/current_cny_rate_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/data/otcommerce_pricing_api.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/data/otcommerce_store_api.dart';
@@ -13,6 +16,7 @@ import 'package:twoalogisticcabineuser/src/features/otcommerce/domain/otcommerce
 import 'package:twoalogisticcabineuser/src/features/otcommerce/domain/otcommerce_store.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_cart_view.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_pricing_scope.dart';
+import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_product_media.dart';
 import 'package:twoalogisticcabineuser/src/features/post/data/post_api.dart';
 
 OtcommerceCartLine _line(
@@ -23,6 +27,7 @@ OtcommerceCartLine _line(
   bool selected = true,
   bool sku = false,
   bool expired = false,
+  bool catalogBlocked = false,
   double? skuPrice,
   bool unknownSkuPrice = false,
   List<Map<String, dynamic>> tiers = const [],
@@ -38,6 +43,7 @@ OtcommerceCartLine _line(
     'title': 'Товар $id',
     'priceCny': price,
     'expired': expired,
+    if (catalogBlocked) 'catalogBlocked': true,
     'priceTiers': tiers,
     'configuredItems': sku
         ? [
@@ -138,9 +144,13 @@ Future<void> _mount(
   bool review = false,
   bool pageMode = false,
   bool postDelivery = false,
+  double width = 440,
+  double height = 1100,
+  Locale? locale,
+  bool stopBeforeImageFetch = false,
   _Api? api,
 }) async {
-  tester.view.physicalSize = const Size(440, 1100);
+  tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final date = DateTime(2026, 11, 20);
@@ -172,12 +182,22 @@ Future<void> _mount(
         ),
       ],
       child: MaterialApp(
+        builder: (_, child) => AppKeyboardDismissRegion(child: child!),
+        locale: locale,
+        supportedLocales: const [Locale('en'), Locale('ru'), Locale('zh')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Scaffold(
           body: OtcommercePricingScope(
             child: review
                 ? OtcommerceCheckoutReview(postDelivery: postDelivery)
                 : pageMode
-                ? OtcommerceCartView(pageMode: true, postDelivery: postDelivery)
+                ? WidePageHeaderScope(
+                    visible: width >= AppLayout.sideNavigationBreakpoint,
+                    child: OtcommerceCartView(
+                      pageMode: true,
+                      postDelivery: postDelivery,
+                    ),
+                  )
                 : const SingleChildScrollView(
                     child: Padding(
                       padding: EdgeInsets.all(16),
@@ -189,7 +209,12 @@ Future<void> _mount(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  if (stopBeforeImageFetch) {
+    // Inspect the URL handed to the image before its deferred network request.
+    await tester.pump();
+  } else {
+    await tester.pumpAndSettle();
+  }
 }
 
 void main() {
@@ -209,6 +234,292 @@ void main() {
       api: api,
     );
     return api;
+  }
+
+  const base = 'https://example.org';
+  const colors = ['red', 'blue', 'plain'];
+  Map<String, dynamic> variant(String color) => {
+    'id': color,
+    'configurationId': 'sku-$color',
+    'quantity': 1,
+    'selected': true,
+    'revision': 1,
+    'product': {
+      'id': '123',
+      'provider': '1688',
+      'title': 'Товар',
+      'mainImageUrl': '$base/main.jpg',
+      'attributes': [
+        // Older baskets only recorded pictures on matching attributes.
+        {
+          'propertyId': 'color',
+          'valueId': 'blue',
+          'isConfigurator': true,
+          'imageUrl': '$base/blue.jpg',
+        },
+      ],
+      'configuredItems': [
+        for (final id in colors)
+          {
+            'id': 'sku-$id',
+            'priceCny': 10,
+            if (id == 'red') 'imageUrl': '$base/red.jpg',
+            'options': [
+              {'propertyId': 'color', 'valueId': id, 'value': id},
+            ],
+          },
+      ],
+    },
+  };
+
+  testWidgets('POST checkout shows the image of the revalidated SKU', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final api = _Api()
+      ..overview = {
+        'enabled': true,
+        'codes': [allowed],
+      }
+      ..quote = {
+        'canSubmit': true,
+        'quoteToken': 'server-quote',
+        'groups': [
+          {
+            'provider': '1688',
+            'items': [variant('blue')],
+          },
+        ],
+      };
+    await _mount(
+      tester,
+      [OtcommerceCartLine.fromJson(variant('blue'))],
+      review: true,
+      postDelivery: true,
+      api: api,
+      stopBeforeImageFetch: true,
+    );
+    expect(
+      tester
+          .widget<OtcommerceProductImage>(find.byType(OtcommerceProductImage))
+          .url,
+      '$base/blue.jpg',
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final post in [false, true]) {
+    testWidgets(
+      'grouped checkout keeps matching options and photos, POST=$post',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final api = _Api()
+          ..overview = {
+            'enabled': true,
+            'codes': [allowed],
+          }
+          ..quote = {
+            'canSubmit': true,
+            'quoteToken': 'server-quote',
+            'groups': [
+              {
+                'provider': '1688',
+                'items': [
+                  for (final color in ['red', 'blue'])
+                    {
+                      ...variant(color),
+                      'pricing': {'totalRub': '167.02'},
+                    },
+                ],
+              },
+              {
+                'provider': 'taobao',
+                'items': [
+                  {
+                    ...variant('plain'),
+                    'product': {
+                      'provider': 'taobao',
+                      'id': '456',
+                      'title': 'Другой товар',
+                    },
+                    'configurationId': null,
+                  },
+                ],
+              },
+            ],
+          };
+        await _mount(
+          tester,
+          const [],
+          review: true,
+          postDelivery: post,
+          width: 320,
+          api: api,
+          stopBeforeImageFetch: true,
+        );
+        for (final color in ['red', 'blue']) {
+          final row = find.byKey(ValueKey('checkout-item-$color'));
+          expect(
+            find.descendant(of: row, matching: find.textContaining(color)),
+            findsOneWidget,
+          );
+          expect(
+            tester
+                .widget<OtcommerceProductImage>(
+                  find.descendant(
+                    of: row,
+                    matching: find.byType(OtcommerceProductImage),
+                  ),
+                )
+                .url,
+            '$base/$color.jpg',
+          );
+          expect(
+            find.descendant(of: row, matching: find.text('167,02 ₽')),
+            findsOneWidget,
+          );
+        }
+        expect(api.submitted, isEmpty);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  for (final (post, width) in [(false, 440.0), (true, 440.0), (true, 1080.0)]) {
+    testWidgets(
+      'basket keeps each variant image after reopen (Post: $post, width: $width)',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+
+        for (final order in [colors, colors.reversed]) {
+          await _mount(
+            tester,
+            order.map(variant).map(OtcommerceCartLine.fromJson).toList(),
+            pageMode: true,
+            postDelivery: post,
+            width: width,
+            stopBeforeImageFetch: true,
+          );
+          for (final color in colors) {
+            final picture = find.descendant(
+              of: find.byKey(ValueKey('cart-product-image-$color')),
+              matching: find.byType(OtcommerceProductImage),
+            );
+            final file = color == 'plain' ? 'main' : color;
+            expect(
+              tester.widget<OtcommerceProductImage>(picture).url,
+              '$base/$file.jpg',
+            );
+          }
+          await tester.pumpWidget(const SizedBox());
+        }
+      },
+    );
+  }
+
+  for (final (size, zh) in const [
+    (Size(320, 568), false),
+    (Size(390, 844), true),
+    (Size(1080, 900), false),
+  ]) {
+    testWidgets('Cargo and POST share basket and review at $size', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      Future<List<Rect>> inspect(bool post) async {
+        const totals = {
+          'subtotalRub': '220.00',
+          'commissionRub': '11.00',
+          'totalRub': '231.00',
+        };
+        final api = _Api()
+          ..overview = {
+            'enabled': true,
+            'codes': [allowed],
+          }
+          ..quote = {
+            'canSubmit': true,
+            'quoteToken': 'server-quote',
+            ...totals,
+            'groups': [
+              {
+                'provider': '1688',
+                'items': [
+                  {
+                    'id': 'one',
+                    'product': {
+                      'provider': '1688',
+                      'id': '1',
+                      'title': 'Товар one',
+                    },
+                    'quantity': 1,
+                    'revision': 1,
+                    'selected': true,
+                    'pricing': totals,
+                  },
+                ],
+                ...totals,
+              },
+            ],
+          };
+        await _mount(
+          tester,
+          [_line('one', 20)],
+          pageMode: true,
+          postDelivery: post,
+          width: size.width,
+          height: size.height,
+          locale: Locale(zh ? 'zh' : 'ru'),
+          rate: 11,
+          policy: const OtcommerceCommissionPolicy(
+            mode: 'flat',
+            percentBasisPoints: 500,
+          ),
+          api: api,
+        );
+        final layout = [
+          tester.getRect(find.byKey(const ValueKey('cart-line-one'))),
+          tester.getRect(find.byKey(const ValueKey('cart-product-image-one'))),
+          tester.getRect(find.byKey(const ValueKey('cart-quantity-one'))),
+        ];
+        final checkout = find.text(zh ? '提交订单' : 'Оформить заказ');
+        await tester.scrollUntilVisible(
+          checkout,
+          180,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        layout.add(
+          tester.getRect(find.byKey(const ValueKey('cart-preview-total'))),
+        );
+        await tester.tap(checkout);
+        await tester.pumpAndSettle();
+        final direction = find.byType(SwitchListTile);
+        expect(tester.widget<SwitchListTile>(direction).value, post);
+        if (!post) {
+          await tester.tap(direction);
+          await tester.pumpAndSettle();
+          expect(tester.widget<SwitchListTile>(direction).value, isTrue);
+        }
+        layout.addAll([
+          tester.getRect(find.text(zh ? '确认订单' : 'Проверка заказа').first),
+          tester.getRect(find.byKey(const ValueKey('checkout-item-one'))),
+          tester.getRect(find.byKey(const ValueKey('checkout-server-total'))),
+          tester.getRect(find.byKey(submitKey)),
+        ]);
+        expect(find.byKey(submitKey).hitTestable(), findsOneWidget);
+        expect(api.submitted, isEmpty);
+        await tester.tap(find.text(zh ? '返回购物车' : 'Вернуться в корзину'));
+        await tester.pumpAndSettle();
+        expect(find.byType(OtcommerceCheckoutReview), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        return layout;
+      }
+
+      expect(await inspect(true), await inspect(false));
+    });
   }
 
   for (final enabled in [false, true]) {
@@ -348,6 +659,25 @@ void main() {
     },
   );
 
+  testWidgets('blocked product remains removable without a price', (
+    tester,
+  ) async {
+    await _mount(tester, [
+      _line('blocked', 999, catalogBlocked: true),
+    ], rate: 10);
+    expect(
+      find.byKey(const ValueKey('cart-unavailable-blocked')),
+      findsOneWidget,
+    );
+    expect(find.text('9\u00a0990,00 ₽'), findsNothing);
+    expect(
+      tester.widget<Checkbox>(find.byType(Checkbox).first).onChanged,
+      isNotNull,
+    );
+    expect(find.byTooltip('Удалить'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'expired Poizon keeps the row and never advertises its old price',
     (tester) async {
@@ -379,6 +709,49 @@ void main() {
     },
   );
 
+  testWidgets('cart scrolls behind the menu and clears the keyboard once', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 34);
+    await _mount(
+      tester,
+      List.generate(5, (i) => _line('$i', 10)),
+      pageMode: true,
+      height: 844,
+    );
+    final cart = find.byType(ListView);
+    final checkout = find.widgetWithText(FilledButton, 'Оформить заказ');
+    await tester.scrollUntilVisible(
+      checkout,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    Future<void> checkEnd(double viewportBottom, double gap) async {
+      await tester.pumpAndSettle();
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(tester.getBottomLeft(cart).dy, viewportBottom);
+      expect(
+        tester.getBottomLeft(checkout).dy,
+        closeTo(viewportBottom - gap, .1),
+      );
+    }
+
+    // 34 dp safe area, 62 dp menu, 10 dp outer margin and 12 dp for the button.
+    await checkEnd(844, 34 + 62 + 10 + 12);
+    tester.view.padding = FakeViewPadding.zero;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await checkEnd(844 - 280, 12);
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    tester.view.resetViewInsets();
+    await checkEnd(844, 34 + 62 + 10 + 12);
+  });
+
   for (final post in [false, true]) {
     testWidgets(
       'mobile cart (POST: $post) builds nearby rows and totals every selected item',
@@ -395,7 +768,7 @@ void main() {
             percentBasisPoints: 500,
           ),
         );
-        // POST rows are shorter. Allow the viewport and Flutter's scroll cache.
+        // Allow the viewport and Flutter's scroll cache.
         final rows = find.byType(Checkbox, skipOffstage: false);
         expect(rows.evaluate().length, inInclusiveRange(1, 15));
         expect(find.text('Товар 0'), findsOneWidget);

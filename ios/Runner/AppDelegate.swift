@@ -90,6 +90,12 @@ import AppMetricaPush
     if let registrar = self.registrar(forPlugin: "com.twoa.visual_effect_view") {
       registrar.register(VisualEffectViewFactory(messenger: registrar.messenger()), withId: "com.twoa.visual_effect_view")
     }
+    if let registrar = self.registrar(forPlugin: "com.twoalogistic.user.korobysh") {
+      registrar.register(KorobyshViewFactory(messenger: registrar.messenger()), withId: KorobyshViewFactory.viewType)
+      FlutterEventChannel(
+        name: "com.twoalogistic.user/korobysh_tilt", binaryMessenger: registrar.messenger()
+      ).setStreamHandler(KorobyshTilt())
+    }
     if let registrar = self.registrar(forPlugin: "com.twoalogistic.user.text_recognition") {
       let channel = FlutterMethodChannel(
         name: "com.twoalogistic.user/text_recognition",

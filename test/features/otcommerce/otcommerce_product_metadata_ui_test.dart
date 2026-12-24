@@ -9,7 +9,12 @@ import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otco
 import 'package:twoalogisticcabineuser/src/features/otcommerce/presentation/otcommerce_product_reviews.dart';
 
 class _ReviewsApi implements ApiClient {
-  _ReviewsApi({this.forbid = false, this.available = true});
+  _ReviewsApi({
+    this.forbid = false,
+    this.available = true,
+    this.items = const [],
+  });
+  final List<Map<String, dynamic>> items;
   final bool forbid, available;
   final calls = <({String path, Map<String, dynamic>? query})>[];
   @override
@@ -28,9 +33,9 @@ class _ReviewsApi implements ApiClient {
       data:
           {
                 'available': available,
-                'items': <dynamic>[],
+                'items': items,
                 'hasMore': false,
-                'total': available ? 0 : null,
+                'total': available ? items.length : null,
                 'partial': false,
               }
               as T,
@@ -46,6 +51,7 @@ void main() {
     WidgetTester tester,
     _ReviewsApi api, {
     int? count,
+    OtcommerceProduct? product,
   }) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -61,6 +67,7 @@ void main() {
                 itemId: '931166645360',
                 language: 'ru',
               ),
+              product: product,
               compact: true,
               knownReviewCount: count,
             ),
@@ -72,12 +79,13 @@ void main() {
   }
 
   testWidgets(
-    'known zero review count shows empty summary without supplier API call',
+    'confirmed empty reviews hide the section without a supplier call',
     (tester) async {
       final api = _ReviewsApi(forbid: true);
       await reviews(tester, api, count: 0);
       expect(api.calls, isEmpty);
-      expect(find.text('Пока нет отзывов'), findsOneWidget);
+      expect(find.text('Отзывы покупателей'), findsNothing);
+      expect(find.text('Пока нет отзывов'), findsNothing);
       expect(find.text('Повторить загрузку'), findsNothing);
       expect(tester.takeException(), isNull);
     },
@@ -96,7 +104,8 @@ void main() {
       'section': 'reviews',
       'page': 1,
     });
-    expect(find.text('Пока нет отзывов'), findsOneWidget);
+    expect(find.text('Отзывы покупателей'), findsNothing);
+    expect(find.text('Пока нет отзывов'), findsNothing);
     expect(tester.takeException(), isNull);
   });
   testWidgets(
@@ -107,6 +116,67 @@ void main() {
       expect(api.calls, hasLength(1));
       expect(find.text('Пока недоступны'), findsOneWidget);
       expect(find.text('Пока нет отзывов'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'review sheet shows only the matching configuration, public video and neutral reply',
+    (tester) async {
+      final api = _ReviewsApi(
+        items: [
+          {
+            'id': 'r1',
+            'text': 'Good',
+            'configurationId': 'selected-opaque',
+            'answers': [
+              {'text': 'Thanks', 'isOperator': true},
+            ],
+            'videoUrls': [
+              'http://example.org/wrong.mp4',
+              'https://example.org/real.mp4',
+              'https://localhost/movie.mp4',
+            ],
+          },
+          {'id': 'r2', 'text': 'Second', 'configurationId': 'unrecognized-id'},
+        ],
+      );
+      final product = OtcommerceProduct.fromJson({
+        'provider': '1688',
+        'id': '931166645360',
+        'configuredItems': [
+          {
+            'id': 'another',
+            'options': [
+              {'name': 'Цвет', 'value': 'Белый'},
+            ],
+          },
+          {
+            'id': 'selected-opaque',
+            'options': [
+              {'name': 'Цвет', 'value': 'Чёрный'},
+            ],
+          },
+        ],
+      });
+      tester.view.physicalSize = const Size(320, 675);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await reviews(tester, api, product: product);
+      await tester.tap(find.text('Отзывы покупателей'));
+      await tester.pumpAndSettle();
+      expect(find.text('Цвет: Чёрный'), findsOneWidget);
+      expect(find.text('Цвет: Белый'), findsNothing);
+      expect(find.textContaining('unrecognized-id'), findsNothing);
+      expect(find.text('Ответ продавца'), findsNothing);
+      expect(find.text('Ответ'), findsOneWidget);
+      expect(find.text('Видео из отзыва'), findsOneWidget);
+      expect(find.text('Second'), findsOneWidget);
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Видео из отзыва'), findsNothing);
+      expect(api.calls, hasLength(1));
+      expect(tester.takeException(), isNull);
     },
   );
 

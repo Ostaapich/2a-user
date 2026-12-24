@@ -12,7 +12,7 @@ Future<bool> saveImageToGalleryImpl({
   try {
     // У Linux нет системной фотогалереи и официальной реализации Gal.
     if (Platform.isLinux) {
-      return downloadFileImpl(bytes: bytes, fileName: fileName);
+      return await downloadFileImpl(bytes: bytes, fileName: fileName);
     }
 
     final hasAccess = await Gal.hasAccess();

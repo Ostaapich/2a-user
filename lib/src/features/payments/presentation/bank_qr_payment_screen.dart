@@ -10,6 +10,8 @@ import 'package:intl/intl.dart' show NumberFormat;
 
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
+import '../../invoices/data/invoices_provider.dart';
+import '../../invoices/domain/invoice_item.dart';
 import '../../post/presentation/post_design.dart';
 import '../../post/presentation/post_widgets.dart';
 import '../../../core/media/authenticated_media.dart';
@@ -27,10 +29,13 @@ import 'invoice_payment_method_sheet.dart';
 import '../data/payment_operator_status.dart';
 import 'payment_operator_sleeping_notice.dart';
 import 'payment_qr_timing_warning.dart';
+import 'payment_qr_artwork.dart';
 import 'payment_receipt_picker.dart';
 
 part 'bank_qr_post.dart';
 part 'bank_qr_widgets.dart';
+
+enum _InvoiceCheck { ready, checking, failed, changed, settled }
 
 /// Cargo sends a selected receipt immediately. POST waits for confirmation.
 class BankQrPaymentSheet extends ConsumerStatefulWidget {
@@ -65,14 +70,73 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
 
   bool _uploading = false;
   bool _choosingFile = false;
+  bool _pendingCargoReceipt = false;
   bool _postReceiptOnly = false;
   _PostReceiptStep _receiptStep = _PostReceiptStep.ready;
   bool _downloadingQr = false;
   bool _timingWarningShown = false;
+  _InvoiceCheck _check = _InvoiceCheck.ready;
+  int? _originalRemaining;
+  bool _started = false;
+  bool get _settled => _check == _InvoiceCheck.settled;
+  bool get _verified => _check == _InvoiceCheck.ready;
+
+  _InvoiceCheck _checkInvoice(AsyncValue<InvoiceItem?> value) {
+    if (value.isLoading) return _InvoiceCheck.checking;
+    final invoice = value.asData?.value;
+    if (invoice == null || invoice.id != widget.invoiceId) {
+      return _InvoiceCheck.failed;
+    }
+    final summary = invoice.paymentSummary;
+    final status = invoice.status.toLowerCase();
+    if (status == 'paid' || summary?.isFullyCovered == true) {
+      return _InvoiceCheck.settled;
+    }
+    if (summary?.isUnknown == true) return _InvoiceCheck.failed;
+    if (!_receiptOnly) {
+      // A partial credit can leave the invoice payable but invalidate this QR.
+      final remaining = summary?.remainingRub.kopecks;
+      final selection = widget.selection;
+      final outdatedQr =
+          summary?.isPartial == true &&
+          selection?.method == 'bank_qr' &&
+          selection?.sumKopecks != null &&
+          selection?.sumKopecks != remaining;
+      _originalRemaining ??= remaining;
+      if (outdatedQr ||
+          _originalRemaining != remaining ||
+          status == 'payment_review') {
+        return _InvoiceCheck.changed;
+      }
+    }
+    return _InvoiceCheck.ready;
+  }
 
   @override
   void initState() {
     super.initState();
+    // Share the open invoice's live read. Never reopen an old QR after a
+    // confirmed settlement, even if a subsequent refresh fails.
+    final details = invoiceByIdProvider(widget.invoiceId);
+    if (ref.read(details.exists)) {
+      ref.listenManual(details, (_, next) {
+        if (_settled || _check == _InvoiceCheck.changed) return;
+        final check = _checkInvoice(next);
+        if (_check != check) setState(() => _check = check);
+        if (_verified && !_started) _startOnce();
+        if (_verified && _pendingCargoReceipt) {
+          Future<void>.microtask(() async {
+            if (mounted && _pendingCargoReceipt) await _confirmPaid();
+          });
+        }
+      }, fireImmediately: true);
+    } else {
+      _startOnce();
+    }
+  }
+
+  void _startOnce() {
+    _started = true;
     AnalyticsService.trackFunnel(
       WorkflowAction.paymentQrStart,
       WorkflowStage.viewed,
@@ -81,12 +145,19 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
   }
 
   Future<void> _start() async {
+    if (!mounted) return;
     final current = ref.read(paymentOperatorStatusProvider).asData?.value;
     final operatorStatus =
         current ??
         await ref.read(paymentOperatorStatusProvider.future) ??
         PaymentOperatorStatus.workingFallback;
     if (!mounted) return;
+    if (!_verified) {
+      // The app may have returned from the bank while checking the operator.
+      // Resume only on a fresh invoice, before starting any payment request.
+      _started = false;
+      return;
+    }
     if (operatorStatus.sleeping && widget.selection?.paymentId == null) {
       setState(() {
         _loading = false;
@@ -115,7 +186,7 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
           : await ref
                 .read(bankQrPaymentServiceProvider)
                 .startBankQrPayment(widget.invoiceId);
-      if (!mounted) return;
+      if (!mounted || _settled) return;
       if (res == null) {
         setState(() {
           _loading = false;
@@ -129,8 +200,7 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
       });
       if (!_receiptOnly &&
           !_timingWarningShown &&
-          widget.selection?.method != 'usdt_trc20' &&
-          widget.selection?.method != 'alipay') {
+          !isForeignInvoiceQr(widget.selection?.method)) {
         _timingWarningShown = true;
         await showPaymentQrTimingWarning(
           context,
@@ -162,7 +232,8 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
 
   Future<void> _downloadQr() async {
     final res = _result;
-    if (res == null ||
+    if (!_verified ||
+        res == null ||
         _downloadingQr ||
         _receiptOnly ||
         _postReceiptOnly ||
@@ -177,11 +248,11 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
           ref.read(apiClientProvider),
           ApiConfig.getMediaUrl(foreignQr),
         );
-        if (!mounted) return;
+        if (!mounted || !_verified) return;
         final exportBytes = widget.selection?.method == 'bank_qr'
             ? await createPaymentQrImage(imageBytes: bytes)
             : bytes;
-        if (!mounted) return;
+        if (!mounted || !_verified) return;
         final result = await saveImageToGallery(
           bytes: exportBytes,
           fileName: _qrFileName,
@@ -197,7 +268,7 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
         return;
       }
       final bytes = await createPaymentQrImage(payload: res.qrPayload);
-      if (!mounted) return;
+      if (!mounted || !_verified) return;
       final saveResult = await saveImageToGallery(
         bytes: bytes,
         fileName: _qrFileName,
@@ -236,7 +307,7 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
   }
 
   Future<void> _pickReceipt() async {
-    if (_uploading) return;
+    if (!_verified || _uploading) return;
     setState(() {
       _uploading = true;
       _choosingFile = true;
@@ -246,7 +317,7 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
         context,
         chooseSource: widget.postDelivery ? _postReceiptSource : null,
       );
-      if (!mounted) return;
+      if (!mounted || _settled) return;
       setState(() {
         _uploading = false;
         _choosingFile = false;
@@ -258,7 +329,12 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
         _fileName = receipt.fileName;
         _fileMime = receipt.mimeType;
       });
-      if (!widget.postDelivery) await _confirmPaid();
+      if (!widget.postDelivery) {
+        // Returning from the native picker can refresh the invoice before
+        // the file arrives. Wait for that read before the first upload.
+        _pendingCargoReceipt = true;
+        await _confirmPaid();
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -274,6 +350,7 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
   }
 
   void _removeReceipt() => setState(() {
+    _pendingCargoReceipt = false;
     _receiptStep = _PostReceiptStep.ready;
     _fileBytes = null;
     _fileName = null;
@@ -281,13 +358,15 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
   });
 
   Future<void> _verifyReceipt() async {
-    if (_uploading || !widget.postDelivery || _fileBytes == null) return;
+    if (_settled || _uploading || !widget.postDelivery || _fileBytes == null) {
+      return;
+    }
     setState(() => _uploading = true);
     try {
       final options = await ref
           .read(invoicePaymentOptionsServiceProvider)
           .fetch(widget.invoiceId);
-      if (!mounted) return;
+      if (!mounted || _settled) return;
       if (!options.canChange &&
           const {
             'payment_in_review',
@@ -319,11 +398,13 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
   Future<void> _confirmPaid() async {
     final res = _result;
     final bytes = _fileBytes;
-    if (res == null || bytes == null || _uploading) return;
+    if (!_verified || res == null || bytes == null || _uploading) return;
     if (widget.postDelivery &&
         (_postBlocked || _receiptStep == _PostReceiptStep.invalid)) {
       return;
     }
+    // A later status refresh must never replay a submitted receipt.
+    _pendingCargoReceipt = false;
     setState(() => _uploading = true);
     try {
       final upload = await ref
@@ -334,7 +415,7 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
             fileName: _fileName ?? 'receipt',
             mimeType: _fileMime ?? 'application/octet-stream',
           );
-      if (!mounted) return;
+      if (!mounted || _settled) return;
       setState(() => _uploading = false);
       if (upload == null ||
           upload.invoiceStatus != 'payment_review' ||
@@ -356,7 +437,7 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
       );
       Navigator.of(context).pop(true);
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || _settled) return;
       setState(() => _uploading = false);
       if (widget.postDelivery) {
         final status = error is DioException
@@ -389,6 +470,7 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_verified) return _buildInvoiceCheck();
     final design = CargoDesign(context);
     final method = widget.selection?.method ?? 'bank_qr';
     final operatorsSleeping = paymentOperatorStatusOrWorking(
@@ -437,6 +519,76 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
     );
   }
 
+  Widget _buildInvoiceCheck() {
+    final retry = _check == _InvoiceCheck.failed;
+    final title = switch (_check) {
+      _InvoiceCheck.settled => tr(
+        context,
+        ru: 'Оплата больше не требуется',
+        zh: '无需再次付款',
+      ),
+      _InvoiceCheck.changed => tr(
+        context,
+        ru: 'Данные оплаты изменились',
+        zh: '付款信息已变更',
+      ),
+      _InvoiceCheck.failed => tr(
+        context,
+        ru: 'Не удалось проверить оплату',
+        zh: '无法确认付款状态',
+      ),
+      _ => tr(context, ru: 'Проверяем оплату…', zh: '正在确认付款状态…'),
+    };
+    final invoice = tr(
+      context,
+      ru: 'Счёт ${widget.invoiceNumber}',
+      zh: '账单 ${widget.invoiceNumber}',
+    );
+    final action = retry
+        ? tr(context, ru: 'Повторить', zh: '重试')
+        : tr(context, ru: 'К счёту', zh: '返回账单');
+    void back() => Navigator.of(context).maybePop(false);
+    void onPressed() {
+      if (retry) {
+        ref.invalidate(invoiceByIdProvider(widget.invoiceId));
+      } else {
+        back();
+      }
+    }
+
+    if (widget.postDelivery) {
+      final busy = _uploading && !_settled;
+      return PopScope(
+        canPop: !busy,
+        child: PostPage(
+          tab: PostTab.shipments,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              PostSectionTitle(
+                title,
+                subtitle: invoice,
+                onBack: busy ? null : back,
+              ),
+              const SizedBox(height: 17),
+              PostFormButton(action, onPressed: busy ? null : onPressed),
+            ],
+          ),
+        ),
+      );
+    }
+    return CargoPaymentSheet(
+      title: title,
+      subtitle: invoice,
+      footer: _BankQrPrimaryButton(
+        label: action,
+        icon: retry ? Icons.refresh : Icons.arrow_back,
+        onTap: onPressed,
+      ),
+      child: const SizedBox.shrink(),
+    );
+  }
+
   Widget _buildError() {
     final design = CargoDesign(context);
     return _BankQrSectionCard(
@@ -472,7 +624,7 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
     final selection = widget.selection;
     final wholeYuan =
         selection != null &&
-        selection.method == 'alipay' &&
+        isCnyQrMethod(selection.method) &&
         selection.amount.isFinite &&
         selection.amount == selection.amount.roundToDouble();
     final foreignDecimals = selection?.method == 'usdt_trc20'
@@ -480,7 +632,7 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
         : wholeYuan
         ? 0
         : 2;
-    return selection?.method == 'usdt_trc20' || selection?.method == 'alipay'
+    return isForeignInvoiceQr(selection?.method)
         ? '${selection!.amount.toStringAsFixed(foreignDecimals)} ${selection.currency}'
         : _formatRubKopecks(res.sumKopecks);
   }
@@ -583,19 +735,28 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  tr(
-                    context,
-                    ru: widget.selection?.method == 'alipay'
-                        ? 'Отсканируйте QR в Alipay'
-                        : widget.selection?.method == 'usdt_trc20'
-                        ? 'Отправляйте только USDT по сети TRC20'
-                        : 'Отсканируйте QR в приложении банка',
-                    zh: widget.selection?.method == 'alipay'
-                        ? '请使用支付宝扫描二维码'
-                        : widget.selection?.method == 'usdt_trc20'
-                        ? '仅通过 TRC20 网络发送 USDT'
-                        : '在银行应用中扫描二维码',
-                  ),
+                  switch (widget.selection?.method) {
+                    'alipay' => tr(
+                      context,
+                      ru: 'Отсканируйте QR в Alipay',
+                      zh: '请使用支付宝扫描二维码',
+                    ),
+                    'wechat' => tr(
+                      context,
+                      ru: 'Отсканируйте QR в WeChat',
+                      zh: '请使用微信扫描二维码',
+                    ),
+                    'usdt_trc20' => tr(
+                      context,
+                      ru: 'Отправляйте только USDT по сети TRC20',
+                      zh: '仅通过 TRC20 网络发送 USDT',
+                    ),
+                    _ => tr(
+                      context,
+                      ru: 'Отсканируйте QR в приложении банка',
+                      zh: '在银行应用中扫描二维码',
+                    ),
+                  },
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: design.secondary,

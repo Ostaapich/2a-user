@@ -430,6 +430,30 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('POST WeChat uses a dedicated CNY QR and title', (tester) async {
+    final bank = _Bank();
+    await _open(
+      tester,
+      bank,
+      zh: true,
+      width: 320,
+      selection: const InvoicePaymentSelection(
+        method: 'wechat',
+        paymentId: 79,
+        currency: 'CNY',
+        amount: 649,
+        qrImageUrl: '/uploads/agent-brand/wechat.png',
+        canChange: true,
+      ),
+    );
+    expect(bank.starts, 0);
+    expect(find.text('微信支付'), findsOneWidget);
+    expect(find.text('请使用微信扫描二维码。'), findsOneWidget);
+    expect(find.text('支付宝支付'), findsNothing);
+    expect(find.text('保存二维码'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final isAlipay in [false, true]) {
     testWidgets('POST reuses authenticated QR, isAlipay=$isAlipay', (
       tester,

@@ -24,9 +24,11 @@ bash build_web.sh
 
 После перехода на Sentry Flutter 10.7.0 текущий pubspec.lock требует Dart 3.13 или новее и Flutter не ниже 3.47.0. Проверьте совместимость закреплённого Flutter SDK с текущим `pubspec.lock` перед выпуском. Android-приложение собирается с compileSdk 37.
 
+Для кандидата 1.2.62+105 проверка `dart pub get --dry-run --offline` на закреплённом мобильном SDK меняет только тестовую зависимость `test_api` с 0.7.14 на 0.7.15. Веб на Flutter 3.50.2 сохраняет исходный файл зависимостей. В Android CI используется изолированный каталог со сверкой зависимостей после разрешения версий. Для локального мобильного выпуска проверьте эту разницу в каталоге сборки, сохранив исходный `pubspec.lock` основной копии. В `bin/cache/engine.stamp` должен быть указан закреплённый движок. Окончательная проверка выполняется по готовому APK, AAB или архиву Xcode.
+
 Для iOS оставьте `enable-swift-package-manager: true` в `pubspec.yaml`. Sentry, Firebase, AppMetrica, AppMetricaPush и SDWebImage подключаются через Swift Package Manager. CocoaPods нужен для остальных плагинов без поддержки Swift Package Manager. Повторное подключение AppMetricaPush в Podfile приводит к дублированию символов AppMetrica.
 
-Перед архивированием откройте `Runner.xcworkspace` и проверьте версию в сгенерированной конфигурации Xcode.
+Перед архивированием откройте `Runner.xcworkspace` и проверьте версию в сгенерированной конфигурации Xcode. Для наклона сцены Коробыша укажите `NSMotionUsageDescription` в обоих вариантах настроек Runner, `Info.plist` и `ScreenTranslationLive-Info.plist`. Проверка архива ниже читает описание из собранного приложения.
 
 ## Проверка готового артефакта
 

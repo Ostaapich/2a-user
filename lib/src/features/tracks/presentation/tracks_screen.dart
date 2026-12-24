@@ -1,11 +1,17 @@
 // ignore_for_file: deprecated_member_use
+import '../../../app/theme/web_cjk_font.dart';
 import '../../../core/ui/app_skeleton.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:dio/dio.dart' show DioException;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import '../../../core/ui/cargo_design.dart';
+import '../../../core/models/cargo_market.dart';
+import '../../../core/ui/cargo_market_messages.dart';
+import '../../profile/data/profile_provider.dart'
+    show clientProfileProvider, ClientProfile;
 import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/modal_route_owner.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
@@ -46,9 +52,15 @@ import '../data/tracks_provider.dart';
 import '../../training/presentation/training_target.dart';
 import '../data/assemblies_provider.dart';
 import '../data/assembly_delivery_history.dart';
+import '../data/transport_companies.dart';
 import '../domain/track_item.dart';
+import '../domain/forwarding_policy.dart';
+import 'forwarding_text.dart';
+import '../domain/product_price.dart';
 import '../domain/assembly_form_draft.dart';
 import '../domain/assembly_product_check.dart';
+import '../domain/tariff_product_rules.dart';
+import 'product_requirement_text.dart';
 import '../domain/product_info_completeness.dart';
 import '../domain/photo_report_options.dart';
 import 'widgets/photo_report_selection_sheet.dart';
@@ -72,10 +84,16 @@ part 'track_groups.dart';
 part 'track_no_code_fallback.dart';
 part 'track_direct_link.dart';
 part 'assembly_track_picker.dart';
+part 'assembly_arrival_market.dart';
+part 'assembly_product_fields.dart';
+part 'assembly_review_ticket.dart';
 part 'assembly_tracks_tab.dart';
 part 'cargo_modal_content.dart';
+part 'track_product_editor.dart';
 part 'assembly_delivery_editor.dart';
+part 'assembly_delivery_sheet.dart';
 part 'assembly_delivery_history_sheet.dart';
+part 'assembly_transport_field.dart';
 
 // Alias для authStateProvider
 final authStateProvider = authProvider;
@@ -84,19 +102,6 @@ const _unknownTrackQuestionType = 'unknown_track_check';
 const _clientCodeTransferQuestionType = 'client_code_transfer';
 const _unknownTrackQuestionText =
     'Не знаю что это за трек номер, могли бы проверить и код клиента и трек номер';
-
-String _completeProductInfoMessage(BuildContext context, bool needsDetails) =>
-    needsDetails
-    ? tr(
-        context,
-        ru: 'Откройте указанные треки и добавьте название, количество и фото каждого товара.',
-        zh: '此运价要求每件商品填写名称、正数数量并上传商品照片。请完善所有已选运单的商品资料。',
-      )
-    : tr(
-        context,
-        ru: 'Для тарифа нужна фотография каждого товара. Откройте трек и добавьте недостающие фото.',
-        zh: '此运价要求每件商品提供照片。请在每个已选运单的商品资料中上传并保存照片。',
-      );
 
 bool _isReturnRequested(
   TrackItem track,
@@ -1704,354 +1709,26 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       return;
     }
 
-    String? selectedMethod = assembly.deliveryMethod;
-    final hasSavedTransport = selectedMethod == 'transport_company';
-    final nameController = TextEditingController(
-      text: hasSavedTransport ? assembly.recipientName : null,
-    );
-    final cityController = TextEditingController(
-      text: hasSavedTransport ? assembly.recipientCity : null,
-    );
-    final transportCompanyController = TextEditingController(
-      text: hasSavedTransport ? assembly.transportCompanyName : null,
-    );
-    final declaredValueController = TextEditingController(
-      text: hasSavedTransport
-          ? _formatDeliveryDeclaredValue(assembly.deliveryDeclaredValueKopeks)
-          : null,
-    );
-
-    final phoneController = PhoneController(
-      initialValue: _assemblyDeliveryPhone(
-        hasSavedTransport ? assembly.recipientPhone : null,
-      ),
-    );
-
-    var savingDelivery = false;
-    var needsReopen = false;
-    String? declaredValueError;
     await showCargoTrackSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (sheetContext, setSheetState) {
-            final selectedDeliveryLabel = selectedMethod == 'self_pickup'
-                ? tr(context, ru: 'Самовывоз', zh: '自提')
-                : selectedMethod == 'transport_company'
-                ? tr(context, ru: 'Транспортная компания', zh: '物流公司')
-                : tr(context, ru: 'Не выбран', zh: '未选择');
-
-            Future<void> submit() async {
-              final method = selectedMethod;
-              if (savingDelivery ||
-                  needsReopen ||
-                  method == null ||
-                  !assembly.canSaveDeliveryMethod(method)) {
-                return;
-              }
-              int? declaredValueKopeks;
-
-              if (method == 'transport_company') {
-                final error = _transportDeliveryError(
-                  sheetContext,
-                  carrier: transportCompanyController.text,
-                  recipientName: nameController.text,
-                  phone: phoneController.value,
-                  city: cityController.text,
-                );
-                if (error != null) {
-                  _showStyledSnackBar(sheetContext, error, isError: true);
-                  return;
-                }
-                final text = declaredValueController.text.trim();
-                declaredValueKopeks = _parseDeliveryDeclaredValue(text);
-                if (text.isNotEmpty && declaredValueKopeks == null) {
-                  setSheetState(
-                    () => declaredValueError = _deliveryDeclaredValueError(
-                      sheetContext,
-                    ),
-                  );
-                  return;
-                }
-              }
-
-              setSheetState(() => savingDelivery = true);
-              final isTransport = method == 'transport_company';
-              final result = await _saveAssemblyDeliveryInline(
-                sheetContext,
-                assembly,
-                deliveryMethod: method,
-                previousDeclaredValueKopeks: hasSavedTransport
-                    ? assembly.deliveryDeclaredValueKopeks
-                    : null,
-                details: (
-                  declaredValueKopeks: declaredValueKopeks,
-                  recipientName: isTransport
-                      ? nameController.text.trim()
-                      : null,
-                  recipientPhone: isTransport
-                      ? phoneController.value.international
-                      : null,
-                  recipientCity: isTransport
-                      ? cityController.text.trim()
-                      : null,
-                  transportCompanyName: isTransport
-                      ? transportCompanyController.text.trim()
-                      : null,
-                ),
-              );
-              if (!sheetContext.mounted) return;
-              if (result == AssemblyDeliveryUpdateResult.saved) {
-                Navigator.of(sheetContext).pop();
-              } else {
-                setSheetState(() {
-                  savingDelivery = false;
-                  needsReopen =
-                      result == AssemblyDeliveryUpdateResult.methodLocked;
-                });
-              }
-            }
-
-            return _TrackSheetSurface(
-              icon: Icons.local_shipping_rounded,
-              title: tr(context, ru: 'Способ получения', zh: '收货方式'),
-              subtitle: tr(
-                context,
-                ru: 'Настройте выдачу сборки ${assembly.number}',
-                zh: '设置集运单 ${assembly.number} 的收货方式',
-              ),
-              keyboardAware: true,
-              pinnedChild: needsReopen
-                  ? null
-                  : _TrackSheetMetaCard(
-                      icon: Icons.inventory_2_rounded,
-                      title: tr(context, ru: 'Текущий выбор', zh: '当前选择'),
-                      value: selectedDeliveryLabel,
-                    ),
-              footer: Row(
-                children: [
-                  Expanded(
-                    child: _TrackSheetSecondaryButton(
-                      label: tr(context, ru: 'Отмена', zh: '取消'),
-                      onTap: () {
-                        if (!savingDelivery) Navigator.of(sheetContext).pop();
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _TrackSheetPrimaryButton(
-                      label: savingDelivery
-                          ? tr(context, ru: 'Сохраняем…', zh: '正在保存…')
-                          : tr(context, ru: 'Сохранить', zh: '保存'),
-                      icon: Icons.check_rounded,
-                      onTap:
-                          selectedMethod == null ||
-                              savingDelivery ||
-                              needsReopen
-                          ? null
-                          : submit,
-                    ),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (!assembly.canChangeDeliveryMethod || needsReopen)
-                    _TrackSheetNoticeCard(
-                      icon: Icons.lock_outline_rounded,
-                      text: needsReopen
-                          ? _assemblyDeliveryMethodRefreshMessage(context)
-                          : _assemblyDeliveryMethodLockedMessage(context),
-                      color: context.brandPrimary,
-                    )
-                  else
-                    _TrackFilterSectionCard(
-                      icon: Icons.delivery_dining_rounded,
-                      title: tr(context, ru: 'Вариант получения', zh: '收货方式'),
-                      child: Column(
-                        children: [
-                          _DeliveryOptionCard(
-                            title: tr(context, ru: 'Самовывоз', zh: '自提'),
-                            subtitle: tr(
-                              context,
-                              ru: 'Забрать груз на терминале склада',
-                              zh: '前往仓库站点提货',
-                            ),
-                            icon: Icons.storefront_rounded,
-                            isSelected: selectedMethod == 'self_pickup',
-                            onTap: () => setSheetState(
-                              () => selectedMethod = 'self_pickup',
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          _DeliveryOptionCard(
-                            title: tr(
-                              context,
-                              ru: 'Транспортная компания',
-                              zh: '物流公司',
-                            ),
-                            subtitle: tr(
-                              context,
-                              ru: 'Передадим груз выбранной ТК',
-                              zh: '将货物交给您选择的物流公司',
-                            ),
-                            icon: Icons.local_shipping_rounded,
-                            isSelected: selectedMethod == 'transport_company',
-                            onTap: () => setSheetState(
-                              () => selectedMethod = 'transport_company',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (selectedMethod == 'self_pickup') ...[
-                    const SizedBox(height: 12),
-                    _TrackSheetNoticeCard(
-                      icon: Icons.warning_amber_rounded,
-                      text: tr(
-                        context,
-                        ru: 'Доступ на терминал платный. Для уточнения условий свяжитесь с поддержкой.',
-                        zh: '进入站点需付费，详情请联系客服。',
-                      ),
-                      color: Colors.amber.shade800,
-                    ),
-                    const SizedBox(height: 12),
-                    _TrackSheetMetaCard(
-                      icon: Icons.support_agent_rounded,
-                      title: tr(context, ru: 'После сохранения', zh: '保存之后'),
-                      value: tr(
-                        context,
-                        ru: 'Поддержка увидит выбранный способ и поможет согласовать получение на терминале.',
-                        zh: '客服会看到您选择的方式，并协助安排站点提货。',
-                      ),
-                      valueMaxLines: 3,
-                    ),
-                  ],
-                  if (selectedMethod == 'transport_company') ...[
-                    const SizedBox(height: 12),
-                    _TrackSheetNoticeCard(
-                      icon: Icons.info_outline_rounded,
-                      text: _requiredTransportDeliveryFields(context),
-                      color: context.brandPrimary,
-                    ),
-                    const SizedBox(height: 12),
-                    _TrackFilterSectionCard(
-                      icon: Icons.apartment_rounded,
-                      title: tr(
-                        context,
-                        ru: 'Транспортная компания',
-                        zh: '物流公司',
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 10,
-                        children: [
-                          _AssemblyDeliveryHistoryButton(
-                            assemblyId: assembly.id,
-                            enabled: !savingDelivery && !needsReopen,
-                            allowedMethod: assembly.canChangeDeliveryMethod
-                                ? null
-                                : assembly.deliveryMethod,
-                            onSelected: (entry) {
-                              if (needsReopen ||
-                                  !assembly.canSaveDeliveryMethod(
-                                    entry.method,
-                                  )) {
-                                return;
-                              }
-                              setSheetState(() {
-                                selectedMethod = entry.method;
-                                if (entry.method == 'transport_company') {
-                                  nameController.text = entry.recipientName;
-                                  cityController.text = entry.recipientCity;
-                                  transportCompanyController.text =
-                                      entry.transportCompanyName;
-                                  phoneController.value =
-                                      _assemblyDeliveryPhone(
-                                        entry.recipientPhone,
-                                      );
-                                }
-                              });
-                            },
-                          ),
-                          _outlinedInput(
-                            context,
-                            transportCompanyController,
-                            hint: tr(
-                              context,
-                              ru: 'Название ТК (СДЭК, ПЭК, и т.д.)',
-                              zh: '物流公司名称（如СДЭК、ПЭК等）',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    _TrackFilterSectionCard(
-                      icon: Icons.person_rounded,
-                      title: tr(context, ru: 'Данные получателя', zh: '收货人信息'),
-                      child: Column(
-                        children: [
-                          _outlinedInput(
-                            context,
-                            nameController,
-                            hint: tr(
-                              context,
-                              ru: 'ФИО получателя',
-                              zh: '收货人姓名',
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          PhoneInputField(
-                            controller: phoneController,
-                            gradientFrame: true,
-                            isRequired: true,
-                            hintText: tr(
-                              context,
-                              ru: 'Телефон получателя',
-                              zh: '收货人电话',
-                            ),
-                            textInputAction: TextInputAction.next,
-                          ),
-                          const SizedBox(height: 10),
-                          _outlinedInput(
-                            context,
-                            cityController,
-                            hint: _assemblyDeliveryAddressLabel(context),
-                          ),
-                          const SizedBox(height: 10),
-                          _AssemblyDeclaredValueField(
-                            controller: declaredValueController,
-                            enabled: !savingDelivery && !needsReopen,
-                            error: declaredValueError,
-                            onChanged: (_) {
-                              if (declaredValueError != null) {
-                                setSheetState(() => declaredValueError = null);
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            );
-          },
-        );
-      },
+      builder: (sheet) => _AssemblyDeliveryEditor(
+        standalone: true,
+        assembly: assembly,
+        deliveryMethod: assembly.deliveryMethod,
+        details: _savedDelivery(assembly),
+        onSave: (method, details) => _saveAssemblyDeliveryInline(
+          sheet,
+          assembly,
+          deliveryMethod: method,
+          previousDeclaredValueKopeks:
+              assembly.deliveryMethod == 'transport_company'
+              ? assembly.deliveryDeclaredValueKopeks
+              : null,
+          details: details,
+        ),
+      ),
     );
-
-    _disposeAfterBottomSheetClose([
-      nameController.dispose,
-      cityController.dispose,
-      transportCompanyController.dispose,
-      declaredValueController.dispose,
-      phoneController.dispose,
-    ]);
   }
 
   Future<AssemblyDeliveryUpdateResult> _saveAssemblyDeliveryInline(
@@ -2072,6 +1749,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         .read(assembliesApiServiceProvider)
         .updateAssemblyDelivery(
           assemblyId: assembly.id,
+          expectedTariffId: assembly.expectedTariffId,
           deliveryMethod: deliveryMethod,
           declaredValueUpdate:
               declaredValueKopeks == previousDeclaredValueKopeks
@@ -2096,14 +1774,27 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         ),
       );
       if (mounted) _refreshTracks();
-    } else if (result == AssemblyDeliveryUpdateResult.methodLocked) {
+    } else if (result == AssemblyDeliveryUpdateResult.methodLocked ||
+        result == AssemblyDeliveryUpdateResult.forwardingChanged) {
       if (mounted) _refreshTracks();
     } else {
-      _showStyledSnackBar(
-        context,
-        tr(context, ru: 'Ошибка сохранения способа получения', zh: '无法保存收货方式'),
-        isError: true,
-      );
+      _showStyledSnackBar(context, switch (result) {
+        AssemblyDeliveryUpdateResult.recipientRequired => tr(
+          context,
+          ru: 'Проверьте ФИО, телефон и адрес получателя.',
+          zh: '请核对收货人姓名、电话和地址。',
+        ),
+        AssemblyDeliveryUpdateResult.unknown => tr(
+          context,
+          ru: 'Сохранение не подтверждено. Проверьте связь и откройте сборку заново.',
+          zh: '保存结果未确认。请检查网络并重新打开集运单。',
+        ),
+        _ => tr(
+          context,
+          ru: 'Ошибка сохранения способа получения',
+          zh: '无法保存收货方式',
+        ),
+      }, isError: true);
     }
     return result;
   }
@@ -2235,6 +1926,16 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
 
   Future<void> _chooseTracksForAssembly(String clientCode) async {
     final owner = ref.read(authProvider);
+    final deselected = <String>{};
+    bool sameOwner() {
+      if (!mounted || clientCode != ref.read(activeClientCodeProvider)) {
+        return false;
+      }
+      final current = ref.read(authProvider);
+      return owner.clientId == current.clientId &&
+          owner.userDomain == current.userDomain;
+    }
+
     WidgetBuilder? wizard;
     Completer<bool?>? wizardResult;
 
@@ -2256,16 +1957,16 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
             clientCode: clientCode,
             returns: _returnRequestedTracks.toSet(),
             selectedTracks: selected,
+            onToggle: (code, checked) {
+              if (checked) {
+                deselected.remove(code);
+              } else {
+                deselected.add(code);
+              }
+            },
             onNext: (chosen) async {
-              if (!mounted ||
-                  clientCode != ref.read(activeClientCodeProvider)) {
-                return;
-              }
-              final current = ref.read(authProvider);
-              if (owner.clientId != current.clientId ||
-                  owner.userDomain != current.userDomain) {
-                return;
-              }
+              if (!sameOwner()) return;
+              deselected.clear();
               setState(() {
                 _selectedTracks
                   ..clear()
@@ -2298,6 +1999,14 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       ),
     );
     wizardResult?.complete(result);
+    // New picks are committed on Next. On dismissal only apply explicit
+    // removals, never infer them from the visible page or search results.
+    if (deselected.isNotEmpty && sameOwner()) {
+      setState(() {
+        _selectedTracks.removeWhere((code, _) => deselected.contains(code));
+        if (_selectedTracks.isEmpty) _selectedStatus = null;
+      });
+    }
   }
 
   Future<void> _openAssemblyForSelection(
@@ -2311,21 +2020,26 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       final clientCode = ref.read(activeClientCodeProvider);
       if (clientCode == null) return;
       final scope = _currentAssemblyDraftScope();
-      await ref
-          .read(paginatedTracksProvider(clientCode))
-          .loadInitial(silent: true);
-      if (!mounted ||
-          !context.mounted ||
-          scope != _currentAssemblyDraftScope()) {
-        return;
+      // A successful write can make the very same tracks ineligible.
+      // Restore a pending review before consulting the updated track list.
+      if (!ref.read(assembliesApiServiceProvider).hasPendingAssembly(scope)) {
+        await ref
+            .read(paginatedTracksProvider(clientCode))
+            .loadInitial(silent: true);
+        if (!mounted ||
+            !context.mounted ||
+            scope != _currentAssemblyDraftScope()) {
+          return;
+        }
+        if (presentWizard != null &&
+            ModalRoute.of(context)?.isCurrent != true) {
+          return;
+        }
+        final tracks = _resolveSelectedAssemblyTracks();
+        if (!mounted || !context.mounted || tracks == null) return;
+        final eligible = await _reviewAssemblySelection(tracks);
+        if (!mounted || !context.mounted || eligible == null) return;
       }
-      if (presentWizard != null && ModalRoute.of(context)?.isCurrent != true) {
-        return;
-      }
-      final tracks = _resolveSelectedAssemblyTracks();
-      if (!mounted || !context.mounted || tracks == null) return;
-      final eligible = await _reviewAssemblySelection(tracks);
-      if (!mounted || !context.mounted || eligible == null) return;
       if (presentWizard != null && ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
@@ -2375,14 +2089,28 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       text: goodsDescription,
     );
     final goodsFocus = FocusNode();
+    final goodsField = GlobalKey();
     bool correctingReview = false;
     final createAssemblyScrollController = ScrollController();
     int currentStep = draft?.step.clamp(0, 3).toInt() ?? 0;
 
-    // Выбираем первый тариф по умолчанию
-    Tariff? selectedTariff =
-        tariffs.where((t) => t.id == draft?.tariffId).firstOrNull ??
-        (tariffs.length == 1 ? tariffs.first : null);
+    final destination = _AssemblyDestination(tariffs, draft);
+    final packing = _AssemblyPacking(
+      destination,
+      packagingTypes,
+      selectedPackingIds,
+    );
+    if (currentStep > 0 && destination.needsPreference) {
+      destination.applyPreference(
+        ref.read(authProvider).clientId,
+        ref.read(clientProfileProvider).value,
+      );
+    }
+    if (!destination.ready ||
+        destination.tariff?.id != draft?.tariffId ||
+        destination.market?.id != draft?.arrivalMarketId) {
+      currentStep = 0;
+    }
 
     if (!context.mounted) return;
 
@@ -2393,21 +2121,41 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
           radius: 28,
           builder: builder,
         );
-    var showTariffs = false;
     bool savingAssembly = false;
+    final apiService = ref.read(assembliesApiServiceProvider);
+    AssemblyResolution? submissionCheck = apiService.hasPendingAssembly(scope)
+        ? const AssemblyResolution.unavailable()
+        : null;
     final productRejections = <int, AssemblyCreateResult>{};
+    final updatedRules = <int, TariffProductRules>{};
+    bool editingProduct = false;
     AssemblyProductCheck checkProducts(List<TrackItem> tracks) {
-      final rejection = productRejections[selectedTariff?.id];
+      final rejection = productRejections[destination.tariff?.id];
       return AssemblyProductCheck(
         selected: tracks,
-        requireNames: selectedTariff?.requiresProductInfo == true,
-        requireComplete: selectedTariff?.requiresCompleteProductInfo == true,
+        rules:
+            updatedRules[destination.tariff?.id] ??
+            destination.tariff?.productRules,
         rejection: rejection?.errorCode,
         missingIds: rejection?.blockedTrackIds ?? const {},
       );
     }
 
-    Future<bool> submitAssembly(void Function(bool) showProducts) async {
+    void clearSelectionAndRefresh(String clientCode) {
+      _assemblyDraft = null;
+      _assemblyDraftScope = null;
+      setState(() {
+        _selectedTracks.clear();
+        _selectedStatus = null;
+      });
+      _refreshTracks();
+      ref.invalidate(assembliesListProvider(clientCode));
+    }
+
+    Future<bool> submitAssembly(
+      void Function(bool) showProducts,
+      Future<void> Function(String?) refreshMarkets,
+    ) async {
       final assemblyGoodsDescription = goodsDescriptionController.text.trim();
 
       if (!context.mounted) return false;
@@ -2442,6 +2190,34 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       }
 
       if (scope != _currentAssemblyDraftScope()) return false;
+      bool stillCurrent() =>
+          mounted && context.mounted && scope == _currentAssemblyDraftScope();
+      Future<AssemblyResolution?> checkSubmission() async {
+        final result = await apiService.resolveAssembly(scope);
+        if (!stillCurrent()) return null;
+        submissionCheck = result;
+        if (createAssemblyScrollController.hasClients) {
+          createAssemblyScrollController.jumpTo(0);
+        }
+        return result;
+      }
+
+      final checkedScope = scope;
+      AssemblyResolution? verification;
+      if (apiService.hasPendingAssembly(scope)) {
+        verification = await checkSubmission();
+        if (!mounted || !context.mounted || verification?.missing != true) {
+          return false;
+        }
+        submissionCheck = null;
+      }
+      if (!destination.ready) return false;
+      // A pending write is always checked against the original body first.
+      // Never send a replacement until the customer has reviewed the changes.
+      if (!packing.canSubmit) {
+        currentStep = 2;
+        return false;
+      }
       final resolvedTracks = _resolveSelectedAssemblyTracks();
       if (!mounted || !context.mounted || resolvedTracks == null) return false;
       final selectedTracks = await _reviewAssemblySelection(resolvedTracks);
@@ -2518,27 +2294,36 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         // The server cancels questions atomically with successful creation.
       }
 
-      // Создаём сборку через API
-      final apiService = ref.read(assembliesApiServiceProvider);
+      if (!mounted ||
+          !context.mounted ||
+          !sameOwner() ||
+          scope != _currentAssemblyDraftScope()) {
+        return false;
+      }
       // Берём clientCodeId из выбранных треков, а не из dropdown (чтобы не привязать к NOCODE)
       final trackClientCodeId = selectedTracks.firstOrNull?.clientCodeId;
       final clientCodeId =
           trackClientCodeId ?? ref.read(activeClientCodeIdProvider);
       final createResult = await apiService.createAssembly(
         clientId: clientId,
+        draftScope: scope,
+        verification: scope == checkedScope ? verification : null,
         clientCodeId: clientCodeId,
         clientCode: clientCodeId == null ? clientCode : null,
-        tariffId: selectedTariff?.id,
+        tariffId: destination.tariff?.id,
+        expectedForwardingRevision: destination.tariff?.forwardingRevision,
+        arrivalMarketId: destination.market?.id,
         packagingTypeIds: selectedPackingIds.toList(),
         hasFragileGoods: hasFragileGoods,
         placePreference: placePreference!,
         supportsPackagingRemovalTargets:
-            selectedTariff?.supportsPackagingRemovalTargets == true,
+            destination.tariff?.supportsPackagingRemovalTargets == true,
         hasInsurance: selectedInsurance == 'yes',
         insuranceAmount: selectedInsurance == 'yes' && insuranceAmount != null
             ? double.tryParse(insuranceAmount!)
             : null,
-        goodsDescription: products.needsDescription
+        goodsDescription:
+            products.showDescription && assemblyGoodsDescription.isNotEmpty
             ? assemblyGoodsDescription
             : null,
         trackIds: selectedTrackIds,
@@ -2550,10 +2335,20 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         return false;
       }
 
+      if (createResult.outcomeUnknown ||
+          (createResult.errorCode == 'ASSEMBLY_TRACKS_UNAVAILABLE' &&
+              apiService.hasPendingAssembly(scope))) {
+        final check = await checkSubmission();
+        if (!mounted ||
+            !context.mounted ||
+            createResult.outcomeUnknown ||
+            check?.missing != true) {
+          return false;
+        }
+        submissionCheck = null;
+      }
       final assembly = createResult.assembly;
       if (assembly != null) {
-        _assemblyDraft = null;
-        _assemblyDraftScope = null;
         if (!context.mounted) return false;
         _showStyledSnackBar(
           context,
@@ -2569,25 +2364,36 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                   zh: '打包单 ${assembly.number} 已创建',
                 ),
         );
-        setState(() {
-          _selectedTracks.clear();
-          _selectedStatus = null;
-        });
-        // Обновляем список треков
-        _refreshTracks();
-        ref.invalidate(assembliesListProvider(clientCode));
+        clearSelectionAndRefresh(clientCode);
         return true;
       } else {
+        if (createResult.errorCode?.startsWith('FORWARDING_') == true) {
+          _showStyledSnackBar(
+            context,
+            _forwardingChanged(context),
+            isError: true,
+          );
+          await refreshMarkets(null);
+          return false;
+        }
+        if (cargoMarketErrors.contains(createResult.errorCode)) {
+          await refreshMarkets(createResult.errorCode);
+          return false;
+        }
         // The server may have fresher tariff flags or track contents.
         if (const {
           'ASSEMBLY_PRODUCT_INFO_REQUIRED',
           'TRACK_PRODUCT_PHOTO_REQUIRED',
           'TRACK_PRODUCT_INFO_REQUIRED',
+          'TRACK_PRODUCT_PRICE_REQUIRED',
+          'ASSEMBLY_GOODS_DESCRIPTION_NOT_ALLOWED',
         }.contains(createResult.errorCode)) {
-          productRejections[selectedTariff!.id] = createResult;
-          showProducts(
-            createResult.errorCode == 'ASSEMBLY_PRODUCT_INFO_REQUIRED',
-          );
+          final id = destination.tariff!.id;
+          if (createResult.productRules case final rules?) {
+            updatedRules[id] = rules;
+          }
+          productRejections[id] = createResult;
+          showProducts(checkProducts(selectedTracks).needsDescription);
           return false;
         }
         final rejection = switch (createResult.errorCode) {
@@ -2653,7 +2459,9 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     }
 
     Widget buildWizard(BuildContext sheetContext) {
-      return StatefulBuilder(
+      return _assemblyWizardBuilder(
+        destination: destination,
+        onTariffStep: () => currentStep == 0,
         builder: (sheetContext, setSheetState) {
           final stepTitles = [
             tr(context, ru: 'Тариф и страховка', zh: '运价与保险'),
@@ -2664,49 +2472,17 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
           final count = _selectedTracks.length;
           final countLabel = cargoTrackCount(context, count);
           final design = CargoDesign(sheetContext);
-          final primaryPackagingTypes = packagingTypes
-              .where((p) => p.isPrimary)
-              .toList();
-          final addonPackagingTypes = packagingTypes
-              .where((p) => p.isAddon)
-              .toList();
-          final primaryPackagingIds = primaryPackagingTypes
-              .map((p) => p.id)
-              .toSet();
-          PackagingType? selectedPrimaryPackaging;
-          for (final p in primaryPackagingTypes) {
-            if (selectedPackingIds.contains(p.id)) {
-              selectedPrimaryPackaging = p;
-              break;
-            }
+          packing.reconcile();
+          if (!packing.canSubmit &&
+              currentStep == 3 &&
+              !apiService.hasPendingAssembly(scope) &&
+              submissionCheck?.number == null) {
+            currentStep = 2;
           }
-          final hasPrimaryPackaging = selectedPrimaryPackaging != null;
-          final selectedPackagingNames = [
-            if (selectedPrimaryPackaging != null)
-              selectedPrimaryPackaging.localizedName(isZh(context)),
-            ...addonPackagingTypes
-                .where((p) => selectedPackingIds.contains(p.id))
-                .map((p) => p.localizedName(isZh(context))),
-          ];
-          final hasSuitableAddonPackaging = addonPackagingTypes.any(
-            (p) =>
-                selectedPackingIds.contains(p.id) && p.suitableForFragileGoods,
-          );
           final showFragileAddonRecommendation =
-              hasFragileGoods &&
-              addonPackagingTypes.isNotEmpty &&
-              !hasSuitableAddonPackaging;
-          final selectedUnsuitableFragilePackagingNames = packagingTypes
-              .where(
-                (p) =>
-                    selectedPackingIds.contains(p.id) &&
-                    !p.suitableForFragileGoods,
-              )
-              .map((p) => p.localizedName(isZh(context)))
-              .toList();
+              hasFragileGoods && packing.recommendAddon;
           final showFragilePackagingRisk =
-              hasFragileGoods &&
-              selectedUnsuitableFragilePackagingNames.isNotEmpty;
+              hasFragileGoods && packing.fragileRisk;
 
           final loadedTracks =
               _currentNotifier?.state.tracks ?? const <TrackItem>[];
@@ -2718,51 +2494,115 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
               products.needsDescription && !hasAssemblyGoodsDescription;
           final productInfoRequirementSatisfied =
               !products.needsIndividualItems && !missingDescription;
-          final missingCodes = products.tracks
-              .map((track) => track.code)
-              .join(', ');
+          Future<void> editProduct(MissingProduct item) async {
+            if (editingProduct ||
+                savingAssembly ||
+                destination.refreshing ||
+                !mounted ||
+                scope != _currentAssemblyDraftScope()) {
+              return;
+            }
+            final id = destination.tariff?.id;
+            final policy = products.rules;
+            editingProduct = true;
+            try {
+              FocusScope.of(sheetContext).unfocus();
+              final updated = await _editTrackProduct(
+                sheetContext,
+                item.track,
+                productIndex: item.index,
+                requireNameQuantity: policy.nameQuantity,
+                requirePhoto: policy.photo,
+                requirePrice: policy.price,
+              );
+              if (!mounted ||
+                  !sheetContext.mounted ||
+                  updated == null ||
+                  scope != _currentAssemblyDraftScope()) {
+                return;
+              }
+              setSheetState(() {
+                _selectedTracks[updated.code] = updated;
+                productRejections.remove(id);
+              });
+            } finally {
+              editingProduct = false;
+            }
+          }
 
           void showProducts(bool focusDescription) {
             if (!sheetContext.mounted) return;
             setSheetState(() {
               if (currentStep == 3) correctingReview = true;
               currentStep = 0;
-              showTariffs = false;
+              destination.expanded = false;
             });
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (!sheetContext.mounted || currentStep != 0) return;
-              if (focusDescription && goodsFocus.context != null) {
+              final field = goodsField.currentContext;
+              if (focusDescription && field != null) {
                 goodsFocus.requestFocus();
-                Scrollable.ensureVisible(goodsFocus.context!, alignment: 0.35);
+                Scrollable.ensureVisible(field, alignment: 0.35);
               } else if (createAssemblyScrollController.hasClients) {
                 createAssemblyScrollController.jumpTo(0);
               }
             });
           }
 
+          Future<void> refreshMarkets(String? code) async {
+            if (!sheetContext.mounted || destination.refreshing || !mounted) {
+              return;
+            }
+            FocusScope.of(sheetContext).unfocus();
+            setSheetState(() {
+              if (currentStep == 3) correctingReview = true;
+              currentStep = 0;
+              packing.reject(code);
+              destination.startRefresh(code);
+            });
+            if (createAssemblyScrollController.hasClients) {
+              createAssemblyScrollController.jumpTo(0);
+            }
+            List<Tariff>? updated;
+            try {
+              updated = await ref.refresh(tariffsProvider.future);
+            } catch (_) {
+              // Keep the draft and require an explicit retry of this read.
+            }
+            if (!mounted ||
+                !sheetContext.mounted ||
+                scope != _currentAssemblyDraftScope()) {
+              return;
+            }
+            setSheetState(() => destination.finishRefresh(updated));
+          }
+
           final canSubmit =
               placePreference != null &&
-              hasPrimaryPackaging &&
-              selectedTariff != null &&
+              packing.canSubmit &&
+              destination.ready &&
               productInfoRequirementSatisfied &&
               (selectedInsurance == 'no' ||
                   (selectedInsurance == 'yes' &&
                       insuranceAmount?.isNotEmpty == true));
+          final pendingReview =
+              currentStep == 3 && apiService.hasPendingAssembly(scope);
           final canContinue = switch (currentStep) {
             0 =>
-              selectedTariff != null &&
+              destination.ready &&
                   productInfoRequirementSatisfied &&
                   (selectedInsurance == 'no' ||
                       (selectedInsurance == 'yes' &&
                           insuranceAmount?.isNotEmpty == true)),
             1 => placePreference != null,
-            2 => hasPrimaryPackaging,
-            _ => canSubmit,
+            2 => packing.canContinue,
+            _ => pendingReview || canSubmit,
           };
 
           void goToStep(int value) {
             setSheetState(() {
               correctingReview = false;
+              if (currentStep == 2 && value == 3) packing.confirm();
               currentStep = value.clamp(0, 3).toInt();
             });
             if (createAssemblyScrollController.hasClients) {
@@ -2846,175 +2686,86 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
               selected: selected,
               height: primary ? 54 : 40,
               trailing: optionMark(selected, square: !primary),
-              onTap: () => setSheetState(() {
-                if (primary) {
-                  selectedPackingIds.removeWhere(primaryPackagingIds.contains);
-                  selectedPackingIds.add(packaging.id);
-                } else if (selected) {
-                  selectedPackingIds.remove(packaging.id);
-                } else {
-                  selectedPackingIds.add(packaging.id);
-                }
-              }),
+              onTap: () => setSheetState(() => packing.toggle(packaging)),
             );
           }
 
-          String tariffCost(Tariff tariff) => tr(
-            context,
-            ru: 'от \$${tariff.baseCost.toStringAsFixed(2)} / кг',
-            zh: '\$${tariff.baseCost.toStringAsFixed(2)} / 公斤起',
-          );
-
           Widget tariffBody() {
-            final tariff = selectedTariff;
-            final requirement = tr(
-              context,
-              ru: 'Для тарифа нужны данные о товарах.',
-              zh: '此运价需要商品信息。',
-            );
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 10,
               children: [
-                TrainingTarget(
-                  id: 'assembly.tariff.section',
-                  child: _CargoPanel(
-                    inset: true,
-                    children: [
-                      TrainingTarget(
-                        id: 'assembly.tariff',
-                        child: _CargoModalRow(
-                          title:
-                              tariff?.localizedName(isZh(context)) ??
-                              (tariffs.isEmpty
-                                  ? tr(
-                                      context,
-                                      ru: 'Нет доступных тарифов',
-                                      zh: '暂无可用运价',
-                                    )
-                                  : tr(
-                                      context,
-                                      ru: 'Выбрать тариф',
-                                      zh: '选择运价',
-                                    )),
-                          height: 42,
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: 4,
-                            children: [
-                              if (tariff != null && tariff.baseCost > 0)
-                                Text(
-                                  tariffCost(tariff),
-                                  style: design.text(
-                                    13,
-                                    FontWeight.w700,
-                                    color: design.secondary,
-                                  ),
-                                ),
-                              if (tariffs.length > 1)
-                                Icon(
-                                  showTariffs
-                                      ? Icons.expand_less
-                                      : Icons.expand_more,
-                                  size: 17,
-                                  color: design.ink,
-                                ),
-                            ],
-                          ),
-                          onTap: tariffs.length > 1
-                              ? () => setSheetState(
-                                  () => showTariffs = !showTariffs,
-                                )
-                              : null,
-                        ),
-                      ),
-                      if (products.needsDescription ||
-                          (tariff?.requiresProductInfo == true &&
-                              !products.needsIndividualItems)) ...[
-                        CargoPerforation(
-                          background: design.surface,
-                          height: 10,
-                          lineInset: 12,
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-                          child: Text(
-                            products.needsDescription
-                                ? _assemblyDescriptionHint(
-                                    context,
-                                    products.tracks,
-                                  )
-                                : requirement,
-                            style: design.text(
-                              13,
-                              FontWeight.w700,
-                              color: design.secondary,
-                              lineHeight: 17,
-                            ),
-                          ),
-                        ),
-                      ],
-                      if (showTariffs)
-                        for (final option in tariffs) ...[
-                          const _CargoDivider(),
-                          TrainingTarget(
-                            id: 'assembly.tariff.${option.id}',
-                            child: _CargoModalRow(
-                              title: option.localizedName(isZh(context)),
-                              description: [
-                                if (option.baseCost > 0) tariffCost(option),
-                                if (option.requiresProductInfo) requirement,
-                              ].join(' · '),
-                              trailing: optionMark(option.id == tariff?.id),
-                              selected: option.id == tariff?.id,
-                              onTap: () => setSheetState(() {
-                                if (selectedTariff?.id != option.id) {
-                                  correctingReview = false;
-                                }
-                                selectedTariff = option;
-                                showTariffs = false;
-                              }),
-                            ),
-                          ),
-                        ],
-                    ],
+                _AssemblyTariffPanel(
+                  destination: destination,
+                  products: products,
+                  onToggle: () => setSheetState(
+                    () => destination.expanded = !destination.expanded,
                   ),
+                  onSelect: (option) => setSheetState(() {
+                    if (destination.tariff?.id != option.id) {
+                      correctingReview = false;
+                    }
+                    destination.select(option, keepId: destination.explicitId);
+                  }),
                 ),
-                if (products.needsIndividualItems)
+                if (destination.markets != null ||
+                    destination.forwardingUnavailable ||
+                    destination.problem != null ||
+                    destination.failed ||
+                    destination.refreshing ||
+                    destination.tariffs.isEmpty)
+                  _AssemblyMarketPicker(
+                    destination: destination,
+                    onChoose: (market) =>
+                        setSheetState(() => destination.choose(market)),
+                    onRefresh: () => refreshMarkets(null),
+                  ),
+                if (productRejections[destination.tariff?.id]?.errorCode ==
+                    'ASSEMBLY_GOODS_DESCRIPTION_NOT_ALLOWED')
                   _TrackSheetNoticeCard(
                     icon: Icons.info_outline_rounded,
-                    text: [
-                      _completeProductInfoMessage(
-                        context,
-                        products.issue ==
-                            ProductInfoCompleteness.missingNameOrQuantity,
-                      ),
-                      if (missingCodes.isNotEmpty) missingCodes,
-                    ].join('\n'),
+                    text: tr(
+                      context,
+                      ru: 'Условия тарифа изменились. Общий список не отправится. Проверьте товары в треках.',
+                      zh: '运价要求已更新，不会提交整单清单。请核对各运单的商品信息。',
+                    ),
                     color: design.statusInk('return_requested'),
                   ),
-                if (products.needsDescription)
+                if (products.showDescription)
                   TrainingTarget(
+                    key: goodsField,
                     id: 'assembly.goods-description',
                     child: TrainingTarget(
                       id: hasAssemblyGoodsDescription
                           ? 'assembly.goods-description.filled'
                           : 'assembly.required.goods-description',
                       child: _CargoLabeledField(
-                        label: tr(context, ru: 'Описание товаров', zh: '商品描述'),
+                        label: products.needsDescription
+                            ? tr(context, ru: 'Описание товаров', zh: '商品描述')
+                            : tr(
+                                context,
+                                ru: 'Общий список товаров (необязательно)',
+                                zh: '整单商品清单（选填）',
+                              ),
                         hint: tr(
                           context,
-                          ru: 'Например: джинсы и комплектующие',
-                          zh: '例如牛仔裤和配件',
+                          ru: 'Например: 3 футболки по 50 ¥, 2 пары джинсов по 120 ¥',
+                          zh: '例如：T恤3件，每件50元；牛仔裤2条，每条120元',
                         ),
                         controller: goodsDescriptionController,
                         focusNode: goodsFocus,
-                        requiredEmpty: !hasAssemblyGoodsDescription,
+                        requiredEmpty: missingDescription,
                         onChanged: (value) => setSheetState(
                           () => goodsDescription = value.trim(),
                         ),
                       ),
                     ),
+                  ),
+                if (products.needsIndividualItems ||
+                    (!products.rules.legacy && missingDescription))
+                  _AssemblyMissingProducts(
+                    check: products,
+                    onEdit: editProduct,
                   ),
                 _CargoPanel(
                   children: [
@@ -3175,7 +2926,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                           ? 'assembly.packaging.selected'
                           : 'assembly.packaging.${choices[i].id}.unselected',
                       child: TrainingTarget(
-                        id: !hasPrimaryPackaging && i == 0
+                        id: !packing.hasPrimary && i == 0
                             ? 'assembly.required.packaging'
                             : 'assembly.packaging.${choices[i].id}.choice',
                         child: packagingOptionTile(
@@ -3194,10 +2945,17 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 8,
             children: [
+              if (cargoMarketMessage(context, packing.reviewReason)
+                  case final message?)
+                _TrackSheetNoticeCard(
+                  icon: Icons.info_outline_rounded,
+                  text: message,
+                  color: design.statusInk('return_requested'),
+                ),
               heading(tr(context, ru: 'Основная упаковка', zh: '主要包装')),
-              packingChoices(primaryPackagingTypes, primary: true),
+              packingChoices(packing.primary, primary: true),
               heading(tr(context, ru: 'Дополнительная защита', zh: '额外防护')),
-              packingChoices(addonPackagingTypes, primary: false),
+              packingChoices(packing.addons, primary: false),
               CargoModalNotice(
                 icon: Icons.info_outline_rounded,
                 title: tr(context, ru: 'Вес и габариты', zh: '重量和尺寸'),
@@ -3224,17 +2982,24 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
             final facts = [
               (
                 tr(context, ru: 'Тариф', zh: '运价'),
-                selectedTariff?.localizedName(isZh(context)) ?? '—',
+                destination.tariff?.localizedName(isZh(context)) ?? '—',
               ),
+              if (destination.tariff?.forwardingPolicy case final policy?)
+                (
+                  tr(context, ru: 'Получение', zh: '收货方式'),
+                  forwardingText(context, policy),
+                ),
+              if (destination.market case final market?)
+                (_arrivalLabel(context), _marketName(context, market)),
               (
                 tr(context, ru: 'Товары', zh: '商品'),
-                products.needsDescription
+                products.showDescription && hasAssemblyGoodsDescription
                     ? goodsDescription
                     : tr(context, ru: 'По данным треков', zh: '根据运单信息'),
               ),
               (
                 tr(context, ru: 'Упаковка', zh: '包装'),
-                selectedPackagingNames.join(', '),
+                packing.names(isZh(context)),
               ),
               (
                 tr(context, ru: 'Места', zh: '件数'),
@@ -3265,52 +3030,24 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                     : tr(context, ru: 'Нет', zh: '否'),
               ),
             ];
-            return TrainingTarget(
-              id: 'assembly.review.summary',
-              child: _CargoPanel(
-                inset: true,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 3,
-                      children: [
-                        Text(
-                          countLabel,
-                          style: design.text(
-                            17,
-                            FontWeight.w800,
-                            lineHeight: 22,
-                          ),
-                        ),
-                        Text(
-                          _selectedTracks.keys.join(', '),
-                          style: design.text(
-                            13,
-                            FontWeight.w700,
-                            color: design.secondary,
-                            lineHeight: 17,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  CargoPerforation(
-                    background: design.surface,
-                    height: 10,
-                    lineInset: 12,
-                  ),
-                  for (var i = 0; i < facts.length; i++) ...[
-                    if (i > 0) const _CargoDivider(),
-                    _CargoFactRow(facts[i].$1, facts[i].$2),
-                  ],
-                ],
-              ),
+            return _AssemblyReviewTicket(
+              countLabel: countLabel,
+              codes: _selectedTracks.keys,
+              facts: facts,
+              check: submissionCheck,
+              checking: savingAssembly && submissionCheck != null,
             );
           }
 
           Widget buildWizardFooter() {
+            if (submissionCheck?.number != null) {
+              return _TrackSheetPrimaryButton(
+                label: tr(sheetContext, ru: 'Закрыть', zh: '关闭'),
+                icon: Icons.close,
+                showIcon: false,
+                onTap: () => Navigator.of(sheetContext).pop(true),
+              );
+            }
             void back() {
               if (savingAssembly) return;
               if (currentStep > 0) {
@@ -3323,6 +3060,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
             }
 
             final needsProducts =
+                !pendingReview &&
                 !productInfoRequirementSatisfied &&
                 (currentStep == 0 || currentStep == 3);
             final resumeReview =
@@ -3330,6 +3068,9 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
             final nextStep = resumeReview ? 3 : currentStep + 1;
             String actionLabel() {
               if (savingAssembly) {
+                if (submissionCheck != null) {
+                  return tr(context, ru: 'Проверяем сборку…', zh: '正在核对集运单…');
+                }
                 return tr(context, ru: 'Создаём сборку…', zh: '正在创建打包单…');
               }
               if (needsProducts) {
@@ -3337,7 +3078,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                   return tr(context, ru: 'Описать товары', zh: '填写商品描述');
                 }
                 return currentStep == 0
-                    ? tr(context, ru: 'К трекам', zh: '返回运单')
+                    ? tr(context, ru: 'Заполнить данные', zh: '填写商品信息')
                     : tr(context, ru: 'Проверить товары', zh: '核对商品');
               }
               if (resumeReview) {
@@ -3416,13 +3157,17 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                               ? () {
                                   if (products.needsIndividualItems &&
                                       currentStep == 0) {
-                                    Navigator.of(sheetContext).pop(false);
+                                    editProduct(products.missing.first);
                                   } else {
                                     showProducts(missingDescription);
                                   }
                                 }
                               : canContinue && !savingAssembly
                               ? () async {
+                                  if (savingAssembly ||
+                                      destination.refreshing) {
+                                    return;
+                                  }
                                   if (currentStep < 3) {
                                     goToStep(nextStep);
                                     return;
@@ -3431,6 +3176,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                                   try {
                                     final created = await submitAssembly(
                                       showProducts,
+                                      refreshMarkets,
                                     );
                                     if (!sheetContext.mounted) return;
                                     if (created) {
@@ -3469,17 +3215,21 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
             canPop: !savingAssembly,
             child: _TrackSheetSurface(
               icon: Icons.inventory_2_rounded,
-              title: tr(context, ru: 'Создать сборку', zh: '创建集运单'),
+              title: submissionCheck?.number == null
+                  ? tr(context, ru: 'Создать сборку', zh: '创建集运单')
+                  : tr(context, ru: 'Готово', zh: '已完成'),
               subtitle: '',
               keyboardAware: true,
               scrollController: createAssemblyScrollController,
               sectionGap: 12,
               footerBottom: 22,
-              header: CargoAssemblyHeader(
-                label: stepTitles[currentStep],
-                step: currentStep + 2,
-                count: currentStep == 3 ? null : count,
-              ),
+              header: submissionCheck?.number != null
+                  ? null
+                  : CargoAssemblyHeader(
+                      label: stepTitles[currentStep],
+                      step: currentStep + 2,
+                      count: currentStep == 3 ? null : count,
+                    ),
               footer: buildWizardFooter(),
               contentPadding: const EdgeInsets.symmetric(horizontal: 16),
               child: switch (currentStep) {
@@ -3494,13 +3244,38 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       );
     }
 
-    final result = await present(buildWizard);
+    final result = await present(
+      (sheetContext) => NotificationListener<ScrollMetricsNotification>(
+        onNotification: (notification) {
+          // The sheet consumes the keyboard inset. Follow its actual viewport
+          // after resize, keeping the entire input above the pinned actions.
+          final field = goodsField.currentContext;
+          if (notification.depth == 0 && goodsFocus.hasFocus && field != null) {
+            Scrollable.ensureVisible(
+              field,
+              alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+            );
+          }
+          return false;
+        },
+        child: buildWizard(sheetContext),
+      ),
+    );
 
     final assemblyGoodsDescription = goodsDescriptionController.text.trim();
-    if (result != true && mounted && scope == _currentAssemblyDraftScope()) {
+    if (submissionCheck?.number != null &&
+        mounted &&
+        scope == _currentAssemblyDraftScope()) {
+      final code = ref.read(activeClientCodeProvider);
+      if (code != null) clearSelectionAndRefresh(code);
+    } else if (result != true &&
+        mounted &&
+        scope == _currentAssemblyDraftScope()) {
       _assemblyDraftScope = scope;
       _assemblyDraft = AssemblyFormDraft(
-        tariffId: selectedTariff?.id,
+        tariffId: destination.tariff?.id,
+        arrivalMarketId: destination.market?.id,
+        explicitArrivalMarket: destination.explicitId != null,
         packagingIds: selectedPackingIds,
         fragile: hasFragileGoods,
         placePreference: placePreference,
@@ -3518,436 +3293,214 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     ]);
   }
 
-  Future<void> _showAboutProductSheet(
-    BuildContext context,
-    TrackItem track,
-  ) async {
-    final existing = _productInfos[track.code];
-    final nameController = TextEditingController(
-      text: existing?.name ?? track.productInfo?.name ?? '',
-    );
-    final qtyController = TextEditingController(
-      text:
-          existing?.quantity?.toString() ??
-          track.productInfo?.quantity.toString() ??
-          '',
-    );
-
-    // Список путей/URL для отображения
-    final images = List<String>.from(existing?.images ?? const []);
-    if (track.productInfo?.imageUrl != null &&
-        track.productInfo!.imageUrl!.isNotEmpty) {
-      if (!images.contains(track.productInfo!.imageUrl)) {
-        images.insert(0, track.productInfo!.imageUrl!);
-      }
-    }
-
-    // Новые выбранные файлы (XFile)
-    final List<XFile> newFiles = [];
-    var savingProduct = false;
-    await showCargoTrackSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (sheetContext, setSheetState) {
-            return _TrackSheetSurface(
-              icon: Icons.inventory_2_rounded,
-              title: tr(context, ru: 'О товаре', zh: '商品信息'),
-              subtitle: tr(
-                context,
-                ru: 'Данные по треку ${track.code}',
-                zh: '运单 ${track.code} 的信息',
-              ),
-              keyboardAware: true,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    tr(context, ru: 'Название товара', zh: '商品名称'),
-                    style: TextStyle(
-                      color: context.appForeground(Colors.black54),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  _outlinedInput(
-                    context,
-                    nameController,
-                    hint: tr(
-                      context,
-                      ru: 'например: кроссовки Nuke Air Max',
-                      zh: '例如：Nuke Air Max 运动鞋',
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    tr(context, ru: 'Количество', zh: '数量'),
-                    style: TextStyle(
-                      color: context.appForeground(Colors.black54),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  _outlinedInput(
-                    context,
-                    qtyController,
-                    hint: tr(context, ru: 'например: 2', zh: '例如：2'),
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  ),
-                  const SizedBox(height: 12),
-                  // Одно изображение товара — можно заменить
-                  Builder(
-                    builder: (_) {
-                      // Определяем текущее изображение: новое > существующее
-                      final hasNew = newFiles.isNotEmpty;
-                      final hasExisting = images.isNotEmpty;
-                      final hasImage = hasNew || hasExisting;
-
-                      Future<void> pickImage() async {
-                        try {
-                          final picker = ImagePicker();
-                          final picked = await picker.pickImage(
-                            source: ImageSource.gallery,
-                            imageQuality: 85,
-                          );
-                          if (picked != null) {
-                            setSheetState(() {
-                              newFiles.clear();
-                              newFiles.add(picked);
-                            });
-                          }
-                        } catch (e) {
-                          if (context.mounted) {
-                            _showStyledSnackBar(
-                              context,
-                              tr(
-                                context,
-                                ru: 'Не удалось открыть галерею: $e',
-                                zh: '无法打开相册：$e',
-                              ),
-                              isError: true,
-                            );
-                          }
-                        }
-                      }
-
-                      if (!hasImage) {
-                        return SizedBox(
-                          width: double.infinity,
-                          child: _ActionChipButton(
-                            icon: Icons.add_photo_alternate_rounded,
-                            label: tr(
-                              context,
-                              ru: 'Добавить фото товара',
-                              zh: '添加商品照片',
-                            ),
-                            onPressed: pickImage,
-                          ),
-                        );
-                      }
-
-                      Widget imageWidget;
-                      if (hasNew) {
-                        final file = newFiles.first;
-                        imageWidget = kIsWeb
-                            ? FutureBuilder<Uint8List>(
-                                future: file.readAsBytes(),
-                                builder: (context, snapshot) {
-                                  if (snapshot.hasData) {
-                                    return Image.memory(
-                                      snapshot.data!,
-                                      fit: BoxFit.cover,
-                                    );
-                                  }
-                                  return const Center(
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  );
-                                },
-                              )
-                            : Image.file(
-                                File(file.path),
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) =>
-                                    const ColoredBox(color: Colors.black12),
-                              );
-                      } else {
-                        final path = images.first;
-                        final isUrl =
-                            path.startsWith('http') || path.startsWith('/');
-                        imageWidget = isUrl
-                            ? AppCachedMediaImage(
-                                url: path,
-                                thumbnailSize: 480,
-                                memCacheWidth: 320,
-                                memCacheHeight: 240,
-                                maxWidthDiskCache: 640,
-                                maxHeightDiskCache: 480,
-                                fadeInDuration: Duration.zero,
-                                fadeOutDuration: Duration.zero,
-                                useOldImageOnUrlChange: false,
-                                filterQuality: FilterQuality.low,
-                                imageBuilder: (_, imageProvider) =>
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        image: DecorationImage(
-                                          image: imageProvider,
-                                          fit: BoxFit.cover,
-                                        ),
-                                      ),
-                                    ),
-                                errorWidget: (_, _, _) =>
-                                    const ColoredBox(color: Colors.black12),
-                              )
-                            : (!kIsWeb
-                                  ? Image.file(
-                                      File(path),
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, _, _) =>
-                                          const ColoredBox(
-                                            color: Colors.black12,
-                                          ),
-                                    )
-                                  : const ColoredBox(color: Colors.black12));
-                      }
-
-                      return Stack(
-                        children: [
-                          GestureDetector(
-                            onTap: pickImage,
-                            child: Container(
-                              width: double.infinity,
-                              height: 160,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(12),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Color(0x14000000),
-                                    blurRadius: 10,
-                                    offset: Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: imageWidget,
-                            ),
-                          ),
-                          Positioned(
-                            right: 6,
-                            bottom: 6,
-                            child: GestureDetector(
-                              onTap: pickImage,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black54,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.swap_horiz,
-                                      size: 16,
-                                      color: Colors.white,
-                                    ),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      tr(context, ru: 'Заменить', zh: '更换'),
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            right: 6,
-                            top: 6,
-                            child: GestureDetector(
-                              onTap: () => setSheetState(() {
-                                images.clear();
-                                newFiles.clear();
-                              }),
-                              child: const CircleAvatar(
-                                radius: 14,
-                                backgroundColor: Colors.white,
-                                child: Icon(Icons.close_rounded, size: 18),
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 14),
-                  _TrackSheetPrimaryButton(
-                    label: tr(
-                      context,
-                      ru: savingProduct ? 'Сохраняем…' : 'Сохранить',
-                      zh: savingProduct ? '正在保存…' : '保存',
-                    ),
-                    icon: Icons.check_rounded,
-                    onTap: savingProduct
-                        ? null
-                        : () async {
-                            setSheetState(() => savingProduct = true);
-                            final saved = await _saveProductInfo(
-                              sheetContext,
-                              track,
-                              productName: nameController.text.trim(),
-                              quantity:
-                                  int.tryParse(qtyController.text.trim()) ?? 1,
-                              existingImages: images,
-                              newImage: newFiles.firstOrNull,
-                            );
-                            if (!sheetContext.mounted) return;
-                            if (saved != null) {
-                              Navigator.of(sheetContext).pop();
-                            } else {
-                              setSheetState(() => savingProduct = false);
-                            }
-                          },
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-    nameController.dispose();
-    qtyController.dispose();
-  }
-
-  Future<List<String>?> _saveProductInfo(
+  Future<TrackItem?> _editTrackProduct(
     BuildContext context,
     TrackItem track, {
+    int productIndex = 0,
+    bool requireNameQuantity = false,
+    bool requirePhoto = false,
+    bool requirePrice = false,
+  }) {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final routes = container.read(_trackDetailRoutesProvider);
+    final products = track.allProductInfos;
+    final local = _productInfos[track.code];
+    final product =
+        products.elementAtOrNull(productIndex) ?? local?.toProduct();
+    // Фото сохраняется отдельным запросом. При повторе после отказа PUT
+    // уже загруженный файл повторно не отправляем.
+    XFile? uploadedFile;
+    String? uploadedUrl;
+    if (!routes.isActive ||
+        productIndex < 0 ||
+        (productIndex != 0 && product == null) ||
+        (products.length > 1 && product?.id == null)) {
+      _showStyledSnackBar(
+        context,
+        tr(
+          context,
+          ru: 'Обновите трек и откройте товар ещё раз.',
+          zh: '请刷新运单后重新打开商品。',
+        ),
+        isError: true,
+      );
+      return Future.value(null);
+    }
+    return _showClientTrackSheet<TrackItem>(
+      context: context,
+      routes: routes,
+      builder: (sheet) => _CargoTrackProductEditor(
+        trackCode: products.length > 1
+            ? '${track.code} · ${productIndex + 1}/${products.length}'
+            : track.code,
+        product: product,
+        requireNameQuantity: requireNameQuantity,
+        requirePhoto: requirePhoto,
+        requirePrice: requirePrice,
+        onSave: (name, quantity, price, image) async {
+          if (!routes.isActive || !sheet.mounted) return null;
+          if (image != null &&
+              track.id != null &&
+              !identical(image, uploadedFile)) {
+            try {
+              uploadedUrl = await _uploadTrackProductPhoto(
+                container,
+                routes,
+                track.id!,
+                product?.id,
+                image,
+              );
+            } on DioException catch (error) {
+              if (routes.isActive && sheet.mounted) {
+                _showStyledSnackBar(
+                  sheet,
+                  _productSaveError(sheet, error),
+                  isError: true,
+                );
+              }
+              return null;
+            } catch (_) {
+              uploadedUrl = null;
+            }
+            if (!routes.isActive || !sheet.mounted) return null;
+            if (uploadedUrl == null) {
+              _showStyledSnackBar(
+                sheet,
+                tr(
+                  sheet,
+                  ru: 'Не удалось загрузить фото товара',
+                  zh: '无法上传商品照片',
+                ),
+                isError: true,
+              );
+              return null;
+            }
+            uploadedFile = image;
+          }
+          return _saveProductInfo(
+            sheet,
+            track,
+            product: product,
+            productName: name,
+            quantity: quantity,
+            priceCny: price,
+            uploadedImageUrl: uploadedUrl,
+          );
+        },
+      ),
+    );
+  }
+
+  Future<String?> _uploadTrackProductPhoto(
+    ProviderContainer container,
+    ModalRouteOwner routes,
+    int trackId,
+    int? productInfoId,
+    XFile newImage,
+  ) async {
+    final sourceBytes = await newImage.readAsBytes();
+    const maxMultipartSafeBytes = 9 * 1024 * 1024;
+    var compressed = await ImageCompressor.compressForUpload(
+      sourceBytes,
+      sourceName: newImage.name,
+    );
+    if (compressed.bytes.lengthInBytes > maxMultipartSafeBytes) {
+      compressed = await ImageCompressor.compressForUpload(
+        sourceBytes,
+        sourceName: newImage.name,
+        maxSide: 1600,
+        quality: 75,
+      );
+    }
+    if (compressed.bytes.lengthInBytes > maxMultipartSafeBytes) {
+      throw Exception('фото не удалось сжать до 10 MB');
+    }
+    if (!routes.isActive) return null;
+    final uploadedImageUrl = await container
+        .read(tracksApiServiceProvider)
+        .uploadProductInfoImageFromBytes(
+          trackId,
+          compressed.bytes,
+          _fileNameWithExtension(newImage.name, compressed.extension),
+          mimeType: compressed.mimeType,
+          productInfoId: productInfoId,
+        );
+    return uploadedImageUrl;
+  }
+
+  Future<TrackItem?> _saveProductInfo(
+    BuildContext context,
+    TrackItem track, {
+    required ProductInfo? product,
     required String productName,
     required int quantity,
-    required List<String> existingImages,
-    XFile? newImage,
+    required String? priceCny,
+    required String? uploadedImageUrl,
   }) async {
     final container = ProviderScope.containerOf(context, listen: false);
     final routes = container.read(_trackDetailRoutesProvider);
-    String? uploadedImageUrl;
-    if (track.id != null && newImage != null) {
-      try {
-        final sourceBytes = await newImage.readAsBytes();
-        const maxMultipartSafeBytes = 9 * 1024 * 1024;
-        var compressed = await ImageCompressor.compressForUpload(
-          sourceBytes,
-          sourceName: newImage.name,
-        );
-        if (compressed.bytes.lengthInBytes > maxMultipartSafeBytes) {
-          compressed = await ImageCompressor.compressForUpload(
-            sourceBytes,
-            sourceName: newImage.name,
-            maxSide: 1600,
-            quality: 75,
-          );
-        }
-        if (compressed.bytes.lengthInBytes > maxMultipartSafeBytes) {
-          throw Exception('фото не удалось сжать до 10 MB');
-        }
-        if (!routes.isActive) return null;
-        uploadedImageUrl = await container
-            .read(tracksApiServiceProvider)
-            .uploadProductInfoImageFromBytes(
-              track.id!,
-              compressed.bytes,
-              _fileNameWithExtension(newImage.name, compressed.extension),
-              mimeType: compressed.mimeType,
-            );
-        if (uploadedImageUrl == null) {
-          throw Exception('сервер не вернул URL изображения');
-        }
-      } catch (error) {
-        debugPrint('Failed to upload image ${newImage.name}: $error');
-        if (routes.isActive && context.mounted) {
-          _showStyledSnackBar(
-            context,
-            tr(context, ru: 'Не удалось загрузить фото товара', zh: '无法上传商品照片'),
-            isError: true,
-          );
-        }
-        return null;
-      }
-    }
-
     if (!routes.isActive) return null;
-    final images = uploadedImageUrl == null
-        ? List<String>.from(existingImages)
-        : <String>[uploadedImageUrl];
-    if (track.id != null) {
-      final success = await container
+    final id = track.id;
+    if (id != null) {
+      final products = await container
           .read(tracksApiServiceProvider)
           .updateProductInfo(
-            trackId: track.id!,
+            trackId: id,
+            productInfoId: product?.id,
             productName: productName,
             quantity: quantity,
-            imageUrl: images.firstOrNull,
+            priceCny: priceCny,
+            clearPriceCny: product?.priceCny != null && priceCny == null,
+            imageUrl: uploadedImageUrl,
           );
-      if (!routes.isActive) return success ? images : null;
-      if (success) {
-        if (mounted) _refreshTracks();
-        if (context.mounted) {
-          _showStyledSnackBar(
-            context,
-            tr(context, ru: 'Информация о товаре сохранена', zh: '商品信息已保存'),
-          );
-        }
-        return images;
-      }
-      if (context.mounted) {
+      if (!routes.isActive || !context.mounted) return null;
+      if (products == null) {
         _showStyledSnackBar(
           context,
           tr(
             context,
-            ru: 'Не удалось сохранить товар. Данные остались в форме — повторите сохранение.',
-            zh: '商品保存失败，填写的内容仍保留在表单中，请重试。',
+            ru: 'Сохранение не подтверждено. Данные остались в форме.',
+            zh: '未能确认保存，所填内容已保留。',
           ),
           isError: true,
         );
+        return null;
       }
-      return null;
+      final clientCode = container.read(activeClientCodeProvider);
+      if (clientCode != null &&
+          container.exists(paginatedTracksProvider(clientCode))) {
+        container
+            .read(paginatedTracksProvider(clientCode))
+            .applySavedProducts(id, products);
+      }
+      if (mounted) widget.onEmbeddedChanged?.call();
+      if (context.mounted) {
+        _showStyledSnackBar(
+          context,
+          tr(context, ru: 'Информация о товаре сохранена', zh: '商品信息已保存'),
+        );
+      }
+      return track.withProducts(products);
     }
 
-    if (mounted) {
-      setState(() {
-        _productInfos[track.code] = _ProductInfo(
-          name: productName,
-          quantity: quantity,
-          images: images,
-        );
-      });
-    }
+    final local = _ProductInfo(
+      name: productName,
+      quantity: quantity,
+      priceCny: priceCny,
+      images: [if (product?.imageUrl case final url?) url],
+    );
+    if (mounted) setState(() => _productInfos[track.code] = local);
     if (context.mounted) {
       _showStyledSnackBar(
         context,
-        track.id == null
-            ? tr(
-                context,
-                ru: 'Информация о товаре сохранена локально',
-                zh: '商品信息已保存在本机',
-              )
-            : tr(context, ru: 'Ошибка сохранения на сервере', zh: '无法保存到服务器'),
-        isError: track.id != null,
+        tr(
+          context,
+          ru: 'Информация о товаре сохранена локально',
+          zh: '商品信息已保存在本机',
+        ),
       );
     }
-    return images;
+    return track.withProducts([local.toProduct()]);
   }
 
   /// Получить текущие параметры фильтрации
@@ -4285,18 +3838,7 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       onEditComment: (track) => _showCommentSheet(context, track),
       onSaveComment: (track, comment) =>
           _saveTrackComment(context, track, comment),
-      onEditProduct: (track) => _showAboutProductSheet(context, track),
-      onSaveProduct: (context, track, name, quantity, images, newImage) {
-        if (!routes.isActive || !context.mounted) return Future.value(null);
-        return _saveProductInfo(
-          context,
-          track,
-          productName: name,
-          quantity: quantity,
-          existingImages: images,
-          newImage: newImage,
-        );
-      },
+      onEditProduct: _editTrackProduct,
       askedQuestions: _askedQuestions,
       questionCreatedAt: _questionCreatedAt,
       questionUpdatedAt: _questionUpdatedAt,
@@ -6662,16 +6204,12 @@ class _TrackGroupCard extends StatefulWidget {
   final ValueChanged<TrackItem> onCancelQuestion;
   final ValueChanged<TrackItem> onEditComment;
   final Future<bool> Function(TrackItem track, String comment) onSaveComment;
-  final ValueChanged<TrackItem> onEditProduct;
-  final Future<List<String>?> Function(
+  final Future<TrackItem?> Function(
     BuildContext context,
-    TrackItem track,
-    String name,
-    int quantity,
-    List<String> images,
-    XFile? newImage,
-  )
-  onSaveProduct;
+    TrackItem track, {
+    int productIndex,
+  })
+  onEditProduct;
   final Map<String, String> askedQuestions;
   final Map<String, DateTime> questionCreatedAt;
   final Map<String, DateTime> questionUpdatedAt;
@@ -6732,7 +6270,6 @@ class _TrackGroupCard extends StatefulWidget {
     required this.onEditComment,
     required this.onSaveComment,
     required this.onEditProduct,
-    required this.onSaveProduct,
     required this.askedQuestions,
     required this.questionCreatedAt,
     required this.questionUpdatedAt,
@@ -6907,6 +6444,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                           truncate: false,
                           textStyle: const TextStyle(
                             fontFamily: 'Gilroy',
+                            fontFamilyFallback: webCjkFallback,
                             fontSize: 14,
                             height: 16 / 14,
                             fontWeight: FontWeight.w500,
@@ -7670,6 +7208,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                   truncate: false,
                                   textStyle: const TextStyle(
                                     fontFamily: 'Gilroy',
+                                    fontFamilyFallback: webCjkFallback,
                                     fontSize: 14,
                                     height: 16 / 14,
                                     fontWeight: FontWeight.w500,
@@ -7690,9 +7229,12 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                           _ProductInfoInline(
                             name: productInfoName,
                             quantity: productInfoQuantity,
+                            priceCny:
+                                apiProductInfo?.priceCny ??
+                                localProductInfo?.priceCny,
                             imageUrls: productInfoImages,
                             trackCode: track.code,
-                            onEdit: () => widget.onEditProduct(track),
+                            onEdit: () => widget.onEditProduct(context, track),
                           ),
                         ],
                         if (track.spItems.isNotEmpty) ...[
@@ -7738,7 +7280,8 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                               _ActionChipButton(
                                 label: 'О товаре',
                                 icon: Icons.inventory_2_outlined,
-                                onPressed: () => widget.onEditProduct(track),
+                                onPressed: () =>
+                                    widget.onEditProduct(context, track),
                               ),
                             if (canRequestReturn)
                               _ActionChipButton(
@@ -7779,28 +7322,6 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
       track.status == 'На складе' ||
       track.status == 'На сборке' ||
       track.status == 'Отправлен';
-
-  Future<_SavedCargoProduct?> _showCargoProductEditor(
-    BuildContext context,
-    TrackItem track, {
-    required String name,
-    required int? quantity,
-    required List<String> images,
-    required ModalRouteOwner routes,
-    required Future<List<String>?> Function(BuildContext, String, int, XFile?)
-    onSave,
-  }) => _showClientTrackSheet<_SavedCargoProduct>(
-    context: context,
-    routes: routes,
-    builder: (sheetContext) => _CargoTrackProductEditor(
-      trackCode: track.code,
-      name: name,
-      quantity: quantity,
-      imageUrl: images.firstOrNull,
-      onSave: (name, quantity, image) =>
-          onSave(sheetContext, name, quantity, image),
-    ),
-  );
 
   Widget _buildTrackCard(
     BuildContext context,
@@ -7878,8 +7399,6 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     final indicatorMuted = context.appSecondaryInk;
     final successColor = const Color(0xFF168A5B);
     final warningColor = const Color(0xFFD97706);
-    final routes = widget.routes;
-    final saveProduct = widget.onSaveProduct;
     String? target(String id) =>
         !embeddedInAssembly && widget.trainingTargets.contains(id) ? id : null;
     final indicators = <ClientTrackIndicator>[
@@ -7894,22 +7413,18 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
         color: hasProductInfo ? successColor : warningColor,
         tabIndex: 0,
         onTap: _canEditTrackProduct(track, embedded: embeddedInAssembly)
-            ? () => _showCargoProductEditor(
-                context,
-                track,
-                routes: routes,
-                name: productInfoName,
-                quantity: productInfoQuantity,
-                images: productInfoImages,
-                onSave: (sheet, name, quantity, image) => saveProduct(
-                  sheet,
-                  track,
-                  name,
-                  quantity,
-                  productInfoImages,
-                  image,
-                ),
-              )
+            ? () {
+                if (track.allProductInfos.length > 1) {
+                  _showTrackDetailSheet(
+                    context,
+                    track: track,
+                    embeddedInAssembly: embeddedInAssembly,
+                    initialTab: 0,
+                  );
+                } else {
+                  widget.onEditProduct(context, track);
+                }
+              }
             : null,
       ),
       ClientTrackIndicator(
@@ -8101,13 +7616,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
     var isConfirmingReceipt = false;
     final saveDelivery = widget.onSaveDelivery;
     var savedDeliveryMethod = assembly.deliveryMethod;
-    _AssemblyDeliveryDetails savedDelivery = (
-      declaredValueKopeks: assembly.deliveryDeclaredValueKopeks,
-      recipientName: assembly.recipientName,
-      recipientPhone: assembly.recipientPhone,
-      recipientCity: assembly.recipientCity,
-      transportCompanyName: assembly.transportCompanyName,
-    );
+    var savedDelivery = _savedDelivery(assembly);
 
     return Builder(
       builder: (sheetContext) => StatefulBuilder(
@@ -8299,6 +7808,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
         assembly.name?.trim().isNotEmpty == true ? assembly.name!.trim() : '—',
       ),
       (tr(context, ru: 'Тариф', zh: '运价'), assembly.tariffName ?? '—'),
+      if (assembly.arrivalMarket case final name? when name.trim().isNotEmpty)
+        (
+          _arrivalLabel(context),
+          isZh(context) && assembly.arrivalMarketZh?.trim().isNotEmpty == true
+              ? assembly.arrivalMarketZh!.trim()
+              : name.trim(),
+        ),
       if (assembly.packagingTypes.isNotEmpty)
         (
           tr(context, ru: 'Упаковка', zh: '包装'),
@@ -8566,22 +8082,16 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
         activePhoto?.canChange == true &&
         (track.isPending || activePhoto?.reportType == 'custom');
 
-    final apiProductInfo = track.productInfo;
-    final localProductInfo = widget.productInfos[track.code];
-    var productName = apiProductInfo?.name ?? localProductInfo?.name ?? '';
-    var productQuantity =
-        apiProductInfo?.quantity ?? localProductInfo?.quantity;
-    var productImageUrls = localProductInfo?.images.isNotEmpty == true
-        ? localProductInfo!.images
-        : apiProductInfo?.imageUrl?.trim().isNotEmpty == true
-        ? <String>[apiProductInfo!.imageUrl!]
-        : const <String>[];
+    final localProduct = widget.productInfos[track.code];
+    var productTrack = track.allProductInfos.isEmpty && localProduct != null
+        ? track.withProducts([localProduct.toProduct()])
+        : track;
     final canEditProductInfo = _canEditTrackProduct(
       track,
       embedded: embeddedInAssembly,
     );
     final routes = widget.routes;
-    final saveProduct = widget.onSaveProduct;
+    final editProduct = widget.onEditProduct;
 
     final visibleQuestions = track.questions
         .where((question) => question.status != 'cancelled')
@@ -8635,11 +8145,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
             final context = sheetContext;
             Widget buildMainTab() {
               final design = CargoDesign(context);
-              final hasProductInfo =
-                  productName.trim().isNotEmpty ||
-                  productQuantity != null ||
-                  productImageUrls.isNotEmpty;
-              final thumbnail = productImageUrls.firstOrNull;
+              final products = productTrack.allProductInfos;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 12,
@@ -8657,157 +8163,29 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                   ),
                   _CargoPanel(
                     children: [
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: thumbnail == null ? 64 : 75,
+                      for (var i = 0; i == 0 || i < products.length; i++) ...[
+                        _CargoProductRow(
+                          product: products.elementAtOrNull(i),
+                          index: i,
+                          count: products.length,
+                          onPreview: (url) =>
+                              _openMediaViewer(context, [url], track),
+                          onEdit: !canEditProductInfo
+                              ? null
+                              : () async {
+                                  final saved = await editProduct(
+                                    sheetContext,
+                                    productTrack,
+                                    productIndex: i,
+                                  );
+                                  if (!sheetContext.mounted || saved == null) {
+                                    return;
+                                  }
+                                  setSheetState(() => productTrack = saved);
+                                },
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 8,
-                          ),
-                          child: Row(
-                            spacing: 8,
-                            children: [
-                              if (thumbnail != null)
-                                Semantics(
-                                  button: true,
-                                  label: tr(
-                                    context,
-                                    ru: 'Открыть фото товара',
-                                    zh: '查看商品照片',
-                                  ),
-                                  child: InkWell(
-                                    onTap: () => _openMediaViewer(
-                                      context,
-                                      productImageUrls,
-                                      track,
-                                    ),
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(9),
-                                      child: SizedBox.square(
-                                        dimension: 48,
-                                        child: _cargoPreview(
-                                          context,
-                                          thumbnail,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                )
-                              else
-                                Container(
-                                  width: 34,
-                                  height: 34,
-                                  decoration: BoxDecoration(
-                                    color: design.muted,
-                                    borderRadius: BorderRadius.circular(9),
-                                  ),
-                                  child: Center(
-                                    child: CargoIcon(
-                                      'assemblyDetailBox',
-                                      width: 19,
-                                      height: 19,
-                                      color: design.ink,
-                                    ),
-                                  ),
-                                ),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      tr(context, ru: 'Товар', zh: '商品'),
-                                      style: design.text(
-                                        12,
-                                        FontWeight.w700,
-                                        color: design.secondary,
-                                        lineHeight: 16,
-                                      ),
-                                    ),
-                                    Text(
-                                      productName.trim().isNotEmpty
-                                          ? productName.trim()
-                                          : hasProductInfo
-                                          ? tr(
-                                              context,
-                                              ru: 'Название не указано',
-                                              zh: '未填写商品名称',
-                                            )
-                                          : tr(
-                                              context,
-                                              ru: 'Данные пока не заполнены',
-                                              zh: '尚未填写商品信息',
-                                            ),
-                                      style: design.text(
-                                        16,
-                                        FontWeight.w800,
-                                        lineHeight: 21,
-                                      ),
-                                    ),
-                                    if (productQuantity case final quantity?)
-                                      Text(
-                                        tr(
-                                          context,
-                                          ru: '$quantity шт.',
-                                          zh: '$quantity 件',
-                                        ),
-                                        style: design.text(
-                                          12,
-                                          FontWeight.w600,
-                                          color: design.secondary,
-                                          lineHeight: 16,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              if (canEditProductInfo)
-                                OutlinedButton(
-                                  onPressed: () async {
-                                    final saved = await _showCargoProductEditor(
-                                      context,
-                                      track,
-                                      routes: routes,
-                                      name: productName,
-                                      quantity: productQuantity,
-                                      images: productImageUrls,
-                                      onSave: (sheet, name, quantity, image) =>
-                                          saveProduct(
-                                            sheet,
-                                            track,
-                                            name,
-                                            quantity,
-                                            productImageUrls,
-                                            image,
-                                          ),
-                                    );
-                                    if (!sheetContext.mounted ||
-                                        saved == null) {
-                                      return;
-                                    }
-                                    setSheetState(() {
-                                      productName = saved.name;
-                                      productQuantity = saved.quantity;
-                                      productImageUrls = saved.images;
-                                    });
-                                  },
-                                  style: design.outline(radius: 10),
-                                  child: Text(
-                                    hasProductInfo
-                                        ? tr(context, ru: 'Изменить', zh: '编辑')
-                                        : tr(
-                                            context,
-                                            ru: 'Заполнить',
-                                            zh: '填写',
-                                          ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const _CargoDivider(),
+                        const _CargoDivider(),
+                      ],
                       if (isEditingComment)
                         Padding(
                           padding: const EdgeInsets.all(12),
@@ -9915,7 +9293,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
   }) {
     HapticFeedback.selectionClick();
     if (canEdit) {
-      widget.onEditProduct(track);
+      widget.onEditProduct(context, track);
       return;
     }
 
@@ -10458,7 +9836,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                 quantity: productQuantity,
                 imageUrls: productImageUrls,
                 trackCode: track.code,
-                onEdit: () => widget.onEditProduct(track),
+                onEdit: () => widget.onEditProduct(context, track),
                 onTap: productImageUrls.isNotEmpty
                     ? () => _openMediaViewer(context, productImageUrls, track)
                     : null,
@@ -10486,7 +9864,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                 quantity: productQuantity,
                 imageUrls: productImageUrls,
                 trackCode: track.code,
-                onEdit: () => widget.onEditProduct(track),
+                onEdit: () => widget.onEditProduct(context, track),
                 onTap: productImageUrls.isNotEmpty
                     ? () => _openMediaViewer(context, productImageUrls, track)
                     : null,
@@ -12341,6 +11719,8 @@ Widget _outlinedInput(
   BuildContext context,
   TextEditingController controller, {
   String? hint,
+  FocusNode? focusNode,
+  Widget? suffixIcon,
   bool enabled = true,
   TextInputType? keyboardType,
   List<TextInputFormatter>? inputFormatters,
@@ -12351,6 +11731,7 @@ Widget _outlinedInput(
   return AppGradientInputFrame(
     child: TextField(
       controller: controller,
+      focusNode: focusNode,
       enabled: enabled,
       keyboardType: keyboardType,
       inputFormatters: inputFormatters,
@@ -12359,6 +11740,7 @@ Widget _outlinedInput(
       maxLines: maxLines,
       decoration: InputDecoration(
         hintText: hint,
+        suffixIcon: suffixIcon,
         hintStyle: const TextStyle(
           fontSize: 14,
           color: Color(0xFF999999),
@@ -12379,13 +11761,22 @@ Widget _outlinedInput(
 class _ProductInfo {
   final String name;
   final int? quantity;
+  final String? priceCny;
   final List<String> images;
 
   _ProductInfo({
     required this.name,
     required this.quantity,
+    required this.priceCny,
     required this.images,
   });
+
+  ProductInfo toProduct() => ProductInfo(
+    name: name,
+    quantity: quantity ?? 1,
+    priceCny: priceCny,
+    imageUrl: images.firstOrNull,
+  );
 }
 
 class _DeliveryOptionCard extends StatelessWidget {
@@ -13091,6 +12482,7 @@ String _spItemStatusLabel(String status) {
 class _ProductInfoInline extends StatelessWidget {
   final String name;
   final int? quantity;
+  final String? priceCny;
   final List<String> imageUrls;
   final String trackCode;
   final VoidCallback? onEdit;
@@ -13098,6 +12490,7 @@ class _ProductInfoInline extends StatelessWidget {
   const _ProductInfoInline({
     required this.name,
     this.quantity,
+    this.priceCny,
     required this.imageUrls,
     required this.trackCode,
     this.onEdit,
@@ -13161,6 +12554,7 @@ class _ProductInfoInline extends StatelessWidget {
             ],
           ],
         ),
+        if (priceCny case final price?) Text(_productUnitPrice(context, price)),
         if (hasImages) ...[
           const SizedBox(height: 6),
           GestureDetector(

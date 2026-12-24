@@ -37,6 +37,7 @@ class _ShellAuth extends AuthNotifier {
     isLoggedIn: true,
     clientId: 41,
     userDomain: 'fixture.test',
+    clientData: {'agentId': 1},
   );
 }
 

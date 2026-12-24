@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, mapEquals;
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
@@ -10,8 +10,7 @@ import '../../../core/ui/cargo_design.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
-import '../../post/presentation/post_design.dart';
-import '../../post/presentation/post_widgets.dart';
+import '../data/otcommerce_markets.dart';
 import '../data/otcommerce_catalog.dart';
 import '../data/otcommerce_store_api.dart';
 import '../data/otcommerce_store_navigation.dart';
@@ -19,8 +18,8 @@ import '../domain/otcommerce_product.dart';
 import '../domain/otcommerce_store.dart';
 import '../domain/otcommerce_product_pages.dart';
 import 'otcommerce_catalog_header.dart';
+import 'otcommerce_search_status.dart';
 import 'otcommerce_post_delivery.dart';
-import 'otcommerce_pricing_scope.dart';
 import 'otcommerce_image_search_dialog.dart';
 import 'otcommerce_store_design.dart';
 import 'otcommerce_store_widgets.dart';
@@ -32,29 +31,45 @@ class OtcommerceShopScreen extends ConsumerWidget {
   const OtcommerceShopScreen({
     super.key,
     this.section,
+    this.collection,
     this.postDelivery = false,
   });
+  final OtcommerceCollection? collection;
   final bool postDelivery;
   final OtcommerceStoreTab? section;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final store = _StoreBody(
+    final markets = ref.watch(otcommerceMarketsProvider);
+    // The route gate handles loading and the history-only state.
+    if (markets.isEmpty) return const SizedBox.shrink();
+    return _StoreBody(
       key: ValueKey((
         ref.watch(otcommerceIdentityProvider),
+        markets.map((market) => market.code).join(','),
         section,
+        collection,
         postDelivery,
       )),
+      markets: markets,
       section: section,
+      collection: collection != null && markets.contains(collection!.provider)
+          ? collection
+          : null,
       postDelivery: postDelivery,
     );
-    return postDelivery && !OtcommercePricingScope.contains(context)
-        ? OtcommercePricingScope(child: store)
-        : store;
   }
 }
 
 class _StoreBody extends ConsumerStatefulWidget {
-  const _StoreBody({super.key, this.section, required this.postDelivery});
+  const _StoreBody({
+    super.key,
+    this.section,
+    this.collection,
+    required this.postDelivery,
+    required this.markets,
+  });
+  final List<OtcommerceMarketplace> markets;
+  final OtcommerceCollection? collection;
   final bool postDelivery;
   final OtcommerceStoreTab? section;
   @override
@@ -63,70 +78,165 @@ class _StoreBody extends ConsumerStatefulWidget {
 
 class _StoreBodyState extends ConsumerState<_StoreBody> {
   final _search = TextEditingController();
+  final _searchScroll = ScrollController(keepScrollOffset: false);
   final _scroll = ScrollController();
   final _searchFocus = FocusNode();
   final _controlsKey = GlobalKey();
-  OtcommerceMarketplace _provider = OtcommerceMarketplace.alibaba1688;
-  // Post is embedded above Cargo. Its cart and category selection must not
-  // change the store tab underneath it.
-  OtcommerceStoreTab _postTab = OtcommerceStoreTab.home;
-  OtcommerceStoreTab get _tab =>
-      widget.section ??
-      (widget.postDelivery ? _postTab : ref.read(otcommerceStoreTabProvider));
+  late OtcommerceMarketplace _provider = widget.markets.first;
+  OtcommerceStoreTab get _tab => widget.section ?? ref.read(_tabs);
+  NotifierProvider<OtcommerceStoreTabController, OtcommerceStoreTab>
+  get _tabs => storeTabsFor(widget.postDelivery);
 
   void _selectTab(OtcommerceStoreTab tab) {
-    if (!widget.postDelivery) {
-      ref.read(otcommerceStoreTabProvider.notifier).select(tab);
-      return;
-    }
-    if (_postTab == tab) return;
-    _searchFocus.unfocus();
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-    setState(() => _postTab = tab);
+    ref.read(_tabs.notifier).select(tab);
   }
 
   String _query = '', _sort = 'default';
   // One selected scope owns browsing, text/photo search, sorting and filters.
   OtcommerceMarketplace? _searchProvider;
+  // A suggested category narrows only this text query. Removing it restores
+  // the original marketplace scope, including "all".
+  OtcommerceSearchCategory? _refinement;
+  OtcommerceMarketplace? get _selectedProvider =>
+      _refinement?.provider ?? _searchProvider;
   String? _photoToken, _searchCursor;
   double? _minPrice, _maxPrice;
+  final _facets = <OtcommerceMarketplace, OtcommerceFacets>{};
+  OtcommerceFacetValue? _brand;
+  Map<String, OtcommerceFacetValue> _properties = const {};
+  bool _tmallOnly = false;
+  bool get _hasOptions =>
+      _tmallOnly || _brand != null || _properties.isNotEmpty;
+
+  void _clearOptions({bool keepChoices = false}) {
+    _brand = null;
+    _tmallOnly = false;
+    _properties = const {};
+    if (!keepChoices) _facets.clear();
+  }
+
+  void _removeOptions() {
+    _clearOptions(keepChoices: true);
+    _load();
+  }
+
   List<OtcommerceCategory> _path = [];
   OtcommerceStorefront? _home;
   var _searchPages = OtcommerceProductPages();
   List<OtcommerceProduct> get _items => _searchPages.items;
   int _generation = 0, _homeGeneration = 0;
   int _emptySearchPages = 0;
-  bool _loading = false,
-      _hasMore = false,
-      _searchPartial = false,
-      _feedPartial = false,
-      _catalogStarted = false;
-  bool get _partial =>
-      _tab == OtcommerceStoreTab.home ? _feedPartial : _searchPartial;
+  OtcommerceSearchPage? _searchResult;
+  bool _restartedCursor = false, _photoExpired = false;
+  bool get _imageSearch => _photoToken != null || _photoExpired;
+  bool get _textSearch => _query.isNotEmpty && !_imageSearch;
+  bool _pausedForEdit = false, _draftChanged = false;
+  bool get _searchPaused => _textSearch && _pausedForEdit;
+  bool get _searchPartial => _searchResult?.incomplete ?? false;
+  bool get _searchPending =>
+      _hasMore && (_searchResult?.pendingProviders.isNotEmpty ?? false);
+  final _searchWindow = OtcommerceSearchWindow();
+  bool get _defaultSearch => _textSearch && _sort == 'default';
+
+  bool get _canAutoPage {
+    if (_defaultSearch) {
+      if (!_searchWindow.canContinue) return false;
+      final automatic = _searchResult?.autoContinue;
+      if (_emptySearchPages > 0 && automatic != null) return automatic;
+    }
+    return _emptySearchPages <
+        (_searchPending ? 3 : otcommerceMaxEmptyAutoPages);
+  }
+
+  bool _loading = false, _hasMore = false, _catalogStarted = false;
   String? _resultsLanguage;
   bool get _canKeepResults =>
       _tab == OtcommerceStoreTab.catalog &&
       _items.isNotEmpty &&
       !_loading &&
       !_searchPartial &&
+      !_photoExpired &&
+      !_searchPending &&
       _error == null &&
       _resultsLanguage == (isZh(context) ? 'zh' : 'ru');
 
   Object? _error, _homeError;
   bool _catalogOpen = false;
-  ModalRoute<dynamic>? _catalogRoute;
+  ModalRoute<dynamic>? _catalogRoute, _filtersRoute, _photoRoute;
   var _homePages = OtcommerceProductPages();
   List<OtcommerceProduct> get _homeItems => _homePages.items;
   String? _homeCursor;
   int _feedGeneration = 0, _emptyFeedPages = 0;
   bool _feedLoading = false, _feedHasMore = true;
   Object? _feedError;
+  List<OtcommerceMarketplace> _feedMaintenance = const [];
+  OtcommerceMarketplace? _recentMaintenance;
+  Timer? _noticeExpiry;
+
+  // A progressive first page may contain only the fastest marketplace.
+  // Carry a recent confirmation into that list as a hint, never a block.
+  List<OtcommerceMarketplace> get _maintenance {
+    final home = _tab == OtcommerceStoreTab.home;
+    if (!home && _tab != OtcommerceStoreTab.catalog) return const [];
+    final scope = _selectedProvider;
+    final recent = _recentMaintenance;
+    final markets = home
+        ? <OtcommerceMarketplace>{
+            ..._feedMaintenance,
+            if (scope == null &&
+                recent != null &&
+                _feedHasMore &&
+                _homeItems.isNotEmpty)
+              recent,
+          }
+        : _searchResult?.maintenanceProviders;
+    if (markets == null || markets.isEmpty) return const [];
+    final items = home ? _homeItems : _items;
+    final highlights = home
+        ? _home?.sections.where((section) => section.kind != 'catalog')
+        : null;
+    return [
+      for (final market in markets)
+        if (widget.markets.contains(market) &&
+            (scope == null || market == scope) &&
+            !items.any((item) => item.provider == market) &&
+            !(highlights?.any(
+                  (section) =>
+                      section.items.any((item) => item.provider == market),
+                ) ??
+                false))
+          market,
+    ];
+  }
+
   @override
   void initState() {
     super.initState();
     _scroll.addListener(_loadNearEnd);
+    _search.addListener(_onDraftChanged);
+    _searchFocus.addListener(_onSearchFocusChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.section == null) {
+      if (!mounted) return;
+      final collection = widget.collection;
+      if (collection != null) {
+        _provider = collection.provider;
+        _searchProvider = collection.provider;
+        if (collection.category case final category?) {
+          _path = [category];
+        } else {
+          _query = collection.brand?.name ?? '';
+          _search.text = _query;
+        }
+        _brand = collection.brand;
+        unawaited(_load());
+        return;
+      }
+      if (widget.section == null) {
+        // The previous catalogue cursor belongs to the previous market set.
+        if (_tab == OtcommerceStoreTab.catalog) {
+          _selectTab(OtcommerceStoreTab.home);
+          return;
+        }
         _loadHomeFeed(reset: true);
         _loadHome();
         unawaited(_warmCategoryTrees());
@@ -136,19 +246,21 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
 
   @override
   void dispose() {
+    _noticeExpiry?.cancel();
     _generation++;
     _homeGeneration++;
     _feedGeneration++;
-    final catalogRoute = _catalogRoute;
-    if (catalogRoute != null && catalogRoute.isActive) {
+    for (final route in [_catalogRoute, _filtersRoute, _photoRoute]) {
+      if (route == null || !route.isActive) continue;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        final navigator = catalogRoute.navigator;
-        if (catalogRoute.isActive && navigator != null && navigator.mounted) {
-          navigator.removeRoute(catalogRoute);
+        final navigator = route.navigator;
+        if (route.isActive && navigator != null && navigator.mounted) {
+          navigator.removeRoute(route);
         }
       });
     }
     _scroll.dispose();
+    _searchScroll.dispose();
     _searchFocus.dispose();
     _search.dispose();
     super.dispose();
@@ -161,20 +273,29 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     final generation = ++_warmGeneration;
     final api = ref.read(otcommerceStoreApiProvider);
     final language = isZh(context) ? 'zh' : 'ru';
-    for (final provider in OtcommerceMarketplace.values) {
+    for (final provider in widget.markets) {
       // Let the feed start before decompressing each saved category tree.
       await Future<void>.delayed(Duration.zero);
       if (!mounted ||
           generation != _warmGeneration ||
+          _tab != OtcommerceStoreTab.home ||
+          _searchFocus.hasFocus ||
+          _catalogOpen ||
           !identical(api, ref.read(otcommerceStoreApiProvider)) ||
           language != (isZh(context) ? 'zh' : 'ru')) {
         return;
       }
-      unawaited(
-        api
-            .categories(provider, language: language)
-            .then<void>((_) {}, onError: (Object _, StackTrace _) {}),
-      );
+      // Keep the other GET slots free for a search or a product tap.
+      // Failure of a speculative read must not block the next marketplace.
+      try {
+        await api.categories(
+          provider,
+          language: language,
+          waitForRefresh: true,
+        );
+      } catch (_) {
+        continue;
+      }
     }
   }
 
@@ -222,14 +343,18 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     final generation = reset ? ++_feedGeneration : _feedGeneration;
     final provider = _searchProvider;
     if (reset) {
+      if (forceRefresh || provider != null) {
+        _noticeExpiry?.cancel();
+        _recentMaintenance = null;
+      }
       if (!forceRefresh) _homePages = OtcommerceProductPages();
+      _feedMaintenance = const [];
       _homeCursor = null;
       _emptyFeedPages = 0;
     }
     final cursor = _homeCursor;
     setState(() {
       _feedLoading = true;
-      if (reset) _feedPartial = false;
       _feedError = null;
     });
     try {
@@ -237,6 +362,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       final language = isZh(context) ? 'zh' : 'ru';
       final result = provider == null
           ? await catalog.searchMarketplaces(
+              markets: widget.markets,
               query: '',
               sort: 'default',
               cursor: cursor,
@@ -254,18 +380,32 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       setState(() {
         final previous = reset ? 0 : _homeItems.length;
         if (reset && forceRefresh) _homePages = OtcommerceProductPages();
-        _homePages.addPage(result.items);
+        _homePages.addPage(_allowedProducts(result.items));
+        _feedMaintenance = result.maintenanceProviders;
+        if (provider != null &&
+            _feedMaintenance.contains(provider) &&
+            _homeItems.isEmpty) {
+          _recentMaintenance = provider;
+          _noticeExpiry?.cancel();
+          _noticeExpiry = Timer(const Duration(minutes: 1), () {
+            if (mounted) setState(() => _recentMaintenance = null);
+          });
+        }
         _homeCursor = result.nextCursor;
-        _feedPartial = result.partial;
         _feedHasMore =
+            !_feedMaintenance.contains(provider) &&
             result.hasMore &&
             result.nextCursor != null &&
             result.nextCursor != cursor;
         _emptyFeedPages = _homeItems.length > previous
             ? 0
             : _emptyFeedPages + 1;
-        if (result.unavailableReason != null) {
-          _feedError = StateError(result.unavailableReason!);
+        if (result.unavailableReason != null ||
+            (provider == OtcommerceMarketplace.poizon &&
+                result.incomplete &&
+                _homeItems.isEmpty &&
+                !_feedHasMore)) {
+          _feedError = StateError(result.unavailableReason ?? 'partial_feed');
         }
         _feedLoading = false;
       });
@@ -292,8 +432,70 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     _loadHomeFeed(reset: reset, forceRefresh: true);
   }
 
+  // A server or local paging pause can be crossed with a new drag.
+  // Capture the page at drag start so an in-flight response, a scroll animation
+  // or a second overscroll from this drag cannot initiate another paid read.
+  OtcommerceSearchPage? _dragPage;
+  bool _dragTowardEnd = false;
+  bool get _canResumeByDrag =>
+      _tab == OtcommerceStoreTab.catalog &&
+      _defaultSearch &&
+      _items.isNotEmpty &&
+      _hasMore &&
+      !_loading &&
+      _error == null &&
+      !_searchPartial &&
+      !_searchFocus.hasFocus &&
+      !_draftChanged &&
+      _search.text.trim() == _query &&
+      ((_emptySearchPages > 0 &&
+              _searchResult?.autoContinue != null &&
+              !_canAutoPage) ||
+          (_searchPaused && _canAutoPage));
+
+  bool _onCatalogScroll(ScrollNotification event) {
+    if (event.depth != 0 || event.metrics.axisDirection != AxisDirection.down) {
+      return false;
+    }
+    if (event is ScrollStartNotification) {
+      _dragTowardEnd = false;
+      _dragPage = event.dragDetails != null && _canResumeByDrag
+          ? _searchResult
+          : null;
+    } else if (event is ScrollEndNotification) {
+      final page = _dragPage;
+      _dragPage = null;
+      // A fling can reach the bottom well after the finger left the screen.
+      if (_dragTowardEnd && page != null && event.metrics.extentAfter <= 1) {
+        // Allow iOS overscroll to settle before adding a row of placeholders.
+        // A scroll end can be emitted during layout, so rebuild afterwards.
+        scheduleMicrotask(() {
+          if (mounted && page == _searchResult && _canResumeByDrag) {
+            _load(reset: false);
+          }
+        });
+      }
+    } else if (_dragPage != null) {
+      final delta = switch (event) {
+        ScrollUpdateNotification(dragDetails: _?, scrollDelta: final d?) => d,
+        OverscrollNotification(dragDetails: _?, overscroll: final d) => d,
+        _ => 0.0,
+      };
+      if (delta < 0 || _dragPage != _searchResult || !_canResumeByDrag) {
+        _dragPage = null;
+      } else if (delta > 0) {
+        _dragTowardEnd = true;
+      }
+    }
+    return false;
+  }
+
   void _loadNearEnd() {
-    if (!_scroll.hasClients || _scroll.position.extentAfter >= 500) return;
+    if (!_scroll.hasClients) return;
+    if (_scroll.position.extentAfter >= 500 &&
+        !(_tab == OtcommerceStoreTab.catalog && _items.isEmpty)) {
+      return;
+    }
     if (_tab == OtcommerceStoreTab.home &&
         !_feedLoading &&
         _feedHasMore &&
@@ -302,10 +504,11 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       _loadHomeFeed();
     } else if (_tab == OtcommerceStoreTab.catalog &&
         !_loading &&
+        !_searchPaused &&
         _hasMore &&
-        _emptySearchPages < otcommerceMaxEmptyAutoPages &&
+        _canAutoPage &&
         _error == null) {
-      _load(reset: false);
+      _load(reset: false, automatic: true);
     }
   }
 
@@ -332,59 +535,164 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     }
   }
 
-  Future<void> _load({bool reset = true, bool forceRefresh = false}) async {
+  void _applyDraft() {
+    final draft = _search.text.trim();
+    if (draft != _query) {
+      _refinement = null;
+      _clearOptions();
+    }
+    _query = draft;
+    if (_query.isNotEmpty) {
+      _photoToken = null;
+      _photoExpired = false;
+    }
+  }
+
+  // The current read may be shared. Keep its result and cursor, but do not
+  // start another request for the previous text while the user is editing.
+  void _onDraftChanged() {
+    if (!_textSearch || !_searchFocus.hasFocus) return;
+    final changed = _search.text.trim() != _query;
+    if (changed == _draftChanged) return;
+    setState(() {
+      _draftChanged = changed;
+      _pausedForEdit = true;
+    });
+  }
+
+  // Reveal the start of the submitted query without moving the caret.
+  void _onSearchFocusChanged() {
+    if (_searchFocus.hasFocus) {
+      if (_textSearch && !_searchPaused) setState(() => _pausedForEdit = true);
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_searchFocus.hasFocus && _searchScroll.hasClients) {
+        _searchScroll.jumpTo(0);
+      }
+    });
+  }
+
+  void _refineSearch() {
+    setState(() => _pausedForEdit = true);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    _searchFocus.requestFocus();
+  }
+
+  void _clearSearch() {
+    // Clearing an unsubmitted draft must not cancel an active photo search.
+    if (_query.isEmpty) return;
+    _query = '';
+    _refinement = null;
+    _clearOptions();
+    _load();
+  }
+
+  void _selectRefinement(OtcommerceSearchCategory? category) {
+    if (!_textSearch ||
+        _draftChanged ||
+        _path.isNotEmpty ||
+        _refinement == category) {
+      return;
+    }
+    _searchFocus.unfocus();
+    _refinement = category;
+    _clearOptions();
+    _load();
+  }
+
+  Future<void> _load({
+    bool reset = true,
+    bool forceRefresh = false,
+    bool automatic = false,
+    bool recoveringCursor = false,
+    bool keepCards = false,
+  }) async {
+    if (_photoExpired) {
+      // Keep the filters editable without resending an invalid photo token.
+      setState(() {});
+      return;
+    }
     if (!reset && (_loading || !_hasMore)) return;
+    if (keepCards && _loading) return;
+    final remaining = _defaultSearch
+        ? _searchWindow.startRead(automatic: automatic || recoveringCursor)
+        : null;
+    final preserve = keepCards || recoveringCursor;
     final generation = reset ? ++_generation : _generation;
-    if (reset && _scroll.hasClients) _scroll.jumpTo(0);
+    if (reset) _restartedCursor = recoveringCursor;
     setState(() {
       _selectTab(OtcommerceStoreTab.catalog);
       _catalogStarted = true;
+      _pausedForEdit = false;
+      _draftChanged = false;
       _loading = true;
       _error = null;
       if (reset) {
-        if (!forceRefresh) _searchPages = OtcommerceProductPages();
+        if (!forceRefresh && !preserve) _searchPages = OtcommerceProductPages();
         _hasMore = false;
-        _searchPartial = false;
+        if (!preserve) _searchResult = null;
         _searchCursor = null;
         _emptySearchPages = 0;
       }
     });
+    if (reset && !preserve && _scroll.hasClients) _scroll.jumpTo(0);
     try {
       final catalog = ref.read(otcommerceCatalogProvider);
       final language = isZh(context) ? 'zh' : 'ru';
       final result = await catalog.searchMarketplaces(
-        provider: _searchProvider,
+        markets: widget.markets,
+        provider: _selectedProvider,
         query: _query,
         cursor: reset ? null : _searchCursor,
         photoToken: _photoToken,
         sort: _sort,
-        categoryId: _path.lastOrNull?.id,
+        categoryId: _refinement?.id ?? _path.lastOrNull?.id,
+        brandId: _brand?.id,
+        tmallOnly: _tmallOnly,
+        properties: [for (final value in _properties.values) value.id],
         minPriceRub: _minPrice,
         maxPriceRub: _maxPrice,
         language: language,
         forceRefresh: forceRefresh,
+        remaining: remaining,
       );
       if (!mounted) return;
       if (generation != _generation) return;
-      final previousCount = reset ? 0 : _items.length;
+      final previousCount = reset && !preserve ? 0 : _items.length;
       setState(() {
-        if (reset && forceRefresh) _searchPages = OtcommerceProductPages();
-        _searchPages.addPage(result.items);
+        if (reset && forceRefresh && !preserve) {
+          _searchPages = OtcommerceProductPages();
+        }
+        _searchPages.addSearchPage(result, markets: widget.markets);
+        if (!_imageSearch && (_textSearch || _path.isNotEmpty)) {
+          for (final options in result.facets) {
+            if (!widget.markets.contains(options.provider) ||
+                (_selectedProvider != null &&
+                    options.provider != _selectedProvider)) {
+              continue;
+            }
+            _facets[options.provider] =
+                _facets[options.provider]?.merge(options) ?? options;
+          }
+        }
         if (reset) _resultsLanguage = language;
         final previousCursor = _searchCursor;
         _searchCursor = result.nextCursor;
         _hasMore =
+            !result.maintenanceProviders.contains(_selectedProvider) &&
             result.hasMore &&
             result.nextCursor != null &&
             result.nextCursor != previousCursor;
         _emptySearchPages = _items.length > previousCount
             ? 0
             : _emptySearchPages + 1;
+        if (_emptySearchPages == 0) _searchWindow.finish();
         if (_items.length == previousCount &&
             result.unavailableReason != null) {
           _error = StateError(result.unavailableReason!);
         }
-        _searchPartial = result.partial;
+        _searchResult = result;
         _loading = false;
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -393,7 +701,37 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     } catch (error) {
       if (!mounted) return;
       if (generation != _generation) return;
+      final expired =
+          error is DioException && error.response?.statusCode == 410;
+      if (expired) {
+        final body = error.response?.data;
+        final reason = body is Map ? body['reason'] : null;
+        if (_photoToken != null && reason != 'search_cursor_expired') {
+          setState(() {
+            _photoToken = null;
+            _photoExpired = true;
+            _searchCursor = null;
+            _searchResult = null;
+            _hasMore = false;
+            _loading = false;
+          });
+          return;
+        }
+        if (!reset &&
+            !_restartedCursor &&
+            (!_defaultSearch || _searchWindow.canContinue) &&
+            !_searchPaused &&
+            _tab == OtcommerceStoreTab.catalog) {
+          // The query, marketplace and filters still belong to this generation.
+          // A second expired cursor requires a user action, never a retry loop.
+          return _load(forceRefresh: true, recoveringCursor: true);
+        }
+      }
       setState(() {
+        if (expired) {
+          _searchCursor = null;
+          _hasMore = false;
+        }
         _error = error;
         _loading = false;
       });
@@ -408,40 +746,74 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
         '[StorePhoto] submit photo=${_photoToken != null} empty=${query.isEmpty}',
       );
     }
+    if (_photoExpired && query.isEmpty) {
+      _photoSearch();
+      return;
+    }
     if (_photoToken != null && query.isEmpty) {
       _load();
       return;
     }
-    _query = query;
-    _photoToken = null;
+    if (_textSearch &&
+        query == _query &&
+        _path.isEmpty &&
+        _tab == OtcommerceStoreTab.catalog) {
+      if (_loading) {
+        if (_searchPaused) setState(() => _pausedForEdit = false);
+        return;
+      }
+      if (_hasMore && (_items.isEmpty || _searchPending || _error != null)) {
+        _load(reset: false, forceRefresh: _error != null);
+        return;
+      }
+      if (_canKeepResults) {
+        if (_searchPaused) {
+          setState(() => _pausedForEdit = false);
+          _loadNearEnd();
+        }
+        return;
+      }
+    }
+    _applyDraft();
     _path = [];
     _load();
   }
 
   void _changeProvider(OtcommerceMarketplace? provider) {
-    if (provider == _searchProvider) return;
+    if (provider == _selectedProvider) return;
     final browsing = _tab == OtcommerceStoreTab.home;
+    // Featured products can arrive after the feed and disprove its notice.
+    if (_recentMaintenance != null &&
+        !_maintenance.contains(_recentMaintenance)) {
+      _noticeExpiry?.cancel();
+      _recentMaintenance = null;
+    }
     _generation++;
     _homeGeneration++;
     _feedGeneration++;
     setState(() {
+      _clearOptions(keepChoices: _path.isEmpty && _refinement == null);
+      _refinement = null;
       if (provider != null) _provider = provider;
       _searchProvider = provider;
       _searchCursor = null;
       _path = [];
       _searchPages = OtcommerceProductPages();
-      _catalogStarted = false;
+      _catalogStarted = _photoExpired;
       _loading = false;
-      _searchPartial = false;
+      _hasMore = false;
+      _error = null;
+      _searchResult = null;
       _home = null;
       _homePages = OtcommerceProductPages();
+      _feedMaintenance = const [];
       _homeCursor = null;
       _feedHasMore = true;
       _feedLoading = false;
 
       _homeError = null;
       _feedError = null;
-      _query = _search.text.trim();
+      _applyDraft();
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
     if (browsing &&
@@ -460,6 +832,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
   void _clearPhotoSearch() {
     FocusScope.of(context).unfocus();
     _photoToken = null;
+    _photoExpired = false;
     _query = '';
     _search.clear();
     _path = [];
@@ -467,7 +840,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
   }
 
   Future<void> _photoSearch() async {
-    final provider = _searchProvider;
+    final provider = _selectedProvider;
     final identity = ref.read(otcommerceIdentityProvider);
     final generation = _generation;
     final result = await showBlurredModalBottomSheet<OtcommerceSearchPage>(
@@ -476,13 +849,17 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       useRootNavigator: true,
       backgroundColor: CargoDesign(context).surface,
       mobileBorderRadius: const BorderRadius.vertical(top: Radius.circular(29)),
-      builder: (_) => OtcommerceImageSearchSheet(
-        provider: provider,
-        sort: _sort,
-        minPriceRub: _minPrice,
-        maxPriceRub: _maxPrice,
-      ),
+      builder: (sheetContext) {
+        _photoRoute = ModalRoute.of(sheetContext);
+        return OtcommerceImageSearchSheet(
+          provider: provider,
+          sort: _sort,
+          minPriceRub: _minPrice,
+          maxPriceRub: _maxPrice,
+        );
+      },
     );
+    _photoRoute = null;
     if (kDebugMode) {
       debugPrint(
         '[StorePhoto] sheet-return mounted=$mounted result=${result != null} generation=${generation == _generation}',
@@ -491,35 +868,48 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     if (!mounted) return;
     if (identity != ref.read(otcommerceIdentityProvider) ||
         generation != _generation ||
-        provider != _searchProvider ||
+        provider != _selectedProvider ||
         result == null) {
       return;
     }
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
       _generation++;
+      _clearOptions();
+      _refinement = null;
+      _searchProvider = provider;
+      if (provider != null) _provider = provider;
       _photoToken = result.photoToken;
+      _photoExpired = false;
+      _restartedCursor = false;
       _searchCursor = result.nextCursor;
       _query = '';
       _search.clear();
       _path = [];
-      _searchPages = OtcommerceProductPages()..addPage(result.items);
+      _searchPages = OtcommerceProductPages()
+        ..addPage(_allowedProducts(result.items));
       _resultsLanguage = isZh(context) ? 'zh' : 'ru';
       _emptySearchPages = _items.isEmpty ? 1 : 0;
       _catalogStarted = true;
       _loading = false;
       _error = null;
       _hasMore =
+          !result.maintenanceProviders.contains(provider) &&
           result.hasMore &&
           result.photoToken != null &&
           result.nextCursor != null;
-      _searchPartial = result.partial;
+      _searchResult = result;
     });
     _selectTab(OtcommerceStoreTab.catalog);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _loadNearEnd();
     });
   }
+
+  List<OtcommerceProduct> _allowedProducts(List<OtcommerceProduct> items) => [
+    for (final item in items)
+      if (widget.markets.contains(item.provider)) item,
+  ];
 
   void _openProduct(OtcommerceProduct product) => context.pushNamed(
     'otcommerce-product',
@@ -528,33 +918,46 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     extra: product,
   );
   Future<void> _filters() async {
-    final result =
-        await showBlurredModalBottomSheet<
-          ({double? min, double? max, OtcommerceMarketplace? provider})
-        >(
-          context: context,
-          isScrollControlled: true,
-          useRootNavigator: true,
-          backgroundColor: CargoDesign(context).surface,
-          mobileBorderRadius: const BorderRadius.vertical(
-            top: Radius.circular(29),
-          ),
-          builder: (_) => OtcommercePriceFilter(
-            minimum: _minPrice,
-            maximum: _maxPrice,
-            provider: _searchProvider,
-          ),
+    final current = !_imageSearch && _query == _search.text.trim();
+    final result = await showBlurredModalBottomSheet<OtcommerceFilterSelection>(
+      context: context,
+      isScrollControlled: true,
+      useRootNavigator: true,
+      backgroundColor: CargoDesign(context).surface,
+      mobileBorderRadius: const BorderRadius.vertical(top: Radius.circular(29)),
+      builder: (sheetContext) {
+        _filtersRoute = ModalRoute.of(sheetContext);
+        return OtcommercePriceFilter(
+          markets: widget.markets,
+          minimum: _minPrice,
+          maximum: _maxPrice,
+          provider: _selectedProvider,
+          facets: current ? Map.unmodifiable(_facets) : const {},
+          brand: current ? _brand : null,
+          allowTmall: !_imageSearch,
+          tmallOnly: _tmallOnly,
+          properties: current ? _properties : const {},
         );
+      },
+    );
     if (!mounted) return;
+    _filtersRoute = null;
     if (result != null) {
-      if (_canKeepResults &&
-          _searchProvider == result.provider &&
+      if ((_canKeepResults || (_textSearch && _loading)) &&
+          _selectedProvider == result.provider &&
           _minPrice == result.min &&
           _maxPrice == result.max &&
+          _tmallOnly == result.tmallOnly &&
+          _brand == result.brand &&
+          mapEquals(_properties, result.properties) &&
           _query == _search.text.trim()) {
         return;
       }
-      if (_searchProvider != result.provider) {
+      if (_selectedProvider != result.provider) {
+        _clearOptions(keepChoices: _path.isEmpty && _refinement == null);
+        _refinement = null;
+        _searchProvider = result.provider;
+        if (result.provider != null) _provider = result.provider!;
         _path = [];
         _homeGeneration++;
         _feedGeneration++;
@@ -563,11 +966,12 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
         _homeCursor = null;
         _feedLoading = false;
       }
-      _searchProvider = result.provider;
-      if (result.provider != null) _provider = result.provider!;
       _minPrice = result.min;
       _maxPrice = result.max;
-      _query = _search.text.trim();
+      _applyDraft();
+      _brand = result.brand;
+      _tmallOnly = result.tmallOnly;
+      _properties = result.properties;
       _load();
     }
   }
@@ -577,8 +981,8 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
   }) async {
     if (_catalogOpen) return;
     _catalogOpen = true;
-    final provider = _provider;
-    final selectedScope = _searchProvider;
+    final provider = _refinement?.provider ?? _provider;
+    final selectedScope = _selectedProvider;
     final identity = ref.read(otcommerceIdentityProvider);
     // The root sheet may rebuild while its caller is being removed.
     // Keep its requests bound to the same account-scoped cache.
@@ -593,7 +997,9 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       builder: (sheetContext) {
         _catalogRoute = ModalRoute.of(sheetContext);
         return OtcommerceCategorySheet(
+          markets: widget.markets,
           provider: provider,
+          maintenanceProviders: _maintenance,
           initialPath: initialPath,
           categoryUpdates: api.categoryUpdates,
           language: language,
@@ -608,8 +1014,9 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     _catalogOpen = false;
     if (path == null ||
         path.isEmpty ||
-        provider != _provider ||
-        selectedScope != _searchProvider ||
+        !widget.markets.contains(path.last.provider) ||
+        provider != (_refinement?.provider ?? _provider) ||
+        selectedScope != _selectedProvider ||
         identity != ref.read(otcommerceIdentityProvider)) {
       return;
     }
@@ -619,6 +1026,8 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
   void _browsePath(List<OtcommerceCategory> path) {
     _generation++;
     setState(() {
+      _clearOptions();
+      _refinement = null;
       _path = path;
       _minPrice = null;
       _maxPrice = null;
@@ -642,6 +1051,8 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       _query = '';
       _search.clear();
       _photoToken = null;
+      _photoExpired = false;
+      _searchResult = null;
       _searchPages = OtcommerceProductPages();
       _loading = false;
       _catalogStarted = false;
@@ -653,17 +1064,19 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
   }
 
   void _returnToStore() {
-    // Cargo's tab listener also handles returns from the navigation bar.
-    // Let it perform the reset once. Post owns its tab locally.
-    if (!widget.postDelivery && _tab != OtcommerceStoreTab.home) {
+    if (_tab != OtcommerceStoreTab.home) {
       _selectTab(OtcommerceStoreTab.home);
       return;
     }
     _generation++;
     setState(() {
+      _clearOptions();
+      _refinement = null;
       _search.clear();
       _query = '';
       _photoToken = null;
+      _photoExpired = false;
+      _searchResult = null;
       _searchPages = OtcommerceProductPages();
       _catalogStarted = false;
       _hasMore = false;
@@ -673,10 +1086,8 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       _maxPrice = null;
       _sort = 'default';
       _path = [];
-      _searchPartial = false;
       _loading = false;
     });
-    if (widget.postDelivery) _selectTab(OtcommerceStoreTab.home);
     _loadHome();
     _loadHomeFeed(reset: true);
     if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -687,7 +1098,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       context.pop();
     } else {
       _selectTab(OtcommerceStoreTab.home);
-      context.go(widget.postDelivery ? '/post?tab=shop' : '/shop');
+      context.go(widget.postDelivery ? '/shop?delivery=post' : '/shop');
     }
   }
 
@@ -713,181 +1124,14 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     );
   }
 
-  Widget _postControls(BuildContext context, Widget searchResultsHeader) {
-    final d = PostDesign(context);
-    final wide = d.wide;
-    final orders = tr(context, ru: 'Заказы', zh: '订单');
-    final cart = tr(context, ru: 'Корзина', zh: '购物车');
-    final catalog = tr(context, ru: 'Каталог', zh: '分类');
-    final favorites = tr(context, ru: 'Избранное', zh: '收藏');
-    void showOrders() => context.push('/shop/orders?delivery=post');
-    void showCart() => _selectTab(OtcommerceStoreTab.cart);
-    void showFavorites() => _selectTab(OtcommerceStoreTab.favorites);
-    OutlineInputBorder searchBorder(Color color) => OutlineInputBorder(
-      borderSide: BorderSide(color: color),
-      borderRadius: BorderRadius.circular(
-        wide ? (d.bubble ? 18 : 8) : (d.bubble ? 22 : 12),
-      ),
-    );
-    ButtonStyle buttonStyle(double height) => OutlinedButton.styleFrom(
-      minimumSize: Size(0, height),
-      visualDensity: VisualDensity.standard,
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      backgroundColor: d.inset,
-      foregroundColor: d.ink,
-      side: BorderSide(color: d.border),
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(
-          height == 44
-              ? (d.bubble ? 22 : 12)
-              : d.bubble
-              ? 18
-              : d.controlRadius,
-        ),
-      ),
-      textStyle: d.text(height == 44 ? 13 : 12, FontWeight.w700),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_tab == OtcommerceStoreTab.catalog)
-          searchResultsHeader
-        else ...[
-          Row(
-            spacing: wide ? 12 : 9,
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _search,
-                  focusNode: _searchFocus,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _submit(),
-                  onTapOutside: (_) => _searchFocus.unfocus(),
-                  style: wide
-                      ? d.text(14, FontWeight.w500)
-                      : d.text(13, FontWeight.w700),
-                  decoration: InputDecoration(
-                    enabledBorder: searchBorder(d.border),
-                    focusedBorder: searchBorder(d.accent),
-                    prefixIcon: wide
-                        ? Center(child: PostIcon('search', color: d.secondary))
-                        : null,
-                    prefixIconConstraints: wide
-                        ? const BoxConstraints.tightFor(width: 40, height: 44)
-                        : null,
-                    hintText: tr(context, ru: 'Поиск товаров', zh: '搜索商品'),
-                    hintStyle: wide
-                        ? d.text(14, FontWeight.w500, color: d.secondary)
-                        : d.text(13, FontWeight.w700, color: d.secondary),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 10,
-                    ),
-                    suffixIconConstraints: const BoxConstraints.tightFor(
-                      width: 38,
-                      height: 44,
-                    ),
-                    suffixIcon: IconButton(
-                      tooltip: tr(context, ru: 'Поиск по фото', zh: '以图搜图'),
-                      onPressed: _photoSearch,
-                      icon: PostIcon('camera', size: 17, color: d.secondary),
-                    ),
-                  ),
-                ),
-              ),
-              if (wide) ...[
-                PostWideButton(
-                  orders,
-                  width: 124,
-                  outlined: true,
-                  onPressed: showOrders,
-                ),
-                PostWideButton(
-                  cart,
-                  width: 140,
-                  outlined: true,
-                  onPressed: showCart,
-                ),
-              ] else
-                SizedBox(
-                  width: 103,
-                  child: OutlinedButton.icon(
-                    style: buttonStyle(44),
-                    onPressed: showOrders,
-                    icon: const PostIcon('calculator', size: 14),
-                    label: Text(orders),
-                  ),
-                ),
-            ],
-          ),
-          SizedBox(height: wide ? 14 : 13),
-          Row(
-            children: [
-              Expanded(
-                child: PostStoreTabs<OtcommerceMarketplace?>(
-                  options: {
-                    null: tr(context, ru: 'Все', zh: '全部'),
-                    for (final market in OtcommerceMarketplace.values)
-                      market: market.label,
-                  },
-                  selected: _searchProvider,
-                  onSelect: _changeProvider,
-                  keyFor: (market) =>
-                      ValueKey('store-provider-${market?.name ?? 'all'}'),
-                ),
-              ),
-              if (wide) ...[
-                TextButton.icon(
-                  style: buttonStyle(34),
-                  onPressed: _openCatalog,
-                  icon: const PostIcon('menu', size: 16),
-                  label: Text(catalog),
-                ),
-                const SizedBox(width: 8),
-                TextButton.icon(
-                  style: buttonStyle(34),
-                  onPressed: showFavorites,
-                  icon: const Icon(Icons.favorite_border_rounded, size: 16),
-                  label: Text(favorites),
-                ),
-              ],
-            ],
-          ),
-          if (_partial)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                tr(
-                  context,
-                  ru: 'Часть данных временно недоступна. Повторите поиск.',
-                  zh: '部分数据暂时不可用，请重试。',
-                ),
-                style: d.text(12, FontWeight.w600, color: d.secondary),
-              ),
-            ),
-        ],
-        if (!wide || _tab == OtcommerceStoreTab.catalog) ...[
-          const SizedBox(height: 11),
-          Row(
-            spacing: 6,
-            children: [
-              for (final (label, action) in <(String, VoidCallback)>[
-                (catalog, _openCatalog),
-                (favorites, showFavorites),
-                (cart, showCart),
-              ])
-                Expanded(
-                  child: OutlinedButton(
-                    style: buttonStyle(39),
-                    onPressed: action,
-                    child: Text(label, textAlign: TextAlign.center),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ],
+  Widget _maintenanceSelector() {
+    final markets = widget.markets;
+    if (markets.length < 2) return const SizedBox.shrink();
+    return StoreMarketplaceSelector(
+      selected: _selectedProvider,
+      onSelect: _changeProvider,
+      keyPrefix: 'store-provider',
+      markets: markets,
     );
   }
 
@@ -900,22 +1144,20 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     width,
     itemCount: products.length,
     loading: loading,
-    postDelivery: widget.postDelivery,
     itemBuilder: (context, index) {
       final item = products[index];
       return OtcommerceStoreGridTile(
         key: ValueKey(item.identity),
         product: item,
-        postDelivery: widget.postDelivery,
         onOpen: _openProduct,
       );
     },
   );
   @override
   Widget build(BuildContext context) {
-    if (widget.section == null && !widget.postDelivery) {
-      ref.watch(otcommerceStoreTabProvider);
-      ref.listen(otcommerceStoreTabProvider, (previous, next) {
+    if (widget.section == null) {
+      ref.watch(_tabs);
+      ref.listen(_tabs, (previous, next) {
         if (previous == next) return;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || next != _tab) return;
@@ -927,7 +1169,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
         });
       });
       ref.listen(
-        otcommerceCatalogOpenRequestProvider,
+        catalogRequestsFor(widget.postDelivery),
         (_, _) => _openCatalog(),
       );
     }
@@ -941,12 +1183,33 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     final favoriteState = _tab == OtcommerceStoreTab.favorites
         ? ref.watch(otcommerceFavoritesProvider)
         : null;
-    final canDeliverToPost =
-        widget.postDelivery && ref.watch(otcommercePostDeliveryProvider);
+    final emptyPoizonFeed =
+        _tab == OtcommerceStoreTab.home &&
+        _searchProvider == OtcommerceMarketplace.poizon &&
+        _homeItems.isEmpty &&
+        !(_home?.sections.any(
+              (section) =>
+                  section.kind != 'catalog' && section.items.isNotEmpty,
+            ) ??
+            false) &&
+        _feedGeneration > 0 &&
+        !_feedLoading &&
+        _feedError == null &&
+        _homeError == null &&
+        (!_feedHasMore || _emptyFeedPages >= otcommerceMaxEmptyAutoPages);
+    final maintenance = _maintenance;
+    final selected = _selectedProvider;
+    final blocked =
+        maintenance.isNotEmpty &&
+        (selected != null || widget.markets.every(maintenance.contains));
+    final canSearchAll =
+        selected != null &&
+        widget.markets.any(
+          (market) => market != selected && !maintenance.contains(market),
+        );
     return LayoutBuilder(
       builder: (context, constraints) {
-        final postWide = widget.postDelivery && PostDesign(context).wide;
-        final inset = postWide ? 0.0 : 16.0;
+        const inset = 16.0;
         Widget block(Widget child) => SliverPadding(
           padding: EdgeInsets.symmetric(horizontal: inset),
           sliver: SliverToBoxAdapter(child: child),
@@ -964,78 +1227,43 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
         final hasCatalogControls =
             _tab == OtcommerceStoreTab.home ||
             _tab == OtcommerceStoreTab.catalog;
-        final header = OtcommerceCatalogHeader(
-          showSort: true,
-          controller: _search,
-          focusNode: _searchFocus,
-          provider: _searchProvider,
-          searchProvider: _searchProvider,
-          searchAllProviders: _searchProvider == null,
-          showProviderSelector: true,
-          sort: _sort,
-          imageSearch: _photoToken != null,
-          onFilters: _filters,
-          filtersActive:
-              _minPrice != null || _maxPrice != null || _searchProvider != null,
-          partial: _partial,
-          onSearch: _submit,
-          onPhotoSearch: _photoSearch,
-          onClearPhotoSearch: _clearPhotoSearch,
-          onProviderChanged: _changeProvider,
-          onSortChanged: (value) {
-            if (_sort == value && _canKeepResults) return;
-            _sort = value;
-            _load();
-          },
-        );
+        final header = blocked
+            ? _maintenanceSelector()
+            : OtcommerceCatalogHeader(
+                markets: widget.markets,
+                showSort: true,
+                controller: _search,
+                focusNode: _searchFocus,
+                scrollController: _searchScroll,
+                provider: _selectedProvider,
+                searchProvider: _selectedProvider,
+                searchAllProviders: _selectedProvider == null,
+                showProviderSelector: true,
+                sort: _sort,
+                imageSearch: _imageSearch,
+                onFilters: _filters,
+                filtersActive:
+                    _minPrice != null ||
+                    _maxPrice != null ||
+                    _selectedProvider != null,
+                onSearch: _submit,
+                onClearSearch: _clearSearch,
+                onPhotoSearch: _photoSearch,
+                onClearPhotoSearch: _clearPhotoSearch,
+                onProviderChanged: _changeProvider,
+                onSortChanged: (value) {
+                  if (_sort == value &&
+                      (_canKeepResults || (_textSearch && _loading)) &&
+                      _query == _search.text.trim()) {
+                    return;
+                  }
+                  _sort = value;
+                  _applyDraft();
+                  _load();
+                },
+              );
         final widgets = <Widget>[
-          if (hasCatalogControls && widget.postDelivery) ...[
-            block(
-              Padding(
-                padding: EdgeInsets.only(bottom: postWide ? 24 : 17),
-                child: PostStoreHeading(
-                  title: tr(context, ru: 'Магазин', zh: '商城'),
-                  subtitle: canDeliverToPost
-                      ? tr(
-                          context,
-                          ru: postWide
-                              ? 'Товары с доставкой через 2A Post'
-                              : 'Доставка заказов через 2A Post',
-                          zh: '订单通过 2A Post 配送',
-                        )
-                      : tr(
-                          context,
-                          ru: 'Доставка Post пока недоступна. Можно выбирать товары и добавлять их в корзину.',
-                          zh: 'Post 配送暂不可用，您仍可选购商品并加入购物车。',
-                        ),
-                  onBack: _tab == OtcommerceStoreTab.catalog
-                      ? _returnToStore
-                      : null,
-                ),
-              ),
-            ),
-            ListenableBuilder(
-              listenable: _searchFocus,
-              builder: (_, _) {
-                final toolbar = ColoredBox(
-                  key: _controlsKey,
-                  color: PostDesign(context).background,
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      inset,
-                      0,
-                      inset,
-                      postWide ? 19 : 11,
-                    ),
-                    child: _postControls(context, header),
-                  ),
-                );
-                return _searchFocus.hasFocus
-                    ? PinnedHeaderSliver(child: toolbar)
-                    : SliverToBoxAdapter(child: toolbar);
-              },
-            ),
-          ] else if (hasCatalogControls) ...[
+          if (hasCatalogControls) ...[
             if (!wideHeader)
               block(
                 Padding(
@@ -1043,6 +1271,8 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
                   child: _StoreHeading(postDelivery: widget.postDelivery),
                 ),
               ),
+            if (widget.postDelivery)
+              block(const PostDeliveryUnavailableNotice()),
             ListenableBuilder(
               listenable: _searchFocus,
               child: ColoredBox(
@@ -1064,19 +1294,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
                     ),
             ),
             const SliverToBoxAdapter(child: SizedBox(height: 10)),
-          ] else if (postWide)
-            block(
-              Padding(
-                padding: const EdgeInsets.only(bottom: 24),
-                child: PostWideTitle(
-                  tr(context, ru: 'Избранное', zh: '收藏'),
-                  onBack: widget.section == null
-                      ? _returnToStore
-                      : _backFromSection,
-                ),
-              ),
-            )
-          else if (!wideHeader || widget.section == null)
+          ] else if (!wideHeader || widget.section == null)
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
               sliver: SliverToBoxAdapter(
@@ -1096,8 +1314,31 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
               ),
             ),
         ];
-        if (_tab == OtcommerceStoreTab.home) {
-          if (_homeError != null) {
+        if (!blocked && maintenance.isNotEmpty) {
+          widgets.add(
+            block(
+              OtcommerceMaintenanceNotice(
+                providers: maintenance,
+                compact: true,
+              ),
+            ),
+          );
+        }
+        if (blocked) {
+          widgets.add(
+            block(
+              OtcommerceMaintenanceNotice(
+                key: const ValueKey('store-provider-maintenance'),
+                providers: maintenance,
+                onShowAll: canSearchAll ? () => _changeProvider(null) : null,
+              ),
+            ),
+          );
+        } else if (_tab == OtcommerceStoreTab.home) {
+          if (_homeError != null &&
+              _homeItems.isEmpty &&
+              !_feedLoading &&
+              _feedError == null) {
             widgets.add(
               block(
                 OtcommerceStoreNotice(
@@ -1115,26 +1356,6 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
             );
           }
           if (_home != null) {
-            if (_home!.partial) {
-              widgets.add(
-                block(
-                  OtcommerceStoreNotice(
-                    title: tr(
-                      context,
-                      ru: 'Витрина загружена частично',
-                      zh: '部分内容暂时不可用',
-                    ),
-                    message: tr(
-                      context,
-                      ru: 'Некоторые подборки временно недоступны. Доступные товары показаны ниже.',
-                      zh: '部分推荐暂时不可用，以下商品仍可浏览。',
-                    ),
-                    onRetry: () => _loadHome(forceRefresh: true),
-                  ),
-                ),
-              );
-            }
-
             for (final section in _home!.sections.where(
               (section) =>
                   section.kind != 'catalog' && section.items.isNotEmpty,
@@ -1153,49 +1374,88 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
                   ),
                 ),
               );
-              widgets.add(grid(section.items));
+              widgets.add(grid(_allowedProducts(section.items)));
               widgets.add(
                 const SliverToBoxAdapter(child: SizedBox(height: 20)),
               );
             }
           }
-          if (!widget.postDelivery) {
-            widgets.add(block(_title(tr(context, ru: 'Товары', zh: '商品'))));
-          }
+          widgets.add(block(_title(tr(context, ru: 'Товары', zh: '商品'))));
           widgets.add(
             grid(_homeItems, loading: _feedLoading || _feedGeneration == 0),
           );
-          if (_feedError != null) {
+          if (_feedError != null && _homeItems.isNotEmpty) {
+            widgets.add(
+              block(OtcommerceContinueBrowsing(onPressed: _retryHomeFeed)),
+            );
+          } else if (_feedError != null) {
             widgets.add(
               block(
                 OtcommerceStoreNotice(
                   title: tr(
                     context,
-                    ru: _feedSessionExpired
-                        ? 'Ленту нужно обновить'
-                        : 'Не удалось продолжить ленту',
-                    zh: _feedSessionExpired ? '请刷新商品列表' : '商品加载暂时失败',
+                    ru: 'Не удалось загрузить товары',
+                    zh: '商品加载失败',
                   ),
                   message: tr(
                     context,
-                    ru: _feedSessionExpired
-                        ? 'Срок загрузки этой ленты истёк. Нажмите «Повторить», чтобы получить свежие товары.'
-                        : 'Уже загруженные товары сохранены. Попробуйте загрузить следующую часть ещё раз.',
-                    zh: _feedSessionExpired
-                        ? '商品列表已过期，请重试以获取最新商品。'
-                        : '已加载的商品仍可浏览，请重试加载更多商品。',
+                    ru: 'Проверьте подключение и попробуйте ещё раз.',
+                    zh: '请检查网络连接后重试。',
                   ),
                   onRetry: _retryHomeFeed,
                 ),
               ),
             );
+          } else if (emptyPoizonFeed) {
+            widgets.add(
+              block(
+                OtcommerceStoreNotice(
+                  title: tr(
+                    context,
+                    ru: 'В подборке Poizon пока нет товаров',
+                    zh: 'Poizon 精选暂时没有商品',
+                  ),
+                  message: canSearchAll
+                      ? tr(
+                          context,
+                          ru: 'Посмотрите товары на других площадках.',
+                          zh: '可以浏览其他平台的商品。',
+                        )
+                      : tr(
+                          context,
+                          ru: 'Попробуйте поиск по названию или артикулу.',
+                          zh: '请尝试按商品名称或货号搜索。',
+                        ),
+                  actionLabel: tr(context, ru: 'Все площадки', zh: '所有平台'),
+                  onRetry: canSearchAll ? () => _changeProvider(null) : null,
+                ),
+              ),
+            );
+            // A filtered page is not the end of the catalog. Keep its cursor.
+            if (_feedHasMore) {
+              widgets.add(
+                block(
+                  OtcommerceContinueBrowsing(
+                    label: tr(
+                      context,
+                      ru: 'Следующая страница Poizon',
+                      zh: '浏览 Poizon 下一页',
+                    ),
+                    onPressed: _loadHomeFeed,
+                  ),
+                ),
+              );
+            }
           } else if (!_feedLoading &&
               _feedHasMore &&
               _emptyFeedPages >= otcommerceMaxEmptyAutoPages) {
             widgets.add(
               block(OtcommerceContinueBrowsing(onPressed: _loadHomeFeed)),
             );
-          } else if (!_feedLoading && _homeItems.isEmpty && !_feedHasMore) {
+          } else if (!_feedLoading &&
+              _homeItems.isEmpty &&
+              !_feedHasMore &&
+              _homeError == null) {
             widgets.add(
               block(
                 OtcommerceStoreNotice(
@@ -1219,10 +1479,8 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
               _title(
                 tr(
                   context,
-                  ru: _photoToken != null
-                      ? 'Поиск по фото'
-                      : 'Результаты поиска',
-                  zh: _photoToken != null ? '图片搜索' : '搜索结果',
+                  ru: _imageSearch ? 'Поиск по фото' : 'Результаты поиска',
+                  zh: _imageSearch ? '图片搜索' : '搜索结果',
                 ),
               ),
             ),
@@ -1267,67 +1525,135 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
               ),
             );
           }
-          if (_error != null) {
+          final editing = _textSearch && _draftChanged;
+          if (_hasOptions && !editing) {
+            final summary = [
+              if (_tmallOnly) 'Tmall',
+              if (_brand != null) _brand!.name,
+              for (final option in _properties.values) option.name,
+            ].join(' · ');
             widgets.add(
               block(
-                OtcommerceStoreNotice(
-                  title: ErrorUtils.getErrorInfo(_error).getTitle(context),
-                  tone: OtcommerceNoticeTone.error,
-                  message: ErrorUtils.getErrorInfo(_error).getMessage(context),
-                  onRetry: () =>
-                      _load(reset: _searchCursor == null, forceRefresh: true),
-                ),
-              ),
-            );
-          }
-          if (_catalogStarted &&
-              !_loading &&
-              _error == null &&
-              !_hasMore &&
-              _items.isEmpty) {
-            widgets.add(
-              block(
-                OtcommerceStoreNotice(
-                  title: tr(context, ru: 'Товары не найдены', zh: '未找到商品'),
-                  icon: Icons.search_rounded,
-                  actionLabel: tr(context, ru: 'Сбросить', zh: '重置'),
-                  onRetry: () {
-                    if (_searchProvider != null) {
-                      _searchProvider = null;
-                      _homeGeneration++;
-                      _home = null;
-                    }
-                    _returnToStore();
-                  },
-                  message: tr(
-                    context,
-                    ru: _photoToken != null
-                        ? 'Попробуйте другое фото или выберите другую площадку.'
-                        : 'Уточните запрос или выберите другую площадку.',
-                    zh: _photoToken != null
-                        ? '请尝试其他照片或选择其他平台。'
-                        : '请尝试其他分类或关键词。',
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: OutlinedButton(
+                          key: const ValueKey('store-selected-options'),
+                          style: CargoDesign(context).outline(),
+                          onPressed: _filters,
+                          child: Text(
+                            summary,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: _removeOptions,
+                        tooltip: tr(
+                          context,
+                          ru: 'Убрать бренд и характеристики',
+                          zh: '清除品牌和属性',
+                        ),
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                      ),
+                    ],
                   ),
                 ),
               ),
             );
           }
-          widgets.add(grid(_items, loading: _loading));
-          if (!_loading &&
-              _error == null &&
-              _hasMore &&
-              _emptySearchPages >= otcommerceMaxEmptyAutoPages) {
+          if (_textSearch &&
+              !editing &&
+              _path.isEmpty &&
+              (_refinement != null || _searchPages.suggestions.isNotEmpty)) {
             widgets.add(
               block(
-                OtcommerceContinueBrowsing(
-                  onPressed: () => _load(reset: false),
+                OtcommerceSearchCategories(
+                  // Keep this horizontal offset separate from the search field
+                  // and reset it when a new set of criteria starts.
+                  key: PageStorageKey(('search-categories', _generation)),
+                  selected: _refinement,
+                  scope: _searchProvider,
+                  suggestions: [
+                    for (final suggestion in _searchPages.suggestions)
+                      if (widget.markets.contains(suggestion.provider))
+                        suggestion,
+                  ],
+                  onChanged: _selectRefinement,
                 ),
               ),
             );
           }
+          final manual = _searchPaused || !_canAutoPage;
+          final status = block(
+            OtcommerceSearchStatus(
+              result: _searchResult,
+              imageSearch: _imageSearch,
+              photoExpired: _photoExpired,
+              empty: _items.isEmpty,
+              loading: _loading,
+              error: _error,
+              hasMore: _hasMore,
+              manual: manual,
+              onRefine: _textSearch ? _refineSearch : null,
+              onClearCategory: _refinement != null
+                  ? () => _selectRefinement(null)
+                  : null,
+              onClearOptions: _hasOptions ? _removeOptions : null,
+              onSearchAll: canSearchAll ? () => _changeProvider(null) : null,
+              onApplyDraft: editing ? _submit : null,
+              onPhoto: _photoSearch,
+              onReset: () {
+                if (_hasOptions) {
+                  _removeOptions();
+                  return;
+                }
+                if (_searchProvider != null) {
+                  _searchProvider = null;
+                  _homeGeneration++;
+                  _home = null;
+                }
+                _returnToStore();
+              },
+              onRetry: () => _load(
+                reset: _error == null || _searchCursor == null || !_hasMore,
+                keepCards: _items.isNotEmpty,
+                forceRefresh: true,
+              ),
+              onMore: () {
+                _searchFocus.unfocus();
+                _load(reset: false);
+              },
+            ),
+          );
+          // Refresh errors are reached from the top. A continuation error
+          // belongs at the current end of the list, next to the last items.
+          final beforeGrid =
+              editing ||
+              _items.isEmpty ||
+              (_error != null && _searchResult == null);
+          if (_catalogStarted && beforeGrid) widgets.add(status);
+          widgets.add(
+            grid(
+              _items,
+              loading:
+                  !editing &&
+                  (_loading ||
+                      (_items.isEmpty &&
+                          _hasMore &&
+                          !manual &&
+                          _error == null)),
+            ),
+          );
+
+          if (_catalogStarted && !beforeGrid) widgets.add(status);
         } else if (favoriteState != null) {
-          final favorites =
-              favoriteState.asData?.value ?? const <OtcommerceProduct>[];
+          final favorites = _allowedProducts(
+            favoriteState.asData?.value ?? const [],
+          );
           if (favoriteState.isLoading && !favoriteState.isRefreshing) {
             widgets.add(grid(const [], loading: true));
           } else if (favoriteState.hasError) {
@@ -1373,24 +1699,19 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
             widgets.add(grid(favorites));
           }
         }
-        widgets.add(const SliverToBoxAdapter(child: SizedBox(height: 8)));
-        final footer =
-            widget.postDelivery ||
-                wideHeader ||
-                MediaQuery.viewInsetsOf(context).bottom > 0
-            ? 0.0
-            : MediaQuery.paddingOf(context).bottom +
-                  62 +
-                  AppLayout.bottomBarBottomMarginFor(context) +
-                  12;
-        return Padding(
-          padding: EdgeInsets.only(bottom: footer),
-          child: AppRefreshIndicator(
-            onRefresh: _refresh,
+        // Keep products under the floating navigation; only the end of the list
+        // needs to clear it. The scaffold already stops at the keyboard.
+        widgets.add(
+          SliverToBoxAdapter(
+            child: SizedBox(height: storeNavigationInset(context) + 20),
+          ),
+        );
+        return AppRefreshIndicator(
+          onRefresh: _refresh,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onCatalogScroll,
             child: CustomScrollView(
-              key: PageStorageKey(
-                widget.postDelivery ? 'post-store-$_tab' : 'otcommerce-store',
-              ),
+              key: const PageStorageKey('otcommerce-store'),
               controller: _scroll,
               cacheExtent: 160,
               physics: const AlwaysScrollableScrollPhysics(),

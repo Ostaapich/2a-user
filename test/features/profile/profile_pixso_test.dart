@@ -70,11 +70,14 @@ class _ProfileRepository implements ProfileRepository {
 
   @override
   Future<void> updateProfile({
+    DateTime? expectedUpdatedAt,
     String? fullName,
     String? email,
     String? phone,
     ClientTerminal? terminal,
     bool clearTerminal = false,
+    int? terminalMarketId,
+    bool clearTerminalMarket = false,
   }) async {
     writes++;
     if (email != null) this.email = email;

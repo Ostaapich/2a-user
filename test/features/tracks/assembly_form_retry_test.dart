@@ -26,6 +26,7 @@ class _FailFirstAssemblyApi extends ApiClient {
   final references = <String, int>{};
   final slowReference = Completer<void>();
   final attempts = <Map<String, dynamic>>[];
+  final checks = <Map<String, dynamic>>[];
   final firstAttemptRelease = Completer<void>();
   @override
   Future<Response<T>> get<T>(
@@ -51,12 +52,19 @@ class _FailFirstAssemblyApi extends ApiClient {
   }
 
   @override
-  Future<Response<T>> post<T>(
+  Future<Response<T>> postOnce<T>(
     String path, {
     dynamic data,
-    Map<String, dynamic>? queryParameters,
     Options? options,
   }) async {
+    if (path == '/assemblies/resolve') {
+      checks.add(Map<String, dynamic>.from(data as Map));
+      return Response<T>(
+        requestOptions: RequestOptions(path: path),
+        statusCode: 200,
+        data: {'found': false} as T,
+      );
+    }
     if (path == '/assemblies') {
       attempts.add(Map<String, dynamic>.from(data as Map));
       if (attempts.length == 1) {
@@ -67,12 +75,7 @@ class _FailFirstAssemblyApi extends ApiClient {
         );
       }
     }
-    return delegate.post<T>(
-      path,
-      data: data,
-      queryParameters: queryParameters,
-      options: options,
-    );
+    return delegate.postOnce<T>(path, data: data, options: options);
   }
 }
 
@@ -338,6 +341,8 @@ void main() {
         expect(find.text('Сохранённое описание'), findsOneWidget);
         await tapTarget('assembly.review');
         expect(sandbox.assemblyCreated, true);
+        expect(api.checks, [api.attempts.first, api.attempts.first]);
+        expect(api.attempts.last, api.attempts.first);
         expect(api.attempts.length, 2);
         expect(api.attempts.first, api.attempts.last);
         expect(find.text('Проверьте сборку'), findsNothing);

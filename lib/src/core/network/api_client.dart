@@ -2,6 +2,7 @@ import '../media/browser_media_export.dart'
     show cancelActiveBrowserMediaExports;
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 import 'client_session_renewal.dart';
 import 'client_token_lock.dart';
 
@@ -21,6 +22,8 @@ import '../services/runtime/app_runtime_info.dart';
 import 'api_config.dart';
 import 'native_http_adapter.dart';
 import 'media_http_adapter.dart';
+
+part 'store_search_timing.dart';
 
 /// Callback для обработки 401 ошибки (unauthorized)
 typedef OnUnauthorizedCallback = void Function();
@@ -398,7 +401,7 @@ class ApiClient {
           requestId: _requestId(e.requestOptions),
           attempt: attempt,
           maxAttempts: maxAttempts,
-          error: e,
+          error: e.requestOptions.path == _storeSearchPath ? e.type.name : e,
         );
         if (!_isRetryableGatewayError(e) && !_switchToFallbackBaseUrl(e)) {
           resetConnections(
@@ -408,6 +411,7 @@ class ApiClient {
                 e.type == DioExceptionType.connectionError,
           );
         }
+        _StoreSearchTiming.of(e.requestOptions)?.queue?.startRetry();
         await Future<void>.delayed(ApiConfig.retryDelay);
       }
     }
@@ -463,12 +467,14 @@ class ApiClient {
     _GetRequestLane lane,
   ) async {
     var deadlineExceeded = false;
+    final searchQueue = _StoreSearchTiming.enqueue(path, cancelToken);
     final timer = Timer(timeout, () {
       deadlineExceeded = true;
       cancelToken.cancel('GET deadline exceeded');
     });
     try {
       await _acquireGetSlot(path, cancelToken, lane);
+      searchQueue?.wait.stop();
       try {
         if (cancelToken.isCancelled) throw cancelToken.cancelError!;
         return await Future.any([
@@ -485,6 +491,7 @@ class ApiClient {
       rethrow;
     } finally {
       timer.cancel();
+      searchQueue?.finish(cancelToken, deadlineExceeded: deadlineExceeded);
     }
   }
 
@@ -568,6 +575,8 @@ class ApiClient {
           options.contentType = null;
         }
 
+        final timing = _StoreSearchTiming.of(options);
+        timing?.auth.start();
         var token = await getToken();
         final generation = _clientAuthGeneration;
         final origin = activeBaseUrl;
@@ -600,6 +609,8 @@ class ApiClient {
         // Это важно: если токен не прочитался из Keychain/Keystore и мы отправили
         // запрос без Authorization, 401 НЕ должен приводить к очистке токена/логауту.
         options.extra['sent_auth_token'] = token != null && token.isNotEmpty;
+        timing?.auth.stop();
+        if (timing != null && !SentryConfig.enabled) timing.dispatch();
         return handler.next(options);
       },
       onError: (error, handler) async {
@@ -735,6 +746,7 @@ class ApiClient {
     return InterceptorsWrapper(
       onRequest: (options, handler) async {
         final requestId = _nextRequestId();
+        _StoreSearchTiming.begin(options, requestId);
         final startedAt = DateTime.now().millisecondsSinceEpoch;
 
         options.extra['client_log_request_id'] = requestId;
@@ -780,6 +792,7 @@ class ApiClient {
       },
       onResponse: (response, handler) {
         final options = response.requestOptions;
+        _StoreSearchTiming.of(options)?.finish(response);
         final requestId = _responseRequestId(response, options);
         _consecutiveNetworkErrors = 0;
         ClientLogService.instance.apiResponse(
@@ -795,6 +808,7 @@ class ApiClient {
       },
       onError: (error, handler) async {
         final options = error.requestOptions;
+        _StoreSearchTiming.of(options)?.finish(error.response, error.type);
         final requestId = _responseRequestId(error.response, options);
         ClientLogService.instance.apiError(
           method: options.method,
@@ -886,6 +900,7 @@ class ApiClient {
   }
 
   String _safeErrorMessage(DioException error) {
+    if (error.requestOptions.path == _storeSearchPath) return error.type.name;
     final statusCode = error.response?.statusCode;
     final message = error.message;
     if (statusCode == null) {
@@ -906,6 +921,7 @@ class ApiClient {
               'HTTP ${options.method} ${safeSentryPath(_safeRequestPath(options))}',
           requestOptions: options,
         );
+        _StoreSearchTiming.of(options)?.dispatch();
         return handler.next(options);
       },
       onResponse: (response, handler) async {
@@ -1036,7 +1052,9 @@ class ApiClient {
   String _safeRequestUrl(RequestOptions options) {
     final uri = options.uri;
     final path = uri.path.isNotEmpty ? uri.path : options.path;
-    if (uri.queryParameters.isEmpty) return path;
+    if (options.path == _storeSearchPath || uri.queryParameters.isEmpty) {
+      return path;
+    }
 
     final params = <String, String>{};
     uri.queryParameters.forEach((key, value) {
@@ -1262,6 +1280,10 @@ class ApiClient {
   }
 
   String _sanitizeLogLine(String message) {
+    final search = message.indexOf('$_storeSearchPath?');
+    if (search >= 0) {
+      message = message.substring(0, search + _storeSearchPath.length);
+    }
     return message
         .replaceAll(
           RegExp(r'(Authorization:\s*Bearer\s+)[^\s,}]+', caseSensitive: false),

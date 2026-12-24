@@ -1,7 +1,10 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/utils/locale_text.dart';
 import '../../post/data/post_api.dart';
 import '../data/otcommerce_store_api.dart';
+import 'otcommerce_store_widgets.dart';
 
 // Browsing is independent of whether the active cart can be sent to Post.
 final otcommercePostDeliveryProvider = Provider.autoDispose<bool>((ref) {
@@ -21,3 +24,26 @@ final otcommercePostDeliveryProvider = Provider.autoDispose<bool>((ref) {
   }
   return postClientCodes(data).any((code) => code['id'] == codeId);
 });
+
+class PostDeliveryUnavailableNotice extends ConsumerWidget {
+  const PostDeliveryUnavailableNotice({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(otcommercePostDeliveryProvider)) {
+      return const SizedBox.shrink();
+    }
+    return OtcommerceStoreNotice(
+      title: tr(
+        context,
+        ru: 'Доставка Post пока недоступна',
+        zh: 'Post 配送暂不可用',
+      ),
+      message: tr(
+        context,
+        ru: 'Можно выбирать товары и добавлять их в корзину.',
+        zh: '您仍可选购商品并加入购物车。',
+      ),
+    );
+  }
+}

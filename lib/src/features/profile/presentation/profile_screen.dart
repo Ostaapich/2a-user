@@ -28,6 +28,8 @@ import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/error_utils.dart';
 import '../../tracks/data/tracks_provider.dart';
 import '../../invoices/data/invoices_provider.dart';
+import '../../korobysh/client_achievements.dart';
+import '../../korobysh/warehouse_entry.dart';
 import '../../loyalty/presentation/client_loyalty_section.dart';
 import '../../loyalty/data/client_loyalty_provider.dart';
 import '../../clients/application/client_codes_controller.dart';
@@ -38,6 +40,7 @@ import '../data/profile_provider.dart';
 import 'cargo_profile_ui.dart';
 import 'profile_interface_style_selector.dart';
 import 'profile_theme_selector.dart';
+import 'profile_terminal_selector.dart';
 import 'verified_phone_change_sheet.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../auth/data/auth_input_safety.dart';
@@ -259,12 +262,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _confirmingExit = false;
   bool _isEditing = false;
   String _originalName = '', _originalEmail = '';
-  ClientTerminal? _originalTerminal;
+  DateTime? _originalUpdatedAt;
+  late ClientProfile _editingProfile;
+  late TerminalSelection _selectedTerminal;
+  final _terminalSelectorKey = GlobalKey();
+  final _saveErrorKey = GlobalKey();
+  int? _unavailableMarketId;
   bool get _hasUnsavedChanges =>
       (_isEditing &&
           (_fullNameController.text != _originalName ||
               _emailController.text != _originalEmail ||
-              _selectedTerminal != _originalTerminal)) ||
+              _selectedTerminal != savedTerminal(_editingProfile))) ||
       (_isChangingPassword &&
           [
             _currentPasswordController,
@@ -274,14 +282,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _isSaving = false;
   String? _nameError, _emailError, _profileSaveError, _verifiedPhone;
   String? _passwordError;
-  final _profileRoutes = ModalRouteOwner();
+  var _profileRoutes = ModalRouteOwner();
   final _sheetUpdates = ValueNotifier<int>(0);
   bool _isExportingTracks = false;
   int _trackExportProcessed = 0;
   int _trackExportTotal = 0;
   final _fullNameController = TextEditingController();
   final _emailController = TextEditingController();
-  ClientTerminal? _selectedTerminal;
 
   // Password change state
   bool _isChangingPassword = false;
@@ -333,7 +340,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
     final profileAsync = ref.watch(clientProfileProvider);
-    final profile = profileAsync.value;
+    final profile = profileAsync.isReloading || profileAsync.hasError
+        ? null
+        : profileAsync.value;
+    ref.listen(clientProfileProvider, _syncEditingProfile);
     void retry() => ref.invalidate(clientProfileProvider);
 
     return Stack(
@@ -421,6 +431,41 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               zh: '${loyaltyTierLabel(context, loyalty.tier)} · ${loyalty.balance} 积分',
                             ),
                             onTap: () => context.push('/profile/loyalty'),
+                          ),
+                        ],
+                      ),
+                    CargoProfileCard(
+                      bubbleRadius: 29,
+                      bubbleRaised: false,
+                      children: [
+                        CargoProfileRow(
+                          icon: 'profileBox',
+                          title: tr(context, ru: 'Мой склад', zh: '我的仓库'),
+                          subtitle: tr(
+                            context,
+                            ru: 'Коробыш, посылки и достижения',
+                            zh: '小龙、包裹和成就',
+                          ),
+                          onTap: () => context.push(WarehouseEntry.path),
+                        ),
+                      ],
+                    ),
+                    if (const bool.fromEnvironment('KOROBYSH_ACHIEVEMENTS'))
+                      CargoProfileCard(
+                        bubbleRadius: 29,
+                        bubbleRaised: false,
+                        children: [
+                          CargoProfileRow(
+                            icon: 'profileBox',
+                            title: tr(context, ru: 'Достижения', zh: '成就'),
+                            subtitle: tr(
+                              context,
+                              ru: 'Треки, фотоотчёты и отправки',
+                              zh: '包裹、拍照申请与发货',
+                            ),
+                            onTap: () => _showProfileForm(
+                              (_) => const ClientAchievementsSheet(),
+                            ),
                           ),
                         ],
                       ),
@@ -604,6 +649,43 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Future<void> _showProfileForm(WidgetBuilder builder) =>
       showCargoProfileSheet<void>(context, _profileRoutes.bind(builder));
 
+  void _syncEditingProfile(
+    AsyncValue<ClientProfile?>? previous,
+    AsyncValue<ClientProfile?> next,
+  ) {
+    if (!_isEditing) return;
+    // Riverpod may retain the previous value while the next account loads.
+    if (next.isReloading ||
+        (next.hasValue && next.value?.id != _editingProfile.id)) {
+      _profileRoutes.dispose();
+      _profileRoutes = ModalRouteOwner();
+      return;
+    }
+    final profile = next.asData?.value;
+    if (profile == null) return;
+    _updateProfile(() {
+      final unchanged = _selectedTerminal == savedTerminal(_editingProfile);
+      final changedMode =
+          (profile.terminalMarkets == null) !=
+          (_editingProfile.terminalMarkets == null);
+      if (unchanged || changedMode) {
+        _selectedTerminal = savedTerminal(profile);
+      } else if (_selectedTerminal.marketId case final id?
+          when !profile.terminalMarkets!.any((row) => row.id == id)) {
+        _unavailableMarketId = id;
+        _selectedTerminal = savedTerminal(profile);
+      }
+      _editingProfile = profile;
+    });
+  }
+
+  bool get _editingCurrentClient {
+    final profile = ref.read(clientProfileProvider);
+    return _isEditing &&
+        !profile.isReloading &&
+        profile.value?.id == _editingProfile.id;
+  }
+
   Future<void> _startEditing(ClientProfile profile) async {
     if (_isEditing) return;
     _updateProfile(() {
@@ -611,7 +693,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       _nameError = _emailError = _profileSaveError = null;
       _originalName = _fullNameController.text = profile.fullName;
       _originalEmail = _emailController.text = profile.email;
-      _originalTerminal = _selectedTerminal = profile.terminal;
+      // Terminal refreshes update the directory, not this draft's version.
+      _originalUpdatedAt = profile.updatedAt;
+      _editingProfile = profile;
+      _selectedTerminal = savedTerminal(profile);
+      _unavailableMarketId = null;
       _verifiedPhone = profile.phone;
     });
     await _showProfileForm(
@@ -683,9 +769,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     lineHeight: 18,
                   ),
                 ),
-                _buildTerminalSelector(context),
+                ProfileTerminalSelector(
+                  key: _terminalSelectorKey,
+                  profile: _editingProfile,
+                  selected: _selectedTerminal,
+                  unavailableId: _unavailableMarketId,
+                  onChanged: _isSaving
+                      ? null
+                      : (choice) => _updateProfile(() {
+                          _selectedTerminal = choice;
+                          _profileSaveError = null;
+                        }),
+                ),
                 if (_profileSaveError case final message?)
-                  CargoProfileNotice(title: message),
+                  CargoProfileNotice(key: _saveErrorKey, title: message),
               ],
             ),
           ),
@@ -696,6 +793,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<bool> _saveProfile() async {
+    if (_isSaving || !_editingCurrentClient) return false;
     final fullName = _fullNameController.text.trim();
     final email = _emailController.text.trim();
     _updateProfile(() {
@@ -712,17 +810,27 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       _profileSaveError = null;
     });
     if (_nameError != null || _emailError != null) return false;
+    final nameChanged = fullName != _originalName.trim();
+    final emailChanged = email != _originalEmail.trim();
+    final changed = _selectedTerminal != savedTerminal(_editingProfile);
+    if (!nameChanged && !emailChanged && !changed) return true;
     _updateProfile(() => _isSaving = true);
+    final directory = _editingProfile.terminalMarkets != null;
+    final marketId = _selectedTerminal.marketId;
     try {
       await ref
           .read(profileRepositoryProvider)
           .updateProfile(
-            fullName: fullName,
-            email: email,
-            terminal: _selectedTerminal,
-            clearTerminal: _selectedTerminal == null,
+            expectedUpdatedAt: _originalUpdatedAt,
+            fullName: nameChanged ? fullName : null,
+            email: emailChanged ? email : null,
+            terminal: changed && !directory ? _selectedTerminal.legacy : null,
+            clearTerminal:
+                changed && !directory && _selectedTerminal.legacy == null,
+            terminalMarketId: changed && directory ? marketId : null,
+            clearTerminalMarket: changed && directory && marketId == null,
           );
-      if (!mounted) return false;
+      if (!mounted || !_editingCurrentClient) return false;
       ref.invalidate(clientProfileProvider);
       _showStyledSnackBar(
         context,
@@ -730,7 +838,34 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       );
       return true;
     } catch (error) {
-      if (mounted) {
+      if (!mounted || !_editingCurrentClient) return false;
+      final response = error is DioException ? error.response : null;
+      final body = response?.data;
+      if (response?.statusCode == 409 &&
+          body is Map &&
+          body['code'] == 'CLIENT_PROFILE_CHANGED') {
+        FocusManager.instance.primaryFocus?.unfocus();
+        _updateProfile(() {
+          _profileSaveError = tr(
+            context,
+            ru: 'Профиль изменился. Ваши правки не сохранены. Откройте форму заново и проверьте данные.',
+            zh: '个人资料已更新。本次更改未保存，请重新打开编辑窗口并核对资料。',
+          );
+        });
+        ref.invalidate(clientProfileProvider);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final notice = _saveErrorKey.currentContext;
+          if (mounted && notice != null && notice.mounted) {
+            unawaited(Scrollable.ensureVisible(notice));
+          }
+        });
+      } else if (marketId != null &&
+          changed &&
+          response?.statusCode == 409 &&
+          body is Map &&
+          body['code'] == 'MARKET_UNAVAILABLE') {
+        await _reloadTerminals(marketId);
+      } else {
         _updateProfile(
           () => _profileSaveError = ErrorUtils.getErrorInfo(
             error,
@@ -796,12 +931,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return _webUri(trimmed);
   }
 
-  String _terminalLabel(BuildContext context, ClientTerminal? terminal) =>
-      switch (terminal) {
-        ClientTerminal.lyublino => tr(context, ru: 'Люблино', zh: '柳布利诺'),
-        ClientTerminal.km19 => tr(context, ru: '19 километр', zh: '19 公里'),
-        null => tr(context, ru: 'Не выбрано', zh: '未选择'),
-      };
+  Future<void> _reloadTerminals(int unavailableId) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _updateProfile(() {
+      _unavailableMarketId = unavailableId;
+      _selectedTerminal = savedTerminal(_editingProfile);
+    });
+    try {
+      ref.invalidate(clientProfileProvider);
+      await ref.read(clientProfileProvider.future);
+    } catch (error) {
+      if (!mounted || !_isEditing) return;
+      _updateProfile(
+        () => _profileSaveError = ErrorUtils.getErrorInfo(
+          error,
+        ).getMessage(context),
+      );
+    }
+    if (!mounted || !_isEditing) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final selector = _terminalSelectorKey.currentContext;
+      if (mounted && selector != null && selector.mounted) {
+        unawaited(Scrollable.ensureVisible(selector));
+      }
+    });
+  }
 
   Widget _buildPersonalDataSection(ClientProfile profile) {
     final design = CargoDesign(context);
@@ -855,7 +1009,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         const CargoProfileDivider(),
         CargoProfileDatum(
           tr(context, ru: 'Терминал получения', zh: '提货站'),
-          _terminalLabel(context, profile.terminal),
+          profileTerminalLabel(context, profile),
         ),
       ],
     );
@@ -944,76 +1098,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               lineHeight: 17,
             ),
           ),
-      ],
-    );
-  }
-
-  Widget _buildTerminalSelector(BuildContext context) {
-    final design = CargoDesign(context);
-    final terminals = [null, ...ClientTerminal.values];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 6,
-      children: [
-        Text(
-          tr(context, ru: 'Терминал получения груза', zh: '货物提货站'),
-          style: design.text(14, FontWeight.w700, lineHeight: 19),
-        ),
-        CargoProfileCard(
-          children: [
-            for (final terminal in terminals) ...[
-              if (terminal != null) const CargoProfileDivider(),
-              Semantics(
-                selected: terminal == _selectedTerminal,
-                button: true,
-                child: Ink(
-                  color: terminal == _selectedTerminal
-                      ? design.inset
-                      : design.surface,
-                  child: InkWell(
-                    onTap: _isSaving
-                        ? null
-                        : () => _updateProfile(
-                            () => _selectedTerminal = terminal,
-                          ),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 44),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 7,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                _terminalLabel(context, terminal),
-                                style: design.text(
-                                  14,
-                                  terminal == _selectedTerminal
-                                      ? FontWeight.w800
-                                      : FontWeight.w600,
-                                  lineHeight: 19,
-                                ),
-                              ),
-                            ),
-                            if (terminal == _selectedTerminal)
-                              CargoIcon(
-                                'profileCheck',
-                                width: 20,
-                                height: 20,
-                                color: design.ink,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
       ],
     );
   }

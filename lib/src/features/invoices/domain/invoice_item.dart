@@ -15,6 +15,7 @@ class InvoiceItem {
   final DateTime? arrivalDate; // arrivedAt в БД
   final DateTime? paidAt; // paidAt в БД
   final String? arrivalMarket;
+  final String? arrivalMarketZh;
   final String? arrivalStatus;
   final String? tariffName;
   final double? tariffBaseCost;
@@ -84,6 +85,7 @@ class InvoiceItem {
     this.arrivalDate,
     this.paidAt,
     this.arrivalMarket,
+    this.arrivalMarketZh,
     this.arrivalStatus,
     required this.status,
     this.statusName,
@@ -157,6 +159,17 @@ class InvoiceItem {
       return weight > 0 ? volume * price / weight : 0;
     }
     return price;
+  }
+
+  /// The historical *PerKg field also carries volume rates. Old manual
+  /// prices without an explicit unit were always entered per kilogram.
+  bool get clientRatePerCubicMeter {
+    if (clientPriceUnit != null) return clientPriceUnit == 'm3';
+    if (clientPriceManualOverride) return false;
+    return switch (calculationMethod?.trim().toLowerCase()) {
+      'volume' || 'm3' || 'м3' || 'м³' || 'объем' || 'объём' => true,
+      _ => false,
+    };
   }
 
   int get billablePlacesCount => placesCount > 0 ? placesCount : 1;
@@ -495,6 +508,7 @@ class InvoiceItem {
       arrivalDate: arrivalDate,
       paidAt: paidAt,
       arrivalMarket: json['arrivalMarket'] as String?,
+      arrivalMarketZh: json['arrivalMarketZh'] as String?,
       arrivalStatus: json['arrivalStatus'] as String?,
       status: status,
       statusName: statusName,

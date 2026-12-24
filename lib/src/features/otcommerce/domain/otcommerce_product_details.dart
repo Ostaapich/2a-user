@@ -11,17 +11,19 @@ double? _vendorScore(Object? value) {
   return number != null && number > 0 && number <= 5 ? number : null;
 }
 
+String? _imageUrl(Object? value) {
+  final url = _text(value);
+  final uri = Uri.tryParse(url);
+  return uri != null &&
+          uri.scheme == 'https' &&
+          uri.host.isNotEmpty &&
+          uri.userInfo.isEmpty
+      ? url
+      : null;
+}
+
 List<String> _images(Object? value) => value is List
-    ? value
-          .whereType<String>()
-          .where((value) {
-            final uri = Uri.tryParse(value);
-            return uri != null &&
-                uri.scheme == 'https' &&
-                uri.host.isNotEmpty &&
-                uri.userInfo.isEmpty;
-          })
-          .toList(growable: false)
+    ? value.map(_imageUrl).whereType<String>().toList(growable: false)
     : const [];
 
 typedef OtcommerceContentRequest = ({
@@ -30,23 +32,42 @@ typedef OtcommerceContentRequest = ({
   String language,
 });
 
+typedef OtcommerceDescriptionBlock = ({String? text, String? imageUrl});
+
+List<OtcommerceDescriptionBlock> _descriptionBlocks(Object? value) {
+  final blocks = <OtcommerceDescriptionBlock>[];
+  for (final row in _rows(value)) {
+    if (row['type'] == 'text') {
+      final text = _text(row['text']);
+      if (text.isNotEmpty) blocks.add((text: text, imageUrl: null));
+    } else if (row['type'] == 'image') {
+      final image = _imageUrl(row['url']);
+      if (image != null) blocks.add((text: null, imageUrl: image));
+    }
+  }
+  return blocks;
+}
+
 class OtcommerceProductDescription {
   const OtcommerceProductDescription({
     required this.available,
     this.text = '',
     this.imageUrls = const [],
+    this.blocks = const [],
     this.sizeChartImageUrls = const [],
     this.partial = false,
   });
   final bool available, partial;
   final String text;
   final List<String> imageUrls, sizeChartImageUrls;
+  final List<OtcommerceDescriptionBlock> blocks;
   factory OtcommerceProductDescription.fromJson(Map<String, dynamic> json) =>
       OtcommerceProductDescription(
         available: json['available'] == true,
         partial: json['partial'] == true,
         text: _text(json['text']),
         imageUrls: _images(json['imageUrls']),
+        blocks: _descriptionBlocks(json['blocks']),
         sizeChartImageUrls: _images(json['sizeChartImageUrls']),
       );
 }
@@ -89,11 +110,13 @@ class OtcommerceVendor {
   }
 }
 
+typedef OtcommerceCategoryLink = ({String? id, String name});
+
 class OtcommerceProductOverview {
   const OtcommerceProductOverview({
     required this.available,
     this.vendor,
-    this.categoryNames = const [],
+    this.categoryPath = const [],
     this.reviewCount,
     this.article,
     this.externalUrl,
@@ -101,7 +124,7 @@ class OtcommerceProductOverview {
   });
   final bool available, partial;
   final OtcommerceVendor? vendor;
-  final List<String> categoryNames;
+  final List<OtcommerceCategoryLink> categoryPath;
   final int? reviewCount;
   final String? article, externalUrl;
   factory OtcommerceProductOverview.fromJson(Map<String, dynamic> json) {
@@ -118,9 +141,16 @@ class OtcommerceProductOverview {
               Map<String, dynamic>.from(json['vendor'] as Map),
             )
           : null,
-      categoryNames: _rows(
-        json['categoryPath'],
-      ).map((v) => _text(v['name'])).where((v) => v.isNotEmpty).toList(),
+      categoryPath: _rows(json['categoryPath'])
+          .map((v) {
+            final id = _text(v['id']);
+            return (
+              id: RegExp(r'^\d{1,100}$').hasMatch(id) ? id : null,
+              name: _text(v['name']),
+            );
+          })
+          .where((v) => v.name.isNotEmpty)
+          .toList(),
       reviewCount: total is int && total >= 0 ? total : null,
       article: article.isEmpty ? null : article,
       externalUrl: _images([json['externalUrl']]).firstOrNull,
@@ -156,6 +186,8 @@ class OtcommerceReview {
     required this.text,
     this.createdAt,
     this.rating,
+    this.configurationId,
+    this.videoUrls = const [],
     this.imageUrls = const [],
     this.features = const [],
     this.answers = const [],
@@ -163,10 +195,12 @@ class OtcommerceReview {
   final String id, author, text;
   final DateTime? createdAt;
   final double? rating;
-  final List<String> imageUrls, features;
+  final String? configurationId;
+  final List<String> imageUrls, videoUrls, features;
   final List<OtcommerceReviewAnswer> answers;
   factory OtcommerceReview.fromJson(Map<String, dynamic> json) {
     final score = _number(json['rating']);
+    final configurationId = json['configurationId'];
     return OtcommerceReview(
       id: _text(json['id']),
       author: _text(json['author']),
@@ -175,6 +209,11 @@ class OtcommerceReview {
           : _text(json['originalText']),
       createdAt: DateTime.tryParse(_text(json['createdAt'])),
       rating: score != null && score > 0 && score <= 5 ? score : null,
+      configurationId:
+          configurationId is String && configurationId.trim().isNotEmpty
+          ? configurationId
+          : null,
+      videoUrls: otcommerceVideoUrls(json['videoUrls']),
       imageUrls: _images(json['imageUrls']),
       features: _rows(json['featureValues'])
           .map(

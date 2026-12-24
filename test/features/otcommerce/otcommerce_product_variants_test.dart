@@ -36,6 +36,69 @@ OtcommerceProduct _product() => OtcommerceProduct.fromJson({
 });
 
 void main() {
+  testWidgets('Tmall options keep long captions readable at 320 dp', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const label = 'Стилус второго поколения для планшета Pro 12.7';
+    final product = OtcommerceProduct.fromJson({
+      'provider': 'taobao',
+      'id': '123',
+      'title': 'Стилус',
+      'isTmall': true,
+      'configuredItems': [
+        for (final name in [label, 'Зарядное устройство'])
+          {
+            'id': name,
+            'priceCny': 45,
+            'options': [
+              {
+                ..._option('color', name),
+                'imageUrl': 'https://example.org/pen.jpg',
+              },
+            ],
+          },
+      ],
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 640),
+              textScaler: TextScaler.linear(1.3),
+            ),
+            child: OtcommerceVariantPicker(
+              product: product,
+              initialSelection: const {},
+              initialQuantity: 1,
+              imageBuilder: (_, _) => const ColoredBox(color: Colors.blue),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Tmall'), findsOneWidget);
+    final option = find.byKey(const ValueKey('variant-choice-color-$label'));
+    final title = find.text(label);
+    final bounds = tester.getRect(option);
+    final text = tester.getRect(title);
+    expect(text.top - bounds.top, greaterThanOrEqualTo(8));
+    expect(bounds.bottom - text.bottom, greaterThanOrEqualTo(8));
+    expect(tester.widget<Text>(title).maxLines, isNull);
+    await tester.ensureVisible(title);
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.done_rounded), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('variant-confirm')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'zoom uses a separate image from the density-sized variant preview',
     (tester) async {

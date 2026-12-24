@@ -13,13 +13,20 @@ class PostModeBanner extends StatelessWidget {
   );
 }
 
-class ShopBanner extends StatelessWidget {
+class ShopBanner extends ConsumerWidget {
   const ShopBanner({super.key, required this.onTap});
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) =>
-      _HomeBanner(destination: _Destination.shop, onTap: onTap);
+  Widget build(BuildContext context, WidgetRef ref) => _HomeBanner(
+    destination: _Destination.shop,
+    onTap: onTap,
+    shopSubtitle: shopMarketLabels(
+      context,
+      ref.watch(otcommerceMarketsProvider),
+      banner: true,
+    ),
+  );
 }
 
 enum _Destination {
@@ -34,7 +41,12 @@ enum _Destination {
 }
 
 class _HomeBanner extends StatefulWidget {
-  const _HomeBanner({required this.destination, required this.onTap});
+  const _HomeBanner({
+    required this.destination,
+    required this.onTap,
+    this.shopSubtitle,
+  });
+  final String? shopSubtitle;
   final _Destination destination;
   final VoidCallback onTap;
 
@@ -107,11 +119,7 @@ class _HomeBannerState extends State<_HomeBanner>
         zh: '邮寄到家',
       ),
       _Destination.cargo => tr(context, ru: 'Доставка и сборки', zh: '货运与集运'),
-      _Destination.shop => tr(
-        context,
-        ru: '1688, Таобао, Пойзон',
-        zh: '1688、淘宝、得物',
-      ),
+      _Destination.shop => widget.shopSubtitle!,
     };
     final scale = MediaQuery.textScalerOf(context).scale(13) / 13;
     final chinese = isZh(context);

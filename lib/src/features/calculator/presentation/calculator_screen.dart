@@ -1,16 +1,21 @@
 import 'dart:math' as math;
 
+import 'package:dio/dio.dart' show DioException;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../../core/models/cargo_market.dart';
 import '../../../core/ui/cargo_design.dart';
+import '../../../core/ui/cargo_market_messages.dart';
+import '../../profile/data/profile_provider.dart' show clientProfileProvider;
 import '../../help/presentation/help_ui.dart';
 import '../../profile/presentation/cargo_profile_ui.dart';
 import '../../training/presentation/training_target.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/ui/app_input_decoration.dart';
 import '../../../core/ui/scroll_to_top_button.dart';
+import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../auth/data/auth_provider.dart';
 import '../domain/assembly_cost_calculation.dart';
@@ -23,8 +28,7 @@ final _tariffsProvider = FutureProvider.autoDispose<List<CalculatorTariff>>((
   ref,
 ) async {
   final apiClient = ref.read(apiClientProvider);
-  final authState = ref.read(authProvider);
-  final clientId = authState.clientId;
+  final clientId = ref.watch(authProvider.select((s) => s.clientId));
 
   final response = await apiClient.get(
     '/tariffs',
@@ -44,6 +48,7 @@ final _tariffsProvider = FutureProvider.autoDispose<List<CalculatorTariff>>((
 final _packagingsProvider =
     FutureProvider.autoDispose<List<CalculatorPackaging>>((ref) async {
       final apiClient = ref.read(apiClientProvider);
+      ref.watch(authProvider.select((s) => s.clientId));
       final response = await apiClient.get('/packagings');
       final d = response.data;
       final list = d is List ? d : (d['packagings'] ?? d['data'] ?? []);
@@ -57,12 +62,15 @@ final _unloadingQuoteProvider = FutureProvider.autoDispose
     .family<
       double,
       ({
+        int tariffId,
+        int? arrivalMarketId,
         double weightKg,
         double volumeM3,
         int placesCount,
         String packagingTypeIds,
       })
     >((ref, request) async {
+      ref.watch(authProvider.select((s) => s.clientId));
       var disposed = false;
       ref.onDispose(() => disposed = true);
       await Future<void>.delayed(const Duration(milliseconds: 350));
@@ -72,6 +80,9 @@ final _unloadingQuoteProvider = FutureProvider.autoDispose
       final response = await apiClient.post(
         '/client/unloading-quote',
         data: {
+          'tariffId': request.tariffId,
+          if (request.arrivalMarketId != null)
+            'arrivalMarketId': request.arrivalMarketId,
           'weightKg': request.weightKg,
           'volumeM3': request.volumeM3,
           'placesCount': request.placesCount,
@@ -83,7 +94,7 @@ final _unloadingQuoteProvider = FutureProvider.autoDispose
       final data = response.data as Map<String, dynamic>;
       final quote = data['data'] as Map<String, dynamic>;
       return (quote['clientCostUsd'] as num).toDouble();
-    });
+    }, retry: (_, _) => null);
 
 // ─── Screen ──────────────────────────────────────────────────────────────────
 
@@ -108,6 +119,7 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen> {
   final _insuranceAmountCtrl = TextEditingController();
 
   CalculatorTariff? _selectedTariff;
+  int? _explicitMarketId;
   CalculatorPackaging? _selectedPrimaryPackaging;
   final Set<int> _selectedAddonPackagingIds = <int>{};
   AssemblyPlacePreference _placePreference =
@@ -258,6 +270,71 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen> {
     if (!mounted || id == null) return;
     setState(
       () => _selectedTariff = tariffs.firstWhere((tariff) => tariff.id == id),
+    );
+  }
+
+  CargoMarket? _arrivalMarket(CalculatorTariff? tariff) {
+    final options = tariff?.arrivalMarkets;
+    if (options == null || options.isEmpty) return null;
+    if (options.length == 1) return options.single;
+    final manual = options.where((m) => m.id == _explicitMarketId).firstOrNull;
+    if (manual != null) return manual;
+    final clientId = ref.watch(authProvider.select((s) => s.clientId));
+    final profile = ref.watch(clientProfileProvider).value;
+    if (profile == null || profile.id != clientId) return null;
+    return profile.preferredArrivalMarket(
+      options,
+      tariff?.defaultArrivalMarketId,
+    );
+  }
+
+  Widget _marketRow(List<CargoMarket> options, CargoMarket? market) {
+    String name(CargoMarket m) =>
+        tr(context, ru: m.name, zh: m.nameZh ?? m.name);
+    final label = tr(context, ru: 'Рынок прибытия', zh: '到货市场');
+    if (options.isEmpty) {
+      return HelpStateCard(
+        title: tr(context, ru: 'Нет доступных рынков прибытия', zh: '暂无可选到货市场'),
+        message: tr(
+          context,
+          ru: 'Выберите другой тариф или обновите список.',
+          zh: '请选择其他运价或刷新列表。',
+        ),
+        onRetry: () => ref.invalidate(_tariffsProvider),
+      );
+    }
+    return CargoProfileRow(
+      key: const ValueKey('calculator.market'),
+      icon: 'trackFilterWarehouse',
+      title: market == null
+          ? tr(context, ru: 'Выберите рынок прибытия', zh: '请选择到货市场')
+          : name(market),
+      subtitle: market == null ? null : label,
+      onTap: options.length == 1
+          ? null
+          : () async {
+              final id = await showCargoProfileSheet<int>(
+                context,
+                (sheetContext) => CargoProfileSheet(
+                  title: label,
+                  child: CargoProfileCard(
+                    children: [
+                      for (final (index, option) in options.indexed) ...[
+                        if (index > 0) const CargoProfileDivider(),
+                        _ChoiceRow(
+                          title: name(option),
+                          selected: option.id == market?.id,
+                          onTap: () =>
+                              Navigator.of(sheetContext).pop(option.id),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+              if (!mounted || id == null) return;
+              setState(() => _explicitMarketId = id);
+            },
     );
   }
 
@@ -540,7 +617,7 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen> {
 
   Widget _packagingCard(AsyncValue<List<CalculatorPackaging>> state) {
     String text(String ru, String zh) => tr(context, ru: ru, zh: zh);
-    final options = state.value;
+    final options = state.hasError ? null : state.value;
     if (options == null) {
       return HelpStateCard(
         title: state.hasError
@@ -651,14 +728,39 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen> {
   Widget build(BuildContext context) {
     final rates = ref.watch(_tariffsProvider);
     final packaging = ref.watch(_packagingsProvider);
-    final options = rates.value ?? const <CalculatorTariff>[];
-    final materials = packaging.value ?? const <CalculatorPackaging>[];
-    if (_selectedTariff == null && options.length == 1) {
-      _selectedTariff = options.single;
+    final options = rates.hasError
+        ? const <CalculatorTariff>[]
+        : rates.value ?? const <CalculatorTariff>[];
+    if (rates.hasValue && !rates.isLoading && !rates.hasError) {
+      _selectedTariff =
+          options.where((t) => t.id == _selectedTariff?.id).firstOrNull ??
+          options.singleOrNull;
+      if (_selectedTariff?.arrivalMarkets?.any(
+            (m) => m.id == _explicitMarketId,
+          ) !=
+          true) {
+        _explicitMarketId = null;
+      }
     }
+    final tariff = _selectedTariff;
+    final market = _arrivalMarket(tariff);
+    final marketReady = tariff?.arrivalMarkets == null || market != null;
+    final disabled =
+        tariff?.disabledPackagingByMarket[market?.id] ?? const <int>{};
+    final allowed = packaging.whenData(
+      (items) => items.where((item) => !disabled.contains(item.id)).toList(),
+    );
+    final materials = allowed.value ?? const <CalculatorPackaging>[];
     final primary = materials.where((item) => item.isPrimary).toList();
-    if (_selectedPrimaryPackaging == null && primary.length == 1) {
-      _selectedPrimaryPackaging = primary.single;
+    if (allowed.hasValue && !allowed.isLoading && !allowed.hasError) {
+      _selectedPrimaryPackaging =
+          primary
+              .where((p) => p.id == _selectedPrimaryPackaging?.id)
+              .firstOrNull ??
+          primary.singleOrNull;
+      _selectedAddonPackagingIds.retainAll(
+        materials.where((p) => p.isAddon).map((p) => p.id),
+      );
     }
 
     final weight = _cargoWeightKg;
@@ -668,26 +770,62 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen> {
       if (_selectedPrimaryPackaging case final item?) item.id,
       ..._selectedAddonPackagingIds,
     }.toList()..sort();
-    final request = _unloadingQuoteProvider((
-      weightKg: weight,
-      volumeM3: volume,
-      placesCount: places,
-      packagingTypeIds: ids.join(','),
-    ));
-    final quote = weight > 0 && places > 0 ? ref.watch(request) : null;
+    final canQuote =
+        weight > 0 &&
+        places > 0 &&
+        marketReady &&
+        !rates.hasError &&
+        !rates.isLoading &&
+        !allowed.hasError &&
+        !allowed.isLoading &&
+        (_selectedPrimaryPackaging != null ||
+            (tariff?.arrivalMarkets == null && primary.isEmpty));
+    final request = tariff == null || !canQuote
+        ? null
+        : _unloadingQuoteProvider((
+            tariffId: tariff.id,
+            arrivalMarketId: market?.id,
+            weightKg: weight,
+            volumeM3: volume,
+            placesCount: places,
+            packagingTypeIds: ids.join(','),
+          ));
+    final quote = request == null ? null : ref.watch(request);
     final result =
-        quote?.hasValue == true &&
-            (primary.isEmpty || _selectedPrimaryPackaging != null)
-        ? _calculate(materials, quote!.requireValue)
+        quote != null && quote.hasValue && !quote.hasError && !quote.isLoading
+        ? _calculate(materials, quote.requireValue)
         : null;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final errorBody = switch (quote?.error) {
+      DioException(:final response) => response?.data,
+      _ => null,
+    };
+    final marketError = errorBody is Map
+        ? cargoMarketMessage(context, errorBody['code']?.toString())
+        : null;
     final error =
-        quote?.hasError == true && volume > 0 && _selectedTariff != null;
+        quote?.hasError == true && (volume > 0 || marketError != null);
+    final errorMessage =
+        marketError ??
+        (error
+            ? ErrorUtils.getErrorInfo(quote?.error).getMessage(context)
+            : null);
     final showSummaryError =
-        error && !_editAfterError && !_formHasFocus && keyboard == 0;
+        error &&
+        marketError == null &&
+        !_editAfterError &&
+        !_formHasFocus &&
+        keyboard == 0;
+    void retryQuote() {
+      if (marketError != null) {
+        ref.invalidate(_tariffsProvider);
+        ref.invalidate(_packagingsProvider);
+      }
+      if (request != null) ref.invalidate(request);
+    }
+
     String text(String ru, String zh) => tr(context, ru: ru, zh: zh);
     final design = CargoDesign(context);
-    final tariff = _selectedTariff;
     final fields = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 13,
@@ -727,13 +865,17 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen> {
                         onTap: () => _showTariff(options),
                       ),
                     ),
+                    if (tariff?.arrivalMarkets case final markets?) ...[
+                      const CargoProfileDivider(),
+                      _marketRow(markets, market),
+                    ],
                   ],
                 ),
         ),
         _cargoFields(),
         if (tariff != null) _placePreferenceCard(),
         _SectionTitle(text('Упаковка', '包装')),
-        KeyedSubtree(key: _packagingKey, child: _packagingCard(packaging)),
+        KeyedSubtree(key: _packagingKey, child: _packagingCard(allowed)),
         if (tariff != null) ...[
           _SectionTitle(text('Страховка', '保险')),
           _insuranceCard(),
@@ -757,19 +899,26 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen> {
                   : quote?.isLoading == true
                   ? text('Считаем разгрузку', '正在计算卸货费用')
                   : text('Соберём расчёт здесь', '费用将在此显示'),
-              message: error
-                  ? text(
-                      'Попробуйте ещё раз. Параметры груза сохранены.',
-                      '请重试。货物参数已保留。',
-                    )
-                  : quote?.isLoading == true
-                  ? null
-                  : text(
-                      'Укажите тариф, основную упаковку, вес, объём и число треков.',
-                      '请选择运价和主要包装，并输入重量、体积和运单数量。',
-                    ),
+              message:
+                  errorMessage ??
+                  (!marketReady
+                      ? text(
+                          'Выберите рынок прибытия для расчёта разгрузки.',
+                          '请选择到货市场以计算卸货费用。',
+                        )
+                      : market != null && primary.isEmpty && allowed.hasValue
+                      ? text(
+                          'Для этого рынка нет доступной упаковки. Выберите другой рынок или тариф.',
+                          '此市场暂无可用包装，请选择其他市场或运价。',
+                        )
+                      : quote?.isLoading == true
+                      ? null
+                      : text(
+                          'Укажите тариф, основную упаковку, вес, объём и число треков.',
+                          '请选择运价和主要包装，并输入重量、体积和运单数量。',
+                        )),
               loading: quote?.isLoading == true && !error,
-              onRetry: error ? () => ref.invalidate(request) : null,
+              onRetry: error ? retryQuote : null,
             )
           : _ResultCard(result: result),
     );
@@ -837,11 +986,8 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen> {
                   const SizedBox(height: 17),
                   HelpStateCard(
                     title: text('Не удалось рассчитать разгрузку', '无法计算卸货费用'),
-                    message: text(
-                      'Попробуйте ещё раз. Параметры груза сохранены.',
-                      '请重试。货物参数已保留。',
-                    ),
-                    onRetry: () => ref.invalidate(request),
+                    message: errorMessage,
+                    onRetry: retryQuote,
                   ),
                 ] else ...[
                   const SizedBox(height: 13),

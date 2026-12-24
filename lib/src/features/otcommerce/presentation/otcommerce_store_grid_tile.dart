@@ -4,12 +4,10 @@ class OtcommerceStoreGridTile extends ConsumerStatefulWidget {
   const OtcommerceStoreGridTile({
     required super.key,
     required this.product,
-    required this.postDelivery,
     required this.onOpen,
   });
 
   final OtcommerceProduct product;
-  final bool postDelivery;
   final ValueChanged<OtcommerceProduct> onOpen;
 
   @override
@@ -28,9 +26,7 @@ class _StoreGridTileState extends ConsumerState<OtcommerceStoreGridTile> {
     } catch (error) {
       if (!mounted || owner != ref.read(otcommerceIdentityProvider)) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(ErrorUtils.getErrorInfo(error).getMessage(context)),
-        ),
+        SnackBar(content: Text(otcommerceOrderError(context, error))),
       );
     }
   }
@@ -46,13 +42,11 @@ class _StoreGridTileState extends ConsumerState<OtcommerceStoreGridTile> {
     final card = _card;
     if (card != null &&
         identical(card.product, widget.product) &&
-        card.postDelivery == widget.postDelivery &&
         card.favorite == favorite) {
       return card;
     }
     return _card = OtcommerceProductCard(
       product: widget.product,
-      postDelivery: widget.postDelivery,
       favorite: favorite,
       onOpen: () => widget.onOpen(widget.product),
       onFavorite: () => _favorite(widget.product, favorite),

@@ -1,68 +1,90 @@
 import 'product_info_completeness.dart';
+import 'tariff_product_rules.dart';
 import 'track_item.dart';
 
-/// General descriptions cover unnamed tracks only. A strict tariff requires
-/// complete individual items even when both tariff flags are enabled.
+typedef MissingProduct = ({
+  TrackItem track,
+  int index,
+  List<ProductInfoCompleteness> issues,
+});
+
 class AssemblyProductCheck {
-  const AssemblyProductCheck._(this.tracks, this.issue, this.needsDescription);
+  const AssemblyProductCheck._(this.rules, this.missing, this.needsDescription);
 
-  final List<TrackItem> tracks;
-  final ProductInfoCompleteness? issue;
+  final TariffProductRules rules;
+  final List<MissingProduct> missing;
   final bool needsDescription;
-
-  bool get needsIndividualItems => issue != null;
+  bool get needsIndividualItems => !needsDescription && missing.isNotEmpty;
+  bool get showDescription =>
+      needsDescription ||
+      (!needsIndividualItems && !rules.legacy && rules.allowDescription);
+  List<TrackItem> get tracks =>
+      missing.map((item) => item.track).toSet().toList();
+  ProductInfoCompleteness? get issue => needsIndividualItems
+      ? missing
+            .expand((item) => item.issues)
+            .reduce((a, b) => a.index < b.index ? a : b)
+      : null;
 
   factory AssemblyProductCheck({
     required List<TrackItem> selected,
-    required bool requireNames,
-    required bool requireComplete,
+    TariffProductRules? rules,
+    bool requireNames = false,
+    bool requireComplete = false,
     String? rejection,
     Set<int> missingIds = const {},
   }) {
-    if (rejection != null) {
-      final affected = selected
-          .where((t) => missingIds.contains(t.id))
-          .toList();
-      switch (rejection) {
-        case 'ASSEMBLY_PRODUCT_INFO_REQUIRED':
-          return AssemblyProductCheck._(affected, null, true);
-        case 'TRACK_PRODUCT_PHOTO_REQUIRED':
-          return AssemblyProductCheck._(
-            affected,
-            ProductInfoCompleteness.missingPhoto,
-            false,
-          );
-        case 'TRACK_PRODUCT_INFO_REQUIRED':
-          return AssemblyProductCheck._(
-            affected,
-            ProductInfoCompleteness.missingNameOrQuantity,
-            false,
-          );
-      }
+    final policy =
+        rules ?? TariffProductRules.legacy(requireNames, requireComplete);
+    final serverIssue = switch (rejection) {
+      'TRACK_PRODUCT_PHOTO_REQUIRED' => ProductInfoCompleteness.missingPhoto,
+      'TRACK_PRODUCT_PRICE_REQUIRED' => ProductInfoCompleteness.missingPrice,
+      'TRACK_PRODUCT_INFO_REQUIRED' || 'ASSEMBLY_PRODUCT_INFO_REQUIRED' =>
+        ProductInfoCompleteness.missingNameOrQuantity,
+      _ => null,
+    };
+    final missing = <MissingProduct>[];
+    // Old servers may reject a stale selection without returning the flags.
+    if (serverIssue != null && policy.legacy) {
+      final general = rejection == 'ASSEMBLY_PRODUCT_INFO_REQUIRED';
+      return AssemblyProductCheck._(policy, [
+        for (final track in selected)
+          if (missingIds.isEmpty || missingIds.contains(track.id))
+            (track: track, index: 0, issues: [serverIssue]),
+      ], general);
     }
-    if (requireComplete) {
-      final incomplete = <TrackItem>[];
-      ProductInfoCompleteness? issue;
-      for (final track in selected) {
-        final status = productInfoCompleteness(track.allProductInfos);
-        if (status == ProductInfoCompleteness.complete) continue;
-        incomplete.add(track);
-        if (issue == null ||
-            status == ProductInfoCompleteness.missingNameOrQuantity) {
-          issue = status;
+    for (final track in selected) {
+      final rows = track.allProductInfos;
+      final rejected =
+          serverIssue != null &&
+          (missingIds.isEmpty || missingIds.contains(track.id));
+      // Legacy soft tariffs accepted one named product per track.
+      if (policy.legacy && policy.allowDescription) {
+        if (policy.nameQuantity &&
+            !rows.any((row) => row.name?.trim().isNotEmpty == true)) {
+          missing.add((
+            track: track,
+            index: 0,
+            issues: const [ProductInfoCompleteness.missingNameOrQuantity],
+          ));
+        }
+        continue;
+      }
+      final previous = missing.length;
+      for (int i = 0; i < (rows.isEmpty ? 1 : rows.length); i++) {
+        final issues = missingProductFields(rows.elementAtOrNull(i), policy);
+        if (issues.isNotEmpty) {
+          missing.add((track: track, index: i, issues: issues));
         }
       }
-      return AssemblyProductCheck._(incomplete, issue, false);
+      if (rejected && missing.length == previous) {
+        missing.add((track: track, index: 0, issues: [serverIssue]));
+      }
     }
-    final unnamed = requireNames
-        ? selected
-              .where(
-                (track) => !track.allProductInfos.any(
-                  (row) => row.name?.trim().isNotEmpty == true,
-                ),
-              )
-              .toList()
-        : const <TrackItem>[];
-    return AssemblyProductCheck._(unnamed, null, unnamed.isNotEmpty);
+    return AssemblyProductCheck._(
+      policy,
+      missing,
+      policy.allowDescription && missing.isNotEmpty,
+    );
   }
 }

@@ -23,6 +23,16 @@ const invoiceExportHeaders = <String>[
   'Итоговая стоимость, ¥',
 ];
 
+double? _exportRatePerKg(InvoiceItem invoice) {
+  final rate = invoice.clientPricePerKg ?? 0.0;
+  if (!invoice.clientRatePerCubicMeter) return rate;
+
+  // Keep the base tariff separate from photo charges and other adjustments.
+  if (invoice.weight <= 0 || invoice.volume <= 0) return null;
+  final perKg = rate * invoice.volume / invoice.weight;
+  return perKg.isFinite ? perKg : null;
+}
+
 List<Object> buildInvoiceExportRow(
   InvoiceItem invoice, {
   DateFormat? dateFormat,
@@ -54,7 +64,7 @@ List<Object> buildInvoiceExportRow(
     invoice.weight,
     invoice.volume,
     density,
-    invoice.clientPricePerKg ?? 0.0,
+    _exportRatePerKg(invoice) ?? '',
     invoice.transshipmentCost ?? 0.0,
     insurance,
     invoice.resolvedPackagingCostTotal ?? 0.0,

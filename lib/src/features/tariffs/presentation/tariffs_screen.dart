@@ -11,6 +11,8 @@ import '../../help/presentation/help_ui.dart';
 import '../../profile/presentation/cargo_profile_ui.dart';
 import '../../training/presentation/training_target.dart';
 import '../data/tariffs_provider.dart';
+import '../../tracks/presentation/product_requirement_text.dart';
+import '../../tracks/presentation/forwarding_text.dart';
 
 class TariffsScreen extends ConsumerStatefulWidget {
   const TariffsScreen({super.key});
@@ -458,11 +460,18 @@ class _DeliveryCardState extends State<_DeliveryCard> {
               ),
             ),
           for (final (title, text) in [
+            if (tariff.forwardingPolicy case final policy?)
+              (
+                tr(context, ru: 'Получение', zh: '收货方式'),
+                forwardingText(context, policy),
+              ),
             (tr(context, ru: 'Разрешено', zh: '允许运输'), allowed),
             (tr(context, ru: 'Запрещено', zh: '禁止运输'), prohibited),
             (
               tr(context, ru: 'Данные о товаре', zh: '商品资料'),
-              tariff.requiresProductInfo
+              tariff.productRules?.legacy == false
+                  ? productRequirementText(context, tariff.productRules!)
+                  : tariff.requiresProductInfo
                   ? tr(
                       context,
                       ru: 'Для тарифа нужны данные о товарах.',

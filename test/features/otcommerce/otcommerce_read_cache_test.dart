@@ -574,7 +574,12 @@ void main() {
       );
       expect(
         api.calls.take(4).map((call) => call.options?.receiveTimeout),
-        everyElement(const Duration(seconds: 55)),
+        const [
+          Duration(seconds: 55),
+          Duration(seconds: 35),
+          Duration(seconds: 55),
+          Duration(seconds: 55),
+        ],
       );
       expect(
         api.calls.last.options?.receiveTimeout,
@@ -595,7 +600,9 @@ void main() {
       var now = DateTime.utc(2026);
       final api = _Api();
       api.handler = (path, query) async => {
-        'items': <dynamic>[],
+        'items': [
+          {'id': '1', 'provider': query['provider']},
+        ],
         'hasMore': true,
         'partial': false,
         'nextCursor': 'signed-next',
@@ -640,6 +647,35 @@ void main() {
       }
     },
   );
+
+  for (final provider in OtcommerceMarketplace.values) {
+    test('empty ${provider.code} feed does not hide fresh goods', () async {
+      final api = _Api();
+      api.handler = (path, query) async => {
+        'items': [
+          if (api.calls.length > 1)
+            {
+              'provider': provider.code,
+              'id': '77',
+              'expired': api.calls.length == 2,
+              'incomplete': api.calls.length == 3,
+            },
+        ],
+        if (api.calls.length == 2) 'maintenanceProviders': [provider.code],
+        'hasMore': false,
+      };
+      final catalog = OtcommerceCatalog(api);
+      Future<OtcommerceSearchPage> feed() => catalog.feed(provider: provider);
+      expect((await feed()).items, isEmpty);
+      final maintenance = await feed();
+      expect(maintenance.maintenanceProviders, [provider]);
+      expect(maintenance.items, isEmpty);
+      expect((await feed()).items, isEmpty);
+      expect((await feed()).items.single.id, '77');
+      expect((await feed()).items.single.id, '77');
+      expect(api.calls, hasLength(4));
+    });
+  }
 
   test('scope changes also fence a cache-hit future before delivery', () async {
     var current = true;

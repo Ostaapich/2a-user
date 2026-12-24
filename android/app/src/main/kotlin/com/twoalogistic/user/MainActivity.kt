@@ -15,6 +15,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : FlutterActivity() {
+    private var korobyshTilt: KorobyshTilt? = null
     private val CHANNEL = "com.twoalogistic.user/update"
     private val textRecognitionChannel = "com.twoalogistic.user/text_recognition"
 
@@ -30,6 +31,11 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         flutterEngine.plugins.add(ScreenTranslationPlugin())
+        korobyshTilt = KorobyshTilt(this, flutterEngine.dartExecutor.binaryMessenger)
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            KorobyshViewFactory.TYPE,
+            KorobyshViewFactory(flutterEngine.dartExecutor.binaryMessenger)
+        )
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -90,6 +96,12 @@ class MainActivity : FlutterActivity() {
 
             recognizeText(path, result)
         }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        korobyshTilt?.dispose()
+        korobyshTilt = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     private fun recognizeText(path: String, result: MethodChannel.Result) {

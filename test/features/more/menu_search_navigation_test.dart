@@ -22,7 +22,8 @@ import 'package:twoalogisticcabineuser/src/features/self_buyout/presentation/sel
 import 'package:twoalogisticcabineuser/src/features/shop/data/shop_availability_provider.dart';
 
 class _MenuAuth extends AuthNotifier {
-  _MenuAuth({required this.signedIn});
+  _MenuAuth({required this.signedIn, required this.is2a});
+  final bool is2a;
 
   final bool signedIn;
 
@@ -32,6 +33,7 @@ class _MenuAuth extends AuthNotifier {
     isLoading: false,
     clientId: signedIn ? 41 : null,
     userDomain: 'synthetic.test',
+    clientData: {'agentId': is2a ? 1 : 2},
   );
 }
 
@@ -72,6 +74,7 @@ Future<GoRouter> _pumpMenu(
   TargetPlatform platform,
   double width, {
   bool services = true,
+  bool is2a = false,
   bool signedIn = true,
   bool showSelfBuyoutScreen = false,
   Locale? locale,
@@ -108,7 +111,9 @@ Future<GoRouter> _pumpMenu(
     ProviderScope(
       overrides: [
         apiClientProvider.overrideWithValue(_MenuApi()),
-        authProvider.overrideWith(() => _MenuAuth(signedIn: signedIn)),
+        authProvider.overrideWith(
+          () => _MenuAuth(signedIn: signedIn, is2a: is2a),
+        ),
         activeClientCodeProvider.overrideWithValue(null),
         clientProfileProvider.overrideWithValue(const AsyncData(null)),
         shopAvailabilityProvider.overrideWithValue(
@@ -119,6 +124,14 @@ Future<GoRouter> _pumpMenu(
                     reason: null,
                     platforms: [],
                     otcommerceAvailable: true,
+                  ),
+                )
+              : is2a
+              ? const AsyncData(
+                  MarketplaceAvailability(
+                    available: false,
+                    reason: 'disabled',
+                    platforms: [],
                   ),
                 )
               : const AsyncLoading(),
@@ -234,6 +247,7 @@ void main() {
       TargetPlatform.iOS,
       320,
       services: false,
+      is2a: true,
       locale: const Locale('zh'),
     );
     await tester.tap(find.text('Open menu'));
@@ -281,6 +295,13 @@ void main() {
               expect(item, findsOneWidget, reason: '$query => ${entry.key}');
               await tester.ensureVisible(item);
               await tester.tap(item);
+              if (entry.key == '/shop') {
+                await tester.pump();
+                expect(
+                  find.byKey(const ValueKey('shop.mode.transition')),
+                  findsOneWidget,
+                );
+              }
               await tester.pumpAndSettle();
               expect(
                 router.routerDelegate.currentConfiguration.last.matchedLocation,
@@ -310,6 +331,9 @@ void main() {
           of: find.byKey(const ValueKey('more-menu-search')),
           matching: find.byType(TextField),
         );
+        await tester.enterText(search, '商城订单');
+        await tester.pumpAndSettle();
+        expect(find.text('Магазин'), findsNothing);
         for (final (query, title, toast) in [
           ('alipay', 'Самовыкуп', 'Самовыкуп временно недоступен'),
           (
@@ -318,7 +342,7 @@ void main() {
             'Партнёрская программа временно недоступна',
           ),
           if (!kIsWeb) ('屏幕翻译', 'Переводчик', 'Переводчик временно недоступен'),
-          ('商城订单', 'Магазин', 'Магазин временно недоступен'),
+
           (
             '邀请好友',
             'Реферальная программа',

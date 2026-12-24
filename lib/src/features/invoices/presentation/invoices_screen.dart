@@ -54,17 +54,6 @@ import '../domain/invoice_item.dart';
 import 'cargo_invoice_design.dart';
 import 'invoice_bonus_panel.dart';
 
-String _localizeMarket(String market) {
-  switch (market.trim()) {
-    case '19公里':
-      return 'Южные ворота';
-    case '柳布利诺':
-      return 'Люблино';
-    default:
-      return market;
-  }
-}
-
 // A list row displays invoice data only. Start the bonus lookup on opening
 // an eligible invoice, in parallel with the full invoice if needed.
 ReferralData? _invoiceBonusPreview(WidgetRef ref, InvoiceItem item) {
@@ -121,7 +110,7 @@ String _earlyPaymentBenefitValue(
     EarlyPaymentBenefitType.priceLock =>
       value.unitRate == null
           ? tr(context, ru: 'Текущая цена доставки', zh: '当前运输价格')
-          : '\$${value.unitRate!.toStringAsFixed(2)}/${value.unit == 'm3' ? 'м³' : 'кг'}',
+          : '\$${value.unitRate!.toStringAsFixed(2)}/${value.unit == 'm3' ? cargoInvoiceCubicMeter(context) : cargoInvoiceKg(context)}',
     EarlyPaymentBenefitType.freeInsurance =>
       value.waivedInsuranceUsd == null || value.waivedInsuranceUsd! <= 0
           ? tr(context, ru: 'Страховка за наш счёт', zh: '保险费用由我们承担')
@@ -133,7 +122,7 @@ String _earlyPaymentBenefitValue(
     EarlyPaymentBenefitType.bonusKg =>
       value.bonusKg == null
           ? tr(context, ru: 'Начисление после оплаты', zh: '付款后发放')
-          : '+${value.bonusKg!.toStringAsFixed(3)} кг',
+          : '+${value.bonusKg!.toStringAsFixed(3)} ${cargoInvoiceKg(context)}',
   };
 }
 
@@ -1364,6 +1353,7 @@ class _InvoiceDetailSummaryCard extends StatelessWidget {
       'bank_qr' => tr(context, ru: 'Рубли · банковский QR', zh: '卢布 · 银行二维码'),
       'usdt_trc20' ||
       'alipay' ||
+      'wechat' ||
       'manager' => invoicePaymentMethodLabel(context, method!, action: false),
       _ => null,
     };
@@ -2680,6 +2670,13 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
         ref.read(_pendingInvoiceBonusesProvider).containsKey(widget.item.id)) {
       return;
     }
+    final details = ref.read(invoiceByIdProvider(widget.item.id));
+    final invoice = details.asData?.value;
+    if (details.isLoading ||
+        invoice == null ||
+        !canOpenInvoicePayment(invoice)) {
+      return;
+    }
     _openingPayment = true;
     try {
       await _openPaymentFlow(paymentPaused: paymentPaused);
@@ -2789,7 +2786,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
         options.lockedReason == null &&
         selectedMethodAvailable &&
         !draftChangesMethod &&
-        const {'bank_qr', 'usdt_trc20', 'alipay'}.contains(activeMethod);
+        isInvoiceQrMethod(activeMethod);
     InvoicePaymentSelection? resume = options.resumablePayment(
       draftMethod: draft,
     );
@@ -3044,7 +3041,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
               constraints: const BoxConstraints(maxWidth: 110),
               child: Text(
                 DateFormat(
-                  'dd MMM · HH:mm',
+                  tr(context, ru: 'dd MMM · HH:mm', zh: 'M月d日 · HH:mm'),
                   isZh(context) ? 'zh' : 'ru',
                 ).format(date),
                 textAlign: TextAlign.right,
@@ -3226,7 +3223,8 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
     }
     final details = ref.watch(invoiceByIdProvider(widget.item.id));
     final complete = details.asData?.value;
-    if (complete == null && widget.item.detailRequired) {
+    if (complete == null &&
+        (widget.item.detailRequired || canOpenInvoicePayment(widget.item))) {
       return CargoPaymentSheet(
         title: tr(
           context,
@@ -3260,7 +3258,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
         paymentOperatorStatusOrWorking(
           ref.watch(paymentOperatorStatusProvider),
         ).sleeping;
-    final df = DateFormat('dd MMM yyyy', isZh(context) ? 'zh' : 'ru');
+    final df = cargoInvoiceDateFormat(context);
     final status = cargoInvoiceStatus(
       context,
       item.status,
@@ -3270,6 +3268,9 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
     final invoiceStatuses =
         ref.watch(invoiceStatusesProvider).asData?.value ??
         const <InvoiceStatus>[];
+    final rateUnit = item.clientRatePerCubicMeter
+        ? cargoInvoiceCubicMeter(context)
+        : cargoInvoiceKg(context);
     final pricePerKg = item.bonusPricePerKg;
     final canApplyBonus =
         item.status.toLowerCase() == 'unpaid' && pricePerKg > 0;
@@ -3487,27 +3488,31 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                 if (item.createdAt != null)
                   _buildInfoRow(
                     context,
-                    'Дата выставления',
+                    tr(context, ru: 'Дата выставления', zh: '出账日期'),
                     df.format(item.createdAt!),
                   ),
                 if (item.paidAt != null)
                   _buildInfoRow(
                     context,
-                    'Дата оплаты',
+                    tr(context, ru: 'Дата оплаты', zh: '付款日期'),
                     df.format(item.paidAt!),
                   ),
                 if (item.arrivalDate != null)
                   _buildInfoRow(
                     context,
-                    'Дата прибытия',
+                    tr(context, ru: 'Дата прибытия', zh: '到货日期'),
                     df.format(item.arrivalDate!),
                   ),
-                if (item.arrivalMarket != null &&
-                    item.arrivalMarket!.isNotEmpty)
+                if (!widget.postDelivery &&
+                    !item.isPost &&
+                    item.arrivalMarket?.trim().isNotEmpty == true)
                   _buildInfoRow(
                     context,
-                    'Рынок прибытия',
-                    _localizeMarket(item.arrivalMarket!),
+                    tr(context, ru: 'Рынок прибытия', zh: '到货市场'),
+                    isZh(context) &&
+                            item.arrivalMarketZh?.trim().isNotEmpty == true
+                        ? item.arrivalMarketZh!.trim()
+                        : cargoInvoiceMarket(context, item.arrivalMarket!),
                   ),
                 _buildStatusInfoRow(
                   context,
@@ -3538,7 +3543,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                 else if (item.clientYuanRate != null)
                   _buildInfoRow(
                     context,
-                    'Курс \$/юань',
+                    tr(context, ru: 'Курс \$/юань', zh: '美元兑人民币汇率'),
                     item.clientYuanRate!.toStringAsFixed(4),
                   ),
               ]),
@@ -3564,8 +3569,8 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                 if (item.clientPricePerKg != null && item.clientPricePerKg! > 0)
                   _buildInfoRow(
                     context,
-                    tr(context, ru: 'Тариф за кг', zh: '每公斤费率'),
-                    '${cargoInvoiceUsdAmount(item.clientPricePerKg!)} / ${tr(context, ru: 'кг', zh: '公斤')}',
+                    tr(context, ru: 'Тариф за $rateUnit', zh: '每$rateUnit费率'),
+                    '${cargoInvoiceUsdAmount(item.clientPricePerKg!)} / $rateUnit',
                   ),
                 if (item.packagingSurchargePerKg > 0)
                   _buildPackagingSurchargeBlock(context, item),
@@ -3573,7 +3578,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                     item.photoReportCoefficient! > 1.0)
                   _buildInfoRow(
                     context,
-                    'Коэфф. фото',
+                    tr(context, ru: 'Коэфф. фото', zh: '拍照系数'),
                     '×${item.photoReportCoefficient!.toStringAsFixed(2)}',
                   ),
                 if (item.clientPricePerKgWithPhoto != null &&
@@ -3581,8 +3586,8 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                     item.clientPricePerKgWithPhoto != item.clientPricePerKg)
                   _buildInfoRow(
                     context,
-                    'Итоговый тариф',
-                    '\$${item.clientPricePerKgWithPhoto!.toStringAsFixed(2)}/кг',
+                    tr(context, ru: 'Итоговый тариф', zh: '最终费率'),
+                    '\$${item.clientPricePerKgWithPhoto!.toStringAsFixed(2)}/$rateUnit',
                   ),
                 if (item.shippingCost != null && item.shippingCost! > 0)
                   _buildInfoRow(
@@ -3630,14 +3635,14 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                 if (item.discountAmount != null && item.discountAmount! > 0)
                   _buildInfoRow(
                     context,
-                    'Скидка',
+                    tr(context, ru: 'Скидка', zh: '折扣'),
                     '−\$${item.discountAmount!.toStringAsFixed(2)}',
                   ),
                 if (item.bonusKgApplied > 0)
                   _buildInfoRow(
                     context,
-                    'Бонусные кг',
-                    '−${item.bonusKgApplied.toStringAsFixed(2)} кг',
+                    tr(context, ru: 'Бонусные кг', zh: '奖励公斤'),
+                    '−${item.bonusKgApplied.toStringAsFixed(2)} ${cargoInvoiceKg(context)}',
                   ),
               ], total: cargoInvoiceUsdAmount(item.totalCostUsd)),
               if (item.tkWaybillPhotoUrl != null) ...[
@@ -3718,19 +3723,19 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
       (tr(context, ru: 'Места', zh: '件数'), '${invoice.placesCount}'),
       (
         tr(context, ru: 'Общий вес', zh: '总重量'),
-        '${formatCargoInvoiceAmount(invoice.weight)} кг',
+        cargoInvoiceWeight(context, invoice.weight),
       ),
     ];
     final measurements = [
       if (invoice.volume > 0)
         (
           tr(context, ru: 'Объём', zh: '体积'),
-          "${NumberFormat.decimalPatternDigits(locale: 'ru', decimalDigits: 3).format(invoice.volume)} м³",
+          cargoInvoiceVolume(context, invoice.volume),
         ),
       if (invoice.weight > 0 && invoice.volume > 0)
         (
           tr(context, ru: 'Плотность', zh: '密度'),
-          '${formatCargoInvoiceAmount(invoice.weight / invoice.volume)} кг/м³',
+          cargoInvoiceDensity(context, invoice.weight / invoice.volume),
         ),
     ];
     Widget row(List<(String, String)> values) => IntrinsicHeight(
@@ -3819,10 +3824,10 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
       zh: '${box.number} 号箱',
     );
     final dimensions = box.height > 0 && box.width > 0 && box.length > 0
-        ? box.dimensionsDisplay.replaceAll('×', ' × ')
+        ? cargoInvoiceDimensions(context, box)
         : null;
     final weight = box.weight > 0
-        ? '${formatCargoInvoiceAmount(box.weight)} кг'
+        ? cargoInvoiceWeight(context, box.weight)
         : null;
     final subtitle = [
       if (weight != null) weight,
@@ -3895,12 +3900,12 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
         if (box.volume > 0)
           (
             tr(context, ru: 'Объём', zh: '体积'),
-            "${NumberFormat.decimalPatternDigits(locale: 'ru', decimalDigits: 3).format(box.volume)} м³",
+            cargoInvoiceVolume(context, box.volume),
           ),
         if (box.density > 0)
           (
             tr(context, ru: 'Плотность', zh: '密度'),
-            '${formatCargoInvoiceAmount(box.density)} кг/м³',
+            cargoInvoiceDensity(context, box.density),
           ),
       ],
     ].where((row) => row.isNotEmpty).toList();
@@ -4204,7 +4209,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
     final details = item.applicablePackagingSurcharges
         .map(
           (row) =>
-              '${row.displayName()} +\$${row.amount.toStringAsFixed(2)}/кг',
+              '${cargoInvoiceSurchargeName(context, row)} +\$${row.amount.toStringAsFixed(2)}/${cargoInvoiceKg(context)}',
         )
         .join(', ');
 
@@ -4215,14 +4220,18 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
         children: [
           _buildInfoRow(
             context,
-            'Доплата за упаковку',
-            '+\$${perKg.toStringAsFixed(2)}/кг',
+            tr(context, ru: 'Доплата за упаковку', zh: '包装附加费'),
+            '+\$${perKg.toStringAsFixed(2)}/${cargoInvoiceKg(context)}',
           ),
           if (details.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
               total > 0
-                  ? '$details · в доставке ≈ \$${total.toStringAsFixed(2)}'
+                  ? tr(
+                      context,
+                      ru: '$details · в доставке ≈ \$${total.toStringAsFixed(2)}',
+                      zh: '$details · 运费中约含 \$${total.toStringAsFixed(2)}',
+                    )
                   : details,
               style: const TextStyle(
                 color: Color(0xFF888888),

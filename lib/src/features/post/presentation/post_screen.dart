@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/theme/app_theme.dart';
+import '../../../app/widgets/app_scaffold.dart';
+import '../../../core/ui/app_interface_style.dart';
 import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../home/presentation/home_agent_contacts_card.dart';
 import '../../otcommerce/presentation/otcommerce_access_gate.dart';
-import '../../otcommerce/presentation/otcommerce_shop_screen.dart';
-import '../../otcommerce/presentation/otcommerce_pricing_scope.dart';
 import '../../profile/data/profile_provider.dart';
 import '../../support/presentation/support_chat_screen.dart';
 import '../data/post_api.dart';
@@ -35,6 +36,7 @@ class _PostScreenState extends ConsumerState<PostScreen> {
           .where(
             (tab) =>
                 tab.name == widget.initialTab &&
+                tab != PostTab.shop &&
                 tab != PostTab.support &&
                 tab != PostTab.more,
           )
@@ -84,6 +86,17 @@ class _PostScreenState extends ConsumerState<PostScreen> {
       return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
+    if (value == PostTab.shop) {
+      PostModeTransition.toShop(
+        context,
+        () => context.push<void>('/shop?delivery=post'),
+      );
+      return;
+    }
+    _activate(value);
+  }
+
+  void _activate(PostTab value) {
     if (value == PostTab.home) ref.invalidate(postOverviewProvider);
     setState(() {
       if (value == PostTab.events) {
@@ -113,34 +126,6 @@ class _PostScreenState extends ConsumerState<PostScreen> {
         config: data,
         changed: _reload,
       ),
-      PostTab.shop =>
-        postShopAvailable(data)
-            ? Padding(
-                padding: EdgeInsets.only(
-                  top: PostDesign(context).wide ? 0 : 13,
-                ),
-                child: const OtcommerceAccessGate(
-                  child: OtcommerceShopScreen(postDelivery: true),
-                ),
-              )
-            : ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  PostSetupNotice(onRefresh: _reload),
-                  if (data['hasHistory'] == true)
-                    TextButton(
-                      onPressed: () =>
-                          context.push('/shop/orders?delivery=post'),
-                      child: Text(
-                        tr(
-                          context,
-                          ru: 'Заказы магазина с доставкой POST',
-                          zh: 'POST 配送商城订单',
-                        ),
-                      ),
-                    ),
-                ],
-              ),
       _ => PostHome(
         onShop: () => _select(PostTab.shop),
         key: ValueKey('home-$_version'),
@@ -222,12 +207,6 @@ class _PostTabLoading extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = PostDesign(context);
     if (tab == PostTab.home) return const PostHomeLoading();
-    if (tab == PostTab.shop) {
-      return Padding(
-        padding: EdgeInsets.only(top: d.wide ? 0 : 13),
-        child: const StorePageSkeleton(postDelivery: true),
-      );
-    }
     final tracks = tab == PostTab.tracks;
     final title = tracks
         ? tr(context, ru: 'Трек-номера', zh: '运单号')
@@ -236,12 +215,7 @@ class _PostTabLoading extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (tracks) ...[
-          const AppSkeleton(
-            kind: SkeletonKind.row,
-            post: true,
-            height: 95,
-            count: 2,
-          ),
+          const AppSkeleton(kind: SkeletonKind.row, height: 95, count: 2),
           const SizedBox(height: 14),
         ],
         AppSkeleton(post: true, height: tracks ? (d.wide ? 350 : 384) : 360),
@@ -282,6 +256,7 @@ class _PostTabLoading extends StatelessWidget {
 // Keep shop deep links within the same delivery mode and access scope.
 class PostStorePage extends ConsumerWidget {
   const PostStorePage({
+    this.title,
     super.key,
     required this.child,
     this.orders = false,
@@ -289,20 +264,18 @@ class PostStorePage extends ConsumerWidget {
   });
   final Widget child;
   final bool orders, product;
+  final String? title;
 
   Widget _loading(BuildContext context) {
     final route = GoRouter.maybeOf(context)?.state.name;
     if (orders) {
       return ListView(
-        padding: PostDesign(context).wide
-            ? EdgeInsets.zero
-            : const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         children: [
           AppSkeleton(
             kind: route == 'otcommerce-order-detail'
                 ? SkeletonKind.detail
                 : SkeletonKind.list,
-            post: true,
           ),
         ],
       );
@@ -323,55 +296,63 @@ class PostStorePage extends ConsumerWidget {
     final allowed =
         postShopAvailable(data) ||
         (orders && data?['visible'] != false && data?['hasHistory'] == true);
-    void select(PostTab tab) {
-      if (tab == PostTab.more) {
-        showPostMore(context, onSelect: select);
-      } else if (tab == PostTab.support) {
-        Navigator.of(
-          context,
-        ).push<void>(MaterialPageRoute(builder: (_) => const PostSupport()));
-      } else if (tab == PostTab.profile) {
-        context.push('/post/passport');
-      } else {
-        navigatePostTab(context, tab);
-      }
-    }
-
-    return PostPage(
-      tab: PostTab.shop,
-      bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
-          ? null
-          : PostNavigationBar(tab: PostTab.shop, select: select),
-      child: allowed
-          ? OtcommercePricingScope(child: child)
-          : overview.isLoading
-          ? _loading(context)
-          : ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (product && !PostDesign(context).wide)
-                  PostSectionTitle(
-                    tr(context, ru: 'Товар', zh: '商品'),
-                    onBack: () => context.canPop()
-                        ? context.pop()
-                        : context.go('/post?tab=shop'),
-                  ),
-                if (overview.hasError) ...[
-                  Text(postErrorText(context, overview.error!)),
-                  TextButton(
-                    onPressed: () => ref.invalidate(postOverviewProvider),
-                    child: Text(tr(context, ru: 'Повторить', zh: '重试')),
-                  ),
-                ] else
-                  Text(
-                    tr(
-                      context,
-                      ru: '2A Post пока недоступен',
-                      zh: '2A Post 暂未开通',
+    final post = PostDesign(context);
+    return Theme(
+      data: AppTheme.withPalette(
+        post.palette,
+        brightness: post.bubble ? Brightness.light : Brightness.dark,
+        style: AppInterfaceStyle.of(context),
+      ),
+      child: AppScaffold(
+        title: title ?? tr(context, ru: 'Магазин', zh: '商城'),
+        postStore: true,
+        child: allowed
+            ? child
+            : overview.isLoading
+            ? _loading(context)
+            : ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  if (product)
+                    PostSectionTitle(
+                      tr(context, ru: 'Товар', zh: '商品'),
+                      onBack: () => context.canPop()
+                          ? context.pop()
+                          : context.go('/shop?delivery=post'),
                     ),
-                  ),
-              ],
-            ),
+                  if (overview.hasError) ...[
+                    Text(postErrorText(context, overview.error!)),
+                    TextButton(
+                      onPressed: () => ref.invalidate(postOverviewProvider),
+                      child: Text(tr(context, ru: 'Повторить', zh: '重试')),
+                    ),
+                  ] else if (data?['visible'] != false &&
+                      data?['hasHistory'] == true) ...[
+                    PostSetupNotice(
+                      onRefresh: () => ref.invalidate(postOverviewProvider),
+                    ),
+                    TextButton(
+                      onPressed: () =>
+                          context.push('/shop/orders?delivery=post'),
+                      child: Text(
+                        tr(
+                          context,
+                          ru: 'Заказы магазина с доставкой POST',
+                          zh: 'POST 配送商城订单',
+                        ),
+                      ),
+                    ),
+                  ] else
+                    Text(
+                      tr(
+                        context,
+                        ru: '2A Post пока недоступен',
+                        zh: '2A Post 暂未开通',
+                      ),
+                    ),
+                ],
+              ),
+      ),
     );
   }
 }

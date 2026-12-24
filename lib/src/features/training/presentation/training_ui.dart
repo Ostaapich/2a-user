@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/theme/web_cjk_font.dart';
 import '../../../core/ui/app_colors.dart';
 
 /// Existing Home card and branded sheet styles, scoped to learning surfaces.
@@ -34,6 +35,7 @@ class TrainingUi {
   static const body = TextStyle(
     color: AppColors.textPrimary,
     fontFamily: 'Gilroy',
+    fontFamilyFallback: webCjkFallback,
     fontSize: 13,
     fontWeight: FontWeight.w600,
     height: 1.4,

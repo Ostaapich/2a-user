@@ -7,9 +7,22 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'pixso_fonts_io.dart'
+    if (dart.library.js_interop) 'pixso_fonts_web.dart';
+
+void usePixsoFonts() {
+  setUpAll(() async {
+    enableAppFonts();
+    await _loadFonts();
+  });
+  tearDownAll(restoreTestFonts);
+}
+
 Future<void> loadPixsoFonts() async {
-  // The browser test host does not serve the application's font manifest.
-  if (kIsWeb) return;
+  if (!kIsWeb) await _loadFonts();
+}
+
+Future<void> _loadFonts() async {
   final loader = FontLoader('Gilroy');
   for (final weight in [
     'Light',
@@ -20,14 +33,16 @@ Future<void> loadPixsoFonts() async {
     'ExtraBold',
     'Black',
   ]) {
-    loader.addFont(rootBundle.load('assets/fonts/gilroy/Gilroy-$weight.ttf'));
+    loader.addFont(loadFontAsset('assets/fonts/gilroy/Gilroy-$weight.ttf'));
   }
   await loader.load();
-  await (FontLoader(
-    'MaterialIcons',
-  )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+  if (!kIsWeb) {
+    await (FontLoader(
+      'MaterialIcons',
+    )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+  }
   await (FontLoader('IBM Plex Mono')..addFont(
-        rootBundle.load('assets/fonts/ibm_plex_mono/IBMPlexMono-Medium.ttf'),
+        loadFontAsset('assets/fonts/ibm_plex_mono/IBMPlexMono-Medium.ttf'),
       ))
       .load();
 }

@@ -19,6 +19,7 @@ import 'package:twoalogisticcabineuser/src/features/post/presentation/post_forms
 import 'package:twoalogisticcabineuser/src/features/post/presentation/post_screen.dart';
 import 'package:twoalogisticcabineuser/src/features/post/presentation/post_widgets.dart';
 import '../../helpers/pixso_render.dart';
+import 'post_store_fixture.dart';
 
 const _delegates = GlobalMaterialLocalizations.delegates;
 const _overview = {
@@ -231,6 +232,7 @@ void main() {
         routes: [
           GoRoute(path: '/', builder: (_, _) => const _CargoEntries()),
           GoRoute(path: '/post', builder: (_, _) => const PostScreen()),
+          postStoreRoute(),
         ],
       );
       addTearDown(router.dispose);
@@ -238,6 +240,7 @@ void main() {
         ProviderScope(
           overrides: [
             apiClientProvider.overrideWithValue(api),
+            ...postStoreOverrides,
             shopAvailabilityProvider.overrideWithValue(
               const AsyncData(MarketplaceAvailability.unavailable),
             ),
@@ -280,8 +283,10 @@ void main() {
       await tester.tap(find.byTooltip('Магазин'));
       await tester.pumpAndSettle();
       expect(find.byType(OtcommerceAccessGate), findsOneWidget);
-      expect(find.text('Магазин недоступен'), findsOneWidget);
+      expect(find.text('Не удалось проверить доступность'), findsOneWidget);
+      expect(find.text('Ваш агент пока не включил магазин.'), findsNothing);
       expect(find.byType(PostSetupNotice), findsNothing);
+      await returnToPost(tester);
       await tester.tap(find.byTooltip('Треки'));
       await tester.pumpAndSettle();
       expect(find.text('Добавить трек'), findsNothing);

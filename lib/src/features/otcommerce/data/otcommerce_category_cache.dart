@@ -147,6 +147,7 @@ class OtcommerceCategoryCache {
     OtcommerceMarketplace provider,
     String language, {
     bool forceRefresh = false,
+    bool waitForRefresh = false,
   }) async {
     _check();
     final key = _key(provider, language);
@@ -158,16 +159,14 @@ class OtcommerceCategoryCache {
         final checked = _checked[key];
         if (checked == null ||
             DateTime.now().difference(checked) >= const Duration(minutes: 5)) {
-          unawaited(
-            _refresh(
-              api,
-              provider,
-              language,
-              key,
-              cached,
-            ).catchError((Object _) => <OtcommerceCategory>[]),
-          );
+          final task = _refresh(api, provider, language, key, cached);
+          if (waitForRefresh) return task;
+          unawaited(task.catchError((Object _) => <OtcommerceCategory>[]));
         }
+        // Background warming serializes revalidations, including those
+        // started by the sheet. Visible reads keep stale-while-revalidate.
+        final pending = _pending[key];
+        if (waitForRefresh && pending != null) return pending;
         _check();
         return cached.categories;
       }

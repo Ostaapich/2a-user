@@ -30,6 +30,15 @@ int verificationSecondsLeft(DateTime expiresAt, {DateTime? now}) {
   return millis <= 0 ? 0 : (millis / 1000).ceil();
 }
 
+// Keep shipment identifiers in one path segment. POST uses UUIDs, while
+// numeric shipment links are also used by existing routes.
+final _postDestination = RegExp(
+  r'^/post(?:/(?:passport|support|invoices|shipments/'
+  r'(?:[1-9]\d*|[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})))?$',
+);
+
+bool isPostDestinationPath(String path) => _postDestination.hasMatch(path);
+
 /// One in-memory return address. External URLs and authentication screens are
 /// never accepted; the router's own destination still validates entity access.
 class PendingAuthDestination {
@@ -59,7 +68,8 @@ class PendingAuthDestination {
       'self-buyout',
       'purchase-blanks',
     };
-    if (uri.pathSegments.isEmpty || !roots.contains(uri.pathSegments.first)) {
+    if (!isPostDestinationPath(uri.path) &&
+        (uri.pathSegments.isEmpty || !roots.contains(uri.pathSegments.first))) {
       return;
     }
     _location = uri.toString();

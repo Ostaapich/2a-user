@@ -1,6 +1,8 @@
+import 'forwarding_policy.dart';
 import '../../assemblies/domain/box.dart';
 import '../../sp_finance/data/sp_models.dart';
 import '../../../core/models/status_timeline_entry.dart';
+import 'product_price.dart';
 
 class TrackItem {
   final int? id;
@@ -22,6 +24,7 @@ class TrackItem {
   List<ProductInfo> get allProductInfos => productInfos.isNotEmpty
       ? productInfos
       : [if (productInfo != null) productInfo!];
+
   final List<PhotoRequest> photoRequests;
   final List<TrackQuestion> questions;
   final String? clientCode;
@@ -56,6 +59,34 @@ class TrackItem {
     this.canAddToAssembly,
     this.assemblyBlockReason,
   });
+
+  /// Подменяем только позиции товара. PUT может не включать остальные
+  /// связи, которые уже есть в карточке трека и в черновике сборки.
+  TrackItem withProducts(List<ProductInfo> products) => TrackItem(
+    id: id,
+    code: code,
+    status: status,
+    statusCode: statusCode,
+    statusColor: statusColor,
+    date: date,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+    groupId: groupId,
+    assembly: assembly,
+    comment: comment,
+    invoiceNumber: invoiceNumber,
+    photoReportUrls: photoReportUrls,
+    productInfo: products.firstOrNull,
+    productInfos: List.unmodifiable(products),
+    photoRequests: photoRequests,
+    questions: questions,
+    clientCode: clientCode,
+    clientCodeId: clientCodeId,
+    statusHistory: statusHistory,
+    spItems: spItems,
+    canAddToAssembly: canAddToAssembly,
+    assemblyBlockReason: assemblyBlockReason,
+  );
 
   // Последний активный фотозапрос (не отмененный)
   PhotoRequest? get activePhotoRequest {
@@ -356,6 +387,9 @@ class TrackAssembly {
 
   // Тариф
   final String? tariffName;
+  final int? arrivalMarketId;
+  final String? arrivalMarket;
+  final String? arrivalMarketZh;
   final double? tariffCost;
 
   // Упаковка
@@ -371,6 +405,9 @@ class TrackAssembly {
   // Способ получения
   final String? goodsDescription; // Общее описание товаров в сборке
 
+  /// Omit the precondition for servers predating forwarding policies.
+  final int? expectedTariffId;
+  final ForwardingPolicy? forwardingPolicy;
   final String? deliveryMethod; // 'self_pickup' или 'transport_company'
   final String? recipientName;
   final String? recipientPhone;
@@ -402,6 +439,9 @@ class TrackAssembly {
     this.updatedAt,
     this.clientReceiptConfirmed,
     this.tariffName,
+    this.arrivalMarketId,
+    this.arrivalMarket,
+    this.arrivalMarketZh,
     this.tariffCost,
     this.packagingTypes = const [],
     this.packagingCost,
@@ -410,6 +450,8 @@ class TrackAssembly {
     this.hasInsurance = false,
     this.insuranceAmount,
     this.goodsDescription,
+    this.expectedTariffId,
+    this.forwardingPolicy,
     this.deliveryMethod,
     this.recipientName,
     this.recipientPhone,
@@ -446,6 +488,7 @@ class TrackAssembly {
       (status != 'delivered' && savedMethod == 'transport_company');
 
   bool canSaveDeliveryMethod(String method, {String? savedMethod}) {
+    if (forwardingPolicy?.allows(method) == false) return false;
     final currentMethod = savedMethod ?? deliveryMethod;
     return canChooseDeliveryMethod(currentMethod) ||
         (method == currentMethod && canEditDeliveryFor(currentMethod));
@@ -513,6 +556,9 @@ class TrackAssembly {
           ? json['clientReceiptConfirmed'] as bool
           : null,
       tariffName: json['tariffName']?.toString(),
+      arrivalMarketId: int.tryParse(json['arrivalMarketId']?.toString() ?? ''),
+      arrivalMarket: json['arrivalMarket'] as String?,
+      arrivalMarketZh: json['arrivalMarketZh'] as String?,
       tariffCost: parseDouble(json['tariffCost']),
       packagingTypes: packagingTypes,
       packagingCost: parseDouble(json['packagingCost']),
@@ -523,6 +569,10 @@ class TrackAssembly {
           json['hasInsurance'] == true || json['hasInsurance'] == 'true',
       insuranceAmount: parseDouble(json['insuranceAmount']),
       goodsDescription: json['goodsDescription']?.toString(),
+      expectedTariffId: json.containsKey('forwardingPolicy')
+          ? int.tryParse(json['tariffId']?.toString() ?? '')
+          : null,
+      forwardingPolicy: ForwardingPolicy.parse(json['forwardingPolicy']),
       deliveryMethod: json['deliveryMethod']?.toString(),
       recipientName: json['recipientName']?.toString(),
       recipientPhone: json['recipientPhone']?.toString(),
@@ -546,6 +596,7 @@ class ProductInfo {
   final int? id;
   final String? name;
   final int quantity;
+  final String? priceCny;
   final String? imageUrl;
   final DateTime? createdAt;
 
@@ -553,6 +604,7 @@ class ProductInfo {
     this.id,
     this.name,
     this.quantity = 1,
+    this.priceCny,
     this.imageUrl,
     this.createdAt,
   });
@@ -562,6 +614,9 @@ class ProductInfo {
       id: json['id'] as int?,
       name: json['name'] as String? ?? json['productName'] as String?,
       quantity: json['quantity'] as int? ?? 0,
+      priceCny: normalizedProductPriceCny(
+        (json['priceCny'] ?? json['price_cny'])?.toString(),
+      ),
       imageUrl: json['imageUrl'] as String?,
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'].toString())

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -18,6 +17,7 @@ import 'package:twoalogisticcabineuser/src/features/payments/data/payment_operat
 import 'package:twoalogisticcabineuser/src/features/referral/data/referral_provider.dart';
 
 import '../../helpers/pixso_render.dart';
+import '../../helpers/pump_app.dart';
 
 void main() {
   setUpAll(() async {
@@ -66,6 +66,65 @@ void main() {
       );
     },
   );
+
+  test('старый ручной тариф без единицы остаётся весовым', () {
+    final legacy = _invoice(
+      extra: {'calculationMethod': 'volume', 'clientPriceManualOverride': true},
+    );
+    expect(legacy.clientRatePerCubicMeter, isFalse);
+    expect(
+      _invoice(extra: {'calculationMethod': 'volume'}).clientRatePerCubicMeter,
+      isTrue,
+    );
+  });
+
+  for (final zh in [false, true]) {
+    for (final volume in [true, false]) {
+      final unit = volume ? 'm3' : 'kg';
+      testWidgets('invoice rate and photo rate use $unit zh=$zh', (
+        tester,
+      ) async {
+        final key = GlobalKey();
+        final api = _BonusApi()
+          ..balance = 0
+          ..item = _invoice(
+            extra: {
+              'weight': 50,
+              'volume': 0.5,
+              'clientPricePerKg': volume ? 110 : 1.1,
+              'clientPriceUnit': unit,
+              'clientPriceManualOverride': true,
+              'calculationMethod': volume ? 'weight' : 'volume',
+              if (zh) ...{
+                'clientPricePerKgWithPhoto': volume ? 132 : 1.32,
+                'photoReportCoefficient': 1.2,
+              },
+              'shippingCost': zh ? 66 : 55,
+              'totalCostUSD': zh ? 66 : 55,
+            },
+          );
+        expect(api.item.bonusPricePerKg, closeTo(1.1, 1e-6));
+        await _pumpInvoice(tester, key, api, zh: zh);
+        await tester.ensureVisible(find.text(zh ? '费用计算' : 'Расчёт суммы'));
+        await tester.pumpAndSettle();
+        final suffix = volume ? (zh ? '立方米' : 'м³') : (zh ? '公斤' : 'кг');
+        expect(
+          find.text(zh ? '每$suffix费率' : 'Тариф за $suffix'),
+          findsOneWidget,
+        );
+        expect(find.textContaining(' / $suffix'), findsOneWidget);
+        expect(find.text(zh ? r'$66,00' : r'$55,00'), findsWidgets);
+        if (zh) {
+          expect(
+            find.text(volume ? r'$132.00/立方米' : r'$1.32/公斤'),
+            findsOneWidget,
+          );
+        }
+        expect(api.writes, isEmpty);
+        if (!zh) await _save(tester, key, 'unit-$unit-invoice');
+      });
+    }
+  }
 
   testWidgets('счёт с бонусами использует свободную высоту над клавиатурой', (
     tester,
@@ -278,8 +337,11 @@ Future<void> _pumpInvoice(
   GlobalKey key,
   _BonusApi api, {
   Size size = const Size(440, 956),
+  bool zh = false,
 }) async {
   final item = api.item;
+  // The widget test runner has no system fallback for the superscript in m³.
+  final base = AppTheme.light();
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
@@ -305,16 +367,15 @@ Future<void> _pumpInvoice(
           ),
         ),
       ],
-      child: MaterialApp(
-        locale: const Locale('ru'),
-        supportedLocales: const [Locale('ru')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        theme: AppTheme.light(),
-        builder: (_, child) => RepaintBoundary(key: key, child: child!),
-        home: Scaffold(
-          backgroundColor: const Color(0xFFF1EFE9),
-          body: ClientInvoiceTile(item: item, clientCode: '2A-DEMO'),
+      child: localizedTestPage(
+        zh: zh,
+        boundary: key,
+        theme: base.copyWith(
+          textTheme: base.textTheme.apply(
+            fontFamilyFallback: const ['IBM Plex Mono'],
+          ),
         ),
+        body: ClientInvoiceTile(item: item, clientCode: '2A-DEMO'),
       ),
     ),
   );

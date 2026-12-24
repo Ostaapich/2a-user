@@ -16,6 +16,49 @@ void main() {
     ]);
   });
 
+  List<Object> volumeRow([Map<String, Object?> fields = const {}]) {
+    return buildInvoiceExportRow(
+      InvoiceItem.fromJson({
+        'id': 'volume-1',
+        'invoiceNumber': 'INV-1',
+        'status': 'paid',
+        'weight': 20,
+        'volume': 0.1,
+        'clientPricePerKg': 1600,
+        'clientPriceManualOverride': true,
+        'clientPriceUnit': 'm3',
+        'calculationMethod': 'weight',
+        'shippingCost': 192,
+        'totalCostUSD': 205,
+        ...fields,
+      }),
+    );
+  }
+
+  test('volume rate is exported per kg without using adjusted shipping', () {
+    final row = volumeRow();
+    expect(row, hasLength(18));
+    expect(row[8], 8);
+    expect(row[12], 192);
+    expect(row[16], 205);
+    expect(volumeRow({'weight': 30})[8], closeTo(160 / 30, 1e-12));
+  });
+
+  test('legacy volume tariffs and manual rates follow invoice units', () {
+    const legacy = {'clientPriceUnit': null, 'calculationMethod': 'volume'};
+    expect(volumeRow({...legacy, 'clientPriceManualOverride': false})[8], 8);
+    expect(volumeRow(legacy)[8], 1600);
+    expect(volumeRow({...legacy, 'clientPriceUnit': 'kg'})[8], 1600);
+  });
+
+  test('volume rate without valid measurements leaves the cell blank', () {
+    for (final field in ['weight', 'volume']) {
+      for (final value in [0, -1, null]) {
+        expect(volumeRow({field: value})[8], '');
+      }
+    }
+  });
+
   test(
     'invoice export uses client-facing financial values and invoice dates',
     () {

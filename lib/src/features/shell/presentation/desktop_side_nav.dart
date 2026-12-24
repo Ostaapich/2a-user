@@ -19,6 +19,7 @@ import '../../clients/presentation/client_switcher_sheet.dart';
 import '../../more/domain/menu_search.dart';
 import '../../more/presentation/more_sheet.dart';
 import '../../post/presentation/cargo_post_entry.dart';
+import '../../post/presentation/post_mode_transition.dart';
 import '../../notifications/application/notifications_controller.dart';
 import '../../notifications/presentation/notifications_bell_button.dart';
 import '../../partner_program/data/client_partner_program_provider.dart';
@@ -141,7 +142,14 @@ const _information = [
 ];
 
 class DesktopSideNav extends ConsumerStatefulWidget {
-  const DesktopSideNav({super.key, this.currentShellIndex, this.onShellTap});
+  const DesktopSideNav({
+    super.key,
+    this.currentShellIndex,
+    this.onShellTap,
+    this.postStore = false,
+  });
+
+  final bool postStore;
 
   final int? currentShellIndex;
   final ValueChanged<int>? onShellTap;
@@ -271,7 +279,17 @@ class _DesktopSideNavState extends ConsumerState<DesktopSideNav> {
         when widget.onShellTap != null) {
       widget.onShellTap!(index);
     } else if (entry.route case final route?) {
-      context.go(route);
+      if (entry.menu == MenuSearchEntry.marketplace) {
+        PostModeTransition.toShop(
+          context,
+          () => context.go(widget.postStore ? '/shop?delivery=post' : route),
+        );
+      } else if (entry.shellIndex == ShellBranchIndex.home &&
+          PostModeTransition.inShop(context)) {
+        PostModeTransition.fromShop(context, post: widget.postStore);
+      } else {
+        context.go(route);
+      }
     }
   }
 
@@ -289,6 +307,7 @@ class _DesktopSideNavState extends ConsumerState<DesktopSideNav> {
     final location = router.routerDelegate.currentConfiguration.uri;
     final inset = expanded ? 13.0 : 10.0;
     final safeArea = MediaQuery.paddingOf(context);
+    final showShop = ref.watch(showCargoShopProvider);
     final appEntries = [
       if (!kIsWeb && !UpdateService.isRustoreDistribution)
         const _SideNavEntry.menu(MenuSearchEntry.updates),
@@ -314,7 +333,9 @@ class _DesktopSideNavState extends ConsumerState<DesktopSideNav> {
           )
         else
           SizedBox(height: 1, child: ColoredBox(color: design.border)),
-        for (final entry in entries)
+        for (final entry in entries.where(
+          (e) => showShop || e.menu != MenuSearchEntry.marketplace,
+        ))
           if (entry.menu == MenuSearchEntry.translator)
             ScreenTranslationSection(
               actionBuilder: (owner, launch, supported) => _SideNavButton(

@@ -36,7 +36,7 @@ final bottomNavVisibleProvider =
       BottomNavVisibleNotifier.new,
     );
 
-const _bottomNavigationHeight = 62.0;
+const _bottomNavigationHeight = BubbleBottomNavItem.height;
 
 class AppShell extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
@@ -279,37 +279,19 @@ class _AppShellState extends ConsumerState<AppShell> {
                     offset: bottomNavVisible
                         ? Offset.zero
                         : const Offset(0, 1.5),
-                    child: BubbleBottomNavBackdrop(
-                      child: SafeArea(
-                        top: false,
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            16,
-                            0,
-                            16,
-                            navigationBottomMargin,
-                          ),
-                          child: Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 560),
-                              child: _PixsoBottomNav(
-                                currentIndex: showMore ? 5 : currentIndex,
-                                onMore: postAvailable
-                                    ? () =>
-                                          setState(() => _moreOpen = !showMore)
-                                    : null,
-                                onTap: (index) {
-                                  if (showMore) closeMore();
-                                  navigationShell.goBranch(
-                                    index,
-                                    initialLocation:
-                                        !showMore && index == currentIndex,
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
-                        ),
+                    child: CargoBottomNavFrame(
+                      child: _PixsoBottomNav(
+                        currentIndex: showMore ? 5 : currentIndex,
+                        onMore: postAvailable
+                            ? () => setState(() => _moreOpen = !showMore)
+                            : null,
+                        onTap: (index) {
+                          if (showMore) closeMore();
+                          navigationShell.goBranch(
+                            index,
+                            initialLocation: !showMore && index == currentIndex,
+                          );
+                        },
                       ),
                     ),
                   ),
@@ -411,19 +393,13 @@ class _PixsoBottomNavState extends State<_PixsoBottomNav> {
   @override
   Widget build(BuildContext context) {
     final bubble = AppInterfaceStyle.isBubble(context);
-    final design = CargoDesign(context);
     return GestureDetector(
       onHorizontalDragStart: _onHorizontalDragStart,
       onHorizontalDragEnd: _onHorizontalDragEnd,
       child: Align(
         alignment: Alignment.bottomCenter,
-        child: Container(
+        child: CargoBottomNavSurface(
           key: const ValueKey('cargo-bottom-nav-surface'),
-          constraints: const BoxConstraints(minHeight: _bottomNavigationHeight),
-          decoration: bubble ? null : design.box(radius: 17),
-          padding: bubble
-              ? EdgeInsets.zero
-              : const EdgeInsets.symmetric(horizontal: 1, vertical: 4),
           child: LayoutBuilder(
             builder: (context, constraints) {
               final buttonSize = bubble

@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../app/theme/web_cjk_font.dart';
 import '../utils/locale_text.dart';
 import 'freight/freight_scene.dart';
 
@@ -273,6 +274,7 @@ class CargoLoadingStatus extends StatelessWidget {
                           style: const TextStyle(
                             inherit: false,
                             fontFamily: 'Gilroy',
+                            fontFamilyFallback: webCjkFallback,
                             fontSize: 14,
                             height: 1.43,
                             fontWeight: FontWeight.w500,

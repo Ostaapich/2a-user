@@ -364,7 +364,10 @@ void main() {
     }, now: () => DateTime.utc(2026, 9, 16, 10));
     final invoice = _invoiceWithBenefit(benefit);
     when(
-      () => apiClient.get('/client/invoices/invoice-42/payment-options'),
+      () => apiClient.get(
+        '/client/invoices/invoice-42/payment-options',
+        queryParameters: {'paymentUi': 2},
+      ),
     ).thenAnswer(
       (_) async => Response<Map<String, dynamic>>(
         requestOptions: RequestOptions(

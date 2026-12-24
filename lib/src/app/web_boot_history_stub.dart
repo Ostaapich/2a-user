@@ -1,0 +1,1 @@
+void replaceWebBootAddress(String address) {}

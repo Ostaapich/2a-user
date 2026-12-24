@@ -3,31 +3,32 @@ import '../../../core/ui/app_skeleton.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/utils/locale_text.dart';
+import 'otcommerce_order_error.dart';
+import 'otcommerce_product_gallery.dart';
 
 class StoreProductDetailSkeleton extends StatelessWidget {
-  const StoreProductDetailSkeleton({super.key, this.postDelivery = false});
-
-  final bool postDelivery;
+  const StoreProductDetailSkeleton({super.key});
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final wide = constraints.maxWidth >= 660;
-      final gallery = AppSkeleton(
-        kind: SkeletonKind.bar,
-        height: wide
-            ? 410
-            : constraints.maxWidth.clamp(200.0, 410.0).toDouble(),
-        post: postDelivery,
+      final gallery = AspectRatio(
+        aspectRatio: OtcommerceProductGallery.detailAspectRatio(
+          context,
+          constraints.maxWidth,
+          wide: wide,
+        ),
+        child: const AppSkeleton(kind: SkeletonKind.bar),
       );
-      final details = ExcludeSemantics(
+      const details = ExcludeSemantics(
         child: Column(
           children: [
-            AppSkeleton(kind: SkeletonKind.summary, post: postDelivery),
-            const SizedBox(height: 16),
-            AppSkeleton(kind: SkeletonKind.detail, post: postDelivery),
-            const SizedBox(height: 14),
-            AppSkeleton(kind: SkeletonKind.bar, height: 44, post: postDelivery),
+            AppSkeleton(kind: SkeletonKind.summary),
+            SizedBox(height: 16),
+            AppSkeleton(kind: SkeletonKind.detail),
+            SizedBox(height: 14),
+            AppSkeleton(kind: SkeletonKind.bar, height: 44),
           ],
         ),
       );
@@ -35,9 +36,9 @@ class StoreProductDetailSkeleton extends StatelessWidget {
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: gallery),
-                const SizedBox(width: 20),
-                Expanded(child: details),
+                Expanded(flex: 52, child: gallery),
+                const SizedBox(width: 24),
+                const Expanded(flex: 48, child: details),
               ],
             )
           : Column(children: [gallery, const SizedBox(height: 12), details]);
@@ -173,4 +174,45 @@ class _ProductLoadingState extends State<OtcommerceProductLoading>
       ),
     ),
   );
+}
+
+/// The fixed action is the only retry on a product page with a preview.
+class OtcommerceProductReadNotice extends StatelessWidget {
+  const OtcommerceProductReadNotice({super.key, required this.error});
+  final Object error;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    final message = otcommerceOrderErrorReason(error) == 'timeout'
+        ? tr(
+            context,
+            ru: 'Не удалось проверить цену и наличие.',
+            zh: '暂时无法确认价格和库存。',
+          )
+        : otcommerceOrderError(context, error);
+    return Semantics(
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: design.box(radius: 14),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 10,
+            children: [
+              Icon(
+                Icons.info_outline_rounded,
+                color: design.secondary,
+                size: 20,
+              ),
+              Expanded(
+                child: Text(message, style: design.text(14, FontWeight.w600)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

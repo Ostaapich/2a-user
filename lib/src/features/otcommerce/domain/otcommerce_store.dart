@@ -2,6 +2,18 @@ import 'otcommerce_product.dart';
 
 enum OtcommerceStoreTab { home, catalog, favorites, cart }
 
+/// In-app navigation only. Search still validates provider access and facet IDs.
+class OtcommerceCollection {
+  const OtcommerceCollection({
+    required this.provider,
+    this.category,
+    this.brand,
+  });
+  final OtcommerceMarketplace provider;
+  final OtcommerceCategory? category;
+  final OtcommerceFacetValue? brand;
+}
+
 class OtcommerceCategory {
   const OtcommerceCategory({
     required this.id,
@@ -43,7 +55,7 @@ class OtcommerceSection {
         kind: json['kind'] as String? ?? '',
         items: (json['items'] as List? ?? [])
             .map((v) => OtcommerceProduct.fromJson(v as Map<String, dynamic>))
-            .where((product) => !product.expired)
+            .where((product) => !product.unavailable)
             .toList(growable: false),
       );
 }
@@ -85,6 +97,8 @@ class OtcommerceCartLine {
   final bool selected;
   OtcommerceSku? get sku =>
       product.configuredItems.where((v) => v.id == configurationId).firstOrNull;
+  String? get imageUrl =>
+      product.variantImageUrl(sku) ?? product.imageUrls.firstOrNull;
   double? get priceCny =>
       configurationId == null ? product.priceCny : sku?.priceCny;
   String get variantLabel => sku?.optionLabels.join(' · ') ?? '';

@@ -85,12 +85,14 @@ class _AssemblyTrackPicker extends ConsumerStatefulWidget {
     required this.clientCode,
     required this.returns,
     required this.selectedTracks,
+    required this.onToggle,
     required this.onNext,
   });
 
   final String clientCode;
   final Set<String> returns;
   final Iterable<TrackItem> selectedTracks;
+  final void Function(String code, bool selected) onToggle;
   final Future<void> Function(List<TrackItem>) onNext;
 
   @override
@@ -137,6 +139,15 @@ class _AssemblyTrackPickerState extends ConsumerState<_AssemblyTrackPicker> {
       track.id != null &&
       _assemblyTrackRestriction(track, widget.returns) == null;
 
+  void _select(TrackItem track, bool selected) {
+    if (selected) {
+      _selection[track.code] = track;
+    } else {
+      _selection.remove(track.code);
+    }
+    widget.onToggle(track.code, selected);
+  }
+
   Future<void> _selectAll(PaginatedTracksNotifier notifier) async {
     setState(() => _allPending = true);
     try {
@@ -168,11 +179,7 @@ class _AssemblyTrackPickerState extends ConsumerState<_AssemblyTrackPicker> {
       );
       setState(() {
         for (final track in visible) {
-          if (alreadySelected) {
-            _selection.remove(track.code);
-          } else {
-            _selection[track.code] = track;
-          }
+          _select(track, !alreadySelected);
         }
       });
     } finally {
@@ -460,13 +467,7 @@ class _AssemblyTrackPickerState extends ConsumerState<_AssemblyTrackPicker> {
                 color: design.secondary,
               ),
             ),
-      onChanged: (value) => setState(() {
-        if (value == true) {
-          _selection[track.code] = track;
-        } else {
-          _selection.remove(track.code);
-        }
-      }),
+      onChanged: (value) => setState(() => _select(track, value == true)),
     );
   }
 }

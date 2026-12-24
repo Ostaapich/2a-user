@@ -15,6 +15,45 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Auth loading resilience', () {
+    for (final scenario in ['timeout', 'offline', 'logout', 'denied']) {
+      testWidgets('background profile request after $scenario', (tester) async {
+        SharedPreferences.setMockInitialValues({
+          'is_logged_in': true,
+          'client_id': 101,
+          'auth_token': 'mock-token',
+          'client_data': jsonEncode({'id': 101, 'fullName': 'Cached'}),
+        });
+        final client = _DelayedProfileClient(scenario);
+        final container = ProviderContainer(
+          overrides: [apiClientProvider.overrideWithValue(client)],
+        );
+        try {
+          container.read(authProvider);
+          await tester.pump();
+          expect(container.read(authProvider).isLoggedIn, isTrue);
+          expect(client.requests, 1);
+          final auth = container.read(authProvider.notifier);
+          if (scenario == 'logout') await auth.logout();
+          await tester.pump(const Duration(seconds: 15));
+          await tester.pump(const Duration(minutes: 1));
+          final state = container.read(authProvider);
+          expect(
+            client.requests,
+            scenario == 'logout' || scenario == 'denied' ? 1 : 2,
+          );
+          expect(state.isLoggedIn, scenario != 'logout');
+          if (scenario != 'logout') {
+            expect(
+              state.clientData?['fullName'],
+              scenario == 'timeout' ? 'Updated' : 'Cached',
+            );
+          }
+        } finally {
+          container.dispose();
+        }
+      });
+    }
+
     test(
       'restores logged-in state even when background auth refresh hangs',
       () async {
@@ -142,6 +181,40 @@ Future<AuthState> _waitForAuthLoaded(ProviderContainer container) async {
   }
 
   return container.read(authProvider);
+}
+
+class _DelayedProfileClient extends _HangingAuthRefreshApiClient {
+  _DelayedProfileClient(this.scenario);
+  final String scenario;
+  int requests = 0;
+
+  @override
+  bool takeExternalSessionChange() => scenario == 'logout';
+
+  @override
+  Future<Response<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+  }) async {
+    if (path != '/auth/me') return super.get<T>(path);
+    requests++;
+    final request = RequestOptions(path: path);
+    if (scenario == 'timeout') {
+      if (requests == 1) throw TimeoutException('deadline');
+      return Response<T>(
+        requestOptions: request,
+        statusCode: 200,
+        data: <String, dynamic>{'id': 101, 'fullName': 'Updated'} as T,
+      );
+    }
+    throw DioException(
+      requestOptions: request,
+      type: scenario == 'denied'
+          ? DioExceptionType.badResponse
+          : DioExceptionType.connectionTimeout,
+    );
+  }
 }
 
 class _HangingAuthRefreshApiClient extends ApiClient {

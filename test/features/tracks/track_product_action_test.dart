@@ -60,6 +60,9 @@ void main() {
       return Response<dynamic>(
         requestOptions: RequestOptions(path: '/tracks/42'),
         statusCode: 200,
+        data: {
+          'data': {'productInfo': products},
+        },
       );
     });
     const returnPath = '/client/tracks/42/return';

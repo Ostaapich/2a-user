@@ -1,3 +1,4 @@
+import '../../../app/theme/web_cjk_font.dart';
 import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
 import '../../../core/ui/app_search_field.dart';
@@ -486,6 +487,7 @@ class _PurchaseDirectoryGrid extends StatelessWidget {
                   ),
                   textStyle: const TextStyle(
                     fontFamily: 'Gilroy',
+                    fontFamilyFallback: webCjkFallback,
                     fontWeight: FontWeight.w900,
                   ),
                 ),

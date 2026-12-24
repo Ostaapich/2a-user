@@ -44,8 +44,11 @@ import '../../tracks/presentation/widgets/track_sheet_surface.dart';
 import '../data/current_cny_rate_provider.dart';
 import '../data/home_counts_provider.dart';
 import '../../post/presentation/post_design.dart' show ShopBanner;
+import '../../post/presentation/post_mode_transition.dart';
+import '../../shop/data/shop_availability_provider.dart';
 import 'cargo_home_widgets.dart';
 import 'initial_appearance_picker.dart';
+import 'korobysh_window.dart';
 
 part 'home_assembly_update.dart';
 
@@ -283,11 +286,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final clientCode = ref.watch(activeClientCodeProvider);
     final authState = ref.watch(authProvider);
     final clientProfile = ref.watch(clientProfileProvider);
-    // Используем имя из профиля (актуальное с сервера), иначе из кэша авторизации
-    final clientName =
-        clientProfile.asData?.value?.fullName ??
-        authState.clientName ??
-        tr(context, ru: 'Клиент', zh: '客户');
     final shouldLoadDashboardData =
         authState.isLoggedIn && !authState.isLoading;
 
@@ -327,6 +325,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       );
     }
 
+    final showShop = ref.watch(showCargoShopProvider);
     final AsyncValue<List<TrackItem>> tracksDigestAsync =
         shouldLoadDashboardData
         ? ref.watch(tracksDigestProvider(clientCode))
@@ -454,10 +453,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             : const AsyncValue<CurrentCnyRate?>.loading(),
         onRetry: () => ref.invalidate(currentCnyRateProvider),
       ),
-    );
-    final identity = CargoHomeIdentity(
-      name: clientName,
-      onProfile: () => context.push('/profile'),
     );
     final activityError = failedUpdates.isEmpty
         ? null
@@ -631,7 +626,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               onTariffs: () => context.push('/tariffs'),
               wideLayout: grid,
             );
-            final catalog = ShopBanner(onTap: () => context.push('/shop'));
+            final catalog = ShopBanner(
+              onTap: () => PostModeTransition.toShop(
+                context,
+                () => context.push('/shop'),
+              ),
+            );
             final compact = constraints.maxWidth <= 352;
             final topInset = wide
                 ? 15.0
@@ -649,7 +649,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               children: [
                 if (_termsRetryAvailable) _termsRetryCard(),
-                identity,
+                Consumer(
+                  builder: (context, ref, _) => KorobyshWindow(
+                    active:
+                        ref.watch(activeShellBranchIndexProvider) ==
+                        ShellBranchIndex.home,
+                  ),
+                ),
                 SizedBox(height: grid || !design.bubble ? 12 : 10),
                 rates,
                 if (postVisible) ...[
@@ -678,7 +684,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       Expanded(
                         child: section([
                           services,
-                          catalog,
+                          if (showShop) catalog,
                           if (!separateActivity) ...activity,
                         ]),
                       ),
@@ -689,7 +695,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   tracks,
                   SizedBox(height: compact ? 20 : 24),
                   section([
-                    catalog,
+                    if (showShop) catalog,
                     ...assemblies,
                     services,
                     if (warehouseLabel != null) warehouseLabel,
@@ -702,8 +708,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     section(assemblies, spacing: 8),
                   ],
                   const SizedBox(height: 16),
-                  catalog,
-                  const SizedBox(height: 13),
+                  if (showShop) ...[catalog, const SizedBox(height: 13)],
                   services,
                   if (warehouseLabel != null) ...[
                     const SizedBox(height: 16),

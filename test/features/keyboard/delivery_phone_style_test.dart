@@ -1,3 +1,6 @@
+import 'package:twoalogisticcabineuser/src/app/theme/app_theme.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_interface_style.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_input_decoration.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_toast.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/phone_input_field.dart';
@@ -5,6 +8,7 @@ import 'package:phone_form_field/phone_form_field.dart';
 import 'package:dio/dio.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import '../../helpers/keyboard_acceptance.dart';
+import '../../helpers/pixso_render.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,6 +43,8 @@ class _DeliveryApi extends _NoNetworkApi {
   final historyRequests = <Map<String, dynamic>>[];
   final updates = <Map<String, dynamic>>[];
   bool methodLocked = false;
+  bool tariffChanged = false;
+  bool directory = false;
 
   @override
   Future<Response<T>> get<T>(
@@ -46,6 +52,21 @@ class _DeliveryApi extends _NoNetworkApi {
     Map<String, dynamic>? queryParameters,
     Options? options,
   }) async {
+    if (directory && path == '/transport-companies') {
+      return Response<T>(
+        requestOptions: RequestOptions(path: path),
+        statusCode: 200,
+        data:
+            {
+                  'data': [
+                    {'id': 1, 'name': 'СДЭК', 'isActive': true},
+                    {'id': 2, 'name': 'ПЭК', 'isActive': true},
+                    {'id': 3, 'name': 'Архив', 'isActive': false},
+                  ],
+                }
+                as T,
+      );
+    }
     if (path != '/assemblies') {
       return super.get<T>(
         path,
@@ -94,7 +115,7 @@ class _DeliveryApi extends _NoNetworkApi {
   }) async {
     expect(path, '/assemblies/43');
     updates.add(Map<String, dynamic>.from(data as Map));
-    if (methodLocked) {
+    if (methodLocked || tariffChanged) {
       final request = RequestOptions(path: path);
       throw DioException(
         requestOptions: request,
@@ -102,7 +123,11 @@ class _DeliveryApi extends _NoNetworkApi {
         response: Response<dynamic>(
           requestOptions: request,
           statusCode: 409,
-          data: {'code': 'ASSEMBLY_DELIVERY_METHOD_LOCKED'},
+          data: {
+            'code': tariffChanged
+                ? 'FORWARDING_DELIVERY_CHANGED'
+                : 'ASSEMBLY_DELIVERY_METHOD_LOCKED',
+          },
         ),
       );
     }
@@ -130,6 +155,7 @@ Future<void> _pumpTrack(
   TargetPlatform platform, {
   TrackAssembly? assembly,
   bool orphan = false,
+  GlobalKey? captureKey,
   double width = 390,
   ApiClient? api,
   bool signedIn = false,
@@ -180,11 +206,21 @@ Future<void> _pumpTrack(
         tracksApiServiceProvider.overrideWith(_ReadOnlyTrackService.new),
       ],
       child: MaterialApp(
-        theme: ThemeData(fontFamily: 'Gilroy', platform: platform),
+        theme: captureKey == null
+            ? ThemeData(fontFamily: 'Gilroy', platform: platform)
+            : AppTheme.lightWithColors(
+                BrandColors.fromHex(null, null, themePreset: 6),
+                style: width == 320
+                    ? AppInterfaceStyle.bubble
+                    : AppInterfaceStyle.strict,
+              ).copyWith(platform: platform),
         locale: locale,
         supportedLocales: const [Locale('ru'), Locale('zh')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        builder: (context, child) => AppKeyboardDismissRegion(child: child!),
+        builder: (context, child) => RepaintBoundary(
+          key: captureKey,
+          child: AppKeyboardDismissRegion(child: child!),
+        ),
         home: Scaffold(
           body: orphan ? SingleChildScrollView(child: embedded) : embedded,
         ),
@@ -306,12 +342,320 @@ void _sameFrame(WidgetTester tester, {required bool inline}) {
   );
 }
 
+const _rbPolicy = {
+  'mode': 'transport_company',
+  'companyIds': [8],
+  'allowCustom': false,
+  'destination': 'warehouse',
+  'warehouseAddress': 'Минск, ул. Тестовая, 5, склад 2',
+  'companies': [
+    {'id': 8, 'name': 'РБ'},
+  ],
+};
+
+TrackAssembly _restrictedAssembly(Map<String, dynamic> policy) =>
+    TrackAssembly.fromJson({
+      'id': 43,
+      'number': 'ASM-PHONE',
+      'status': 'shipped',
+      'trackCount': 1,
+      'tariffId': '31',
+      'forwardingPolicy': policy,
+    });
+
 void main() {
   setUpAll(() async {
     await initializeDateFormatting('ru');
-    await loadKeyboardAcceptanceFonts();
+    await loadPixsoFonts();
   });
   for (final inline in [false, true]) {
+    testWidgets(
+      'fixed warehouse and company survive recipient history, inline=$inline',
+      (tester) async {
+        final api = _DeliveryApi()..directory = true;
+        final key = GlobalKey();
+        await _pumpTrack(
+          tester,
+          TargetPlatform.iOS,
+          assembly: _restrictedAssembly(_rbPolicy),
+          api: api,
+          signedIn: true,
+          width: inline ? 390 : 320,
+          captureKey: key,
+        );
+        if (inline) {
+          await _openInlineDelivery(tester);
+        } else {
+          await _openAction(tester, 'Доставка');
+        }
+        expect(find.text('Самовывоз'), findsNothing);
+        expect(find.text('РБ'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('delivery-choose-company')),
+          findsNothing,
+        );
+        expect(find.byTooltip('Скопировать адрес склада'), findsOneWidget);
+        expect(_field('Адрес'), findsNothing);
+        final history = find.byKey(_historyKey);
+        await savePixsoRender(
+          tester,
+          key,
+          'rb-warehouse-$inline',
+          environmentKey: 'ASSEMBLY_RENDER_DIR',
+        );
+        await tester.ensureVisible(history);
+        await tester.pumpAndSettle();
+        await tester.tap(history);
+        await tester.pumpAndSettle();
+        expect(find.text('Самовывоз'), findsNothing);
+        expect(find.text('ПЭК'), findsNothing);
+        expect(find.textContaining('Казань'), findsNothing);
+        await tester.tap(
+          find.byKey(const ValueKey('assembly-delivery-history-ASM-TRANSPORT')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Анна Получатель'), findsOneWidget);
+        expect(find.text('Минск, ул. Тестовая, 5, склад 2'), findsOneWidget);
+        final save = find.text(inline ? 'Сохранить доставку' : 'Сохранить');
+        await tester.ensureVisible(save);
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(api.updates.single, {
+          'deliveryMethod': 'transport_company',
+          'transportCompanyName': 'РБ',
+          'recipientName': 'Анна Получатель',
+          'recipientPhone': '+79997654321',
+          'recipientCity': 'Минск, ул. Тестовая, 5, склад 2',
+          'expectedTariffId': 31,
+        });
+        AppToast.hide();
+      },
+    );
+    testWidgets(
+      'single company at the door keeps the address editable, inline=$inline',
+      (tester) async {
+        final api = _DeliveryApi();
+        final key = GlobalKey();
+        await _pumpTrack(
+          tester,
+          TargetPlatform.iOS,
+          assembly: _restrictedAssembly({
+            ..._rbPolicy,
+            'destination': 'address',
+            'warehouseAddress': null,
+          }),
+          api: api,
+          signedIn: true,
+          width: 390,
+          captureKey: key,
+        );
+        if (inline) {
+          await _openInlineDelivery(tester);
+        } else {
+          await _openAction(tester, 'Доставка');
+        }
+        expect(find.text('Самовывоз'), findsNothing);
+        expect(find.text('РБ'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('delivery-choose-company')),
+          findsNothing,
+        );
+        expect(find.byTooltip('Скопировать адрес склада'), findsNothing);
+        expect(tester.widget<TextField>(_field('Адрес')).enabled, isNot(false));
+        await savePixsoRender(
+          tester,
+          key,
+          'rb-address-$inline',
+          environmentKey: 'ASSEMBLY_RENDER_DIR',
+        );
+        final history = find.byKey(_historyKey);
+        await tester.ensureVisible(history);
+        await tester.tap(history);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('assembly-delivery-history-ASM-TRANSPORT')),
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(_field('Адрес'));
+        await tester.enterText(_field('Адрес'), 'Минск, ул. Тестовая, 9');
+        tester.testTextInput.hide();
+        await tester.pumpAndSettle();
+        final save = find.text(inline ? 'Сохранить доставку' : 'Сохранить');
+        await tester.ensureVisible(save);
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(api.updates.single['transportCompanyName'], 'РБ');
+        expect(api.updates.single['recipientCity'], 'Минск, ул. Тестовая, 9');
+        AppToast.hide();
+      },
+    );
+    testWidgets('restricted list and editable home address, inline=$inline', (
+      tester,
+    ) async {
+      final api = _DeliveryApi()..directory = true;
+      await _pumpTrack(
+        tester,
+        TargetPlatform.android,
+        assembly: _restrictedAssembly({
+          ..._rbPolicy,
+          'destination': 'address',
+          'warehouseAddress': null,
+          'companyIds': [8, 9],
+          'companies': [
+            {'id': 8, 'name': 'РБ'},
+            {'id': 9, 'name': 'Виктория'},
+          ],
+        }),
+        api: api,
+        signedIn: true,
+        width: 320,
+      );
+      if (inline) {
+        await _openInlineDelivery(tester);
+      } else {
+        await _openAction(tester, 'Доставка');
+      }
+      expect(find.text('Самовывоз'), findsNothing);
+      final choose = find.byKey(const ValueKey('delivery-choose-company'));
+      await tester.ensureVisible(choose);
+      await tester.tap(choose);
+      await tester.pumpAndSettle();
+      expect(find.text('ПЭК'), findsNothing);
+      expect(find.text('Указать свою ТК'), findsNothing);
+      expect(find.text('РБ'), findsOneWidget);
+      await tester.tap(find.text('Виктория'));
+      await tester.pumpAndSettle();
+      final history = find.byKey(_historyKey);
+      await tester.ensureVisible(history);
+      await tester.tap(history);
+      await tester.pumpAndSettle();
+      expect(find.text('ПЭК'), findsNothing);
+      expect(find.text('Анна Получатель'), findsOneWidget);
+      expect(find.textContaining('Казань'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('assembly-delivery-history-ASM-TRANSPORT')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Виктория'), findsOneWidget);
+      final city = _field('Адрес');
+      await tester.ensureVisible(city);
+      await tester.enterText(city, 'Минск, ул. Тестовая, 9');
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      final save = find.text(inline ? 'Сохранить доставку' : 'Сохранить');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(api.updates.single['transportCompanyName'], 'Виктория');
+      expect(api.updates.single['recipientCity'], 'Минск, ул. Тестовая, 9');
+      AppToast.hide();
+    });
+    testWidgets('stale warehouse avoids accidental retry, inline=$inline', (
+      tester,
+    ) async {
+      final api = _DeliveryApi()..tariffChanged = true;
+      await _pumpTrack(
+        tester,
+        TargetPlatform.iOS,
+        assembly: _restrictedAssembly(_rbPolicy),
+        api: api,
+        signedIn: true,
+      );
+      if (inline) {
+        await _openInlineDelivery(tester);
+      } else {
+        await _openAction(tester, 'Доставка');
+      }
+      final history = find.byKey(_historyKey);
+      await tester.ensureVisible(history);
+      await tester.tap(history);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('assembly-delivery-history-ASM-TRANSPORT')),
+      );
+      await tester.pumpAndSettle();
+      final save = find.text(inline ? 'Сохранить доставку' : 'Сохранить');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(api.updates.single['expectedTariffId'], 31);
+      expect(
+        find.textContaining('Условия доставки изменились'),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(api.updates, hasLength(1));
+    });
+    testWidgets('delivery directory and custom entry, inline=$inline', (
+      tester,
+    ) async {
+      final api = _DeliveryApi()..directory = true;
+      final key = GlobalKey();
+      await _pumpTrack(
+        tester,
+        TargetPlatform.iOS,
+        assembly: _assembly(),
+        api: api,
+        signedIn: true,
+        width: inline ? 390 : 320,
+        captureKey: key,
+      );
+      if (inline) {
+        await _openInlineDelivery(tester);
+      } else {
+        await _openAction(tester, 'Доставка');
+      }
+      final choose = find.byKey(const ValueKey('delivery-choose-company'));
+      await tester.ensureVisible(choose);
+      if (inline) {
+        await savePixsoRender(
+          tester,
+          key,
+          '10-transport',
+          environmentKey: 'ASSEMBLY_RENDER_DIR',
+        );
+      }
+      await tester.tap(choose);
+      await tester.pumpAndSettle();
+      if (inline) {
+        await savePixsoRender(
+          tester,
+          key,
+          '09-directory',
+          environmentKey: 'ASSEMBLY_RENDER_DIR',
+        );
+      }
+      expect(find.text('Архив'), findsNothing);
+      await tester.tap(find.text('ПЭК').last);
+      await tester.pumpAndSettle();
+      final carrier = _field('Выбрать или ввести');
+      expect(tester.widget<TextField>(carrier).controller!.text, 'ПЭК');
+      if (!inline) {
+        await tester.tap(choose);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Указать свою ТК'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(carrier).focusNode!.hasFocus, isTrue);
+        await tester.enterText(carrier, '  Моя доставка  ');
+        tester.testTextInput.hide();
+        await tester.pumpAndSettle();
+      }
+      expect(api.updates, isEmpty);
+      final save = find.text(inline ? 'Сохранить доставку' : 'Сохранить');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(
+        api.updates.single['transportCompanyName'],
+        inline ? 'ПЭК' : 'Моя доставка',
+      );
+      expect(api.updates.single['recipientName'], 'Клиент');
+      expect(tester.takeException(), isNull);
+      AppToast.hide();
+    });
+
     testWidgets('delivery history copies a draft, inline=$inline', (
       tester,
     ) async {
@@ -338,9 +682,7 @@ void main() {
       expect(api.historyRequests, isEmpty);
 
       await _selectDeliveryMethod(tester, inline: inline, transport: true);
-      final carrier = _field(
-        inline ? 'Транспортная компания' : 'Название ТК (СДЭК, ПЭК, и т.д.)',
-      );
+      final carrier = _field(inline ? 'Транспортная компания' : 'Название ТК');
       expect(find.text('Выбрать из истории'), findsOneWidget);
       await tester.ensureVisible(history);
       final gap =
@@ -427,7 +769,7 @@ void main() {
           findsOneWidget,
         );
         final carrier = _field(
-          inline ? 'Транспортная компания' : 'Название ТК (СДЭК, ПЭК, и т.д.)',
+          inline ? 'Транспортная компания' : 'Название ТК',
         );
         final save = find.text(inline ? 'Сохранить доставку' : 'Сохранить');
         await tester.ensureVisible(carrier);

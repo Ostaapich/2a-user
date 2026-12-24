@@ -131,6 +131,7 @@ class WebSocketService {
   Stream<SocketDiagnosticEvent> get diagnostics => _diagnosticController.stream;
 
   bool _wasConnected = false;
+  bool _refreshAfterBackground = false;
   DateTime? _disconnectedAt;
   DateTime? _connectStateStartedAt;
   String? _lastConnectionError;
@@ -419,9 +420,13 @@ class WebSocketService {
         level: 'info',
         message: 'WebSocket connected',
       );
-      // If we were previously connected and got disconnected, fire reconnect
-      // Only if disconnected for more than 5 seconds (avoids Bluetooth scanner reconnects)
-      if (wasDisconnected) {
+      // A suspension can hide missed events even when the old transport
+      // appeared healthy. Consume the request only after namespace approval.
+      if (_refreshAfterBackground) {
+        _refreshAfterBackground = false;
+        _disconnectedAt = null;
+        _reconnectedController.add(null);
+      } else if (wasDisconnected) {
         _emitReconnectedIfDisconnectedLongEnough('reconnected');
       }
     });
@@ -691,11 +696,15 @@ class WebSocketService {
   /// Полное пересоздание сокета (когда socket.io reconnect зависает).
   /// Приватная реализация — вызывается из внутренних health-check и
   /// reconnect_failed handler. Для внешнего использования см. [forceReconnect].
-  Future<void> _forceReconnect({String reason = 'manual'}) async {
+  Future<void> _forceReconnect({
+    String reason = 'manual',
+    bool refreshAfterBackground = false,
+  }) async {
     if (_isForceReconnecting) return;
     final token = _token;
     final url = _lastConnectedUrl ?? _serverUrl;
     if (token == null || token == _rejectedTokensByUrl[url]) return;
+    if (refreshAfterBackground) _refreshAfterBackground = true;
     _isForceReconnecting = true;
 
     try {
@@ -724,11 +733,12 @@ class WebSocketService {
     }
   }
 
-  /// Публичный API для принудительного пересоздания сокета —
-  /// вызывать при `AppLifecycleState.resumed` на iOS, где системные
-  /// TCP-соединения умирают в background, но dart:io этого не знает.
-  /// После успешного reconnect стрим [reconnected] эмитит событие,
-  /// что триггерит `loadTasks`/`loadAssemblies` в провайдерах.
+  /// После длительной приостановки приложения обновляем данные через
+  /// [reconnected], даже если само переподключение заняло меньше пяти секунд.
+  Future<void> reconnectAfterBackground() =>
+      _forceReconnect(reason: 'app_resumed', refreshAfterBackground: true);
+
+  /// Для обычного переподключения сохраняется порог длительности разрыва.
   Future<void> forceReconnect({String reason = 'manual'}) =>
       _forceReconnect(reason: reason);
 
@@ -812,6 +822,7 @@ class WebSocketService {
     _isForceReconnecting = false;
     _closeSocket();
     _wasConnected = false;
+    _refreshAfterBackground = false;
     _disconnectedAt = null;
     _connectStateStartedAt = null;
     _lastConnectionError = null;

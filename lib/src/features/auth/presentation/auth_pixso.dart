@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:phone_form_field/phone_form_field.dart';
 
+import '../../../app/theme/web_cjk_font.dart';
 import '../../../core/ui/agent_palette.dart';
 import '../../../core/ui/app_interface_style.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
@@ -75,6 +76,7 @@ TextStyle authText(
   Color? color,
 }) => TextStyle(
   fontFamily: 'Gilroy',
+  fontFamilyFallback: webCjkFallback,
   fontSize: size,
   height: line / size,
   color: color ?? AuthPalette.of(context).ink,

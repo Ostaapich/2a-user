@@ -39,6 +39,8 @@ final deltaSyncProvider = Provider<void>((ref) {
   final pendingTypes = <String>{};
   Timer? debounceTimer;
   Timer? reconnectRefreshTimer;
+  Timer? invoiceResumeWindow;
+  const reconnectDelay = Duration(seconds: 2);
 
   var foreground = ref.read(appForegroundProvider);
   var reconnectPending = false;
@@ -65,7 +67,7 @@ final deltaSyncProvider = Provider<void>((ref) {
     debounceTimer = Timer(const Duration(milliseconds: 500), flush);
   }
 
-  void refreshAfterReconnect() {
+  void refreshAfterReconnect({bool refreshInvoiceDetails = true}) {
     if (!foreground) return;
     reconnectPending = false;
     ClientLogService.instance.add(
@@ -73,7 +75,7 @@ final deltaSyncProvider = Provider<void>((ref) {
       level: 'warning',
       message: 'Обновляем данные после переподключения WebSocket',
     );
-    _invalidateAll(ref);
+    _invalidateAllFor(ref, refreshInvoiceDetails: refreshInvoiceDetails);
     // The SP controller schedules another request if refreshed twice.
     pendingTypes.removeAll(const {'assemblies', 'warehouse_assemblies'});
     // Some events also invalidate detail providers outside the full refresh.
@@ -84,9 +86,17 @@ final deltaSyncProvider = Provider<void>((ref) {
     foreground = visible;
     debounceTimer?.cancel();
     reconnectRefreshTimer?.cancel();
+    invoiceResumeWindow?.cancel();
     if (!visible) return;
+    // The bank app can return before (or without) a socket handshake.
+    // Only re-read open invoices. Do not keep a payable snapshot during the GET.
+    ref.invalidate(invoiceByIdProvider, asReload: true);
+    invoiceResumeWindow = Timer(
+      reconnectDelay,
+      () => invoiceResumeWindow = null,
+    );
     if (reconnectPending) {
-      refreshAfterReconnect();
+      refreshAfterReconnect(refreshInvoiceDetails: false);
     } else {
       flush();
     }
@@ -140,9 +150,12 @@ final deltaSyncProvider = Provider<void>((ref) {
     reconnectPending = true;
     reconnectRefreshTimer?.cancel();
     if (foreground) {
+      // Coalesce a fast handshake with the foreground GET. A later reconnect
+      // or a real payment delta must still reconcile the invoice.
+      final resumeRead = invoiceResumeWindow?.isActive == true;
       reconnectRefreshTimer = Timer(
-        const Duration(seconds: 2),
-        refreshAfterReconnect,
+        reconnectDelay,
+        () => refreshAfterReconnect(refreshInvoiceDetails: !resumeRead),
       );
     }
   });
@@ -154,6 +167,7 @@ final deltaSyncProvider = Provider<void>((ref) {
     reconnectSub.cancel();
     debounceTimer?.cancel();
     reconnectRefreshTimer?.cancel();
+    invoiceResumeWindow?.cancel();
   });
 });
 
@@ -306,9 +320,7 @@ void invalidateClientCoreProviders(WidgetRef ref) {
   ref.read(notificationsControllerProvider.notifier).refreshDebounced();
 }
 
-void _invalidateAll(Ref ref) => _invalidateAllFor(ref);
-
-void _invalidateAllFor(dynamic ref) {
+void _invalidateAllFor(dynamic ref, {bool refreshInvoiceDetails = true}) {
   ref.invalidate(postOverviewProvider);
   ref.invalidate(clientProfileProvider);
   ref.invalidate(clientStatsProvider);
@@ -335,7 +347,7 @@ void _invalidateAllFor(dynamic ref) {
   }
   // A payment may have settled while offline. The invoice sheet and chat
   // can be open outside the invoices branch and watch the detail separately.
-  ref.invalidate(invoiceByIdProvider);
+  if (refreshInvoiceDetails) ref.invalidate(invoiceByIdProvider);
   ref.invalidate(invoicesDigestProvider);
   ref.invalidate(invoicesCountProvider);
   ref.invalidate(garageAvailabilityProvider);

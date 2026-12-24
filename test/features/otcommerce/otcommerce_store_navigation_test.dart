@@ -1,4 +1,11 @@
+import 'dart:ui' as ui;
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:twoalogisticcabineuser/src/core/ui/app_layout.dart';
+import 'package:twoalogisticcabineuser/src/features/shell/presentation/app_shell.dart';
+import 'package:twoalogisticcabineuser/src/features/post/data/post_api.dart';
+import '../../helpers/pixso_render.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +16,9 @@ import 'package:twoalogisticcabineuser/src/core/ui/app_bottom_navigation.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_interface_style.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
+import 'package:twoalogisticcabineuser/src/features/auth/data/auth_provider.dart';
+import 'package:twoalogisticcabineuser/src/features/shop/data/shop_availability_provider.dart';
+import '../../helpers/shop_availability.dart';
 import 'package:twoalogisticcabineuser/src/core/services/push_notification_service.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/domain/client_codes_state.dart';
@@ -93,41 +103,87 @@ Future<({GoRouter router, ProviderContainer container})> _mount(
   String initial = '/shop',
   ScrollController? scroll,
   ThemeData? theme,
+  GlobalKey? compareMenu,
 }) async {
   tester.view.physicalSize = const Size(440, 956);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  // The same contrasting content makes the transition at the menu edge visible.
+  const sample = Row(
+    children: [
+      SizedBox(width: 16),
+      Expanded(
+        child: ColoredBox(color: Color(0xff2160bd), child: SizedBox.expand()),
+      ),
+      SizedBox(width: 12),
+      Expanded(
+        child: ColoredBox(color: Color(0xffd25827), child: SizedBox.expand()),
+      ),
+      SizedBox(width: 16),
+    ],
+  );
   final router = GoRouter(
     initialLocation: initial,
     routes: [
-      GoRoute(
-        path: '/',
-        builder: (_, _) => const Scaffold(body: Text('Cargo home')),
-      ),
-      GoRoute(
-        path: '/shop',
-        builder: (context, _) => AppScaffold(
-          title: 'Store',
-          child: Padding(
-            padding: const EdgeInsets.only(top: 100),
-            child: Column(
-              children: [
-                TextButton(
-                  key: const ValueKey('open-product'),
-                  onPressed: () => context.push('/shop/products/1688/123'),
-                  child: const Text('Open product'),
-                ),
-                Expanded(
-                  child: ListView.builder(
-                    controller: scroll,
-                    itemCount: 80,
-                    itemExtent: 60,
-                    itemBuilder: (_, index) => Text('Catalog item $index'),
+      if (compareMenu != null)
+        StatefulShellRoute.indexedStack(
+          builder: (_, _, shell) => AppShell(navigationShell: shell),
+          branches: [
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/',
+                  builder: (context, _) => Padding(
+                    // Mirror the fixed viewport on the strict Cargo home screen.
+                    padding: EdgeInsets.only(
+                      top:
+                          AppLayout.topBarTotalHeight(context) -
+                          3 +
+                          (AppInterfaceStyle.isBubble(context) ? 8 : 0),
+                      bottom: AppInterfaceStyle.isBubble(context)
+                          ? 0
+                          : AppLayout.bottomBarObstruction(context) + 8,
+                    ),
+                    child: sample,
                   ),
                 ),
               ],
             ),
-          ),
+          ],
+        )
+      else
+        GoRoute(
+          path: '/',
+          builder: (_, _) => const Scaffold(body: Text('Cargo home')),
+        ),
+      GoRoute(
+        path: '/shop',
+        builder: (context, _) => AppScaffold(
+          title: 'Store',
+          child: compareMenu != null
+              ? sample
+              : Padding(
+                  padding: const EdgeInsets.only(top: 100),
+                  child: Column(
+                    children: [
+                      TextButton(
+                        key: const ValueKey('open-product'),
+                        onPressed: () =>
+                            context.push('/shop/products/1688/123'),
+                        child: const Text('Open product'),
+                      ),
+                      Expanded(
+                        child: ListView.builder(
+                          controller: scroll,
+                          itemCount: 80,
+                          itemExtent: 60,
+                          itemBuilder: (_, index) =>
+                              Text('Catalog item $index'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
         ),
       ),
       GoRoute(
@@ -162,10 +218,20 @@ Future<({GoRouter router, ProviderContainer container})> _mount(
     ProviderScope(
       overrides: [
         apiClientProvider.overrideWithValue(api),
+        authProvider.overrideWithBuild(
+          (_, _) => const AuthState(isLoggedIn: true, isLoading: false),
+        ),
+        if (compareMenu != null)
+          postOverviewProvider.overrideWithValue(
+            const AsyncData({'visible': true, 'enabled': true}),
+          ),
         clientCodesControllerProvider.overrideWith(_Codes.new),
         activeClientCodeProvider.overrideWithValue('2A-01'),
         notificationsControllerProvider.overrideWith(_Notifications.new),
         unreadNotificationsCountProvider.overrideWith(_Unread.new),
+        shopAvailabilityProvider.overrideWithValue(
+          const AsyncData(allShopMarkets),
+        ),
         otcommerceIdentityProvider.overrideWithValue('test:45'),
         otcommerceCartScopeProvider.overrideWithValue((
           identity: 'test:45',
@@ -174,7 +240,14 @@ Future<({GoRouter router, ProviderContainer container})> _mount(
         otcommerceFavoritesProvider.overrideWithBuild((_, _) async => []),
         otcommerceCartProvider.overrideWith((ref) async => []),
       ],
-      child: MaterialApp.router(routerConfig: router, theme: theme),
+      child: RepaintBoundary(
+        key: compareMenu,
+        child: MaterialApp.router(
+          routerConfig: router,
+          theme: theme,
+          debugShowCheckedModeBanner: false,
+        ),
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -184,7 +257,125 @@ Future<({GoRouter router, ProviderContainer container})> _mount(
   return (router: router, container: container);
 }
 
+// Compare the strip outside the buttons, including the safe area. Using
+// identical content behind both real navigators catches an extra translucent
+// layer even if the icon labels and positions still look right.
+Future<List<int>> _background(WidgetTester tester, GlobalKey key) async {
+  await tester.pump();
+  final boundary =
+      key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  return (await tester.runAsync(() async {
+    final image = await boundary.toImage();
+    try {
+      final data = (await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      ))!;
+      return [
+        for (int y = image.height - 120; y < image.height; y++)
+          for (final x in [8, 18, 220, 421, 431])
+            if (y >= image.height - 44 || x < 20 || x > 420)
+              data.getUint32((y * image.width + x) * 4),
+      ];
+    } finally {
+      image.dispose();
+    }
+  }))!;
+}
+
 void main() {
+  if (!kIsWeb) usePixsoFonts();
+
+  for (final width in [390, 1440]) {
+    testWidgets('Store exits to Cargo under the truck at $width', (
+      tester,
+    ) async {
+      final key = GlobalKey();
+      final mounted = await _mount(tester, _NoCatalogApi(), compareMenu: key);
+      tester.view.physicalSize = Size(width.toDouble(), 844);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('store-nav-2')));
+      await tester.pumpAndSettle();
+      expect(mounted.router.canPop(), isTrue);
+      expect(find.byKey(const ValueKey('post.mode.transition')), findsNothing);
+      final home = width == 390
+          ? find.byKey(const ValueKey('store-nav-5'))
+          : find.text('Главная');
+      await tester.tap(home);
+      await tester.tap(home);
+      await tester.pump();
+      final scene = find.byKey(const ValueKey('post.mode.transition'));
+      expect(scene, findsOneWidget);
+      expect(find.bySemanticsLabel('КАРГО'), findsOneWidget);
+      expect(mounted.router.state.uri.path, '/shop/favorites');
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump();
+      expect(mounted.router.state.uri.path, '/');
+      expect(scene, findsOneWidget);
+      await savePixsoRender(tester, key, 'shop-to-cargo-$width');
+      await tester.pumpAndSettle();
+      expect(scene, findsNothing);
+      expect(mounted.router.canPop(), isFalse);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final style in AppInterfaceStyle.values) {
+    testWidgets('shop uses the Cargo home menu background in ${style.name}', (
+      tester,
+    ) async {
+      tester.view.padding = const FakeViewPadding(bottom: 34);
+      tester.view.viewPadding = tester.view.padding;
+      final key = GlobalKey();
+      final mounted = await _mount(
+        tester,
+        _NoCatalogApi(),
+        theme: AppTheme.lightWithColors(
+          BrandColors.fromHex(null, null, themePreset: 4),
+          style: style,
+        ),
+        compareMenu: key,
+      );
+      tester.view.physicalSize = const Size(440, 342);
+      await tester.pumpAndSettle();
+      final shop = tester.getRect(
+        find.byKey(const ValueKey('store-bottom-navigation')),
+      );
+      await savePixsoRender(
+        tester,
+        key,
+        'shop-${style.name}',
+        environmentKey: 'MENU_COMPARE_DIR',
+      );
+      final storePixels = kIsWeb ? null : await _background(tester, key);
+      await tester.tap(find.byKey(const ValueKey('store-nav-5')));
+      await tester.pumpAndSettle();
+      final cargo = tester.getRect(
+        find.byKey(const ValueKey('cargo-bottom-nav-surface')),
+      );
+      await savePixsoRender(
+        tester,
+        key,
+        'home-${style.name}',
+        environmentKey: 'MENU_COMPARE_DIR',
+      );
+      expect(shop, cargo);
+      if (!kIsWeb) {
+        final homePixels = await _background(tester, key);
+        final different = [
+          for (int i = 0; i < homePixels.length; i++)
+            if (homePixels[i] != storePixels![i]) i,
+        ];
+        expect(
+          different.length,
+          0,
+          reason: 'Background samples differ between Cargo and the store',
+        );
+      }
+      expect(mounted.router.state.uri.path, '/');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('Bubble store footer keeps six destinations and selection', (
     tester,
   ) async {
@@ -335,8 +526,13 @@ void main() {
   );
 
   testWidgets(
-    'direct favorites Back falls back to root store, Cargo exits to app',
+    'direct favorites Back stays in store, reduced motion exits immediately',
     (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
       final mounted = await _mount(
         tester,
         _NoCatalogApi(),
@@ -351,6 +547,8 @@ void main() {
         OtcommerceStoreTab.home,
       );
       await tester.tap(find.byKey(const ValueKey('store-nav-5')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('post.mode.transition')), findsNothing);
       await tester.pumpAndSettle();
       expect(mounted.router.state.uri.path, '/');
       expect(find.text('Cargo home'), findsOneWidget);

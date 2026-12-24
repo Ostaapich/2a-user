@@ -1,0 +1,19 @@
+#!/bin/sh
+# Flutter pipes interactive LLDB commands through "arch -arm64e xcrun lldb".
+# Xcode 27.3 can attach without creating a target, leaving Flutter waiting
+# for "Process ... stopped" forever. See flutter/flutter#198588.
+case "$1" in
+  lldb)
+    if [ "$#" -eq 1 ] && [ ! -t 0 ] &&
+       /usr/bin/xcrun lldb --version | grep -q '^lldb-2103\.0\.37\.1$'; then
+      exec /usr/bin/xcrun lldb -O 'platform select remote-ios' \
+        -O 'script lldb.debugger.CreateTarget("")'
+    fi
+    ;;
+  osascript)
+    case "$*" in
+      *xcode_debug.js*) echo 'Автозапуск Xcode отключён для этого сеанса.' >&2; exit 1 ;;
+    esac
+    ;;
+esac
+exec /usr/bin/xcrun "$@"

@@ -37,6 +37,14 @@ import '../features/training/presentation/training_tour_host.dart';
 import 'router.dart';
 import 'theme/app_theme.dart';
 
+/// A fast handshake can still follow a long suspension with missed events.
+void restoreClientConnectionsAfterBackground(WidgetRef ref) {
+  ref
+      .read(apiClientProvider)
+      .resetConnections(reason: 'app_resumed', force: false);
+  unawaited(ref.read(webSocketServiceProvider).reconnectAfterBackground());
+}
+
 class App extends ConsumerStatefulWidget {
   const App({super.key});
 
@@ -161,6 +169,9 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      AppPerformanceMonitor.instance.onLifecycleChanged(state);
+    }
     _activityReporter.lifecycleChanged(state);
     ClientLogService.instance.add(
       type: 'app_lifecycle',
@@ -202,10 +213,7 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
         message: 'Приложение вернулось из background, пересоздаём соединения',
         data: {'pausedForSeconds': pausedFor.inSeconds},
       );
-      ref
-          .read(apiClientProvider)
-          .resetConnections(reason: 'app_resumed', force: false);
-      ref.read(webSocketServiceProvider).forceReconnect(reason: 'app_resumed');
+      restoreClientConnectionsAfterBackground(ref);
       unawaited(
         ref.read(appUpdateGateProvider.notifier).check(reason: 'resume'),
       );

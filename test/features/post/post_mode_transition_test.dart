@@ -6,6 +6,7 @@ import 'package:twoalogisticcabineuser/src/features/post/presentation/post_desig
 import 'package:twoalogisticcabineuser/src/features/post/presentation/post_mode_transition.dart';
 
 const _scene = ValueKey('post.mode.transition');
+const _store = ValueKey('shop.mode.transition');
 const _post = ValueKey('post.switch');
 
 Future<GoRouter> _openCargo(
@@ -40,6 +41,8 @@ Future<GoRouter> _openCargo(
         ),
       ),
       GoRoute(path: '/other', builder: (_, _) => const Text('Other')),
+      GoRoute(path: '/shop', builder: (_, _) => const Text('Store')),
+      GoRoute(path: '/shop/basket', builder: (_, _) => const Text('Cart')),
     ],
   );
   addTearDown(router.dispose);
@@ -57,6 +60,44 @@ Future<GoRouter> _openCargo(
 }
 
 void main() {
+  testWidgets('Shop honours reduced motion and does not delay opening', (
+    tester,
+  ) async {
+    final router = await _openCargo(tester, reduceMotion: true);
+    final context = tester.element(find.byType(CargoPostSwitch));
+    PostModeTransition.toShop(context, () => router.push('/shop'));
+    await tester.pump();
+    expect(find.byKey(_store), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('Store'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Leaving during the shop wipe cancels entry, nested links skip it',
+    (tester) async {
+      final router = await _openCargo(tester);
+      final context = tester.element(find.byType(CargoPostSwitch));
+      PostModeTransition.toShop(context, () => router.push('/shop'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 160));
+      expect(find.byKey(_store), findsOneWidget);
+      expect(find.bySemanticsLabel('МАГАЗИН'), findsOneWidget);
+      expect(find.text('Store'), findsNothing);
+      router.go('/other');
+      await tester.pumpAndSettle();
+      expect(find.text('Other'), findsOneWidget);
+      expect(find.byKey(_store), findsNothing);
+      router.push('/shop/basket?delivery=post');
+      await tester.pumpAndSettle();
+      navigatePostTab(tester.element(find.text('Cart')), PostTab.shop);
+      await tester.pump();
+      expect(find.byKey(_store), findsNothing);
+      await tester.pumpAndSettle();
+      expect(router.state.uri.toString(), '/shop?delivery=post');
+      expect(find.text('Store'), findsOneWidget);
+    },
+  );
+
   testWidgets('a double tap switches once under the moving scene', (
     tester,
   ) async {

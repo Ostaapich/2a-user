@@ -159,13 +159,13 @@ void main() {
     );
     await tester.tap(find.text('Open menu'));
     await tester.pumpAndSettle();
+    expect(find.text('Магазин'), findsNothing);
     for (final title in [
       'Профиль',
       'Реферальная программа',
       'Партнёрская программа',
       'Выкуп по бланку',
       'Самовыкуп',
-      'Магазин',
       if (!kIsWeb) 'Переводчик',
       'Совместные покупки',
       'Товары без кода',
@@ -267,6 +267,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('Магазин'), findsNothing);
     for (final title in [
       'Диагностика',
       'Диагностика сети',
@@ -286,6 +287,7 @@ void main() {
     for (final entry in MenuSearchEntry.values) {
       if (entry == MenuSearchEntry.sentry) continue;
       final hidden = switch (entry) {
+        MenuSearchEntry.marketplace => true,
         MenuSearchEntry.translator => kIsWeb,
         MenuSearchEntry.updates =>
           kIsWeb || UpdateService.isRustoreDistribution,
@@ -578,6 +580,7 @@ void main() {
               (ref) =>
                   throw StateError('Disabled translator must not read API'),
             ),
+            showCargoShopProvider.overrideWithValue(false),
             authProvider.overrideWith(
               () => throw StateError('Disabled translator must not read auth'),
             ),

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Verify that a production APK, AAB, or Xcode archive has the fixed Flutter engine."""
+"""Verify the mobile Flutter engine and the iOS motion usage description."""
 
 import argparse
 import hashlib
 import pathlib
+import plistlib
 import subprocess
 import sys
 import zipfile
@@ -47,6 +48,15 @@ def verify_ios_engine(archive):
         raise RuntimeError(f'Unexpected iOS Flutter engine. Expected SDK engine {ENGINE_REVISION}')
 
 
+def verify_ios_motion_usage(archive):
+    # Release may select a different plist when live screen translation is on.
+    info = archive / 'Products/Applications/Runner.app/Info.plist'
+    with info.open('rb') as stream:
+        description = plistlib.load(stream).get('NSMotionUsageDescription')
+    if not isinstance(description, str) or not description.strip():
+        raise RuntimeError('Missing NSMotionUsageDescription in archived Runner.app')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('artifact', type=pathlib.Path)
@@ -56,10 +66,11 @@ def main():
             verify_android_engine(artifact)
         elif artifact.suffix.lower() == '.xcarchive':
             verify_ios_engine(artifact)
+            verify_ios_motion_usage(artifact)
         else:
             parser.error('Expected an .apk, .aab or .xcarchive')
-    except (OSError, RuntimeError, subprocess.CalledProcessError, zipfile.BadZipFile) as error:
-        print(f'Flutter engine check failed: {error}', file=sys.stderr)
+    except (OSError, RuntimeError, plistlib.InvalidFileException, subprocess.CalledProcessError, zipfile.BadZipFile) as error:
+        print(f'Mobile release check failed: {error}', file=sys.stderr)
         return 1
     print(f'Flutter engine {ENGINE_REVISION} verified in {artifact.name}')
     return 0

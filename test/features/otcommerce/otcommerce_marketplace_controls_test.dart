@@ -152,7 +152,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 844);
       addTearDown(tester.view.reset);
-      ({double? min, double? max, OtcommerceMarketplace? provider})? result;
+      OtcommerceFilterSelection? result;
       await tester.pumpWidget(
         MaterialApp(
           home: Builder(
@@ -161,13 +161,7 @@ void main() {
                 child: const Text('Open'),
                 onPressed: () async {
                   result =
-                      await showModalBottomSheet<
-                        ({
-                          double? min,
-                          double? max,
-                          OtcommerceMarketplace? provider,
-                        })
-                      >(
+                      await showModalBottomSheet<OtcommerceFilterSelection>(
                         context: context,
                         isScrollControlled: true,
                         builder: (_) => const OtcommercePriceFilter(),
@@ -201,18 +195,22 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Показать'));
       await tester.pumpAndSettle();
-      expect(result, (
-        min: 100.5,
-        max: 500.0,
-        provider: OtcommerceMarketplace.taobao,
-      ));
+      expect(result?.min, 100.5);
+      expect(result?.max, 500.0);
+      expect(result?.provider, OtcommerceMarketplace.taobao);
+      expect(result?.properties, isEmpty);
+      expect(result?.brand, isNull);
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Сбросить'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Показать'));
       await tester.pumpAndSettle();
-      expect(result, (min: null, max: null, provider: null));
+      expect(result?.min, isNull);
+      expect(result?.max, isNull);
+      expect(result?.provider, isNull);
+      expect(result?.properties, isEmpty);
+      expect(result?.brand, isNull);
     },
   );
 
@@ -229,7 +227,6 @@ void main() {
           searchProvider: OtcommerceMarketplace.poizon,
           sort: 'default',
           imageSearch: false,
-          partial: false,
           onSearch: () {},
           onPhotoSearch: () {},
           onProviderChanged: (_) {},
@@ -247,6 +244,61 @@ void main() {
     expect(find.text('1688'), findsNothing);
     expect(find.text('Поиск: Poizon'), findsNothing);
   });
+  testWidgets(
+    'a seventh property requires clearing a choice and switching providers clears selections',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.reset);
+      final facets = OtcommerceFacets(
+        provider: ali,
+        brands: const [(id: 'brand', name: 'JBL')],
+        properties: [
+          for (var i = 0; i < 7; i++)
+            (
+              id: 'p$i',
+              name: 'Свойство $i',
+              values: [(id: 'v$i', name: 'Значение $i')],
+            ),
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: OtcommercePriceFilter(
+              provider: ali,
+              facets: {ali: facets},
+              brand: facets.brands.single,
+              properties: {
+                for (final p in facets.properties.take(6))
+                  p.id: p.values.single,
+              },
+            ),
+          ),
+        ),
+      );
+      final seventh = find.byKey(const ValueKey('filter-group-p6'));
+      expect(tester.widget<OutlinedButton>(seventh).onPressed, isNull);
+      final remove = find.byTooltip('Убрать Свойство 0');
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      expect(tester.widget<OutlinedButton>(seventh).onPressed, isNotNull);
+      final change = find.byKey(const ValueKey('filter-provider-taobao'));
+      await tester.ensureVisible(change);
+      await tester.tap(change);
+      await tester.pumpAndSettle();
+      expect(seventh, findsNothing);
+      await tester.tap(
+        find.byKey(const ValueKey('filter-provider-alibaba1688')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('JBL'), findsNothing);
+      expect(find.text('Значение 1'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'filter explains invalid range and remains usable with large text and keyboard',
     (tester) async {

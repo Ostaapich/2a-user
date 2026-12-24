@@ -158,6 +158,53 @@ class _BubbleLift extends FlowDelegate {
       oldDelegate.selection != selection;
 }
 
+/// Common mobile navigation layout for the Cargo shell and the store.
+class CargoBottomNavFrame extends StatelessWidget {
+  const CargoBottomNavFrame({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => BubbleBottomNavBackdrop(
+    child: SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          0,
+          16,
+          AppLayout.bottomBarBottomMarginFor(context),
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: child,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class CargoBottomNavSurface extends StatelessWidget {
+  const CargoBottomNavSurface({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    return Container(
+      constraints: const BoxConstraints(minHeight: BubbleBottomNavItem.height),
+      decoration: design.bubble ? null : design.box(radius: 17),
+      padding: design.bubble
+          ? EdgeInsets.zero
+          : const EdgeInsets.symmetric(horizontal: 1, vertical: 4),
+      child: child,
+    );
+  }
+}
+
 class BubbleBottomNavBackdrop extends StatelessWidget {
   const BubbleBottomNavBackdrop({super.key, required this.child});
 

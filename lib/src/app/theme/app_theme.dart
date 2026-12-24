@@ -6,9 +6,25 @@ import '../../core/ui/app_colors.dart';
 import '../../core/ui/app_input_decoration.dart';
 import '../../core/ui/app_interface_style.dart';
 import '../../core/ui/bubble_agent_palette.dart';
+import 'web_cjk_font.dart';
 
 class AppTheme {
   const AppTheme._();
+
+  static const _cupertinoText = TextStyle(
+    fontFamily: 'Gilroy',
+    fontFamilyFallback: webCjkFallback,
+  );
+
+  // Button styles replace the inherited label style, including its fallback.
+  static const _buttonText = WidgetStatePropertyAll(
+    TextStyle(
+      fontFamily: 'Gilroy',
+      fontFamilyFallback: webCjkFallback,
+      fontWeight: FontWeight.w600,
+      fontSize: 15,
+    ),
+  );
 
   /// Создать тему со статическими цветами (дефолт)
   static ThemeData light() {
@@ -26,15 +42,29 @@ class AppTheme {
     AppInterfaceStyle style = AppInterfaceStyle.strict,
   }) => _withColors(brand, Brightness.dark, style);
 
+  static ThemeData withPalette(
+    AgentPalette palette, {
+    required Brightness brightness,
+    required AppInterfaceStyle style,
+  }) => _withColors(
+    BrandColors.fromPalette(palette),
+    brightness,
+    style,
+    paletteOverride: palette,
+  );
+
   static ThemeData _withColors(
     BrandColors legacy,
     Brightness brightness,
-    AppInterfaceStyle style,
-  ) {
+    AppInterfaceStyle style, {
+    AgentPalette? paletteOverride,
+  }) {
     final bubble = style == AppInterfaceStyle.bubble;
-    final palette = bubble
-        ? bubbleAgentPalette(legacy, brightness)
-        : AgentPalette.forPreset(legacy.themePreset, brightness);
+    final palette =
+        paletteOverride ??
+        (bubble
+            ? bubbleAgentPalette(legacy, brightness)
+            : AgentPalette.forPreset(legacy.themePreset, brightness));
     final inputRadius = bubble ? 18.0 : kAppInputRadius;
     final buttonShape = bubble
         ? const StadiumBorder()
@@ -63,6 +93,7 @@ class AppTheme {
     final base = ThemeData(
       useMaterial3: true,
       fontFamily: 'Gilroy',
+      fontFamilyFallback: webCjkFallback,
       extensions: [if (palette != null) palette, AppInterfaceTheme(style)],
       colorScheme:
           ColorScheme.fromSeed(
@@ -136,12 +167,12 @@ class AppTheme {
         barBackgroundColor: palette?.surface,
         scaffoldBackgroundColor: palette?.background,
         textTheme: const CupertinoTextThemeData(
-          textStyle: TextStyle(fontFamily: 'Gilroy'),
-          actionTextStyle: TextStyle(fontFamily: 'Gilroy'),
-          navTitleTextStyle: TextStyle(fontFamily: 'Gilroy'),
-          navLargeTitleTextStyle: TextStyle(fontFamily: 'Gilroy'),
-          pickerTextStyle: TextStyle(fontFamily: 'Gilroy'),
-          dateTimePickerTextStyle: TextStyle(fontFamily: 'Gilroy'),
+          textStyle: _cupertinoText,
+          actionTextStyle: _cupertinoText,
+          navTitleTextStyle: _cupertinoText,
+          navLargeTitleTextStyle: _cupertinoText,
+          pickerTextStyle: _cupertinoText,
+          dateTimePickerTextStyle: _cupertinoText,
         ),
       ),
       appBarTheme: AppBarTheme(
@@ -159,6 +190,7 @@ class AppTheme {
           final isSelected = states.contains(WidgetState.selected);
           return TextStyle(
             fontFamily: 'Gilroy',
+            fontFamilyFallback: webCjkFallback,
             fontSize: 12,
             fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
             color: isSelected ? accentInk : secondary,
@@ -240,13 +272,7 @@ class AppTheme {
           padding: WidgetStateProperty.all(
             const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           ),
-          textStyle: WidgetStateProperty.all(
-            const TextStyle(
-              fontFamily: 'Gilroy',
-              fontWeight: FontWeight.w600,
-              fontSize: 15,
-            ),
-          ),
+          textStyle: _buttonText,
           elevation: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.pressed)) return 0;
             return 2;
@@ -289,13 +315,7 @@ class AppTheme {
           padding: WidgetStateProperty.all(
             const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           ),
-          textStyle: WidgetStateProperty.all(
-            const TextStyle(
-              fontFamily: 'Gilroy',
-              fontWeight: FontWeight.w600,
-              fontSize: 15,
-            ),
-          ),
+          textStyle: _buttonText,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -306,13 +326,7 @@ class AppTheme {
             }
             return accentInk;
           }),
-          textStyle: WidgetStateProperty.all(
-            const TextStyle(
-              fontFamily: 'Gilroy',
-              fontWeight: FontWeight.w600,
-              fontSize: 15,
-            ),
-          ),
+          textStyle: _buttonText,
           shape: WidgetStateProperty.all(buttonShape),
         ),
       ),

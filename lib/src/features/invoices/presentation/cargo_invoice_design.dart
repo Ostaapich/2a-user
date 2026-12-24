@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
+import '../../assemblies/domain/box.dart';
 import '../domain/invoice_item.dart';
 
 String formatCargoInvoiceAmount(num value) => NumberFormat.decimalPatternDigits(
@@ -13,11 +14,60 @@ String formatCargoInvoiceAmount(num value) => NumberFormat.decimalPatternDigits(
 String cargoInvoiceUsdAmount(num value) =>
     '\$${formatCargoInvoiceAmount(value)}';
 
+DateFormat cargoInvoiceDateFormat(BuildContext context) => isZh(context)
+    ? DateFormat('yyyy年M月d日', 'zh')
+    : DateFormat('dd MMM yyyy', 'ru');
+
+String cargoInvoiceMarket(BuildContext context, String market) =>
+    switch (market.trim()) {
+      '19公里' || 'Южные ворота' => tr(context, ru: 'Южные ворота', zh: '19公里'),
+      '柳布利诺' || 'Люблино' => tr(context, ru: 'Люблино', zh: '柳布利诺'),
+      _ => market,
+    };
+
+String cargoInvoiceKg(BuildContext context) => tr(context, ru: 'кг', zh: '公斤');
+
+String cargoInvoiceCubicMeter(BuildContext context) =>
+    tr(context, ru: 'м³', zh: '立方米');
+
+String cargoInvoiceWeight(BuildContext context, double weight) =>
+    '${formatCargoInvoiceAmount(weight)} ${cargoInvoiceKg(context)}';
+
+String cargoInvoiceVolume(BuildContext context, double volume) {
+  final amount = NumberFormat.decimalPatternDigits(
+    locale: 'ru',
+    decimalDigits: 3,
+  ).format(volume);
+  return '$amount ${cargoInvoiceCubicMeter(context)}';
+}
+
+String cargoInvoiceDensity(BuildContext context, double density) =>
+    '${formatCargoInvoiceAmount(density)} ${cargoInvoiceKg(context)}/${cargoInvoiceCubicMeter(context)}';
+
+String cargoInvoiceDimensions(BuildContext context, Box box) {
+  final sides = [
+    box.height,
+    box.width,
+    box.length,
+  ].map((v) => v.toStringAsFixed(0)).join(' × ');
+  return '$sides ${tr(context, ru: 'см', zh: '厘米')}';
+}
+
+String cargoInvoiceSurchargeName(
+  BuildContext context,
+  InvoiceTariffPackagingSurcharge row,
+) {
+  if (!isZh(context)) return row.displayName();
+  final name = row.packagingNameZh?.trim();
+  if (name != null && name.isNotEmpty) return name;
+  return row.packagingNameRu?.trim().isNotEmpty == true
+      ? row.displayName()
+      : tr(context, ru: 'Упаковка', zh: '包装');
+}
+
 String cargoInvoiceListDate(BuildContext context, InvoiceItem item) {
   final date = item.createdAt ?? item.updatedAt;
-  return date == null
-      ? '—'
-      : DateFormat('dd MMM yyyy', isZh(context) ? 'zh' : 'ru').format(date);
+  return date == null ? '—' : cargoInvoiceDateFormat(context).format(date);
 }
 
 (String, Color, Color) cargoInvoiceListStatus(

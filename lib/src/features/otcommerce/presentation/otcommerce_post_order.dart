@@ -221,6 +221,8 @@ class PostOrderItem extends StatelessWidget {
                     ],
                     Text(
                       title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: d.text(14, FontWeight.w700, height: 17 / 14),
                     ),
                     const SizedBox(height: 6),
@@ -260,6 +262,8 @@ class PostOrderItem extends StatelessWidget {
                         titleKey,
                         Text(
                           title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: d.text(17, FontWeight.w800, height: 20 / 17),
                         ),
                       ),

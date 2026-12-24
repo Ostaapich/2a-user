@@ -7,6 +7,7 @@ import '../../../core/network/api_client.dart';
 import '../domain/otcommerce_product.dart';
 import 'otcommerce_store_api.dart';
 import 'otcommerce_read_cache.dart';
+import 'otcommerce_request.dart';
 
 final otcommerceCatalogProvider = Provider<OtcommerceCatalog>((ref) {
   ref.watch(otcommerceIdentityProvider);
@@ -21,6 +22,7 @@ class OtcommerceProductUnavailable implements Exception {
 }
 
 class OtcommerceCatalog {
+  static const _textDeadline = Duration(seconds: 20);
   OtcommerceCatalog(this._api, {OtcommerceReadCache? cache})
     : _cache = cache ?? OtcommerceReadCache();
   final ApiClient _api;
@@ -30,27 +32,67 @@ class OtcommerceCatalog {
     String path,
     Map<String, dynamic> query, {
     bool forceRefresh = false,
+    Duration? remaining,
+    List<OtcommerceMarketplace>? markets,
   }) {
+    final textSearch =
+        path.endsWith('/search') &&
+        (query['q'] as String?)?.trim().isNotEmpty == true &&
+        query['photoToken'] == null;
+    final requireVisibleItems = textSearch || path.endsWith('/feed');
+    if (textSearch && remaining != null && remaining <= Duration.zero) {
+      throw DioException.receiveTimeout(
+        timeout: Duration.zero,
+        requestOptions: RequestOptions(path: path),
+      );
+    }
+    final textDeadline = remaining != null && remaining < _textDeadline
+        ? remaining
+        : _textDeadline;
+    var hasVisibleItems = false;
     return _cache.readParsed(
-      parse: OtcommerceSearchPage.fromJson,
-      key: OtcommerceReadCache.requestKey(path, query),
+      parse: (data) {
+        final page = OtcommerceSearchPage.fromJson(data);
+        hasVisibleItems = page.items.isNotEmpty;
+        return page;
+      },
+      // The same "all" query can mean a different merged feed after an
+      // access refresh. Scope both cached and in-flight reads locally.
+      key: OtcommerceReadCache.requestKey(path, {
+        ...query,
+        if (markets != null)
+          'markets': [for (final market in markets) market.code],
+      }),
       ttl: const Duration(minutes: 2),
       forceRefresh: forceRefresh,
       shouldCache: (data) =>
-          data['partial'] != true && data['unavailableReason'] == null,
+          (!requireVisibleItems || hasVisibleItems) &&
+          !(data['maintenanceProviders'] is List &&
+              (data['maintenanceProviders'] as List).isNotEmpty) &&
+          data['autoContinue'] != true &&
+          !data.containsKey('categorySuggestions') &&
+          data['ephemeral'] != true &&
+          data['partial'] != true &&
+          data['retryFromStart'] != true &&
+          data['unavailableReason'] == null &&
+          !(data['unavailableProviders'] is List &&
+              (data['unavailableProviders'] as List).isNotEmpty) &&
+          !(data['pendingProviders'] is List &&
+              (data['pendingProviders'] as List).isNotEmpty),
       load: () async {
-        final response = await _api.get(
+        final response = await otcommerceGet(
+          _api,
           path,
           queryParameters: query,
-          options: Options(
-            receiveTimeout: Duration(
-              seconds: path.endsWith('/search')
-                  ? 110
-                  : path.endsWith('/photo')
-                  ? 95
-                  : 55,
-            ),
-          ),
+          deadline: textSearch
+              ? textDeadline
+              : Duration(
+                  seconds: path.endsWith('/search')
+                      ? 110
+                      : path.endsWith('/photo')
+                      ? 95
+                      : 55,
+                ),
         );
         return response.data as Map<String, dynamic>;
       },
@@ -60,26 +102,57 @@ class OtcommerceCatalog {
   /// A single server cursor owns all selected supplier streams and their order.
   Future<OtcommerceSearchPage> searchMarketplaces({
     OtcommerceMarketplace? provider,
+    List<OtcommerceMarketplace>? markets,
     required String query,
     required String sort,
     String? cursor,
     String? photoToken,
     String? categoryId,
+    String? brandId,
+    bool tmallOnly = false,
+    List<String> properties = const [],
     String language = 'ru',
     double? minPriceRub,
     double? maxPriceRub,
     bool forceRefresh = false,
-  }) => _searchRead('/shop/otcommerce/search', {
-    'provider': provider?.code ?? 'all',
-    'q': query,
-    'sort': sort,
-    'language': language,
-    if (cursor != null) 'cursor': cursor,
-    if (photoToken != null) 'photoToken': photoToken,
-    if (categoryId != null) 'categoryId': categoryId,
-    if (minPriceRub != null) 'minPriceRub': minPriceRub.toStringAsFixed(2),
-    if (maxPriceRub != null) 'maxPriceRub': maxPriceRub.toStringAsFixed(2),
-  }, forceRefresh: forceRefresh);
+    Duration? remaining,
+  }) {
+    if (tmallOnly &&
+        (provider != OtcommerceMarketplace.taobao || photoToken != null)) {
+      throw ArgumentError('invalid_search_filters');
+    }
+    if (brandId != null || properties.isNotEmpty) {
+      if (provider == null ||
+          photoToken != null ||
+          (query.trim().isEmpty && categoryId == null) ||
+          (brandId != null && !OtcommerceFacets.validId(brandId)) ||
+          properties.length > OtcommerceFacets.maxSelections ||
+          !properties.every(OtcommerceFacets.validId) ||
+          properties.toSet().length != properties.length) {
+        throw ArgumentError('invalid_search_filters');
+      }
+    }
+    return _searchRead(
+      '/shop/otcommerce/search',
+      {
+        'provider': provider?.code ?? 'all',
+        'q': query,
+        'sort': sort,
+        'language': language,
+        if (cursor != null) 'cursor': cursor,
+        if (photoToken != null) 'photoToken': photoToken,
+        if (categoryId != null) 'categoryId': categoryId,
+        if (tmallOnly) 'tmallOnly': '1',
+        if (brandId != null) 'brandId': brandId,
+        if (properties.isNotEmpty) 'properties': properties.join(','),
+        if (minPriceRub != null) 'minPriceRub': minPriceRub.toStringAsFixed(2),
+        if (maxPriceRub != null) 'maxPriceRub': maxPriceRub.toStringAsFixed(2),
+      },
+      forceRefresh: forceRefresh,
+      remaining: remaining,
+      markets: provider == null ? markets : null,
+    );
+  }
 
   Future<OtcommerceSearchPage> photoResults({
     required OtcommerceMarketplace provider,
@@ -239,7 +312,9 @@ class OtcommerceCatalog {
         ...data['item'] as Map<String, dynamic>,
         'partial': data['partial'] == true,
       });
-      if (product.expired) throw const OtcommerceProductUnavailable();
+      if (product.hiddenFromCatalog) {
+        throw const OtcommerceProductUnavailable();
+      }
       return product;
     }
 
@@ -251,15 +326,20 @@ class OtcommerceCatalog {
       shouldCache: (data) => data['partial'] != true,
       load: () async {
         try {
-          final response = await _api.get(
+          final response = await otcommerceGet(
+            _api,
             path,
             queryParameters: query,
-            options: Options(receiveTimeout: const Duration(seconds: 55)),
+            deadline: const Duration(seconds: 35),
           );
           return response.data as Map<String, dynamic>;
         } on DioException catch (error) {
           final body = error.response?.data;
-          if (body is Map && body['reason'] == 'product_stale') {
+          if (body is Map &&
+              (body['reason'] == 'product_stale' ||
+                  body['reason'] == 'item_not_for_sale' ||
+                  body['reason'] == 'product_incomplete' ||
+                  body['reason'] == 'product_not_found')) {
             throw const OtcommerceProductUnavailable();
           }
           rethrow;

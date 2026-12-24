@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/ui/app_layout.dart';
 import '../../../core/utils/error_utils.dart';
 import '../../../core/utils/locale_text.dart';
 import '../data/otcommerce_catalog.dart';
@@ -156,7 +155,7 @@ class _SellerBodyState extends ConsumerState<_SellerBody> {
                   onPressed: () => context.canPop()
                       ? context.pop()
                       : context.go(
-                          widget.postDelivery ? '/post?tab=shop' : '/shop',
+                          widget.postDelivery ? '/shop?delivery=post' : '/shop',
                         ),
                 ),
               ),
@@ -179,14 +178,12 @@ class _SellerBodyState extends ConsumerState<_SellerBody> {
                 context,
                 constraints.maxWidth - 32,
                 itemCount: _items.length,
-                postDelivery: widget.postDelivery,
                 loading: _loading || (_page == 0 && _error == null),
                 itemBuilder: (context, index) {
                   final item = _items[index];
                   return OtcommerceStoreGridTile(
                     key: ValueKey(item.identity),
                     product: item,
-                    postDelivery: widget.postDelivery,
                     onOpen: (item) => context.pushNamed(
                       'otcommerce-product',
                       queryParameters: {
@@ -231,13 +228,7 @@ class _SellerBodyState extends ConsumerState<_SellerBody> {
                 ),
               ),
             SliverToBoxAdapter(
-              child: SizedBox(
-                height:
-                    MediaQuery.paddingOf(context).bottom +
-                    68 * AppLayout.compactScale(context) +
-                    AppLayout.bottomBarBottomMarginFor(context) +
-                    24,
-              ),
+              child: SizedBox(height: storeNavigationInset(context) + 12),
             ),
           ],
         );

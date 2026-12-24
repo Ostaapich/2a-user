@@ -146,9 +146,14 @@ class PaymentChatRepository {
         return null;
       }
 
-      return _uploadAttachmentBytes(bytes, fileName, extension, conversationId);
+      return await _uploadAttachmentBytes(
+        bytes,
+        fileName,
+        extension,
+        conversationId,
+      );
     } on DioException catch (e) {
-      debugPrint('Error uploading payment chat attachment: $e');
+      debugPrint('Payment chat upload failed: ${e.type}');
       return null;
     }
   }
@@ -166,9 +171,14 @@ class PaymentChatRepository {
       }
 
       final extension = fileName.split('.').last.toLowerCase();
-      return _uploadAttachmentBytes(bytes, fileName, extension, conversationId);
+      return await _uploadAttachmentBytes(
+        bytes,
+        fileName,
+        extension,
+        conversationId,
+      );
     } on DioException catch (e) {
-      debugPrint('Error uploading payment chat attachment from bytes: $e');
+      debugPrint('Payment chat upload failed: ${e.type}');
       return null;
     }
   }

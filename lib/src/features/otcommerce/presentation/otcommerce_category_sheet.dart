@@ -23,11 +23,15 @@ class OtcommerceCategorySheet extends StatefulWidget {
     this.categories,
     this.loadProviderCategories,
     this.categoryUpdates,
+    this.maintenanceProviders = const [],
+    this.markets = OtcommerceMarketplace.values,
     this.language = 'ru',
     this.initialPath = const [],
   });
+  final List<OtcommerceMarketplace> markets;
 
   final OtcommerceMarketplace provider;
+  final List<OtcommerceMarketplace> maintenanceProviders;
   final String language;
   final Stream<OtcommerceCategoryUpdate>? categoryUpdates;
   final List<OtcommerceCategory>? categories;
@@ -99,6 +103,7 @@ class _CategorySheetState extends State<OtcommerceCategorySheet> {
   }
 
   Future<void> _load() async {
+    if (widget.maintenanceProviders.contains(_provider)) return;
     final generation = ++_generation;
     final provider = _provider;
     setState(() => _error = null);
@@ -173,6 +178,7 @@ class _CategorySheetState extends State<OtcommerceCategorySheet> {
   @override
   Widget build(BuildContext context) {
     final design = CargoDesign(context);
+    final maintenance = widget.maintenanceProviders.contains(_provider);
     final rows = _roots == null ? <List<OtcommerceCategory>>[] : _matches();
     final searching = _search.text.trim().isNotEmpty;
     final wide = AppLayout.useSideNavigation(context);
@@ -214,20 +220,22 @@ class _CategorySheetState extends State<OtcommerceCategorySheet> {
               selected: _provider,
               onSelect: (provider) => _changeProvider(provider!),
               keyPrefix: 'category-provider',
+              markets: widget.markets,
               includeAll: false,
             ),
             const SizedBox(height: 12),
-            AppSearchField(
-              controller: _search,
-              cargo: true,
-              cargoIcon: 'procurementSearch',
-              height: 44,
-              radius: 12,
-              hintText: tr(context, ru: 'Найти категорию', zh: '搜索分类'),
-              onChanged: (_) => setState(() {}),
-            ),
+            if (!maintenance)
+              AppSearchField(
+                controller: _search,
+                cargo: true,
+                cargoIcon: 'procurementSearch',
+                height: 44,
+                radius: 12,
+                hintText: tr(context, ru: 'Найти категорию', zh: '搜索分类'),
+                onChanged: (_) => setState(() {}),
+              ),
             const SizedBox(height: 16),
-            if (_path.isNotEmpty && !searching)
+            if (!maintenance && _path.isNotEmpty && !searching)
               Row(
                 children: [
                   IconButton(
@@ -248,7 +256,7 @@ class _CategorySheetState extends State<OtcommerceCategorySheet> {
                   ),
                 ],
               ),
-            if (_path.isNotEmpty && !searching) ...[
+            if (!maintenance && _path.isNotEmpty && !searching) ...[
               const SizedBox(height: 8),
               FilledButton.icon(
                 key: const ValueKey('category-view-all'),
@@ -262,7 +270,13 @@ class _CategorySheetState extends State<OtcommerceCategorySheet> {
               const SizedBox(height: 12),
             ],
             Expanded(
-              child: _error != null
+              child: maintenance
+                  ? SingleChildScrollView(
+                      child: OtcommerceMaintenanceNotice(
+                        providers: [_provider],
+                      ),
+                    )
+                  : _error != null
                   ? SingleChildScrollView(
                       child: OtcommerceStoreNotice(
                         title: tr(

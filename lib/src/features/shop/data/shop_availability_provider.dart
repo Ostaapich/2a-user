@@ -1,4 +1,3 @@
-import '../../auth/data/auth_provider.dart';
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -6,6 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../../core/utils/error_utils.dart';
+import '../../auth/data/auth_provider.dart';
+import '../../auth/data/client_company.dart';
 
 class MarketplaceCapabilities {
   const MarketplaceCapabilities({
@@ -74,6 +76,8 @@ class MarketplaceAvailability {
     required this.platforms,
     this.otcommerceAvailable = false,
     this.otcommerceProviders = const {},
+    this.otcommerceReason,
+    this.checkError,
   });
 
   final bool available;
@@ -81,17 +85,22 @@ class MarketplaceAvailability {
   final List<MarketplacePlatformAvailability> platforms;
   final bool otcommerceAvailable;
   final Set<String> otcommerceProviders;
+  final String? otcommerceReason;
+  final ErrorInfo? checkError;
 
   factory MarketplaceAvailability.fromJson(Map<String, dynamic> json) {
     final platforms = json['platforms'];
+    final catalog = json['otcommerce'];
+    final providers = catalog is Map ? catalog['providers'] : null;
     return MarketplaceAvailability(
       available: json['available'] == true,
       reason: json['reason']?.toString(),
-      otcommerceAvailable:
-          json['otcommerce'] is Map && json['otcommerce']['available'] == true,
-      otcommerceProviders:
-          json['otcommerce'] is Map && json['otcommerce']['providers'] is List
-          ? (json['otcommerce']['providers'] as List)
+      otcommerceAvailable: catalog is Map && catalog['available'] == true,
+      otcommerceReason: catalog is Map && catalog['available'] is bool
+          ? catalog['reason']?.toString()
+          : 'availability_unavailable',
+      otcommerceProviders: providers is List
+          ? providers
                 .whereType<Map>()
                 .where((p) => p['available'] == true)
                 .map((p) => p['provider'].toString())
@@ -113,6 +122,7 @@ class MarketplaceAvailability {
   static const unavailable = MarketplaceAvailability(
     available: false,
     reason: 'availability_unavailable',
+    otcommerceReason: 'availability_unavailable',
     platforms: [],
   );
 
@@ -159,13 +169,31 @@ class ShopAvailabilityService {
         '/shop/availability',
       );
       final data = response.data;
-      if (response.statusCode == 200 && data != null) {
+      if (response.statusCode != 200) {
+        throw DioException(
+          requestOptions: response.requestOptions,
+          type: DioExceptionType.badResponse,
+          response: response,
+        );
+      }
+      if (data != null) {
         return MarketplaceAvailability.fromJson(data);
       }
     } on DioException catch (error) {
-      debugPrint('Marketplace availability request failed: $error');
+      debugPrint(
+        'Marketplace availability failed: ${error.type.name} ${error.response?.statusCode}',
+      );
+      return MarketplaceAvailability(
+        available: false,
+        reason: 'availability_unavailable',
+        platforms: const [],
+        otcommerceReason: 'availability_unavailable',
+        checkError: (error.response?.statusCode ?? 0) >= 500
+            ? null
+            : ErrorUtils.getErrorInfo(error),
+      );
     } catch (error) {
-      debugPrint('Marketplace availability response is invalid: $error');
+      debugPrint('Invalid marketplace availability: ${error.runtimeType}');
     }
     return MarketplaceAvailability.unavailable;
   }
@@ -184,9 +212,10 @@ final shopAvailabilityRefreshIntervalProvider = Provider<Duration>((ref) {
 final shopAvailabilityProvider =
     FutureProvider.autoDispose<MarketplaceAvailability>((ref) async {
       // Agent visibility must not leak across accounts with identical client codes.
-      final (loggedIn, clientId, _) = ref.watch(
+      final (loggedIn, clientId, _, _) = ref.watch(
         authProvider.select(
-          (auth) => (auth.isLoggedIn, auth.clientId, auth.userDomain),
+          (auth) =>
+              (auth.isLoggedIn, auth.clientId, auth.userDomain, auth.agentId),
         ),
       );
       if (!loggedIn || clientId == null) {
@@ -217,3 +246,12 @@ final shopAvailabilityProvider =
 
       return availability;
     });
+
+/// This exception controls entry points only, never catalog permissions.
+final showCargoShopProvider = Provider.autoDispose<bool>((ref) {
+  final availability = ref.watch(shopAvailabilityProvider);
+  if (ref.watch(authProvider.select((auth) => auth.is2aAgent))) return true;
+  return !availability.isReloading &&
+      !availability.hasError &&
+      availability.value?.otcommerceAvailable == true;
+});

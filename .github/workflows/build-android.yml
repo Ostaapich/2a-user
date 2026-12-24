@@ -11,82 +11,145 @@ on:
         required: false
         type: string
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Build Android APK/AAB
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: 2a-user
     env:
-      SENTRY_DSN: ${{ secrets.SENTRY_DSN || inputs.sentry_dsn || 'https://98a0571e1550242f4574ec83627361b8@sentry.cp.2a-logistic.com/2' }}
+      # Keep both revisions in sync with tools/MOBILE_RELEASE.md.
+      FLUTTER_FRAMEWORK_REVISION: 43150a886d38fe7febfdee16c9b6813f3cf69cb1
+      FLUTTER_PREBUILT_ENGINE_VERSION: 0fb0ab6f8809de788680c204f42ecf3d012846a4
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: 2a-user
+          persist-credentials: false
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: 'zulu'
           java-version: '17'
           cache: 'gradle'
 
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.38.6'
-          channel: 'stable'
-          cache: true
+      - name: Install pinned mobile SDK and Android toolchain
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/flutter"
+          git init "$sdk"
+          git -C "$sdk" remote add origin https://github.com/flutter/flutter.git
+          # This revision is between tags. Flutter needs a reachable version tag
+          # and its common ancestor to determine the SDK version for pub.
+          git -C "$sdk" fetch --filter=blob:none --no-tags --depth=1000 origin \
+            "$FLUTTER_FRAMEWORK_REVISION" refs/tags/3.51.0-0.1.pre:refs/tags/3.51.0-0.1.pre
+          git -C "$sdk" checkout --detach "$FLUTTER_FRAMEWORK_REVISION"
+          test "$(git -C "$sdk" rev-parse HEAD)" = "$FLUTTER_FRAMEWORK_REVISION"
+          echo "$sdk/bin" >> "$GITHUB_PATH"
+          "$sdk/bin/flutter" precache --android
+          "$sdk/bin/flutter" --version
+          test "$(cat "$sdk/bin/cache/engine.stamp")" = "$FLUTTER_PREBUILT_ENGINE_VERSION"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            'platforms;android-36' 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;28.2.13676358'
 
-      - name: Install dependencies
-        run: flutter pub get
+      - name: Install dependencies from this revision
+        run: |
+          cp -a .coolify/2a-shared ../2a-shared
+          flutter pub get
+          # Only flutter_test's test_api pin differs from the stable web SDK.
+          ruby -ryaml <<'RUBY'
+          old = YAML.safe_load(%x[git show HEAD:pubspec.lock]).fetch('packages')
+          current = YAML.safe_load(File.read('pubspec.lock')).fetch('packages')
+          changed = (old.keys | current.keys).select { |name| old[name] != current[name] }
+          unless changed.empty? || (changed == ['test_api'] && current.dig('test_api', 'version') == '0.7.15')
+            abort "Unexpected mobile dependency changes: #{changed.join(', ')}"
+          end
+          RUBY
 
       - name: Run tests
-        run: flutter test
+        run: flutter test --no-pub
 
-      - name: Decode keystore
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+      - name: Sign and verify direct APK and RuStore AAB
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN || inputs.sentry_dsn || 'https://98a0571e1550242f4574ec83627361b8@sentry.cp.2a-logistic.com/2' }}
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android/app/upload-keystore.jks
-
-      - name: Create key.properties
-        if: ${{ secrets.KEYSTORE_PASSWORD != '' }}
-        run: |
-          cat > android/key.properties << EOF
-          storePassword=${{ secrets.KEYSTORE_PASSWORD }}
-          keyPassword=${{ secrets.KEY_PASSWORD }}
-          keyAlias=${{ secrets.KEY_ALIAS }}
-          storeFile=upload-keystore.jks
-          EOF
-
-      - name: Build APK
-        run: flutter build apk --release --dart-define=SENTRY_DSN="$SENTRY_DSN"
-
-      - name: Build AAB
-        run: flutter build appbundle --release --dart-define=SENTRY_DSN="$SENTRY_DSN"
+          set -euo pipefail
+          : "${KEYSTORE_BASE64:?Missing KEYSTORE_BASE64}" "${KEYSTORE_PASSWORD:?Missing KEYSTORE_PASSWORD}"
+          : "${KEY_PASSWORD:?Missing KEY_PASSWORD}" "${KEY_ALIAS:?Missing KEY_ALIAS}"
+          umask 077
+          ANDROID_KEYSTORE_FILE="$(mktemp "$RUNNER_TEMP/upload-keystore.XXXXXXXX")"
+          export ANDROID_KEYSTORE_FILE
+          trap 'rm -f "$ANDROID_KEYSTORE_FILE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_FILE"
+          unset KEYSTORE_BASE64
+          test -s "$ANDROID_KEYSTORE_FILE"
+          version="$(sed -n 's/^version: //p' pubspec.yaml)"
+          flags=(
+            --release --no-pub
+            --dart-define=API_BASE_URL=https://prod-api.cp.2a-logistic.com/api
+            --dart-define=MEDIA_BASE_URL=https://prod-api.cp.2a-logistic.com
+            --dart-define=SENTRY_DSN="$SENTRY_DSN"
+            --dart-define=SENTRY_ENVIRONMENT=production
+            --dart-define=SENTRY_RELEASE="com.twoalogistic.user@$version"
+            --dart-define=SENTRY_DIST="${version##*+}"
+          )
+          flutter build apk "${flags[@]}" --flavor direct --dart-define=APP_DISTRIBUTION=direct
+          apk=build/app/outputs/flutter-apk/app-direct-release.apk
+          python3 tools/verify_mobile_release_engine.py "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          cp "$apk" "$RUNNER_TEMP/app-release.apk"
+          flutter build appbundle "${flags[@]}" --flavor rustore --dart-define=APP_DISTRIBUTION=rustore
+          aab=build/app/outputs/bundle/rustoreRelease/app-rustore-release.aab
+          python3 tools/verify_mobile_release_engine.py "$aab"
+          jarsigner -verify -J-Duser.language=en "$aab" | grep -F 'jar verified.'
+          cp "$aab" "$RUNNER_TEMP/app-release.aab"
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: app-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: ${{ runner.temp }}/app-release.apk
+          if-no-files-found: error
           retention-days: 30
 
       - name: Upload AAB artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: app-release-aab
-          path: build/app/outputs/bundle/release/app-release.aab
+          path: ${{ runner.temp }}/app-release.aab
+          if-no-files-found: error
           retention-days: 30
 
-      - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v1
+  release:
+    name: Create GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: app-release-*
+          merge-multiple: true
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: |
-            build/app/outputs/flutter-apk/app-release.apk
-            build/app/outputs/bundle/release/app-release.aab
+            app-release.apk
+            app-release.aab
+          fail_on_unmatched_files: true
           draft: false
           prerelease: false
           generate_release_notes: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

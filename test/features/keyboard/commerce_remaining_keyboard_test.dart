@@ -141,10 +141,14 @@ void main() {
           final editors = tester
               .widgetList<EditableText>(find.byType(EditableText))
               .toList();
-          expect(editors.length, entry == 'О товаре' ? 2 : 1);
+          const productDrafts = ['Кроссовки для клиента', '11,99', '7'];
+          expect(
+            editors.length,
+            entry == 'О товаре' ? productDrafts.length : 1,
+          );
           for (var index = 0; index < editors.length; index++) {
             final text = entry == 'О товаре'
-                ? (index == 0 ? 'Кроссовки для клиента' : '7')
+                ? productDrafts[index]
                 : entry == 'Возврат'
                 ? 'RETURN-777'
                 : 'Размер и цвет\nСохранённая заметка';

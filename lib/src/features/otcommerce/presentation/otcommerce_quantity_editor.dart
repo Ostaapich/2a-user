@@ -6,6 +6,11 @@ import '../../../core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/ui/app_input_decoration.dart';
 import '../../../core/utils/locale_text.dart';
 
+// store-state.ts rejects a larger quantity even if the supplier has more.
+const otcommerceQuantityLimit = 100000;
+int otcommerceQuantityMaximum(int? stock) =>
+    (stock ?? otcommerceQuantityLimit).clamp(0, otcommerceQuantityLimit);
+
 /// One confirmed change, also suitable for wholesale quantities.
 Future<int?> showOtcommerceQuantityEditor(
   BuildContext context, {
@@ -19,8 +24,8 @@ Future<int?> showOtcommerceQuantityEditor(
   isScrollControlled: true,
   builder: (_) => _QuantityEditor(
     quantity: quantity,
-    minimum: minimum.clamp(1, 1000000),
-    step: step.clamp(1, 1000000),
+    minimum: minimum < 1 ? 1 : minimum,
+    step: step < 1 ? 1 : step,
     maximum: maximum,
   ),
 );
@@ -49,7 +54,7 @@ class _QuantityEditorState extends State<_QuantityEditor> {
   @override
   Widget build(BuildContext context) {
     final value = int.tryParse(_controller.text);
-    final maximum = (widget.maximum ?? 1000000).clamp(0, 1000000);
+    final maximum = otcommerceQuantityMaximum(widget.maximum);
     final String? error = value == null
         ? tr(context, ru: 'Введите количество', zh: '请输入数量')
         : value < widget.minimum

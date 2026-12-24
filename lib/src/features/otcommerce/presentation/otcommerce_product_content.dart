@@ -1,7 +1,10 @@
 import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:flutter/material.dart';
+import '../../../core/ui/cargo_design.dart';
 import 'otcommerce_cached_image.dart';
 import 'otcommerce_product_gallery.dart';
+import 'otcommerce_product_identity.dart';
+import '../domain/otcommerce_product_details.dart';
 import '../../../core/utils/locale_text.dart';
 import '../domain/otcommerce_product.dart';
 
@@ -10,6 +13,7 @@ class OtcommerceProductContent extends StatefulWidget {
     super.key,
     required this.product,
     this.descriptionText,
+    this.descriptionBlocks = const [],
     this.descriptionImageUrls,
     this.sizeChartImageUrls = const [],
     this.article,
@@ -19,6 +23,7 @@ class OtcommerceProductContent extends StatefulWidget {
   });
   final OtcommerceProduct product;
   final String? descriptionText;
+  final List<OtcommerceDescriptionBlock> descriptionBlocks;
   final List<String>? descriptionImageUrls;
   final List<String> sizeChartImageUrls;
   final String? article;
@@ -34,9 +39,10 @@ class _ProductContentState extends State<OtcommerceProductContent> {
   List<({String label, List<String> values})> _rows = const [];
 
   List<({String label, List<String> values})> _specificationRows() {
-    final key = (widget.product, widget.article, isZh(context));
+    final article = widget.article ?? widget.product.article;
+    final key = (widget.product, article, isZh(context));
     if (_specificationKey != key) {
-      _rows = _specifications(context, widget.product, article: widget.article);
+      _rows = _specifications(context, widget.product, article: article);
       _specificationKey = key;
     }
     return _rows;
@@ -44,9 +50,10 @@ class _ProductContentState extends State<OtcommerceProductContent> {
 
   @override
   Widget build(BuildContext context) {
+    final design = CargoDesign(context);
     final blocks = widget.showDescription
         ? _descriptionBlocks(widget)
-        : <_DescriptionBlock>[];
+        : <OtcommerceDescriptionBlock>[];
     final images = blocks
         .where((block) => block.imageUrl != null)
         .map((block) => block.imageUrl!)
@@ -60,31 +67,25 @@ class _ProductContentState extends State<OtcommerceProductContent> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.showSpecifications)
+          if ((widget.article ?? widget.product.article)
+              case final String article)
+            OtcommerceProductArticle(article: article),
         if (specifications.isNotEmpty) ...[
           const SizedBox(height: 24),
           Text(
             tr(context, ru: 'Характеристики', zh: '商品参数'),
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              color: context.appForeground(const Color(0xFF202024)),
-            ),
+            style: design.text(17, FontWeight.w700),
           ),
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            decoration: BoxDecoration(
-              color: context.appSurface(Colors.white),
-              borderRadius: BorderRadius.circular(14),
-            ),
+            decoration: design.box(radius: 14, bubbleRadius: 24),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (var i = 0; i < visible.length; i++) ...[
-                  if (i > 0)
-                    Divider(
-                      height: 1,
-                      color: context.appMuted(const Color(0xFFEEEEF1)),
-                    ),
+                  if (i > 0) Divider(height: 1, color: design.divider),
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Row(
@@ -94,9 +95,10 @@ class _ProductContentState extends State<OtcommerceProductContent> {
                           flex: 4,
                           child: Text(
                             visible[i].label,
-                            style: const TextStyle(
-                              color: Color(0xFF6B7280),
-                              fontSize: 14,
+                            style: design.text(
+                              14,
+                              FontWeight.w500,
+                              color: design.secondary,
                             ),
                           ),
                         ),
@@ -105,40 +107,49 @@ class _ProductContentState extends State<OtcommerceProductContent> {
                           flex: 6,
                           child: Text(
                             visible[i].values.join(' · '),
-                            style: TextStyle(
-                              fontWeight: FontWeight.w500,
-                              fontSize: 14,
-                              color: context.appForeground(
-                                const Color(0xFF202024),
-                              ),
-                            ),
+                            style: design.text(14, FontWeight.w600),
                           ),
                         ),
                       ],
                     ),
                   ),
                 ],
+                if (specifications.length > 6)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, bottom: 10),
+                    child: Semantics(
+                      expanded: _allSpecifications,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('product-expand-specifications'),
+                        style: design.outline(),
+                        onPressed: () => setState(
+                          () => _allSpecifications = !_allSpecifications,
+                        ),
+                        iconAlignment: IconAlignment.end,
+                        icon: RotatedBox(
+                          quarterTurns: _allSpecifications ? 2 : 0,
+                          child: CargoIcon(
+                            'chevronDown',
+                            width: 12,
+                            color: design.ink,
+                          ),
+                        ),
+                        label: Text(
+                          tr(
+                            context,
+                            ru: _allSpecifications
+                                ? 'Свернуть характеристики'
+                                : 'Показать все характеристики',
+                            zh: _allSpecifications ? '收起参数' : '显示全部参数',
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
-          if (specifications.length > 6)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                key: const ValueKey('product-expand-specifications'),
-                onPressed: () =>
-                    setState(() => _allSpecifications = !_allSpecifications),
-                child: Text(
-                  tr(
-                    context,
-                    ru: _allSpecifications
-                        ? 'Скрыть характеристики'
-                        : 'Показать все характеристики',
-                    zh: _allSpecifications ? '收起参数' : '显示全部参数',
-                  ),
-                ),
-              ),
-            ),
         ],
         if (blocks.isNotEmpty) ...[
           const SizedBox(height: 24),
@@ -210,11 +221,6 @@ List<({String label, List<String> values})> _specifications(
       .where((id) => id.isNotEmpty)
       .toSet();
   final groups = <String, ({String label, List<String> values})>{
-    if (article?.trim().isNotEmpty == true)
-      'article': (
-        label: tr(context, ru: 'Артикул', zh: '货号'),
-        values: [article!.trim()],
-      ),
     if (product.brandName.trim().isNotEmpty)
       'brand': (
         label: tr(context, ru: 'Бренд', zh: '品牌'),
@@ -230,12 +236,20 @@ List<({String label, List<String> values})> _specifications(
     final name = attribute.name.trim(), value = attribute.value.trim();
     if (name.isEmpty || value.isEmpty) continue;
     final normalizedName = name.toLowerCase();
-    if (groups.containsKey('brand') &&
-        const {'brand', 'бренд', '品牌'}.contains(normalizedName)) {
+    if (const {'brand', 'бренд', '品牌'}.contains(normalizedName) &&
+        (groups.containsKey('brand') || otcommerceBrand(value).isEmpty)) {
       continue;
     }
-    if (groups.containsKey('article') &&
-        const {'article', 'артикул', '货号'}.contains(normalizedName)) {
+    if (article?.trim().isNotEmpty == true &&
+        const {
+          'article',
+          'article number',
+          'style code',
+          'артикул',
+          'товарный код',
+          '货号',
+          '款号',
+        }.contains(normalizedName)) {
       continue;
     }
     // Poizon sends the same season twice, under native and English properties.
@@ -261,8 +275,6 @@ List<({String label, List<String> values})> _specifications(
   return groups.values.take(200).toList(growable: false);
 }
 
-typedef _DescriptionBlock = ({String? text, String? imageUrl});
-
 String _descriptionText(String source) => source
     .replaceAll(RegExp(r'<[^>]*>'), ' ')
     .replaceAll('&nbsp;', ' ')
@@ -285,7 +297,10 @@ String? _descriptionImage(String value) {
       : null;
 }
 
-List<_DescriptionBlock> _descriptionBlocks(OtcommerceProductContent widget) {
+List<OtcommerceDescriptionBlock> _descriptionBlocks(
+  OtcommerceProductContent widget,
+) {
+  if (widget.descriptionBlocks.isNotEmpty) return widget.descriptionBlocks;
   final source = (widget.product.descriptionHtml ?? '').replaceAll(
     RegExp(
       r'<(script|style|iframe|object|embed|noscript)\b[^>]*>[\s\S]*?</\1\s*>',
@@ -293,12 +308,11 @@ List<_DescriptionBlock> _descriptionBlocks(OtcommerceProductContent widget) {
     ),
     '',
   );
-  // Preserve original interleaving only when raw HTML is actually available.
-  // The normalized API's separate text/image arrays do not encode that order.
+  // Older clients and stored products may only have the inline description.
   if (widget.descriptionText == null &&
       widget.descriptionImageUrls == null &&
       source.isNotEmpty) {
-    final blocks = <_DescriptionBlock>[];
+    final blocks = <OtcommerceDescriptionBlock>[];
     final imageTags = RegExp(
       r"""<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>""",
       caseSensitive: false,

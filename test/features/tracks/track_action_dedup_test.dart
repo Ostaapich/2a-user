@@ -393,7 +393,8 @@ void main() {
       await t.pumpAndSettle();
       if (tab == 0) {
         expect(find.text('Данные о товаре'), findsOneWidget);
-        expect(find.byType(TextField), findsNWidgets(2));
+        expect(find.byType(TextField), findsNWidgets(3));
+        expect(find.text('Цена за штуку, ¥'), findsOneWidget);
       } else if (tab == 2) {
         final choose = find.text('Выбрать фотоотчёт');
         await _reveal(t, choose);

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
@@ -76,6 +77,45 @@ test('splash follows browser settings when local preferences are unavailable', (
     matchMedia: () => ({ matches: true }),
   });
   assert.deepEqual(root, { lang: 'zh', dataset: { startupTheme: 'dark' } });
+});
+
+test('only a Chinese startup preloads the local CJK fallback before Flutter', () => {
+  for (const lang of ['ru', 'zh']) {
+    const base = 'https://cabinet.synthetic.test/customer/';
+    const f = fixture(base);
+    const links = [];
+    Object.assign(f.context.document, {
+      documentElement: { lang },
+      createElement: tag => ({ tag }),
+      head: { appendChild: link => links.push(link) },
+    });
+    f.boot();
+    assert.ok(f.config);
+    assert.equal(links.length, lang === 'zh' ? 1 : 0);
+    if (lang === 'zh') {
+      const [font] = links;
+      assert.equal(font.tag, 'link');
+      assert.equal(font.rel, 'preload');
+      assert.equal(font.as, 'fetch');
+      assert.equal(font.crossOrigin, 'anonymous');
+      assert.equal(new URL(font.href, base).href, base + 'vendor/noto-sans-sc/v40/regular.woff2');
+    }
+  }
+});
+
+test('web CJK fallback is the licensed full font and stays out of mobile assets', () => {
+  const path = 'vendor/noto-sans-sc/v40/regular.woff2';
+  const font = new URL('../../web/' + path, import.meta.url);
+  const bytes = readFileSync(font);
+  assert.equal(bytes.toString('ascii', 0, 4), 'wOF2');
+  assert.equal(bytes.readUInt32BE(8), bytes.length);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),
+    '5dcdb3cf4e1ff290947596efd6e344cf5a9b330781e72f1252e5329f9664bd2b');
+  assert.match(readFileSync(new URL('OFL.txt', font), 'utf8'), /SIL OPEN FONT LICENSE Version 1\.1/);
+  const loader = readFileSync(new URL('../../lib/src/app/theme/web_cjk_font.dart', import.meta.url), 'utf8');
+  assert.ok(loader.includes(path), 'Flutter must reuse the preload URL');
+  assert.doesNotMatch(readFileSync(new URL('../../pubspec.yaml', import.meta.url), 'utf8'),
+    /^\s*-\s+(?:asset:\s+)?web\//m);
 });
 
 test('same-origin CanvasKit respects a local base path and rejects cross-origin base', () => {

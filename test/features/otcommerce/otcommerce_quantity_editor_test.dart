@@ -106,7 +106,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('quantity-editor-input')),
-      '1000001',
+      '100001',
     );
     await tester.pump();
     expect(
@@ -115,10 +115,10 @@ void main() {
           .onPressed,
       isNull,
     );
-    expect(find.text('Максимум 1000000 шт.'), findsOneWidget);
+    expect(find.text('Максимум 100000 шт.'), findsOneWidget);
     await tester.enterText(
       find.byKey(const ValueKey('quantity-editor-input')),
-      '1000000',
+      '100000',
     );
     await tester.pump();
     expect(

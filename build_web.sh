@@ -133,44 +133,8 @@ else
 fi
 
 sync_coolify_shared() {
-  local src="../2a-shared"
-  local dst=".coolify/2a-shared"
-
-  if [ ! -d "$src" ]; then
-    echo "❌ Shared package not found at $src"
-    exit 1
-  fi
-
   echo "🔁 Syncing 2a-shared for Coolify Docker build..."
-  mkdir -p .coolify
-  if command -v rsync >/dev/null 2>&1; then
-    rsync -a --delete \
-      --exclude '.git' \
-      --exclude '.gitignore' \
-      --exclude '.dart_tool' \
-      --exclude '.gitnexus' \
-      --exclude '.code-review-graph' \
-      --exclude '.code-review-graphignore' \
-      --exclude '.codegraph' \
-      --exclude '.claude' \
-      --exclude 'AGENTS.md' \
-      --exclude 'CLAUDE.md' \
-      --exclude 'CHANGELOG.md' \
-      --exclude 'README.md' \
-      --exclude 'test' \
-      --exclude 'build' \
-      --exclude '.DS_Store' \
-      "$src/" "$dst/"
-  else
-    rm -rf "$dst"
-    mkdir -p "$dst"
-    cp -R "$src/." "$dst/"
-    find "$dst" \
-      \( -name '.git' -o -name '.gitignore' -o -name '.dart_tool' -o -name '.gitnexus' -o -name '.code-review-graph' \
-      -o -name '.code-review-graphignore' -o -name '.codegraph' -o -name '.claude' \
-      -o -name 'AGENTS.md' -o -name 'CLAUDE.md' -o -name 'CHANGELOG.md' -o -name 'README.md' \
-      -o -name 'test' -o -name 'build' -o -name '.DS_Store' \) -prune -exec rm -rf {} +
-  fi
+  python3 tools/sync_shared.py
 }
 
 run_sentry_upload() {
@@ -398,6 +362,7 @@ if $BUILD_WEB; then
     --dart-define=API_BASE_URL="$WEB_API_BASE_URL" \
     --dart-define=MEDIA_BASE_URL="$WEB_MEDIA_BASE_URL" \
     "${SENTRY_DART_DEFINES[@]}"
+  dart tools/prepare_web_engine.dart build/web
   echo "🧭 Web source maps are generated and uploaded only inside the Coolify Docker build."
   echo "   This local build is a preflight artifact and is not the production main.dart.js."
 

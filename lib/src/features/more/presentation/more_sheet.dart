@@ -13,8 +13,12 @@ import '../../../core/ui/app_toast.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../auth/data/auth_provider.dart';
+import '../../auth/data/client_company.dart';
+import '../../otcommerce/data/otcommerce_markets.dart';
+import '../../otcommerce/presentation/otcommerce_market_labels.dart';
 import '../../partner_program/data/client_partner_program_provider.dart';
 import '../../post/presentation/cargo_post_entry.dart';
+import '../../post/presentation/post_mode_transition.dart';
 import '../../shell/presentation/cargo_navigation_icons.dart';
 import '../../screen_translation/presentation/screen_translation_section.dart';
 import '../../self_buyout/data/self_buyout_service.dart';
@@ -103,6 +107,7 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
   String _query = '';
   bool _updateCheckRunning = false;
   bool _checkingTranslationAccess = false;
+  bool _checkingShopAccess = false;
 
   @override
   void dispose() {
@@ -127,11 +132,39 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
   T? _confirmed<T>(AsyncValue<T> status) =>
       status.isLoading || status.hasError ? null : status.asData?.value;
 
+  Future<void> _openShop() async {
+    if (_checkingShopAccess) return;
+    final route = ModalRoute.of(context);
+    var changed = false;
+    final session = ref.listenManual(
+      authProvider.select((auth) => (menuClientSession(auth), auth.agentId)),
+      (_, _) => changed = true,
+    );
+    setState(() => _checkingShopAccess = true);
+    var available = false;
+    try {
+      available = (await ref.read(
+        shopAvailabilityProvider.future,
+      )).otcommerceAvailable;
+    } catch (_) {
+      // Keep the menu open when access cannot be confirmed.
+    } finally {
+      session.close();
+      if (mounted) setState(() => _checkingShopAccess = false);
+    }
+    if (!mounted || changed || route?.isCurrent == false) return;
+    if (!available) {
+      showMenuServiceUnavailable(context, MenuSearchEntry.marketplace);
+      return;
+    }
+    PostModeTransition.toShop(
+      context,
+      () => _go(MenuSearchEntry.marketplace.route!),
+    );
+  }
+
   void _openService(MenuSearchEntry entry) {
     final available = switch (entry) {
-      MenuSearchEntry.marketplace =>
-        _confirmed(ref.read(shopAvailabilityProvider))?.otcommerceAvailable ==
-            true,
       MenuSearchEntry.partner =>
         _confirmed(ref.read(clientPartnerProgramProvider))?.active == true,
       MenuSearchEntry.selfBuyout || MenuSearchEntry.referral =>
@@ -204,9 +237,11 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
       'no_rate',
       'rate_invalid',
     }.contains(availability?.reason);
-    final showStore =
-        _confirmed(ref.watch(shopAvailabilityProvider))?.otcommerceAvailable ==
-        true;
+    final showStore = ref.watch(showCargoShopProvider);
+    final shopSubtitle = shopMarketLabels(
+      context,
+      ref.watch(otcommerceMarketsProvider),
+    );
     ref.watch(clientPartnerProgramProvider);
 
     _MenuAction action(
@@ -300,11 +335,17 @@ class _MoreSheetState extends ConsumerState<MoreSheet> {
             subtitleRu: 'Выкуп товаров по ссылкам',
             subtitleZh: '通过链接代购商品',
           ),
-          action(
-            MenuSearchEntry.marketplace,
-            subtitleRu: showStore ? '1688 · Taobao · Poizon' : null,
-            subtitleZh: showStore ? '1688 · 淘宝 · 得物' : null,
-          ),
+          if (showStore)
+            _MenuAction(
+              key: MenuSearchEntry.marketplace,
+              title: tr(
+                context,
+                ru: MenuSearchEntry.marketplace.ru,
+                zh: MenuSearchEntry.marketplace.zh,
+              ),
+              subtitle: shopSubtitle,
+              onTap: _checkingShopAccess ? null : _openShop,
+            ),
           action(MenuSearchEntry.jointPurchases),
           if (!kIsWeb)
             _MenuAction(

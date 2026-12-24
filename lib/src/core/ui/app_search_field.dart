@@ -18,6 +18,7 @@ class AppSearchField extends StatelessWidget {
     this.textInputAction = TextInputAction.done,
     this.autofocus = false,
     this.focusNode,
+    this.scrollController,
     this.keepFocusOnScroll = false,
     this.hasError = false,
     this.trailingAction,
@@ -41,6 +42,7 @@ class AppSearchField extends StatelessWidget {
 
   /// Borrowed from the caller; its lifecycle remains caller-owned.
   final FocusNode? focusNode;
+  final ScrollController? scrollController;
   final bool keepFocusOnScroll;
   final bool hasError;
 
@@ -109,6 +111,7 @@ class AppSearchField extends StatelessWidget {
         final field = TextField(
           controller: controller,
           focusNode: inputFocusNode,
+          scrollController: scrollController,
           textInputAction: textInputAction,
           textAlignVertical: cargo ? TextAlignVertical.center : null,
           autofocus: autofocus,

@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../payments/data/payment_ui.dart';
 import '../../payments/presentation/payment_receipt_picker.dart';
 import 'otcommerce_store_api.dart';
 
@@ -47,6 +48,7 @@ class OtcommerceOrdersApi {
     final r = await api.get(
       '/shop/otcommerce/orders',
       queryParameters: {
+        ...paymentUiQuery,
         'clientCodeId': codeId,
         'page': page,
         'limit': 20,
@@ -57,7 +59,10 @@ class OtcommerceOrdersApi {
   }
 
   Future<Map<String, dynamic>> detail(int id) async => otcommerceMap(
-    (await api.get('/shop/otcommerce/orders/$id')).data['order'],
+    (await api.get(
+      '/shop/otcommerce/orders/$id',
+      queryParameters: paymentUiQuery,
+    )).data['order'],
   );
 
   static String _fingerprint(Object value) =>
@@ -111,12 +116,7 @@ class OtcommerceOrdersApi {
         _rejectedIntentionReasons.contains(data['reason'] ?? data['error']);
   }
 
-  static bool outcomeUnknown(Object error) {
-    if (error is FormatException) return true;
-    if (error is! DioException) return false;
-    final status = error.response?.statusCode;
-    return status == null || status == 408 || status >= 500;
-  }
+  static bool outcomeUnknown(Object error) => otcommerceWriteUncertain(error);
 
   /// Persist an intention before sending. A failed transport reuses the UUID.
   Future<Map<String, dynamic>> submit({
@@ -150,6 +150,8 @@ class OtcommerceOrdersApi {
     try {
       final response = await api.post(
         '/shop/otcommerce/orders',
+        queryParameters: paymentUiQuery,
+        options: Options(receiveTimeout: const Duration(seconds: 50)),
         data: {
           'clientCodeId': codeId,
           'idempotencyKey': intention['idempotencyKey'],
@@ -228,17 +230,33 @@ class OtcommerceOrdersApi {
     await preferences.remove(key);
   }
 
-  Future<Map<String, dynamic>> payment(int id) async => otcommerceMap(
-    (await api.post('/shop/otcommerce/orders/$id/payment')).data['payment'],
+  Future<Map<String, dynamic>> payment(
+    int id, {
+    String? method,
+    int? currentPaymentId,
+  }) async => otcommerceMap(
+    (await api.post(
+      '/shop/otcommerce/orders/$id/payment',
+      queryParameters: paymentUiQuery,
+      data: method == null
+          ? null
+          : {
+              'method': method,
+              if (currentPaymentId != null)
+                'currentPaymentId': currentPaymentId,
+            },
+    )).data['payment'],
   );
 
   Future<Map<String, dynamic>> receipt(
     int id,
-    PaymentReceiptSelection file,
-  ) async {
+    PaymentReceiptSelection file, {
+    int? paymentId,
+  }) async {
     final r = await api.post(
       '/shop/otcommerce/orders/$id/receipt',
       data: FormData.fromMap({
+        if (paymentId != null) 'paymentId': paymentId.toString(),
         'file': MultipartFile.fromBytes(
           file.bytes,
           filename: file.fileName,

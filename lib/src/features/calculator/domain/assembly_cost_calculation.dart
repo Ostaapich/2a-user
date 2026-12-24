@@ -1,3 +1,4 @@
+import '../../../core/models/cargo_market.dart';
 import '../../../core/models/packaging_removal.dart';
 
 export '../../../core/models/packaging_removal.dart';
@@ -86,6 +87,9 @@ class CalculatorPackagingSurcharge {
 }
 
 class CalculatorTariff {
+  final List<CargoMarket>? arrivalMarkets;
+  final int? defaultArrivalMarketId;
+  final Map<int, Set<int>> disabledPackagingByMarket;
   final int id;
   final String name;
   final double baseCost;
@@ -99,6 +103,9 @@ class CalculatorTariff {
   final List<CalculatorPackagingSurcharge> packagingSurcharges;
 
   const CalculatorTariff({
+    this.arrivalMarkets,
+    this.defaultArrivalMarketId,
+    this.disabledPackagingByMarket = const {},
     required this.id,
     required this.name,
     required this.baseCost,
@@ -115,7 +122,12 @@ class CalculatorTariff {
   bool get isDensity => pricingType == 'density';
 
   factory CalculatorTariff.fromJson(Map<String, dynamic> json) {
+    final rows = json['arrivalMarkets'];
+    final markets = rows == null ? null : parseCargoMarkets(rows);
     return CalculatorTariff(
+      arrivalMarkets: markets,
+      defaultArrivalMarketId: parseDefaultCargoMarketId(json, markets),
+      disabledPackagingByMarket: parseMarketPackagingRestrictions(rows),
       id: _number(json['id']).toInt(),
       name: json['name'] as String? ?? '',
       baseCost: _number(json['baseCost']),

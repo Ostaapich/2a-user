@@ -17,8 +17,7 @@ class PostStoreProduct extends StatelessWidget {
     super.key,
     required this.product,
     required this.image,
-    required this.price,
-    required this.startingPrice,
+    required this.priceBlock,
     required this.groups,
     required this.selection,
     required this.onOption,
@@ -29,7 +28,7 @@ class PostStoreProduct extends StatelessWidget {
   });
   final OtcommerceProduct product;
   final String? image;
-  final double? price, startingPrice;
+  final Widget priceBlock;
   final Map<String, Map<String, OtcommerceOption>> groups;
   final Map<String, String> selection;
   final ValueChanged<OtcommerceOption>? onOption;
@@ -40,10 +39,6 @@ class PostStoreProduct extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = PostDesign(context);
-    final amount = postStoreYuan(context, price ?? startingPrice);
-    final priceLabel = startingPrice == null
-        ? amount
-        : tr(context, ru: 'От $amount', zh: '$amount起');
     final title = product.title.isEmpty ? product.originalTitle : product.title;
     void back() =>
         context.canPop() ? context.pop() : context.go('/post?tab=shop');
@@ -87,12 +82,7 @@ class PostStoreProduct extends StatelessWidget {
       showThumbnails: false,
     );
     final options = [
-      Text(
-        priceLabel,
-        style: wide
-            ? d.text(31, FontWeight.w800, height: 37 / 31)
-            : d.text(28, FontWeight.w800, height: 33 / 28),
-      ),
+      priceBlock,
       for (final group in groups.values)
         if (group.length <= 12) ...[
           SizedBox(height: wide ? 17 : 16),
@@ -141,7 +131,10 @@ class PostStoreProduct extends StatelessWidget {
         children: [
           PostStoreHeading(
             title: title.isEmpty ? tr(context, ru: 'Товар', zh: '商品') : title,
-            subtitle: product.provider.label,
+            subtitle: product.marketplaceLabel,
+            heading: title.length <= 28
+                ? null
+                : OtcommerceProductTitle(title: title),
             onBack: back,
           ),
           const SizedBox(height: 17),
@@ -176,7 +169,7 @@ class PostStoreProduct extends StatelessWidget {
       children: [
         PostStoreWideHeading(
           title,
-          subtitle: product.provider.label,
+          subtitle: product.marketplaceLabel,
           onBack: back,
           actions: actions,
         ),
@@ -229,6 +222,7 @@ class PostStoreProduct extends StatelessWidget {
         style: OutlinedButton.styleFrom(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           minimumSize: Size(72, d.wide ? 38 : 42),
+          visualDensity: VisualDensity.standard,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(
@@ -248,7 +242,15 @@ class PostStoreProduct extends StatelessWidget {
               : d.secondary,
           textStyle: d.text(13, FontWeight.w800),
         ),
-        child: Text(option.value.isEmpty ? option.valueId : option.value),
+        child: Text(
+          option.value.isNotEmpty
+              ? option.value
+              : tr(
+                  context,
+                  ru: 'Вариант ${groups[option.propertyId]!.keys.toList().indexOf(option.valueId) + 1}',
+                  zh: '款式 ${groups[option.propertyId]!.keys.toList().indexOf(option.valueId) + 1}',
+                ),
+        ),
       ),
     );
   }

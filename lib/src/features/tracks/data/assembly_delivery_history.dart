@@ -1,4 +1,5 @@
 import '../../../core/network/api_client.dart';
+import '../domain/forwarding_policy.dart';
 
 typedef AssemblyDeliveryHistoryIdentity = (
   String,
@@ -106,6 +107,8 @@ AssemblyDeliveryHistoryEntry? _parseEntry(Map row) {
   }
   if (method != 'transport_company') return null;
 
+  final policy = ForwardingPolicy.parse(row['forwardingPolicy']);
+  if (policy?.transport == false) return null;
   final carrier = field('transportCompanyName');
   final name = field('recipientName');
   final phone = field('recipientPhone');
@@ -120,6 +123,7 @@ AssemblyDeliveryHistoryEntry? _parseEntry(Map row) {
     transportCompanyName: carrier,
     recipientName: name,
     recipientPhone: phone,
-    recipientCity: city,
+    // A terminal is never a customer address, even inside delivery history.
+    recipientCity: policy?.warehouseAddress == null ? city : '',
   );
 }

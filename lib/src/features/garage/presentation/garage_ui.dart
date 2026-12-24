@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/theme/web_cjk_font.dart';
 import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/blurred_modal_bottom_sheet.dart';
 import '../../../core/ui/sheet_handle.dart';
@@ -1016,6 +1017,7 @@ class GaragePrimaryButton extends StatelessWidget {
           ),
           textStyle: const TextStyle(
             fontFamily: 'Gilroy',
+            fontFamilyFallback: webCjkFallback,
             fontSize: 14.5,
             fontWeight: FontWeight.w900,
           ),
@@ -1105,6 +1107,7 @@ class GarageSecondaryButton extends StatelessWidget {
           ),
           textStyle: const TextStyle(
             fontFamily: 'Gilroy',
+            fontFamilyFallback: webCjkFallback,
             fontSize: 14,
             fontWeight: FontWeight.w900,
           ),

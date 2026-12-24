@@ -61,10 +61,12 @@ class OtcommerceCommissionBreakdown extends StatelessWidget {
     required this.priceCny,
     this.quantity = 1,
     this.compact = false,
+    this.captionStyle,
   });
   final double? priceCny;
   final int quantity;
   final bool compact;
+  final TextStyle? captionStyle;
   @override
   Widget build(BuildContext context) {
     if (!OtcommercePricingScope.contains(context)) {
@@ -74,7 +76,9 @@ class OtcommerceCommissionBreakdown extends StatelessWidget {
     if (pricing == null || !OtcommercePricingScope.policyKnown(context)) {
       return Text(
         tr(context, ru: 'Комиссия уточняется', zh: '服务费待确认'),
-        style: TextStyle(color: CargoDesign(context).secondary, fontSize: 11),
+        style:
+            captionStyle ??
+            TextStyle(color: CargoDesign(context).secondary, fontSize: 11),
       );
     }
     final result = pricing.quote(priceCny, quantity: quantity);
@@ -98,7 +102,9 @@ class OtcommerceCommissionBreakdown extends StatelessWidget {
             );
       return Text(
         message,
-        style: TextStyle(color: CargoDesign(context).secondary, fontSize: 11),
+        style:
+            captionStyle ??
+            TextStyle(color: CargoDesign(context).secondary, fontSize: 11),
       );
     }
     final percent = (result.percent / 100).toStringAsFixed(

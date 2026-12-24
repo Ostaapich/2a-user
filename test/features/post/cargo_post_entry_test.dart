@@ -19,6 +19,7 @@ import 'package:twoalogisticcabineuser/src/features/clients/presentation/client_
 import 'package:twoalogisticcabineuser/src/features/home/data/current_cny_rate_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/home/data/home_counts_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/home/presentation/cargo_home_widgets.dart';
+import 'package:twoalogisticcabineuser/src/features/home/presentation/korobysh_window.dart';
 import 'package:twoalogisticcabineuser/src/features/home/presentation/home_screen.dart';
 import 'package:twoalogisticcabineuser/src/features/invoices/data/invoices_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/more/domain/menu_search.dart';
@@ -50,6 +51,7 @@ class _Auth extends AuthNotifier {
     isLoggedIn: true,
     isLoading: false,
     clientName: 'Петрова Анна Сергеевна',
+    clientData: {'agentId': 1},
   );
 }
 
@@ -315,17 +317,17 @@ void main() {
         );
         _expectCargoNavigation(tester, width);
         // Adding a delivery option must not switch the Cargo dashboard.
-        final identity = find.byType(CargoHomeIdentity);
+        final window = find.byType(KorobyshWindow);
         final rates = find.byType(CargoHomeRates);
         final stages = find.byType(CargoHomeStages).first;
-        final identityBox = tester.getRect(identity);
+        final windowBox = tester.getRect(window);
         final rateBox = tester.getRect(rates);
         final stagesSize = tester.getSize(stages);
-        expect(identityBox.height, greaterThanOrEqualTo(90));
+        expect(windowBox.height, greaterThanOrEqualTo(90));
         void expectHomeMargins() {
           final inset = desktop ? 28.0 : 22.0;
           for (final block in [
-            find.byType(CargoHomeIdentity),
+            find.byType(KorobyshWindow),
             find.byType(CargoHomeRates),
             entry,
           ]) {
@@ -382,7 +384,7 @@ void main() {
         }
         if (width == 390) {
           final rect = tester.getRect(entry);
-          // The web test font can wrap the greeting and the entry subtitle.
+          // The web test font can wrap the entry subtitle.
           expect(rect.width, 358);
           expect(rect.height, greaterThanOrEqualTo(72));
           expect(
@@ -400,6 +402,10 @@ void main() {
           expect(tester.getRect(mode), const Rect.fromLTWH(16, 36, 148, 44));
         }
         if (!kIsWeb) {
+          await tester.runAsync(
+            () => precacheImage(KorobyshWindow.atlas, boundary.currentContext!),
+          );
+          await tester.pumpAndSettle();
           await savePixsoRender(tester, boundary, 'cargo-${style.name}-$width');
         }
         Future<void> checkRoute(Finder target, {bool compact = false}) async {
@@ -629,7 +635,7 @@ void main() {
         expect(mode, findsNothing);
         expect(entry, findsNothing);
         _expectCargoNavigation(tester, width);
-        expect(tester.getRect(identity), identityBox);
+        expect(tester.getRect(window), windowBox);
         expect(tester.getRect(rates), rateBox);
         expect(tester.getSize(stages), stagesSize);
         if (desktop) {

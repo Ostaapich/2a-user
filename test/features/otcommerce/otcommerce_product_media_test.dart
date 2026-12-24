@@ -14,6 +14,40 @@ Widget _fakeImage(BuildContext context, String url) =>
 
 void main() {
   testWidgets(
+    'gallery honors a preselected extra photo and returns to the cover on reset',
+    (tester) async {
+      tester.view.physicalSize = const Size(440, 956);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Future<void> show(String? url) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: OtcommerceProductGallery(
+                imageUrls: _images,
+                selectedImageUrl: url,
+                imageBuilder: (_, url) => Text(url),
+                showThumbnails: false,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      const extra = 'https://example.com/green.jpg';
+      await show(extra);
+      expect(find.text('3 / 3'), findsOneWidget);
+      expect(find.text(extra).hitTestable(), findsOneWidget);
+      await show(_images.last);
+      expect(find.text('2 / 2'), findsOneWidget);
+      await show(null);
+      expect(find.text('1 / 2'), findsOneWidget);
+      expect(find.text(_images.first).hitTestable(), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'gallery thumbnails, fullscreen swiping and shared zoom preserve selected photo',
     (tester) async {
       tester.view.physicalSize = const Size(440, 956);
@@ -53,6 +87,41 @@ void main() {
       expect(find.byType(PhotoViewerScreen), findsNothing);
       expect(find.text('1 / 2'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'a new variant outside the five product photos has the correct counter on first selection and swipe back',
+    (tester) async {
+      tester.view.physicalSize = const Size(440, 956);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final images = List.generate(5, (i) => 'https://example.org/item-$i.jpg');
+      Future<void> show(String? selected) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: OtcommerceProductGallery(
+                imageUrls: images,
+                selectedImageUrl: selected,
+                imageBuilder: (_, url) => Text(url),
+                showThumbnails: false,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      const photo = 'https://example.org/variant.jpg';
+      await show(null);
+      await show(photo);
+      expect(find.text(photo).hitTestable(), findsOneWidget);
+      expect(find.text('6 / 6'), findsOneWidget);
+      await tester.drag(find.byType(PageView), const Offset(400, 0));
+      await tester.pumpAndSettle();
+      expect(find.text(images.last).hitTestable(), findsOneWidget);
+      expect(find.text('5 / 6'), findsOneWidget);
     },
   );
 

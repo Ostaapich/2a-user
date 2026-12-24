@@ -3,29 +3,41 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
+import '../../../app/theme/web_cjk_font.dart';
+
 part 'freight_banner.dart';
 part 'freight_launch.dart';
 part 'freight_port.dart';
 part 'freight_truck.dart';
 part 'shop_banner_scene.dart';
+part 'shop_scene.dart';
+
+abstract class JourneyScene extends CustomPainter {
+  JourneyScene({required this.progress}) : super(repaint: progress);
+
+  final Animation<double> progress;
+  static const coveredAt = .25;
+  static const revealAt = .74;
+
+  void dispose();
+}
 
 /// The reveal and the truck share a clock, including on browser resize.
 /// Scene coordinates are 1000 units high. A tractor and trailer are 1000 wide.
-class FreightScene extends CustomPainter {
+class FreightScene extends JourneyScene {
   FreightScene({
-    required this.progress,
+    required super.progress,
     required this.toPost,
     required String title,
-  }) : _sign = _freightSign(title, toPost),
-       super(repaint: progress);
+  }) : _sign = _freightSign(title, toPost);
 
-  final Animation<double> progress;
   final bool toPost;
   final TextPainter _sign;
 
-  static const coveredAt = .25;
-  static const _revealAt = .74;
+  static const coveredAt = JourneyScene.coveredAt;
+  static const _revealAt = JourneyScene.revealAt;
 
+  @override
   void dispose() => _sign.dispose();
 
   @override
@@ -74,7 +86,8 @@ TextPainter _freightSign(String title, bool toPost) => TextPainter(
     text: title,
     style: TextStyle(
       fontFamily: 'Gilroy',
-      fontFamilyFallback: const ['PingFang SC', 'Noto Sans CJK SC'],
+      fontFamilyFallback:
+          webCjkFallback ?? const ['PingFang SC', 'Noto Sans CJK SC'],
       fontWeight: FontWeight.w900,
       fontSize: 105,
       height: 1,

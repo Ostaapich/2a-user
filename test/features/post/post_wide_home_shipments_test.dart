@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -19,6 +21,7 @@ import 'package:twoalogisticcabineuser/src/features/post/presentation/post_scree
 import 'package:twoalogisticcabineuser/src/features/post/presentation/post_shipment.dart';
 
 import '../../helpers/pixso_render.dart';
+import 'post_store_fixture.dart';
 
 const _overview = <String, dynamic>{
   'enabled': true,
@@ -118,17 +121,14 @@ Future<GlobalKey> _open(
   final now = DateTime.now();
   final api = _Shipments();
   final router = GoRouter(
+    initialLocation: '/post',
     routes: [
       GoRoute(
-        path: '/',
+        path: '/post',
         builder: (_, _) =>
             PostScreen(initialTab: shipments ? 'shipments' : 'home'),
       ),
-      GoRoute(
-        path: '/shop/orders',
-        builder: (_, state) =>
-            Text('Orders ${state.uri.queryParameters["delivery"]}'),
-      ),
+      postStoreRoute(),
       GoRoute(
         path: '/post/shipments/:id',
         builder: (_, s) =>
@@ -154,9 +154,17 @@ Future<GlobalKey> _open(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        ...postStoreOverrides,
         shopAvailabilityProvider.overrideWithValue(
           shopUnavailable
-              ? const AsyncData(MarketplaceAvailability.unavailable)
+              ? const AsyncData(
+                  MarketplaceAvailability(
+                    available: false,
+                    reason: null,
+                    otcommerceReason: 'agent_marketplaces_disabled',
+                    platforms: [],
+                  ),
+                )
               : const AsyncLoading(),
         ),
         apiClientProvider.overrideWithValue(api),
@@ -234,12 +242,34 @@ Future<void> _tap(WidgetTester tester, String label) async {
 }
 
 void main() {
-  setUpAll(loadPixsoFonts);
-  for (final size in [const Size(390, 844), const Size(1440, 900)]) {
+  setUpAll(() async {
+    await loadPixsoFonts();
+    // The headless engine has no system fallback for the Chinese shop sign.
+    if (kIsWeb || !Platform.environment.containsKey('PIXSO09_RENDER_DIR')) {
+      return;
+    }
+    final font = File('/System/Library/Fonts/STHeiti Medium.ttc');
+    if (await font.exists()) {
+      await (FontLoader(
+        'STHeiti',
+      )..addFont(font.readAsBytes().then(ByteData.sublistView))).load();
+    }
+  });
+  for (final (size, lang) in const [
+    (Size(320, 640), 'zh'),
+    (Size(390, 844), 'ru'),
+    (Size(1440, 900), 'ru'),
+  ]) {
     testWidgets('Shop banner keeps Post delivery at ${size.width}', (
       tester,
     ) async {
-      await _open(tester, AppInterfaceStyle.bubble, size);
+      final key = await _open(
+        tester,
+        AppInterfaceStyle.bubble,
+        size,
+        lang: lang,
+      );
+      final shopLabel = lang == 'zh' ? '商城' : 'Магазин';
       final banner = find.byType(ShopBanner);
       await tester.scrollUntilVisible(
         banner,
@@ -254,10 +284,26 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(banner);
       await tester.pump();
+      final scene = find.byKey(const ValueKey('shop.mode.transition'));
+      expect(scene, findsOneWidget);
+      expect(
+        find.descendant(
+          of: scene,
+          matching: find.bySemanticsLabel(shopLabel.toUpperCase()),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(OtcommerceAccessGate), findsNothing);
+      await tester.pump(const Duration(milliseconds: 640));
+      await savePixsoRender(tester, key, 'shop-night-${size.width.toInt()}');
+      await tester.pumpAndSettle();
       final gate = tester.widget<OtcommerceAccessGate>(
         find.byType(OtcommerceAccessGate),
       );
       expect((gate.child as OtcommerceShopScreen).postDelivery, isTrue);
+      expect(scene, findsNothing);
+      await returnToPost(tester, capture: key);
+      expect(scene, findsNothing);
     });
   }
   testWidgets('Chinese home and shipment history at desktop threshold', (
@@ -289,7 +335,10 @@ void main() {
     );
     await tester.tap(find.text('Магазин').last);
     await tester.pumpAndSettle();
-    await _tap(tester, 'Мои заказы');
+    expect(find.text('Магазин недоступен'), findsOneWidget);
+    expect(find.text('Ваш агент пока не включил магазин.'), findsOneWidget);
+    await tester.tap(find.text('Мои заказы'));
+    await tester.pumpAndSettle();
     expect(find.text('Orders post'), findsOneWidget);
   });
   for (final width in [390.0, 760.0, 800.0, 1120.0]) {
@@ -340,6 +389,7 @@ void main() {
       expect(find.text('Orders post'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
+      await returnToPost(tester);
       await tester.tap(
         width < 760 ? find.text('Отправки').last : find.byTooltip('Отправки'),
       );

@@ -15,8 +15,8 @@ void main() {
           home: Scaffold(
             body: Column(
               children: [
-                CargoHomeIdentity(name: 'Анна', onProfile: () => taps++),
-                const CargoIcon('chevron', width: 6.32, height: 10.69),
+                CargoHomeServices(onSelfBuyout: null, onTariffs: () => taps++),
+                const CargoIcon('chevron', width: 4, height: 8),
               ],
             ),
           ),

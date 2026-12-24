@@ -11,6 +11,7 @@ import '../../../core/services/demo_mode_provider.dart';
 import '../../../core/services/realtime_list_refresh.dart';
 import '../../shell/application/shell_branch_provider.dart';
 import '../domain/track_item.dart';
+import '../domain/product_price.dart';
 import '../domain/photo_report_options.dart';
 import '../../auth/data/auth_provider.dart';
 import '../../loyalty/data/client_loyalty_api.dart';
@@ -566,6 +567,19 @@ class PaginatedTracksNotifier implements Listenable {
   /// Обновить список (pull-to-refresh)
   Future<void> refresh() async {
     await loadInitial();
+  }
+
+  /// Обновляем строку сразу после подтверждённого PUT. Фильтры и пагинация
+  /// остаются серверными, поэтому заодно обновляем загруженные страницы.
+  void applySavedProducts(int trackId, List<ProductInfo> products) {
+    final index = _state.tracks.indexWhere((track) => track.id == trackId);
+    if (index != -1) {
+      _foregroundRevision++;
+      final tracks = List.of(_state.tracks);
+      tracks[index] = tracks[index].withProducts(products);
+      _updateState(_state.copyWith(tracks: tracks));
+    }
+    unawaited(loadInitial(silent: true));
   }
 
   /// Оптимистично удалить трек из локального стейта
@@ -1428,111 +1442,119 @@ class TracksApiService {
     }
   }
 
-  /// Обновить информацию о товаре
-  Future<bool> updateProductInfo({
+  /// Возвращает все подтверждённые сервером позиции, включая их идентификаторы.
+  Future<List<ProductInfo>?> updateProductInfo({
     required int trackId,
+    int? productInfoId,
     required String productName,
     required int quantity,
+    String? priceCny,
+    bool clearPriceCny = false,
     File? imageFile,
     String? imageUrl,
   }) async {
-    try {
-      // Сначала загружаем изображение если есть файл
-      String? uploadedImageUrl = imageUrl;
-      if (imageFile != null) {
-        final uploadResponse = await _uploadProductInfoImage(
-          trackId,
-          imageFile,
-        );
-        uploadedImageUrl = uploadResponse;
-      }
+    final price = normalizedProductPriceCny(priceCny);
+    if (priceCny != null && price == null) {
+      throw ArgumentError.value(priceCny, 'priceCny');
+    }
+    final uploadedImageUrl = imageFile == null
+        ? imageUrl
+        : await _uploadProductInfoImage(trackId, imageFile, productInfoId);
+    if (imageFile != null && uploadedImageUrl == null) return null;
 
-      // Используем PUT /api/tracks/{id} с productInfo в теле
+    bool matches(List<ProductInfo> rows) {
+      final row = productInfoId == null
+          ? rows.firstOrNull
+          : rows.where((item) => item.id == productInfoId).firstOrNull;
+      return row != null &&
+          (row.name?.trim() ?? '') == productName.trim() &&
+          row.quantity == quantity &&
+          (price == null && !clearPriceCny || row.priceCny == price) &&
+          (uploadedImageUrl == null || row.imageUrl == uploadedImageUrl);
+    }
+
+    try {
       final response = await _apiClient.put(
         '/tracks/$trackId',
         data: {
           'productInfo': {
+            if (productInfoId != null) 'id': productInfoId,
             'name': productName,
             'quantity': quantity,
+            if (price != null || clearPriceCny) 'priceCny': price,
             if (uploadedImageUrl != null) 'imageUrl': uploadedImageUrl,
           },
         },
       );
-
-      debugPrint('updateProductInfo response: ${response.statusCode}');
-      return response.statusCode == 200 || response.statusCode == 201;
-    } on DioException catch (e) {
-      debugPrint('Error updating product info: $e');
-      debugPrint('Response data: ${e.response?.data}');
-      return false;
-    }
-  }
-
-  /// Загрузить изображение товара и привязать его к треку.
-  Future<String?> _uploadProductInfoImage(int trackId, File file) async {
-    try {
-      final formData = FormData.fromMap({
-        'file': await MultipartFile.fromFile(
-          file.path,
-          filename: file.path.split(Platform.pathSeparator).last,
-          contentType: _mediaTypeForFileName(file.path),
-        ),
-      });
-
-      final response = await _apiClient.post(
-        '/tracks/$trackId/product-info-image',
-        data: formData,
-      );
-
-      debugPrint('Upload product info image response: ${response.statusCode}');
-
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        final data = response.data as Map<String, dynamic>;
-        return data['url'] as String?;
+      if (response.statusCode != 200 && response.statusCode != 201) return null;
+      if (response.data case {'data': {'productInfo': final List items}}) {
+        final rows = items
+            .whereType<Map<String, dynamic>>()
+            .map(ProductInfo.fromJson)
+            .toList(growable: false);
+        return matches(rows) ? rows : null;
       }
-      return null;
     } on DioException catch (e) {
-      debugPrint('Error uploading product info image: $e');
-      debugPrint('Response data: ${e.response?.data}');
-      return null;
+      if (e.response != null && (e.response!.statusCode ?? 0) < 500) rethrow;
+      // Ответ мог потеряться после записи. Не отправляем повторный PUT.
+      if (!_ref.mounted) return null;
+      final rows = (await getTrackById(trackId))?.allProductInfos;
+      if (rows != null && matches(rows)) return rows;
+      rethrow;
     }
+    if (!_ref.mounted) return null;
+    final rows = (await getTrackById(trackId))?.allProductInfos;
+    return rows != null && matches(rows) ? rows : null;
   }
 
-  /// Загрузить изображение товара из байтов (для Web платформы).
+  Future<String?> _uploadProductInfoImage(
+    int trackId,
+    File file,
+    int? productInfoId,
+  ) async {
+    final filename = file.path.split(Platform.pathSeparator).last;
+    final part = await MultipartFile.fromFile(
+      file.path,
+      filename: filename,
+      contentType: _mediaTypeForFileName(filename),
+    );
+    return _attachProductImage(trackId, productInfoId, part);
+  }
+
   Future<String?> uploadProductInfoImageFromBytes(
     int trackId,
     Uint8List bytes,
     String fileName, {
     String? mimeType,
-  }) async {
-    try {
-      final formData = FormData.fromMap({
-        'file': MultipartFile.fromBytes(
-          bytes,
-          filename: fileName,
-          contentType:
-              _mediaTypeForMimeType(mimeType) ??
-              _mediaTypeForFileName(fileName),
-        ),
-      });
+    int? productInfoId,
+  }) => _attachProductImage(
+    trackId,
+    productInfoId,
+    MultipartFile.fromBytes(
+      bytes,
+      filename: fileName,
+      contentType:
+          _mediaTypeForMimeType(mimeType) ?? _mediaTypeForFileName(fileName),
+    ),
+  );
 
-      final response = await _apiClient.post(
-        '/tracks/$trackId/product-info-image',
-        data: formData,
-      );
-
-      debugPrint('Upload product info image response: ${response.statusCode}');
-
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        final data = response.data as Map<String, dynamic>;
-        return data['url'] as String?;
-      }
-      return null;
-    } on DioException catch (e) {
-      debugPrint('Error uploading product info image: $e');
-      debugPrint('Response data: ${e.response?.data}');
-      return null;
+  Future<String?> _attachProductImage(
+    int trackId,
+    int? productInfoId,
+    MultipartFile file,
+  ) async {
+    final response = await _apiClient.post(
+      '/tracks/$trackId/product-info-image',
+      data: FormData.fromMap({
+        if (productInfoId != null) 'productInfoId': productInfoId,
+        'file': file,
+      }),
+    );
+    if (response.statusCode != 200 && response.statusCode != 201) return null;
+    if (response.data case {'url': final String url} when url.isNotEmpty) {
+      return url;
     }
+    return null;
   }
 
   /// Добавить/обновить комментарий к треку (поле note)

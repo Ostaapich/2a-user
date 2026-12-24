@@ -10,7 +10,8 @@ final _historyProvider = NotifierProvider.autoDispose
     );
 
 class _HistoryOrder {
-  _HistoryOrder(this.data);
+  _HistoryOrder(this.data, {required this.postDelivery});
+  final bool postDelivery;
   final Map<String, dynamic> data;
 
   // The RUB formatter is independent of the UI locale. Status and dates
@@ -19,15 +20,11 @@ class _HistoryOrder {
 
   // Keep the immutable widget, not a BuildContext. Each mounted pane resolves
   // its own theme, locale and navigation when the builder runs.
-  late final cargoTicket = _ticket(false);
-  late final postTicket = _ticket(true);
-
-  Widget _ticket(bool postDelivery) => Builder(
+  late final ticket = Builder(
     key: ValueKey('store-order-${data['id']}'),
     builder: (context) => _orderTicket(
       context,
       data,
-      postDelivery: postDelivery,
       total: amount,
       onTap: () {
         final path =
@@ -79,7 +76,7 @@ class _HistoryController extends Notifier<_History> {
       ...ticket,
       'status': order['status'],
       'totalRub': order['totalRub'],
-    });
+    }, postDelivery: scope.post);
     state = _History(
       orders: orders,
       nextPage: state.nextPage,
@@ -121,7 +118,7 @@ class _HistoryController extends Notifier<_History> {
         final id = row['id'];
         if (_positions.containsKey(id)) continue;
         _positions[id] = orders.length;
-        orders.add(_HistoryOrder(row));
+        orders.add(_HistoryOrder(row, postDelivery: scope.post));
       }
       state = _History(
         orders: orders,
@@ -141,44 +138,12 @@ class _HistoryController extends Notifier<_History> {
 Widget _orderTicket(
   BuildContext context,
   Map<String, dynamic> order, {
-  required bool postDelivery,
   bool paid = false,
   String? total,
   VoidCallback? onTap,
 }) {
   final status = paid ? 'paid' : order['status'];
   final amount = total ?? _amount(order['totalRub'], '₽');
-  if (postDelivery) {
-    if (PostDesign(context).wide && onTap != null) {
-      final item = (order['items'] as List? ?? []).whereType<Map>().firstOrNull;
-      final provider = OtcommerceMarketplace.values
-          .where((v) => v.code == item?['provider'])
-          .firstOrNull;
-      return PostOrderTicket(
-        number: order['number']?.toString() ?? '—',
-        description: [
-          if (item != null)
-            (item['title'] ?? item['originalTitle'] ?? '').toString(),
-          if (provider != null) provider.label,
-        ].where((v) => v.isNotEmpty).join(' · '),
-        badge: PostOrderBadge(
-          _status(context, status),
-          review: status == 'order_review',
-        ),
-        amount: amount,
-        date: _postDate(context, order['createdAt']),
-        onTap: onTap,
-      );
-    }
-    return _postOrderTicket(
-      context,
-      order,
-      _status(context, status),
-      _postDate(context, order['createdAt'], compact: true),
-      amount,
-      onTap,
-    );
-  }
   final design = CargoDesign(context);
   final color = design.statusInk(switch (status) {
     'awaiting_payment' => 'return_requested',
@@ -242,139 +207,6 @@ Widget _orderTicket(
               ),
             ),
           ],
-        ),
-      ),
-    ),
-  );
-}
-
-Widget _postOrderTicket(
-  BuildContext context,
-  Map<String, dynamic> order,
-  String status,
-  String date,
-  String amount,
-  VoidCallback? onTap,
-) {
-  final d = PostDesign(context);
-  final post = order['serviceDirection'] == 'post';
-  final items = (order['items'] as List? ?? []).whereType<Map>();
-  final item = items.firstOrNull;
-  final title = (item?['title'] ?? item?['originalTitle'] ?? '').toString();
-  final provider = OtcommerceMarketplace.values
-      .where((market) => market.code == item?['provider'])
-      .firstOrNull;
-  final secondary = d.text(12, FontWeight.w700, color: d.secondary);
-  return Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: DecoratedBox(
-      decoration: d.card(),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(d.radius),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 136),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 13, 14, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    spacing: 12,
-                    children: [
-                      Expanded(
-                        child: Row(
-                          spacing: 20,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                order['number']?.toString() ?? '—',
-                                style: d.text(16, FontWeight.w800),
-                              ),
-                            ),
-                            Container(
-                              decoration: BoxDecoration(
-                                color: post ? d.success : d.inset,
-                                borderRadius: BorderRadius.circular(
-                                  d.bubble ? 13 : 5,
-                                ),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 5,
-                              ),
-                              child: Text(
-                                post ? postModeName : cargoModeName(context),
-                                style: d.text(
-                                  12,
-                                  FontWeight.w800,
-                                  color: post ? d.accent : d.ink,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (onTap != null)
-                        PostIcon('chevron', size: 14, color: d.secondary),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    spacing: 8,
-                    children: [
-                      Expanded(child: Text(date, style: secondary)),
-                      Expanded(
-                        child: Text(
-                          status,
-                          style: secondary,
-                          textAlign: TextAlign.end,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Divider(color: d.border, height: 20),
-                  const SizedBox(height: 4),
-                  Row(
-                    spacing: 10,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 5,
-                          children: [
-                            if (title.isNotEmpty)
-                              Text(
-                                title,
-                                style: d.text(13, FontWeight.w700),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            Text(
-                              [
-                                if (provider != null) provider.label,
-                                postStoreItemCount(context, items.length),
-                              ].join(' / '),
-                              style: secondary,
-                            ),
-                          ],
-                        ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          amount,
-                          style: d.text(15, FontWeight.w800),
-                          textAlign: TextAlign.end,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
         ),
       ),
     ),

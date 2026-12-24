@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,6 +13,63 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
+
+  for (final scenario in [
+    'timeout',
+    'offline',
+    'resume',
+    'required',
+    'denied',
+  ]) {
+    testWidgets('startup version check after $scenario', (tester) async {
+      var calls = 0;
+      final container = ProviderContainer(
+        overrides: [
+          appUpdateCheckerProvider.overrideWithValue(() async {
+            calls++;
+            if (scenario == 'timeout') throw TimeoutException('deadline');
+            throw DioException(
+              requestOptions: RequestOptions(path: '/version'),
+              type: scenario == 'denied'
+                  ? DioExceptionType.badResponse
+                  : DioExceptionType.connectionTimeout,
+            );
+          }),
+        ],
+      );
+      try {
+        final gate = container.read(appUpdateGateProvider.notifier);
+        await gate.check(reason: 'startup');
+        expect(calls, 1);
+        expect(
+          container.read(appUpdateGateProvider).phase,
+          AppUpdateGatePhase.idle,
+        );
+        if (scenario == 'resume') await gate.check(reason: 'resume');
+        if (scenario == 'required') {
+          gate.requireFromServer({
+            'code': 'APP_UPDATE_REQUIRED',
+            'update': {
+              'latestVersion': '1.2.26+57',
+              'minVersion': '1.2.25+56',
+              'downloadUrl': 'https://example.test/user.apk',
+            },
+          });
+        }
+        await tester.pump(const Duration(seconds: 15));
+        await tester.pump(const Duration(minutes: 2));
+        expect(calls, scenario == 'required' || scenario == 'denied' ? 1 : 2);
+        if (scenario == 'required') {
+          expect(
+            container.read(appUpdateGateProvider).phase,
+            AppUpdateGatePhase.required,
+          );
+        }
+      } finally {
+        container.dispose();
+      }
+    });
+  }
 
   test('показывает необязательное обновление как banner state', () async {
     const update = UpdateInfo(

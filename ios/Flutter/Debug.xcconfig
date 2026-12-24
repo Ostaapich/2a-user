@@ -3,9 +3,5 @@
 
 #include "ScreenTranslation.xcconfig"
 
-// Avoid CodeSign failures on iOS Simulator when files have extended attributes
-// like com.apple.FinderInfo or com.apple.fileprovider.* (common in synced folders).
-CODE_SIGNING_ALLOWED[sdk=iphonesimulator*] = NO
-CODE_SIGNING_REQUIRED[sdk=iphonesimulator*] = NO
-CODE_SIGN_IDENTITY[sdk=iphonesimulator*] =
-EXPANDED_CODE_SIGN_IDENTITY[sdk=iphonesimulator*] =
+// Keep Xcode's default simulator signing so Runner can access its Keychain.
+// The Runner build phases strip extended attributes before signing.

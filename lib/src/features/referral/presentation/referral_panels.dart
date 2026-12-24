@@ -471,6 +471,10 @@ class ReferralHistory extends StatelessWidget {
         'referralGift',
         tr(context, ru: 'Бонус за раннюю оплату', zh: '提前付款奖励'),
       ),
+      'korobysh_exchange' => (
+        'referralGift',
+        tr(context, ru: 'Обмен монет Коробыша', zh: '小龙金币兑换'),
+      ),
       'payment_gift_bonus' => (
         'referralGift',
         tr(context, ru: 'Подарок за оплату', zh: '付款赠礼'),

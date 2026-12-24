@@ -1,7 +1,5 @@
 part of 'tracks_screen.dart';
 
-typedef _SavedCargoProduct = ({String name, int quantity, List<String> images});
-
 class _CargoTaskStatus extends StatelessWidget {
   const _CargoTaskStatus({
     required this.text,
@@ -72,264 +70,6 @@ Widget _cargoPreview(BuildContext context, String url) {
     memCacheWidth: size,
     memCacheHeight: size,
   );
-}
-
-class _CargoTrackProductEditor extends StatefulWidget {
-  const _CargoTrackProductEditor({
-    required this.trackCode,
-    required this.name,
-    required this.quantity,
-    required this.imageUrl,
-    required this.onSave,
-  });
-
-  final String trackCode, name;
-  final int? quantity;
-  final String? imageUrl;
-  final Future<List<String>?> Function(String name, int quantity, XFile? image)
-  onSave;
-
-  @override
-  State<_CargoTrackProductEditor> createState() =>
-      _CargoTrackProductEditorState();
-}
-
-class _CargoTrackProductEditorState extends State<_CargoTrackProductEditor> {
-  late final _name = TextEditingController(text: widget.name);
-  late final _quantity = TextEditingController(
-    text: (widget.quantity ?? 1).toString(),
-  );
-  XFile? _selectedImage;
-  Future<Uint8List>? _previewBytes;
-  bool _saving = false;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _quantity.dispose();
-    super.dispose();
-  }
-
-  Future<void> _chooseImage() async {
-    try {
-      final image = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 85,
-      );
-      if (!mounted || image == null) return;
-      setState(() {
-        _selectedImage = image;
-        if (kIsWeb) _previewBytes = image.readAsBytes();
-      });
-    } catch (_) {
-      if (!mounted) return;
-      _showStyledSnackBar(
-        context,
-        tr(context, ru: 'Не удалось открыть галерею', zh: '无法打开相册'),
-        isError: true,
-      );
-    }
-  }
-
-  Future<void> _save() async {
-    if (_saving) return;
-    final name = _name.text.trim();
-    final quantity = int.tryParse(_quantity.text.trim()) ?? 1;
-    FocusScope.of(context).unfocus();
-    setState(() => _saving = true);
-    final images = await widget.onSave(name, quantity, _selectedImage);
-    if (!mounted) return;
-    setState(() => _saving = false);
-    if (images != null) {
-      Navigator.of(context).pop<_SavedCargoProduct>((
-        name: name,
-        quantity: quantity,
-        images: images,
-      ));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final design = CargoDesign(context);
-    final nameLabel = tr(context, ru: 'Название товара', zh: '商品名称');
-    final quantityLabel = tr(context, ru: 'Количество', zh: '数量');
-    final file = _selectedImage;
-    final imageUrl = widget.imageUrl;
-    final hasImage = file != null || imageUrl != null;
-    final photoLabel = hasImage
-        ? tr(context, ru: 'Заменить фото', zh: '更换照片')
-        : tr(context, ru: 'Добавить фото товара', zh: '添加商品照片');
-    final photoButton = OutlinedButton.icon(
-      onPressed: _saving ? null : _chooseImage,
-      style: design.outline(radius: 12, height: 48),
-      icon: CargoIcon('trackPhoto', width: 18, height: 18, color: design.ink),
-      label: Text(
-        photoLabel,
-        style: design.text(14, FontWeight.w800, lineHeight: 18),
-      ),
-    );
-    Widget localPreview(ImageProvider provider) {
-      final size = _cargoPreviewPixels(context);
-      return Image(
-        image: ResizeImage(
-          provider,
-          width: size,
-          height: size,
-          policy: ResizeImagePolicy.fit,
-        ),
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) =>
-            Icon(Icons.broken_image_outlined, color: design.secondary),
-      );
-    }
-
-    final preview = file != null
-        ? kIsWeb
-              ? FutureBuilder<Uint8List>(
-                  future: _previewBytes,
-                  builder: (context, snapshot) => snapshot.hasData
-                      ? localPreview(MemoryImage(snapshot.data!))
-                      : ColoredBox(color: design.muted),
-                )
-              : localPreview(FileImage(File(file.path)))
-        : imageUrl != null
-        ? _cargoPreview(context, imageUrl)
-        : null;
-    return PopScope(
-      canPop: !_saving,
-      child: _TrackSheetSurface(
-        icon: Icons.inventory_2_outlined,
-        title: tr(context, ru: 'Данные о товаре', zh: '商品信息'),
-        subtitle: widget.trackCode,
-        sectionGap: 12,
-        footerBottom: 22,
-        keyboardAware: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-        footer: Row(
-          spacing: 8,
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: _saving ? null : () => Navigator.of(context).pop(),
-                style: design.outline(radius: 12, height: 48),
-                child: Text(
-                  tr(context, ru: 'Отмена', zh: '取消'),
-                  style: design.text(14, FontWeight.w800, lineHeight: 18),
-                ),
-              ),
-            ),
-            Expanded(
-              child: _TrackSheetPrimaryButton(
-                label: _saving
-                    ? tr(context, ru: 'Сохраняем…', zh: '正在保存…')
-                    : tr(context, ru: 'Сохранить', zh: '保存'),
-                icon: Icons.check_rounded,
-                showIcon: false,
-                onTap: _saving ? null : _save,
-              ),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 6,
-              children: [
-                Text(
-                  nameLabel,
-                  style: design.text(
-                    13,
-                    FontWeight.w700,
-                    lineHeight: 17,
-                    color: design.secondary,
-                  ),
-                ),
-                Semantics(
-                  label: nameLabel,
-                  child: TextField(
-                    controller: _name,
-                    enabled: !_saving,
-                    textInputAction: TextInputAction.next,
-                    style: design.text(15, FontWeight.w700, lineHeight: 19),
-                    decoration: cargoModalInputDecoration(design, nameLabel)
-                        .copyWith(
-                          constraints: const BoxConstraints(minHeight: 41),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 11,
-                          ),
-                        ),
-                  ),
-                ),
-              ],
-            ),
-            Row(
-              spacing: 12,
-              children: [
-                Expanded(
-                  child: Text(
-                    quantityLabel,
-                    style: design.text(14, FontWeight.w700, lineHeight: 18),
-                  ),
-                ),
-                SizedBox(
-                  width: 83,
-                  child: Semantics(
-                    label: quantityLabel,
-                    child: TextField(
-                      controller: _quantity,
-                      enabled: !_saving,
-                      keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.done,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      style: design.text(15, FontWeight.w800, lineHeight: 19),
-                      decoration: cargoModalInputDecoration(design, '1')
-                          .copyWith(
-                            constraints: const BoxConstraints(minHeight: 44),
-                            suffixText: tr(context, ru: 'шт.', zh: '件'),
-                            suffixStyle: design.text(
-                              13,
-                              FontWeight.w600,
-                              color: design.secondary,
-                              lineHeight: 17,
-                            ),
-                          ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (preview != null)
-              DecoratedBox(
-                decoration: design.box(color: design.inset, radius: 11),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
-                  ),
-                  child: Row(
-                    spacing: 10,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(7),
-                        child: SizedBox.square(dimension: 48, child: preview),
-                      ),
-                      Expanded(child: photoButton),
-                    ],
-                  ),
-                ),
-              )
-            else
-              photoButton,
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _CargoPanel extends StatelessWidget {
@@ -598,6 +338,7 @@ class _CargoLabeledField extends StatelessWidget {
     required this.controller,
     required this.onChanged,
     this.focusNode,
+    this.suffixIcon,
     this.numeric = false,
     this.requiredEmpty = false,
     this.singleLine = false,
@@ -605,6 +346,7 @@ class _CargoLabeledField extends StatelessWidget {
   });
 
   final FocusNode? focusNode;
+  final Widget? suffixIcon;
   final String label, hint;
   final TextEditingController controller;
   final ValueChanged<String>? onChanged;
@@ -650,7 +392,7 @@ class _CargoLabeledField extends StatelessWidget {
               hint,
               numeric: numeric,
               requiredEmpty: requiredEmpty,
-            ),
+            ).copyWith(suffixIcon: suffixIcon),
           ),
         ),
       ],

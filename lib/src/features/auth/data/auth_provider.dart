@@ -344,9 +344,10 @@ class AuthNotifier extends Notifier<AuthState> {
 
   /// Обновляет clientData из /auth/me в фоне.
   /// Критично для того, чтобы codes содержали актуальный id (нужен для clientCodeId в сборках).
-  Future<void> _refreshClientDataInBackground() async {
+  Future<void> _refreshClientDataInBackground({bool retry = true}) async {
     final clientId = state.clientId;
     final generation = clientSessionGeneration;
+    final cachedData = state.clientData;
     try {
       final response = await _apiClient.get('/auth/me');
       if (!isCurrentClientSession(clientId, generation)) return;
@@ -366,7 +367,22 @@ class AuthNotifier extends Notifier<AuthState> {
         debugPrint('✅ clientData refreshed from /auth/me');
       }
     } catch (e) {
-      debugPrint('⚠️ Could not refresh clientData from /auth/me: $e');
+      debugPrint(
+        '⚠️ Could not refresh clientData from /auth/me: ${e.runtimeType}',
+      );
+      if (retry &&
+          isCurrentClientSession(clientId, generation) &&
+          (e is TimeoutException ||
+              e is DioException && ErrorUtils.isNetworkError(e))) {
+        // Retry only this read, and only while the cached profile is still current.
+        final timer = Timer(const Duration(seconds: 5), () {
+          if (isCurrentClientSession(clientId, generation) &&
+              identical(state.clientData, cachedData)) {
+            unawaited(_refreshClientDataInBackground(retry: false));
+          }
+        });
+        ref.onDispose(timer.cancel);
+      }
     }
   }
 
@@ -376,206 +392,198 @@ class AuthNotifier extends Notifier<AuthState> {
     required String password,
     Future<void> Function(Map<String, dynamic> userData)? beforeComplete,
   }) async {
-    return AnalyticsService.traceOperation(
-      WorkflowAction.login,
-      () async {
-        _initialLoadDone =
-            true; // Предотвращаем перезапись state от _loadAuthState()
-        state = state.copyWith(
-          isLoading: true,
-          clearError: true,
-          clearLoginVerificationChallenge: true,
+    return AnalyticsService.traceOperation(WorkflowAction.login, () async {
+      _initialLoadDone =
+          true; // Предотвращаем перезапись state от _loadAuthState()
+      state = state.copyWith(
+        isLoading: true,
+        clearError: true,
+        clearLoginVerificationChallenge: true,
+      );
+
+      try {
+        final codeLogin = isAuthClientCode(domain);
+        final response = await _apiClient.post(
+          '/login',
+          data: {
+            'email': email,
+            'password': password,
+            'type': codeLogin ? 'client_code' : 'client',
+            if (codeLogin)
+              'clientCode': domain.toUpperCase()
+            else
+              'domain': domain,
+          },
         );
 
-        try {
-          final codeLogin = isAuthClientCode(domain);
-          final response = await _apiClient.post(
-            '/login',
-            data: {
-              'email': email,
-              'password': password,
-              'type': codeLogin ? 'client_code' : 'client',
-              if (codeLogin)
-                'clientCode': domain.toUpperCase()
-              else
-                'domain': domain,
-            },
-          );
+        if (response.statusCode == 200 && response.data != null) {
+          final data = response.data as Map<String, dynamic>;
+          final token = data['token'] as String?;
+          final userData = data['user'] as Map<String, dynamic>?;
 
-          if (response.statusCode == 200 && response.data != null) {
-            final data = response.data as Map<String, dynamic>;
-            final token = data['token'] as String?;
-            final userData = data['user'] as Map<String, dynamic>?;
-
-            if (token == null || userData == null) {
-              state = state.copyWith(
-                isLoading: false,
-                error: 'Некорректный ответ сервера',
-              );
-              return false;
-            }
-
-            // Сохраняем токен в ApiClient (он сам выберет где хранить: localStorage на web, SecureStorage на мобильных)
-            await _apiClient.setToken(token);
-
-            // Извлекаем данные клиента
-            final clientId =
-                userData['id'] as int? ?? userData['clientId'] as int?;
-            await _prepareClientIdentity(clientId);
-            final clientName =
-                userData['fullName'] as String? ??
-                userData['name'] as String? ??
-                email;
-            final agentData = userData['agent'] as Map<String, dynamic>?;
-            final clientDomain = agentData?['domain'] as String? ?? domain;
-
-            // Сохраняем в SharedPreferences (без токена - он в secure storage)
-            final prefs = await SharedPreferences.getInstance();
-            await prefs.setBool(_kIsLoggedInKey, true);
-            await prefs.setString(_kUserEmailKey, email);
-            await prefs.setString(_kUserDomainKey, clientDomain);
-            if (clientId != null) {
-              await prefs.setInt(_kClientIdKey, clientId);
-            }
-            await prefs.setString(_kClientNameKey, clientName);
-            await prefs.setString(_kClientDataKey, jsonEncode(userData));
-            unawaited(cacheClientProfileData(userData));
-
-            if (beforeComplete != null) {
-              try {
-                await beforeComplete(userData);
-              } catch (e) {
-                debugPrint('⚠️ Password login beforeComplete hook failed: $e');
-              }
-            }
-
-            // Сбрасываем только обучение, не принятие правил.
-            final showcaseService = ref.read(showcaseServiceProvider);
-            await showcaseService.resetTutorials();
-
-            // Обновляем состояние ПЕРЕД invalidate чтобы избежать циклических зависимостей
-            state = AuthState(
-              isLoggedIn: true,
-              userEmail: email,
-              userDomain: clientDomain,
-              isLoading: false,
-              clientId: clientId,
-              clientName: clientName,
-              clientData: userData,
-            );
-            PushNotificationService.setActiveClient(clientId);
-            _setLogUserContextFromData(
-              clientId: clientId,
-              clientData: userData,
-            );
-
-            // Invalidate все провайдеры данных чтобы новый пользователь не видел данные предыдущего
-            Future.microtask(() {
-              _invalidateAllProviders();
-              for (final page in ShowcasePage.values) {
-                ref.invalidate(showcaseProvider(page));
-              }
-              for (final block in ShowcaseBlock.values) {
-                ref.invalidate(showcaseBlockProvider(block));
-              }
-            });
-
-            // Регистрируем устройство для push-уведомлений
-            unawaited(_registerForPush(clientDomain));
-
-            return true;
-          } else {
+          if (token == null || userData == null) {
             state = state.copyWith(
               isLoading: false,
-              error: 'Неверный email или пароль',
+              error: 'Некорректный ответ сервера',
             );
             return false;
           }
-        } on DioException catch (e) {
-          String errorMessage;
 
-          final responseData = e.response?.data;
-          final responseMap = responseData is Map<String, dynamic>
-              ? responseData
-              : responseData is Map
-              ? Map<String, dynamic>.from(responseData)
-              : null;
-          final code = responseMap?['code'];
-          final responseCode = code is String ? code : null;
+          // Сохраняем токен в ApiClient (он сам выберет где хранить: localStorage на web, SecureStorage на мобильных)
+          await _apiClient.setToken(token);
 
-          // Специфичные ошибки авторизации
-          if (e.response?.statusCode == 423 &&
-              responseCode == 'LOGIN_VERIFICATION_REQUIRED') {
-            errorMessage =
-                responseMap?['error'] as String? ??
-                'Слишком много неверных попыток. Подтвердите вход звонком.';
-            state = state.copyWith(
-              isLoading: false,
-              error: errorMessage,
-              loginVerificationChallenge: LoginVerificationChallenge(
-                login: email,
-                domain: domain,
-                message: errorMessage,
-                maskedPhone: responseMap?['maskedPhone'] as String?,
-                lockedUntil: DateTime.tryParse(
-                  responseMap?['lockedUntil'] as String? ?? '',
-                ),
-                remainingSeconds: responseMap?['remainingSeconds'] is int
-                    ? responseMap!['remainingSeconds'] as int
-                    : null,
-                attemptsLimit: responseMap?['attemptsLimit'] is int
-                    ? responseMap!['attemptsLimit'] as int
-                    : null,
-              ),
-            );
-            return false;
-          } else if (e.response?.statusCode == 401 ||
-              e.response?.statusCode == 403) {
-            errorMessage = 'Неверный email или пароль';
-          } else if (e.response?.statusCode == 404) {
-            errorMessage = 'Пользователь не найден. Проверьте данные для входа';
-          } else {
-            // Используем ErrorUtils для остальных ошибок
-            final errorInfo = ErrorUtils.getErrorInfo(e);
-            errorMessage = errorInfo.message;
+          // Извлекаем данные клиента
+          final clientId =
+              userData['id'] as int? ?? userData['clientId'] as int?;
+          await _prepareClientIdentity(clientId);
+          final clientName =
+              userData['fullName'] as String? ??
+              userData['name'] as String? ??
+              email;
+          final agentData = userData['agent'] as Map<String, dynamic>?;
+          final clientDomain = agentData?['domain'] as String? ?? domain;
+
+          // Сохраняем в SharedPreferences (без токена - он в secure storage)
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool(_kIsLoggedInKey, true);
+          await prefs.setString(_kUserEmailKey, email);
+          await prefs.setString(_kUserDomainKey, clientDomain);
+          if (clientId != null) {
+            await prefs.setInt(_kClientIdKey, clientId);
+          }
+          await prefs.setString(_kClientNameKey, clientName);
+          await prefs.setString(_kClientDataKey, jsonEncode(userData));
+          unawaited(cacheClientProfileData(userData));
+
+          if (beforeComplete != null) {
+            try {
+              await beforeComplete(userData);
+            } catch (e) {
+              debugPrint('⚠️ Password login beforeComplete hook failed: $e');
+            }
           }
 
-          debugPrint('Login error: $e');
-          debugPrint('Error message shown to user: $errorMessage');
+          // Сбрасываем только обучение, не принятие правил.
+          final showcaseService = ref.read(showcaseServiceProvider);
+          await showcaseService.resetTutorials();
 
+          // Обновляем состояние ПЕРЕД invalidate чтобы избежать циклических зависимостей
+          state = AuthState(
+            isLoggedIn: true,
+            userEmail: email,
+            userDomain: clientDomain,
+            isLoading: false,
+            clientId: clientId,
+            clientName: clientName,
+            clientData: userData,
+          );
+          PushNotificationService.setActiveClient(clientId);
+          _setLogUserContextFromData(clientId: clientId, clientData: userData);
+
+          // Invalidate все провайдеры данных чтобы новый пользователь не видел данные предыдущего
+          Future.microtask(() {
+            _invalidateAllProviders();
+            for (final page in ShowcasePage.values) {
+              ref.invalidate(showcaseProvider(page));
+            }
+            for (final block in ShowcaseBlock.values) {
+              ref.invalidate(showcaseBlockProvider(block));
+            }
+          });
+
+          // Регистрируем устройство для push-уведомлений
+          unawaited(_registerForPush(clientDomain));
+
+          return true;
+        } else {
           state = state.copyWith(
             isLoading: false,
-            error: errorMessage,
-            loginFailureCode:
-                responseCode ??
-                switch (e.response?.statusCode) {
-                  null => 'NO_CONNECTION',
-                  >= 500 => 'LOGIN_UNAVAILABLE',
-                  _ => 'LOGIN_FAILED',
-                },
-            clearLoginVerificationChallenge: true,
-          );
-          return false;
-        } catch (e, stackTrace) {
-          debugPrint('Login error: $e');
-
-          await ClientLogService.instance.captureNonFatal(
-            'Неожиданная ошибка входа',
-            error: e,
-            stackTrace: stackTrace,
-            data: {'domain': domain},
-          );
-
-          state = state.copyWith(
-            isLoading: false,
-            error: 'Произошла ошибка при входе',
+            error: 'Неверный email или пароль',
           );
           return false;
         }
-      },
-      outcome: (result) =>
-          result ? WorkflowStage.succeeded : WorkflowStage.failed,
-    );
+      } on DioException catch (e) {
+        String errorMessage;
+
+        final responseData = e.response?.data;
+        final responseMap = responseData is Map<String, dynamic>
+            ? responseData
+            : responseData is Map
+            ? Map<String, dynamic>.from(responseData)
+            : null;
+        final code = responseMap?['code'];
+        final responseCode = code is String ? code : null;
+
+        // Специфичные ошибки авторизации
+        if (e.response?.statusCode == 423 &&
+            responseCode == 'LOGIN_VERIFICATION_REQUIRED') {
+          errorMessage =
+              responseMap?['error'] as String? ??
+              'Слишком много неверных попыток. Подтвердите вход звонком.';
+          state = state.copyWith(
+            isLoading: false,
+            error: errorMessage,
+            loginVerificationChallenge: LoginVerificationChallenge(
+              login: email,
+              domain: domain,
+              message: errorMessage,
+              maskedPhone: responseMap?['maskedPhone'] as String?,
+              lockedUntil: DateTime.tryParse(
+                responseMap?['lockedUntil'] as String? ?? '',
+              ),
+              remainingSeconds: responseMap?['remainingSeconds'] is int
+                  ? responseMap!['remainingSeconds'] as int
+                  : null,
+              attemptsLimit: responseMap?['attemptsLimit'] is int
+                  ? responseMap!['attemptsLimit'] as int
+                  : null,
+            ),
+          );
+          return false;
+        } else if (e.response?.statusCode == 401 ||
+            e.response?.statusCode == 403) {
+          errorMessage = 'Неверный email или пароль';
+        } else if (e.response?.statusCode == 404) {
+          errorMessage = 'Пользователь не найден. Проверьте данные для входа';
+        } else {
+          // Используем ErrorUtils для остальных ошибок
+          final errorInfo = ErrorUtils.getErrorInfo(e);
+          errorMessage = errorInfo.message;
+        }
+
+        debugPrint('Login error: $e');
+        debugPrint('Error message shown to user: $errorMessage');
+
+        state = state.copyWith(
+          isLoading: false,
+          error: errorMessage,
+          loginFailureCode:
+              responseCode ??
+              switch (e.response?.statusCode) {
+                null => 'NO_CONNECTION',
+                >= 500 => 'LOGIN_UNAVAILABLE',
+                _ => 'LOGIN_FAILED',
+              },
+          clearLoginVerificationChallenge: true,
+        );
+        return false;
+      } catch (e, stackTrace) {
+        debugPrint('Login error: $e');
+
+        await ClientLogService.instance.captureNonFatal(
+          'Неожиданная ошибка входа',
+          error: e,
+          stackTrace: stackTrace,
+          data: {'domain': domain},
+        );
+
+        state = state.copyWith(
+          isLoading: false,
+          error: 'Произошла ошибка при входе',
+        );
+        return false;
+      }
+    }, outcome: (result) => result ? WorkflowStage.succeeded : WorkflowStage.failed);
   }
 
   Future<LoginVerificationRequestInfo> requestLoginVerification({

@@ -48,8 +48,10 @@ final _code = NotifierProvider<_Code, String?>(_Code.new);
 
 class _Api extends ApiClient {
   String? lastPath;
+  Map<String, dynamic>? lastQuery;
   dynamic lastData;
   bool locked = false;
+  bool supportsWeChat = false;
   int selections = 0;
   Duration? selectionDelay;
   int fetches = 0;
@@ -66,6 +68,7 @@ class _Api extends ApiClient {
     Options? options,
   }) async {
     lastPath = path;
+    lastQuery = queryParameters;
     fetches++;
     return Response<T>(
       requestOptions: RequestOptions(path: path),
@@ -78,11 +81,12 @@ class _Api extends ApiClient {
                       'bank_qr',
                       'usdt_trc20',
                       'alipay',
+                      if (supportsWeChat) 'wechat',
                       'manager',
                     ])
                       {
                         'code': method,
-                        'currency': method == 'alipay' ? 'CNY' : 'RUB',
+                        'currency': isCnyQrMethod(method) ? 'CNY' : 'RUB',
                         'available': method != unavailable,
                       },
                   ],
@@ -105,6 +109,7 @@ class _Api extends ApiClient {
   }) async {
     selections++;
     lastPath = path;
+    lastQuery = queryParameters;
     lastData = data;
     if (selectionDelay case final delay?) await Future<void>.delayed(delay);
     if (pendingSelection != null) {
@@ -122,9 +127,11 @@ class _Api extends ApiClient {
                 'data': {
                   'method': data['method'],
                   'paymentId': 77,
-                  'currency': 'USDT',
+                  'currency': data['method'] == 'wechat' ? 'CNY' : 'USDT',
                   'amount': '123.45',
-                  'qrImageUrl': '/uploads/qr.png',
+                  'qrImageUrl': data['method'] == 'wechat'
+                      ? '/uploads/agent-brand/wechat.png'
+                      : '/uploads/qr.png',
                   'walletAddress': 'TWallet',
                   'network': 'TRC20',
                   'canChange': true,
@@ -330,7 +337,7 @@ void main() {
   test(
     'foreign invoice method persists and review/paid cannot reopen payment',
     () {
-      for (final method in ['usdt_trc20', 'alipay']) {
+      for (final method in ['usdt_trc20', 'alipay', 'wechat']) {
         for (final status in [
           'unpaid',
           'processing',
@@ -361,9 +368,11 @@ void main() {
     final service = InvoicePaymentOptionsService(api);
     final options = await service.fetch('12');
     expect(api.lastPath, '/client/invoices/12/payment-options');
+    expect(api.lastQuery, {'paymentUi': 2});
     expect(options.methods.length, 4);
     final selection = await service.select('12', 'usdt_trc20');
     expect(api.lastPath, '/client/invoices/12/payment-method');
+    expect(api.lastQuery, {'paymentUi': 2});
     expect(api.lastData, {'method': 'usdt_trc20'});
     expect(selection.amount, 123.45);
     expect(selection.paymentId, 77);
@@ -396,6 +405,80 @@ void main() {
       expect(legacy.receiptOnly, isTrue);
     },
   );
+
+  test('WeChat resumes only its own confirmed attempt in CNY', () {
+    final attempt = {
+      'method': 'wechat',
+      'paymentId': 77,
+      'currency': 'CNY',
+      'amount': '649',
+      'canChange': true,
+      'qrImageUrl': '/uploads/agent-brand/wechat.png',
+    };
+    final options = InvoicePaymentOptions.fromJson({
+      'activeMethod': 'wechat',
+      'methods': [
+        for (final code in ['alipay', 'wechat'])
+          {'code': code, 'currency': 'CNY', 'available': true},
+      ],
+      'canChange': true,
+      'canResumeActivePayment': true,
+      'activePayment': attempt,
+    });
+    expect(options.resumablePayment()?.qrImageUrl, attempt['qrImageUrl']);
+    expect(options.resumablePayment()?.amount, 649);
+    expect(options.resumablePayment(draftMethod: 'alipay'), isNull);
+    for (final invalid in [
+      {'currency': 'RUB'},
+      {'paymentId': 0},
+      {'qrImageUrl': ''},
+      {'amount': 'NaN'},
+    ]) {
+      expect(
+        () => InvoicePaymentSelection.fromJson({...attempt, ...invalid}),
+        throwsFormatException,
+      );
+    }
+  });
+
+  for (final post in [false, true]) {
+    testWidgets(
+      'WeChat gets its own selection and QR on compact screens post=$post',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 590);
+        addTearDown(tester.view.reset);
+        final api = _Api()..supportsWeChat = true;
+        InvoicePaymentSelection? result;
+        await _pump(
+          tester,
+          api,
+          locale: post ? const Locale('zh') : const Locale('ru'),
+          postStyle: post ? AppInterfaceStyle.bubble : null,
+          onResult: (value) => result = value,
+        );
+        expect(_paymentMethods, findsNWidgets(5));
+        final wechat = _paymentMethod('wechat');
+        await tester.ensureVisible(wechat);
+        await tester.pumpAndSettle();
+        await tester.tap(wechat);
+        await tester.pumpAndSettle();
+        expect(tester.widget<Semantics>(wechat).properties.selected, isTrue);
+        expect(
+          tester
+              .widget<Semantics>(_paymentMethod('alipay'))
+              .properties
+              .selected,
+          isFalse,
+        );
+        await _pay(tester);
+        expect(api.lastData, {'method': 'wechat'});
+        expect(result?.method, 'wechat');
+        expect(result?.qrImageUrl, '/uploads/agent-brand/wechat.png');
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   test('foreign payment rejects missing credentials and invalid amount', () {
     for (final value in [null, 'NaN', '0', '-1']) {

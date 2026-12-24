@@ -44,7 +44,7 @@ RUN --mount=type=secret,id=SENTRY_AUTH_TOKEN \
       { \
         find lib web assets .coolify/2a-shared -type f -print0 | \
           LC_ALL=C sort -z | xargs -0 sha256sum; \
-        sha256sum pubspec.yaml pubspec.lock tools/embed_sentry_web_sources.dart; \
+        sha256sum pubspec.yaml pubspec.lock tools/embed_sentry_web_sources.dart tools/prepare_web_engine.dart; \
         printf '%s\n' \
           "flutter=$FLUTTER_REVISION" \
           "api=$API_BASE_URL" \
@@ -66,6 +66,7 @@ RUN --mount=type=secret,id=SENTRY_AUTH_TOKEN \
       --dart-define=SENTRY_RELEASE="$RESOLVED_SENTRY_RELEASE" \
       --dart-define=SENTRY_DIST="$RESOLVED_SENTRY_DIST" \
       --dart-define=SENTRY_VERIFY_BUTTON="$SENTRY_VERIFY_BUTTON" && \
+    dart tools/prepare_web_engine.dart build/web && \
     if [ ! -s /run/secrets/SENTRY_AUTH_TOKEN ]; then \
       echo "ERROR: SENTRY_AUTH_TOKEN build secret is required for a production web build." >&2; \
       exit 1; \

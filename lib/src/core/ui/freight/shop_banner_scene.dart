@@ -70,13 +70,7 @@ class ShopBannerScene extends CustomPainter {
         const Color(0xfffc335e),
         const Color(0xffae2556),
       );
-      canvas.drawPath(
-        Path()
-          ..moveTo(2, -11)
-          ..cubicTo(-16, -22, -3, -29, 2, -23)
-          ..cubicTo(7, -29, 20, -22, 2, -11),
-        art.ink(const Color(0xfffff5ee)),
-      );
+      _heart(art);
       canvas.restore();
     }
     for (final (x, y, r) in [
@@ -126,7 +120,17 @@ class ShopBannerScene extends CustomPainter {
     canvas.restore();
   }
 
-  void _parcel(_Illustration art, double x, double height) {
+  static void _heart(_Illustration art) {
+    art.canvas.drawPath(
+      Path()
+        ..moveTo(2, -11)
+        ..cubicTo(-16, -22, -3, -29, 2, -23)
+        ..cubicTo(7, -29, 20, -22, 2, -11),
+      art.ink(const Color(0xfffff5ee)),
+    );
+  }
+
+  static void _parcel(_Illustration art, double x, double height) {
     final y = 56 - height;
     final face = Rect.fromLTWH(x - 16, y, 36, height);
     art.canvas.drawRect(
@@ -141,7 +145,7 @@ class ShopBannerScene extends CustomPainter {
     }
   }
 
-  void _bag(
+  static void _bag(
     _Illustration art,
     double x,
     double scale,

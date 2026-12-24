@@ -13,6 +13,8 @@ import 'package:go_router/go_router.dart';
 import 'package:twoalogisticcabineuser/src/app/widgets/app_scaffold.dart';
 import 'package:twoalogisticcabineuser/src/core/services/push_notification_service.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
+import 'package:twoalogisticcabineuser/src/features/shop/data/shop_availability_provider.dart';
+import '../../helpers/shop_availability.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/application/client_codes_controller.dart';
 import 'package:twoalogisticcabineuser/src/features/clients/domain/client_codes_state.dart';
 import 'package:twoalogisticcabineuser/src/features/notifications/application/notifications_controller.dart';
@@ -183,6 +185,9 @@ void main() {
             activeClientCodeProvider.overrideWithValue('2A-01'),
             notificationsControllerProvider.overrideWith(_Notifications.new),
             unreadNotificationsCountProvider.overrideWith(_Unread.new),
+            shopAvailabilityProvider.overrideWithValue(
+              const AsyncData(allShopMarkets),
+            ),
             otcommerceIdentityProvider.overrideWithValue('test:1'),
 
             otcommerceFavoritesProvider.overrideWithBuild((_, _) async => []),
@@ -355,6 +360,9 @@ void main() {
             activeClientCodeProvider.overrideWithValue('2A-01'),
             notificationsControllerProvider.overrideWith(_Notifications.new),
             unreadNotificationsCountProvider.overrideWith(_Unread.new),
+            shopAvailabilityProvider.overrideWithValue(
+              const AsyncData(allShopMarkets),
+            ),
             otcommerceIdentityProvider.overrideWithValue('test:1'),
             apiClientProvider.overrideWithValue(_PreviewApi()),
             otcommerceFavoritesProvider.overrideWithBuild((_, _) async => []),

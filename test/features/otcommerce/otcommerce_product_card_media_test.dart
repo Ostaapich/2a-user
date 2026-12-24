@@ -56,6 +56,8 @@ void main() {
       expect(find.byType(PageView), findsNothing);
       final single = tester.widget<OtcommerceProductImage>(photo);
       expect(single.url, first);
+      expect(single.fit, BoxFit.cover);
+      expect(tester.getSize(photo).width, 180);
       expect(single.cacheWidth, (tester.getSize(photo).width * 2).round());
       await tester.tap(photo);
       expect(opened, 1);
@@ -66,6 +68,7 @@ void main() {
       await tester.drag(find.byType(PageView), const Offset(-175, 0));
       await tester.pumpAndSettle();
       expect(tester.widget<OtcommerceProductImage>(photo).url, second);
+      expect(tester.widget<OtcommerceProductImage>(photo).fit, BoxFit.cover);
       await tester.tap(photo);
       expect(opened, 2);
       await show([first]);

@@ -76,11 +76,11 @@ class RealAddTracksRepository implements AddTracksWithPhotosRepository {
           },
       ],
     },
-  }, requiresPhotoReceipt: true);
+  }, requestedReports: reports.keys.toSet());
 
   Future<AddTracksResult> _submit(
     Map<String, dynamic> payload, {
-    bool requiresPhotoReceipt = false,
+    Set<String>? requestedReports,
   }) {
     return AnalyticsService.traceOperation(
       WorkflowAction.trackAdd,
@@ -108,9 +108,22 @@ class RealAddTracksRepository implements AddTracksWithPhotosRepository {
 
           final photoReportsCreated = data['photoReportsCreated'];
           final photoReportsSkipped = data['photoReportsSkipped'];
-          if (requiresPhotoReceipt &&
-              (photoReportsCreated is! int || photoReportsSkipped is! List)) {
-            throw const FormatException('Missing track batch receipt');
+          if (requestedReports != null) {
+            final expected = requestedReports
+                .map((n) => n.trim().toUpperCase())
+                .toSet();
+            if (photoReportsCreated is! int ||
+                photoReportsCreated < 0 ||
+                photoReportsSkipped is! List ||
+                photoReportsSkipped.any(
+                  (n) => n is! String || !expected.contains(n),
+                ) ||
+                photoReportsSkipped.toSet().length !=
+                    photoReportsSkipped.length ||
+                photoReportsCreated + photoReportsSkipped.length !=
+                    expected.length) {
+              throw const FormatException('Incomplete track batch receipt');
+            }
           }
           return AddTracksResult(
             added: added,

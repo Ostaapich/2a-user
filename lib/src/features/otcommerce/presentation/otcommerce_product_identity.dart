@@ -19,7 +19,12 @@ class _ProductTitleState extends State<OtcommerceProductTitle> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final style = CargoDesign(context).text(25, FontWeight.w800);
+      final design = CargoDesign(context);
+      final style = design.text(
+        constraints.maxWidth < 320 ? 17 : 18,
+        FontWeight.w700,
+        lineHeight: 23,
+      );
       final measure = TextPainter(
         text: TextSpan(text: widget.title, style: style),
         maxLines: 3,
@@ -38,9 +43,23 @@ class _ProductTitleState extends State<OtcommerceProductTitle> {
             overflow: _expanded ? TextOverflow.visible : TextOverflow.ellipsis,
           ),
           if (overflowing)
-            TextButton(
+            TextButton.icon(
               onPressed: () => setState(() => _expanded = !_expanded),
-              child: Text(
+              iconAlignment: IconAlignment.end,
+              icon: Icon(
+                _expanded
+                    ? Icons.expand_less_rounded
+                    : Icons.expand_more_rounded,
+                size: 18,
+              ),
+              style: TextButton.styleFrom(
+                foregroundColor: design.accentInk,
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(44, 44),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: design.text(14, FontWeight.w700),
+              ),
+              label: Text(
                 tr(
                   context,
                   ru: _expanded ? 'Свернуть название' : 'Полное название',

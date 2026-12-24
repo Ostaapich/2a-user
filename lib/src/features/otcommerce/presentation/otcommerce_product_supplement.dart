@@ -10,9 +10,17 @@ import '../domain/otcommerce_product.dart';
 import '../domain/otcommerce_product_details.dart';
 import 'otcommerce_cached_image.dart';
 import 'otcommerce_product_content.dart';
+import 'otcommerce_product_gallery.dart';
 
 class OtcommerceProductSupplement extends ConsumerWidget {
-  const OtcommerceProductSupplement({super.key, required this.product});
+  const OtcommerceProductSupplement({
+    super.key,
+    required this.product,
+    this.postDelivery = false,
+    this.onCategory,
+  });
+  final bool postDelivery;
+  final void Function(String id, String name)? onCategory;
   final OtcommerceProduct product;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -23,44 +31,38 @@ class OtcommerceProductSupplement extends ConsumerWidget {
     );
     final overview = ref.watch(otcommerceProductOverviewProvider(request));
     final data = overview.asData?.value;
+    final vendor = data?.available == true ? data?.vendor : null;
+    void openSeller() => context.pushNamed(
+      'otcommerce-seller',
+      queryParameters: {if (postDelivery) 'delivery': 'post'},
+      pathParameters: {'provider': product.provider.code, 'itemId': product.id},
+      extra: product,
+    );
+    final path = data?.categoryPath ?? const <OtcommerceCategoryLink>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (overview.isLoading && data == null)
-          OtcommerceProductLoading(
-            title: tr(context, ru: 'Продавец', zh: '商家'),
-          ),
-        if (data != null && data.available) ...[
-          if (data.vendor != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: OtcommerceVendorCard(
-                vendor: data.vendor!,
-                onOpen: () => context.pushNamed(
-                  'otcommerce-seller',
-                  pathParameters: {
-                    'provider': product.provider.code,
-                    'itemId': product.id,
-                  },
-                  extra: product,
-                ),
-              ),
-            ),
-        ],
         OtcommerceProductContent(
           product: product,
-          article: data?.article,
+          article: product.article ?? data?.article,
           showDescription: false,
         ),
+        if (path.isNotEmpty) _CategoryPath(path: path, onCategory: onCategory),
         OtcommerceDeferredMedia(
           placeholder: const SizedBox(width: double.infinity, height: 24),
           preloadExtent: 0,
-          builder: (_) => _ProductDescription(
-            product: product,
-            request: request,
-            article: data?.article,
-          ),
+          builder: (_) =>
+              _ProductDescription(product: product, request: request),
         ),
+        if (product.hasMeaningfulSeller)
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child:
+                vendor != null &&
+                    (vendor.name.isNotEmpty || vendor.shopName.isNotEmpty)
+                ? OtcommerceVendorCard(vendor: vendor, onOpen: openSeller)
+                : _SellerLink(onOpen: openSeller),
+          ),
         if (overview.hasError)
           Align(
             alignment: Alignment.centerLeft,
@@ -69,11 +71,7 @@ class OtcommerceProductSupplement extends ConsumerWidget {
                   ref.invalidate(otcommerceProductOverviewProvider(request)),
               icon: const Icon(Icons.refresh_rounded, size: 18),
               label: Text(
-                tr(
-                  context,
-                  ru: 'Повторить сведения о продавце',
-                  zh: '重新加载商家信息',
-                ),
+                tr(context, ru: 'Обновить сведения о товаре', zh: '重新加载商品信息'),
               ),
             ),
           ),
@@ -82,13 +80,114 @@ class OtcommerceProductSupplement extends ConsumerWidget {
   }
 }
 
+class _CategoryPath extends StatelessWidget {
+  const _CategoryPath({required this.path, this.onCategory});
+  final List<OtcommerceCategoryLink> path;
+  final void Function(String id, String name)? onCategory;
+
+  @override
+  Widget build(BuildContext context) {
+    final design = CargoDesign(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final (index, category) in path.indexed)
+            // Keep the separator with its category when the path wraps.
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 6,
+              children: [
+                if (index > 0)
+                  CargoIcon(
+                    'catalogNext',
+                    width: 13,
+                    height: 13,
+                    color: design.secondary,
+                  ),
+                Flexible(
+                  child: category.id != null && onCategory != null
+                      ? OutlinedButton(
+                          onPressed: () =>
+                              onCategory!(category.id!, category.name),
+                          style: design.outline(foreground: design.accentInk),
+                          child: Text(
+                            category.name,
+                            textAlign: TextAlign.center,
+                          ),
+                        )
+                      : Text(
+                          category.name,
+                          style: design.text(
+                            13,
+                            FontWeight.w600,
+                            color: design.secondary,
+                          ),
+                        ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Read through the same owner-scoped provider as the expanded description.
+/// Never request an extra section on opening a product with only colour choices.
+class OtcommerceSizeChartButton extends StatelessWidget {
+  const OtcommerceSizeChartButton({super.key, required this.product});
+  final OtcommerceProduct product;
+
+  static final _sizes = RegExp(
+    r'размер|尺码|尺寸|鞋码|规格|\bsize(?:s)?\b',
+    caseSensitive: false,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    if (!product.configuredItems.any(
+      (sku) => sku.options.any((option) => _sizes.hasMatch(option.name)),
+    )) {
+      return const SizedBox.shrink();
+    }
+    return Consumer(
+      builder: (context, ref, _) {
+        final request = (
+          provider: product.provider,
+          itemId: product.id,
+          language: isZh(context) ? 'zh' : 'ru',
+        );
+        final description = ref
+            .watch(otcommerceProductDescriptionProvider(request))
+            .asData
+            ?.value;
+        if (description == null ||
+            !description.available ||
+            description.sizeChartImageUrls.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        return Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            onPressed: () => showOtcommerceImageGallery(
+              context,
+              imageUrls: description.sizeChartImageUrls,
+            ),
+            icon: const Icon(Icons.straighten_rounded, size: 18),
+            label: Text(tr(context, ru: 'Таблица размеров', zh: '尺码表')),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _ProductDescription extends ConsumerWidget {
-  const _ProductDescription({
-    required this.product,
-    required this.request,
-    this.article,
-  });
-  final String? article;
+  const _ProductDescription({required this.product, required this.request});
   final OtcommerceProduct product;
   final OtcommerceContentRequest request;
   @override
@@ -107,7 +206,7 @@ class _ProductDescription extends ConsumerWidget {
         else
           OtcommerceProductContent(
             product: product,
-            article: article,
+            descriptionBlocks: content?.blocks ?? const [],
             showSpecifications: false,
             descriptionText: content?.text,
             descriptionImageUrls: content?.imageUrls,
@@ -193,7 +292,6 @@ class OtcommerceVendorCard extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: context.appSecondaryInk),
             ],
           ),
           if (vendor.location.isNotEmpty)
@@ -233,13 +331,7 @@ class OtcommerceVendorCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 12),
-          OutlinedButton(
-            style: CargoDesign(context).outline(height: 40),
-            onPressed: onOpen,
-            child: Text(
-              tr(context, ru: 'Смотреть товары продавца', zh: '查看商家的商品'),
-            ),
-          ),
+          _SellerLink(onOpen: onOpen),
         ],
       ),
     ),
@@ -305,4 +397,16 @@ class OtcommerceVendorCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _SellerLink extends StatelessWidget {
+  const _SellerLink({required this.onOpen});
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton(
+    style: CargoDesign(context).outline(height: 44),
+    onPressed: onOpen,
+    child: Text(tr(context, ru: 'Смотреть товары продавца', zh: '查看商家的商品')),
+  );
 }

@@ -21,6 +21,7 @@ import 'package:twoalogisticcabineuser/src/features/assemblies/domain/assembly_i
 import 'package:twoalogisticcabineuser/src/features/invoices/data/invoices_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/home/presentation/home_screen.dart';
 import 'package:twoalogisticcabineuser/src/features/home/presentation/cargo_home_widgets.dart';
+import 'package:twoalogisticcabineuser/src/features/home/presentation/korobysh_window.dart';
 import 'package:twoalogisticcabineuser/src/features/post/presentation/post_design.dart'
     show ShopBanner;
 import 'package:twoalogisticcabineuser/src/features/home/data/current_cny_rate_provider.dart';
@@ -71,7 +72,11 @@ class _UnavailableApi extends ApiClient {
 
 class _LoggedIn extends AuthNotifier {
   @override
-  AuthState build() => const AuthState(isLoggedIn: true, isLoading: false);
+  AuthState build() => const AuthState(
+    isLoggedIn: true,
+    isLoading: false,
+    clientData: {'agentId': 1},
+  );
 }
 
 class _DashboardAuth extends AuthNotifier {
@@ -117,36 +122,6 @@ Widget _dashboardWithSidebarBounds({
     ),
   ),
 );
-
-Finder _heroCircles() => find.descendant(
-  of: find.byType(CargoHomeIdentity),
-  matching: find.byWidgetPredicate(
-    (widget) =>
-        widget is DecoratedBox &&
-        widget.decoration is BoxDecoration &&
-        (widget.decoration as BoxDecoration).shape == BoxShape.circle,
-  ),
-);
-
-Widget _motionHero({bool reduceMotion = false, bool tickersEnabled = true}) =>
-    MaterialApp(
-      theme: AppTheme.lightWithColors(
-        BrandColors.fromHex(null, null, themePreset: 4),
-        style: AppInterfaceStyle.bubble,
-      ),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
-        child: TickerMode(enabled: tickersEnabled, child: child!),
-      ),
-      home: Scaffold(
-        body: Center(
-          child: SizedBox(
-            width: 408,
-            child: CargoHomeIdentity(name: 'Анна Смирнова', onProfile: () {}),
-          ),
-        ),
-      ),
-    );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -251,119 +226,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Bubble hero moves its circles once and then becomes idle', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_motionHero());
-    final circles = _heroCircles();
-    final firstCircle = tester.getRect(circles.first);
-    final arrow = tester.getRect(circles.last);
-    final name = tester.getRect(find.text('Анна Смирнова'));
-
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(tester.getRect(circles.first), isNot(firstCircle));
-    expect(tester.getRect(circles.last), arrow);
-    expect(tester.getRect(find.text('Анна Смирнова')), name);
-
-    await tester.pumpAndSettle();
-    expect(tester.getRect(circles.first), firstCircle);
-    expect(tester.binding.hasScheduledFrame, isFalse);
-
-    await tester.pumpWidget(_motionHero());
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(tester.getRect(circles.first), firstCircle);
-    expect(tester.binding.hasScheduledFrame, isFalse);
-  });
-
-  for (final reduceMotion in [true, false]) {
-    testWidgets(
-      'Bubble hero finishes its drift when ${reduceMotion ? 'Reduce Motion is enabled' : 'tickers are muted'}',
-      (tester) async {
-        await tester.pumpWidget(_motionHero());
-        final circle = _heroCircles().first;
-        final initial = tester.getRect(circle);
-
-        await tester.pump(const Duration(milliseconds: 400));
-        expect(tester.getRect(circle), isNot(initial));
-        await tester.pumpWidget(
-          _motionHero(reduceMotion: reduceMotion, tickersEnabled: reduceMotion),
-        );
-        expect(tester.getRect(circle), initial);
-        await tester.pumpAndSettle();
-        expect(tester.binding.hasScheduledFrame, isFalse);
-
-        await tester.pumpWidget(_motionHero());
-        await tester.pump(const Duration(milliseconds: 400));
-        expect(tester.getRect(circle), initial);
-        expect(tester.binding.hasScheduledFrame, isFalse);
-      },
-    );
-  }
-
   for (final (width, brightness) in [
     (320.0, Brightness.dark),
     (440.0, Brightness.light),
   ]) {
-    testWidgets('Bubble greeting matches the Pixso layers at $width', (
-      tester,
-    ) async {
-      tester.view.physicalSize = Size(width, 550);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final brand = BrandColors.fromHex(null, null, themePreset: 4);
-      const bubble = AppInterfaceStyle.bubble;
-      var profileOpened = false;
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: brightness == Brightness.dark
-              ? AppTheme.darkWithColors(brand, style: bubble)
-              : AppTheme.lightWithColors(brand, style: bubble),
-          home: Scaffold(
-            body: Padding(
-              padding: const EdgeInsets.all(16),
-              child: CargoHomeIdentity(
-                name: 'Смирнова Анна Сергеевна',
-                onProfile: () => profileOpened = true,
-              ),
-            ),
-          ),
-        ),
-      );
-
-      final hero = find.byType(CargoHomeIdentity);
-      final greeting = find.text('Добрый день');
-      final name = find.text('Смирнова Анна Сергеевна');
-      expect(tester.widget<Text>(greeting).style!.color, Colors.white);
-      expect(tester.widget<Text>(name).style!.color, Colors.white);
-      expect(
-        tester.widget<Text>(greeting).style!.fontSize,
-        width == 320 ? 13 : 14,
-      );
-      expect(tester.widget<Text>(name).style!.fontSize, width == 320 ? 21 : 25);
-      final circles = _heroCircles();
-      expect(
-        tester
-            .widgetList<DecoratedBox>(circles)
-            .map((widget) => (widget.decoration as BoxDecoration).color),
-        [
-          Colors.white.withValues(alpha: .075),
-          const Color(0xFFFF5F02).withValues(alpha: .15),
-          Colors.white.withValues(alpha: .085),
-          Colors.white.withValues(alpha: .14),
-        ],
-      );
-      final arrow = tester.getRect(circles.last);
-      final banner = tester.getRect(hero);
-      expect(banner.height, 90);
-      expect(arrow.size, const Size(28, 28));
-      expect(arrow.top - banner.top, 36);
-      expect(
-        banner.right - arrow.right,
-        closeTo(width == 320 ? 13.84 : 22.84, .01),
-      );
-      await tester.tapAt(arrow.center);
-      expect(profileOpened, isTrue);
-    });
     testWidgets('Bubble aligns track actions with statuses at $width', (
       tester,
     ) async {
@@ -524,7 +390,6 @@ void main() {
     testWidgets('home cards and service shortcuts fit at $width × $scale', (
       tester,
     ) async {
-      const name = 'Анна Александрова';
       const code = 'QA-756';
       final openedServices = <String>[];
       tester.view.devicePixelRatio = 1;
@@ -539,7 +404,7 @@ void main() {
               body: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  CargoHomeIdentity(name: name, onProfile: () {}),
+                  const KorobyshWindow(),
                   CargoHomeStages(
                     title: 'Сборки',
                     assembly: true,
@@ -573,11 +438,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final surname = tester.renderObject<RenderParagraph>(find.text(name));
-      final span = surname.getBoxesForSelection(
-        const TextSelection(baseOffset: 5, extentOffset: name.length),
-      );
-      expect(span.map((box) => box.top).toSet(), hasLength(1));
+      expect(find.text('Коробыш'), findsOneWidget);
       for (final label in [code, 'Отправлены']) {
         final paragraph = tester.renderObject<RenderParagraph>(
           find.text(label),
@@ -714,6 +575,10 @@ void main() {
           find.text('Помощь с Alipay и WeChat'),
           bubble ? findsOneWidget : findsNothing,
         );
+        await tester.runAsync(
+          () => precacheImage(KorobyshWindow.atlas, boundary.currentContext!),
+        );
+        await tester.pumpAndSettle();
         await expectMobileServiceOrder();
         final catalog = tester.getRect(find.byType(ShopBanner));
         final assemblies = tester.getRect(find.byType(CargoHomeStages).last);
@@ -740,20 +605,20 @@ void main() {
         ]) {
           tester.view.physicalSize = Size(width, 930);
           await tester.pumpAndSettle();
-          final identity = tester.getRect(find.byType(CargoHomeIdentity));
+          final window = tester.getRect(find.byType(KorobyshWindow));
           final services = tester.getRect(find.byType(CargoHomeServices));
           final rates = tester.getRect(find.byType(CargoHomeRates));
           final tracks = tester.getRect(find.byType(CargoHomeStages).first);
           final assemblies = tester.getRect(find.byType(CargoHomeStages).last);
           final catalog = tester.getRect(find.byType(ShopBanner));
-          expect(identity.left, left);
-          expect(identity.width, rates.width);
+          expect(window.left, left);
+          expect(window.width, rates.width);
           expect(services.left, right);
           expect(services.width, cardWidth);
           expect(services.top, tracks.top);
           expect(rates.left, left);
           expect(rates.width, 2 * cardWidth + 18);
-          expect(rates.top - identity.bottom, 12);
+          expect(rates.top - window.bottom, 12);
           expect(tracks.top - rates.bottom, 16);
           final warehouse = tester.getRect(find.byType(CargoWarehouseLabel));
           expect(assemblies.top - tracks.bottom, 18);
@@ -773,10 +638,10 @@ void main() {
         tester.view.physicalSize = const Size(768, 930);
         await tester.pumpAndSettle();
         await expectMobileServiceOrder();
-        final identity = tester.getRect(find.byType(CargoHomeIdentity));
+        final window = tester.getRect(find.byType(KorobyshWindow));
         final services = tester.getRect(serviceFinder);
-        expect(services.left, identity.left);
-        expect(services.top, greaterThan(identity.bottom));
+        expect(services.left, window.left);
+        expect(services.top, greaterThan(window.bottom));
         expect(assemblyCalls, 1);
         expect(trackCalls, 2);
         expect(tester.takeException(), isNull);
@@ -1028,14 +893,14 @@ void main() {
       matching: find.text('Последние обновления'),
     );
     final rates = find.byType(CargoHomeRates);
-    final identity = find.byType(CargoHomeIdentity);
+    final window = find.byType(KorobyshWindow);
     final tracks = find.byType(CargoHomeStages).first;
 
     tester.view.physicalSize = const Size(1440, 900);
     await tester.pumpAndSettle();
     final services = find.byType(CargoHomeServices);
-    expect(tester.getRect(identity).left, 248);
-    expect(tester.getRect(identity).right, 1412);
+    expect(tester.getRect(window).left, 248);
+    expect(tester.getRect(window).right, 1412);
     expect(tester.getRect(activity).right, 1412);
     expect(tester.getRect(activity).width, 376);
     expect(
@@ -1069,6 +934,8 @@ void main() {
     expect(find.text('PHOTO-10'), findsNothing);
     expect(find.text('Все уведомления'), findsOneWidget);
 
+    await Scrollable.ensureVisible(tester.element(assembly), alignment: .5);
+    await tester.pumpAndSettle();
     await tester.tap(assembly);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));

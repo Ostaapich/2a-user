@@ -1,4 +1,6 @@
+import '../domain/forwarding_policy.dart';
 import '../../../core/services/analytics_service.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'package:uuid/uuid.dart';
 import 'package:dio/dio.dart';
@@ -6,6 +8,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../../core/models/cargo_market.dart';
+import '../domain/tariff_product_rules.dart';
 import '../../../core/services/demo_mode_provider.dart';
 
 const trackWarehouseArrivalCooldownCode = 'TRACK_WAREHOUSE_ARRIVAL_COOLDOWN';
@@ -16,18 +20,22 @@ class AssemblyCreateResult {
   const AssemblyCreateResult._({
     this.assembly,
     this.assemblies = const [],
+    this.outcomeUnknown = false,
     this.errorCode,
     this.message,
     this.blockedTrackIds = const {},
+    this.productRules,
     this.returnRequestedTrackIds = const {},
   });
 
   final List<Assembly> assemblies;
+  final bool outcomeUnknown;
 
   final Assembly? assembly;
   final String? errorCode;
   final String? message;
   final Set<int> blockedTrackIds;
+  final TariffProductRules? productRules;
   final Set<int> returnRequestedTrackIds;
 
   bool get isSuccess => assembly != null;
@@ -42,6 +50,26 @@ class AssemblyCreateResult {
 
   factory AssemblyCreateResult.failure({String? errorCode, String? message}) =>
       AssemblyCreateResult._(errorCode: errorCode, message: message);
+
+  const AssemblyCreateResult.unconfirmed() : this._(outcomeUnknown: true);
+
+  factory AssemblyCreateResult.fromErrorResponse(Response<dynamic>? response) {
+    // Only a definite rejection is safe to report as a failed creation.
+    final status = response?.statusCode;
+    if (status == null || status < 400 || status == 408 || status >= 500) {
+      return const AssemblyCreateResult.unconfirmed();
+    }
+    final data = response?.data;
+    if (status == 409 &&
+        data is Map &&
+        const {
+          'ASSEMBLY_REQUEST_CONFLICT',
+          'ASSEMBLY_REQUEST_UNAVAILABLE',
+        }.contains(data['code'])) {
+      return const AssemblyCreateResult.unconfirmed();
+    }
+    return AssemblyCreateResult.fromErrorData(data);
+  }
 
   factory AssemblyCreateResult.fromErrorData(dynamic data) {
     if (data is! Map) return AssemblyCreateResult.failure();
@@ -61,6 +89,9 @@ class AssemblyCreateResult {
     return AssemblyCreateResult._(
       errorCode: code?.isNotEmpty == true ? code : null,
       message: message,
+      productRules: details is Map && TariffProductRules.hasFlags(details)
+          ? TariffProductRules.fromJson(details)
+          : null,
       blockedTrackIds: Set.unmodifiable({
         if (trackIds is List) ...trackIds.whereType<int>(),
         if (missingIds is List) ...missingIds.whereType<int>(),
@@ -89,6 +120,9 @@ class Assembly {
   final bool hasInsurance;
   final double? insuranceAmount;
   final String? tariffName;
+  final int? arrivalMarketId;
+  final String? arrivalMarket;
+  final String? arrivalMarketZh;
   final double tariffCost;
   final List<String> packagingNames;
   final double packagingCost; // Сумма стоимости упаковок
@@ -97,6 +131,7 @@ class Assembly {
   final String? scalePhotoUrl;
   final String? comment;
   final String? goodsDescription;
+  final ForwardingPolicy? forwardingPolicy;
   final String?
   deliveryMethod; // Способ доставки: self_pickup или transport_company
   final String? recipientName; // Имя получателя (для ТК)
@@ -124,6 +159,9 @@ class Assembly {
     this.hasInsurance = false,
     this.insuranceAmount,
     this.tariffName,
+    this.arrivalMarketId,
+    this.arrivalMarket,
+    this.arrivalMarketZh,
     this.tariffCost = 0,
     this.packagingNames = const [],
     this.packagingCost = 0,
@@ -132,6 +170,7 @@ class Assembly {
     this.scalePhotoUrl,
     this.comment,
     this.goodsDescription,
+    this.forwardingPolicy,
     this.deliveryMethod,
     this.recipientName,
     this.recipientPhone,
@@ -176,6 +215,9 @@ class Assembly {
           ? double.tryParse(json['insuranceAmount'].toString())
           : null,
       tariffName: json['tariffName'] as String?,
+      arrivalMarketId: int.tryParse(json['arrivalMarketId']?.toString() ?? ''),
+      arrivalMarket: json['arrivalMarket'] as String?,
+      arrivalMarketZh: json['arrivalMarketZh'] as String?,
       tariffCost: json['tariffCost'] != null
           ? double.tryParse(json['tariffCost'].toString()) ?? 0
           : 0,
@@ -188,6 +230,7 @@ class Assembly {
       scalePhotoUrl: json['scalePhotoUrl'] as String?,
       comment: json['comment'] as String?,
       goodsDescription: json['goodsDescription'] as String?,
+      forwardingPolicy: ForwardingPolicy.parse(json['forwardingPolicy']),
       deliveryMethod: json['deliveryMethod'] as String?,
       recipientName: json['recipientName'] as String?,
       recipientPhone: json['recipientPhone'] as String?,
@@ -326,23 +369,54 @@ final assembliesCountProvider = FutureProvider.family<int, String>((
 
 // ==================== API Mutations ====================
 
+/// The exact write is retained only for the lifetime of this provider. A new
+/// attempt gets a fresh identity even when the server key is reused.
+class _PendingAssembly {
+  _PendingAssembly(this.bodies, {this.sending = false});
+  // Each distinct payload may still finish on the server. Reusing an existing
+  // fingerprint keeps one exact body and one UUID, even after editing back.
+  final Map<String, Map<String, dynamic>> bodies;
+  bool sending;
+}
+
+class AssemblyResolution {
+  const AssemblyResolution.unavailable([this.statusCode])
+    : number = null,
+      _missing = null;
+  const AssemblyResolution._found(this.number)
+    : _missing = null,
+      statusCode = null;
+  const AssemblyResolution._notFound(this._missing)
+    : number = null,
+      statusCode = null;
+
+  final String? number;
+  final int? statusCode;
+  final _PendingAssembly? _missing;
+  bool get missing => _missing != null;
+}
+
 /// Сервис для API операций со сборками
 class AssembliesApiService {
   final Ref _ref;
 
   AssembliesApiService(this._ref);
 
-  final Map<String, String> _pendingAssemblyRequests = {};
+  final _pendingAssemblyRequests = <String, _PendingAssembly>{};
 
   ApiClient get _apiClient => _ref.read(apiClientProvider);
 
   /// Создать сборку (статус = new)
   Future<AssemblyCreateResult> createAssembly({
     required int clientId,
+    String? draftScope,
+    AssemblyResolution? verification,
     int? clientCodeId,
     String? clientCode,
     String? name,
     int? tariffId,
+    String? expectedForwardingRevision,
+    int? arrivalMarketId,
     List<int>? packagingTypeIds,
     bool hasFragileGoods = false,
     String placePreference = 'unspecified',
@@ -358,77 +432,173 @@ class AssembliesApiService {
     return AnalyticsService.traceOperation(
       WorkflowAction.assemblyCreate,
       () async {
-        try {
-          final payload = <String, dynamic>{
-            'clientId': clientId,
-            if (clientCodeId != null)
-              'clientCodeId': clientCodeId
-            else if (clientCode != null)
-              'clientCode': clientCode,
-            if (name != null) 'name': name,
-            if (tariffId != null) 'tariffId': tariffId,
-            if (packagingTypeIds != null && packagingTypeIds.isNotEmpty)
-              'packagingTypeIds': packagingTypeIds,
-            'hasFragileGoods': hasFragileGoods,
-            'placePreference': placePreference,
-            'packagingRemoval': 'none',
-            if (supportsPackagingRemovalTargets) 'packagingRemovalTarget': null,
-            'hasInsurance': hasInsurance,
-            if (insuranceAmount != null) 'insuranceAmount': insuranceAmount,
-            if (goodsDescription != null && goodsDescription.trim().isNotEmpty)
-              'goodsDescription': goodsDescription.trim(),
-            if (trackIds != null && trackIds.isNotEmpty) 'trackIds': trackIds,
-            if (cancelPendingQuestions) 'cancelPendingQuestions': true,
-          };
-          // Selection order can change after refreshing the list; it does not
-          // change the batch and must retain the same retry key.
-          final fingerprint = jsonEncode({
-            ...payload,
-            if (trackIds != null && trackIds.isNotEmpty)
-              'trackIds': [...trackIds]..sort(),
-            if (packagingTypeIds != null && packagingTypeIds.isNotEmpty)
-              'packagingTypeIds': [...packagingTypeIds]..sort(),
-          });
-          final requestKey = _pendingAssemblyRequests.putIfAbsent(
-            fingerprint,
-            () => const Uuid().v4(),
-          );
-          final response = await _apiClient.post(
-            '/assemblies',
-            data: {
+        final payload = <String, dynamic>{
+          'clientId': clientId,
+          if (clientCodeId != null)
+            'clientCodeId': clientCodeId
+          else if (clientCode != null)
+            'clientCode': clientCode,
+          if (name != null) 'name': name,
+          if (tariffId != null) 'tariffId': tariffId,
+          if (expectedForwardingRevision != null)
+            'expectedForwardingRevision': expectedForwardingRevision,
+          if (arrivalMarketId != null) 'arrivalMarketId': arrivalMarketId,
+          if (packagingTypeIds != null && packagingTypeIds.isNotEmpty)
+            'packagingTypeIds': List<int>.unmodifiable(packagingTypeIds),
+          'hasFragileGoods': hasFragileGoods,
+          'placePreference': placePreference,
+          'packagingRemoval': 'none',
+          if (supportsPackagingRemovalTargets) 'packagingRemovalTarget': null,
+          'hasInsurance': hasInsurance,
+          if (insuranceAmount != null) 'insuranceAmount': insuranceAmount,
+          if (goodsDescription != null && goodsDescription.trim().isNotEmpty)
+            'goodsDescription': goodsDescription.trim(),
+          if (trackIds != null && trackIds.isNotEmpty)
+            'trackIds': List<int>.unmodifiable(trackIds),
+          if (cancelPendingQuestions) 'cancelPendingQuestions': true,
+        };
+        // Selection order can change after refreshing the list; it does not
+        // change the batch and must retain the same retry key.
+        final fingerprint = jsonEncode({
+          ...payload,
+          if (trackIds != null && trackIds.isNotEmpty)
+            'trackIds': [...trackIds]..sort(),
+          if (packagingTypeIds != null && packagingTypeIds.isNotEmpty)
+            'packagingTypeIds': [...packagingTypeIds]..sort(),
+        });
+        final scope = draftScope ?? fingerprint;
+        final previous = _pendingAssemblyRequests[scope];
+        // A successful read is valid for just the attempt it checked. Do
+        // not reuse a previous "missing" response after a second timeout.
+        if ((verification != null && !verification.missing) ||
+            previous != verification?._missing ||
+            previous?.sending == true) {
+          return const AssemblyCreateResult.unconfirmed();
+        }
+        final body =
+            previous?.bodies[fingerprint] ??
+            Map<String, dynamic>.unmodifiable({
               ...payload,
               'assemblyBatchProtocol': 1,
-              'assemblyRequestId': requestKey,
-            },
-          );
-
-          if (response.statusCode == 200 || response.statusCode == 201) {
-            final data = response.data as Map<String, dynamic>;
-            final children = data['assemblies'] is List
-                ? (data['assemblies'] as List)
-                      .map(
-                        (item) => Assembly.fromJson(
-                          Map<String, dynamic>.from(item as Map),
-                        ),
-                      )
-                      .toList()
-                : [Assembly.fromJson(data)];
-            if (children.isEmpty) return AssemblyCreateResult.failure();
-            _pendingAssemblyRequests.remove(fingerprint);
-            return AssemblyCreateResult.success(
-              children.first,
-              assemblies: children,
-            );
+              'assemblyRequestId': const Uuid().v4(),
+            });
+        final attempt = _PendingAssembly({
+          fingerprint: body,
+          ...?previous?.bodies,
+        }, sending: true);
+        _pendingAssemblyRequests[scope] = attempt;
+        final result = await _sendAssembly(body);
+        attempt.sending = false;
+        if (!result.outcomeUnknown) {
+          if (result.isSuccess || previous == null) {
+            _pendingAssemblyRequests.remove(scope);
+          } else {
+            // A 4xx only rejects this write. An earlier write can commit after
+            // its negative lookup, even before this refusal reaches the app.
+            _pendingAssemblyRequests[scope] = _PendingAssembly(previous.bodies);
           }
-          return AssemblyCreateResult.failure();
-        } on DioException catch (e) {
-          debugPrint('Error creating assembly: $e');
-          return AssemblyCreateResult.fromErrorData(e.response?.data);
         }
+        return result;
       },
       outcome: (result) =>
           result.isSuccess ? WorkflowStage.succeeded : WorkflowStage.failed,
     );
+  }
+
+  Future<AssemblyCreateResult> _sendAssembly(Map<String, dynamic> body) async {
+    try {
+      final response = await _apiClient.postOnce('/assemblies', data: body);
+      if (response.statusCode != 200 && response.statusCode != 201) {
+        return AssemblyCreateResult.fromErrorResponse(response);
+      }
+      final data = response.data;
+      if (data is! Map<String, dynamic>) {
+        return const AssemblyCreateResult.unconfirmed();
+      }
+      final children = data['assemblies'] is List
+          ? (data['assemblies'] as List)
+                .map(
+                  (item) =>
+                      Assembly.fromJson(Map<String, dynamic>.from(item as Map)),
+                )
+                .toList()
+          : [Assembly.fromJson(data)];
+      if (children.isEmpty ||
+          children.any((a) => a.id < 1 || a.number.trim().isEmpty)) {
+        return const AssemblyCreateResult.unconfirmed();
+      }
+      return AssemblyCreateResult.success(children.first, assemblies: children);
+    } on DioException catch (e) {
+      return AssemblyCreateResult.fromErrorResponse(e.response);
+    } on Exception {
+      return const AssemblyCreateResult.unconfirmed();
+    } on TypeError {
+      // A partially decoded response cannot establish whether a write landed.
+      return const AssemblyCreateResult.unconfirmed();
+    }
+  }
+
+  bool hasPendingAssembly(String scope) =>
+      _pendingAssemblyRequests.containsKey(scope);
+
+  /// Only a successful, explicit negative response authorizes a retry.
+  Future<AssemblyResolution> resolveAssembly(String scope) async {
+    final pending = _pendingAssemblyRequests[scope];
+    if (pending == null || pending.sending) {
+      return const AssemblyResolution.unavailable();
+    }
+    // Resolve all distinct keys in the same five-second window. A positive
+    // match wins, but a new write requires every key to be absent.
+    final checks = await Future.wait(
+      pending.bodies.values.map((body) => _resolveAttempt(pending, body)),
+    );
+    if (pending != _pendingAssemblyRequests[scope]) {
+      return const AssemblyResolution.unavailable();
+    }
+    for (final check in checks) {
+      if (check.number != null) {
+        _pendingAssemblyRequests.remove(scope);
+        return check;
+      }
+    }
+    return checks.firstWhere(
+      (check) => !check.missing,
+      orElse: () => checks.first,
+    );
+  }
+
+  Future<AssemblyResolution> _resolveAttempt(
+    _PendingAssembly pending,
+    Map<String, dynamic> body,
+  ) async {
+    try {
+      final response = await _apiClient
+          .postOnce('/assemblies/resolve', data: body)
+          .timeout(const Duration(seconds: 5));
+      if (response.statusCode != 200) {
+        return AssemblyResolution.unavailable(response.statusCode);
+      }
+      final data = response.data;
+      if (data is! Map) return const AssemblyResolution.unavailable();
+      if (data['found'] == false && data['assembly'] == null) {
+        return AssemblyResolution._notFound(pending);
+      }
+      final assembly = data['assembly'];
+      if (data['found'] != true || assembly is! Map) {
+        return const AssemblyResolution.unavailable();
+      }
+      final number = assembly['number'];
+      if ((int.tryParse(assembly['id'].toString()) ?? 0) < 1 ||
+          number is! String ||
+          number.trim().isEmpty) {
+        return const AssemblyResolution.unavailable();
+      }
+      return AssemblyResolution._found(number.trim());
+    } on DioException catch (e) {
+      return AssemblyResolution.unavailable(e.response?.statusCode);
+    } on Exception {
+      return const AssemblyResolution.unavailable();
+    }
   }
 
   /// Добавить треки в сборку
@@ -489,6 +659,7 @@ class AssembliesApiService {
   /// Обновить способ доставки сборки
   Future<AssemblyDeliveryUpdateResult> updateAssemblyDelivery({
     required int assemblyId,
+    int? expectedTariffId,
     required String deliveryMethod,
     ({int? kopeks})? declaredValueUpdate,
     String? recipientName,
@@ -496,19 +667,27 @@ class AssembliesApiService {
     String? recipientCity,
     String? transportCompanyName,
   }) async {
+    if (deliveryMethod != 'self_pickup' &&
+        deliveryMethod != 'transport_company') {
+      return AssemblyDeliveryUpdateResult.failed;
+    }
+    final changes = <String, dynamic>{
+      'deliveryMethod': deliveryMethod,
+      if (deliveryMethod == 'transport_company' && declaredValueUpdate != null)
+        'deliveryDeclaredValueKopeks': declaredValueUpdate.kopeks,
+      if (recipientName != null) 'recipientName': recipientName,
+      if (recipientPhone != null) 'recipientPhone': recipientPhone,
+      if (recipientCity != null) 'recipientCity': recipientCity,
+      if (transportCompanyName != null)
+        'transportCompanyName': transportCompanyName,
+    };
+    final path = '/assemblies/$assemblyId';
     try {
       final response = await _apiClient.patch(
-        '/assemblies/$assemblyId',
+        path,
         data: {
-          'deliveryMethod': deliveryMethod,
-          if (deliveryMethod == 'transport_company' &&
-              declaredValueUpdate != null)
-            'deliveryDeclaredValueKopeks': declaredValueUpdate.kopeks,
-          if (recipientName != null) 'recipientName': recipientName,
-          if (recipientPhone != null) 'recipientPhone': recipientPhone,
-          if (recipientCity != null) 'recipientCity': recipientCity,
-          if (transportCompanyName != null)
-            'transportCompanyName': transportCompanyName,
+          ...changes,
+          if (expectedTariffId != null) 'expectedTariffId': expectedTariffId,
         },
       );
       return response.statusCode == 200
@@ -518,7 +697,34 @@ class AssembliesApiService {
       debugPrint(
         'Error updating assembly delivery: ${e.type} (${e.response?.statusCode})',
       );
+      final status = e.response?.statusCode;
+      if (status == null || status >= 500) {
+        // A dropped acknowledgement does not mean the write failed.
+        try {
+          final current = (await _apiClient.get(path)).data;
+          if (current is! Map ||
+              current['id']?.toString() != assemblyId.toString()) {
+            return AssemblyDeliveryUpdateResult.unknown;
+          }
+          if (expectedTariffId != null &&
+              current['tariffId']?.toString() != expectedTariffId.toString()) {
+            return AssemblyDeliveryUpdateResult.forwardingChanged;
+          }
+          if (changes.entries.every(
+            (field) =>
+                current.containsKey(field.key) &&
+                current[field.key] == field.value,
+          )) {
+            return AssemblyDeliveryUpdateResult.saved;
+          }
+        } on Exception {
+          // Keep the draft until the client can read the assembly again.
+        }
+        return AssemblyDeliveryUpdateResult.unknown;
+      }
       return _assemblyDeliveryUpdateError(e.response);
+    } on Exception {
+      return AssemblyDeliveryUpdateResult.failed;
     }
   }
 
@@ -537,15 +743,32 @@ class AssembliesApiService {
   }
 }
 
-enum AssemblyDeliveryUpdateResult { saved, methodLocked, failed }
+enum AssemblyDeliveryUpdateResult {
+  saved,
+  methodLocked,
+  forwardingChanged,
+  recipientRequired,
+  unknown,
+  failed,
+}
 
 AssemblyDeliveryUpdateResult _assemblyDeliveryUpdateError(Response? response) {
   final data = response?.data;
-  return response?.statusCode == 409 &&
-          data is Map &&
-          data['code'] == 'ASSEMBLY_DELIVERY_METHOD_LOCKED'
-      ? AssemblyDeliveryUpdateResult.methodLocked
-      : AssemblyDeliveryUpdateResult.failed;
+  if (data is! Map) return AssemblyDeliveryUpdateResult.failed;
+  return switch (data['code']) {
+    'ASSEMBLY_DELIVERY_METHOD_LOCKED' when response?.statusCode == 409 =>
+      AssemblyDeliveryUpdateResult.methodLocked,
+    'FORWARDING_RECIPIENT_REQUIRED' =>
+      AssemblyDeliveryUpdateResult.recipientRequired,
+    'FORWARDING_POLICY_INVALID' ||
+    'FORWARDING_COMPANY_UNAVAILABLE' ||
+    'FORWARDING_METHOD_NOT_ALLOWED' ||
+    'FORWARDING_DELIVERY_CHANGED' ||
+    'FORWARDING_RESET_REQUIRED' ||
+    'FORWARDING_ADDRESS_MISMATCH' =>
+      AssemblyDeliveryUpdateResult.forwardingChanged,
+    _ => AssemblyDeliveryUpdateResult.failed,
+  };
 }
 
 /// Провайдер для API сервиса сборок
@@ -685,6 +908,20 @@ class Tariff {
   final DateTime? validTo;
   final bool requiresProductInfo;
   final bool requiresCompleteProductInfo;
+  final ForwardingPolicy? forwardingPolicy;
+  final String? forwardingRevision;
+  final TariffProductRules? _productRules;
+  TariffProductRules get productRules =>
+      _productRules ??
+      TariffProductRules.legacy(
+        requiresProductInfo,
+        requiresCompleteProductInfo,
+      );
+  final int? cargoCarrierId;
+  // null keeps the legacy workflow. An empty list blocks this tariff.
+  final List<CargoMarket>? arrivalMarkets;
+  final int? defaultArrivalMarketId;
+  final Map<int, Set<int>> disabledPackagingByMarket;
 
   const Tariff({
     required this.id,
@@ -700,13 +937,37 @@ class Tariff {
     this.validTo,
     this.requiresProductInfo = false,
     this.requiresCompleteProductInfo = false,
+    this.forwardingPolicy,
+    this.forwardingRevision,
+    this._productRules,
+    this.cargoCarrierId,
+    this.arrivalMarkets,
+    this.defaultArrivalMarketId,
+    this.disabledPackagingByMarket = const {},
   });
 
   String localizedName(bool chinese) =>
       chinese && nameZh?.trim().isNotEmpty == true ? nameZh! : name;
 
   factory Tariff.fromJson(Map<String, dynamic> json) {
+    // A damaged revision must not silently disable the create precondition.
+    final revision = json['forwardingRevision'];
+    if (json.containsKey('forwardingRevision') &&
+        (revision is! String ||
+            !RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(revision))) {
+      throw const FormatException('Invalid forwardingRevision');
+    }
+    final carrierId = json['cargoCarrierId'];
+    final markets = json['arrivalMarkets'] == null
+        ? null
+        : parseCargoMarkets(json['arrivalMarkets']);
     return Tariff(
+      cargoCarrierId: carrierId is int ? carrierId : null,
+      arrivalMarkets: markets,
+      defaultArrivalMarketId: parseDefaultCargoMarketId(json, markets),
+      disabledPackagingByMarket: parseMarketPackagingRestrictions(
+        json['arrivalMarkets'],
+      ),
       id: int.tryParse(json['id'].toString()) ?? 0,
       name: json['name'] as String? ?? '',
       nameZh: json['nameZh'] as String?,
@@ -731,6 +992,9 @@ class Tariff {
       validTo: _parseDate(json['validTo']),
       requiresProductInfo: json['requiresProductInfo'] as bool? ?? false,
       requiresCompleteProductInfo: json['requiresCompleteProductInfo'] == true,
+      forwardingPolicy: ForwardingPolicy.parse(json['forwardingPolicy']),
+      forwardingRevision: revision as String?,
+      productRules: TariffProductRules.fromJson(json),
     );
   }
 }

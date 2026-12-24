@@ -23,13 +23,15 @@ flutter analyze
 flutter test --coverage
 ```
 
+Перед отправкой изменений общего пакета выполните `python3 tools/sync_shared.py` и проверьте `python3 tools/sync_shared.py --check`. В GitHub Actions и Coolify используется копия из `.coolify/2a-shared`.
+
 ### 2. Build Android (`build-android.yml`)
 Запускается при создании тега версии или вручную через workflow_dispatch.
 
 **Что делает:**
 - Запускает тесты
 - Собирает APK и AAB файлы
-- Подписывает релизы (если настроен keystore)
+- Проверяет обязательную подпись и движок в APK direct и AAB RuStore. Без ключа сборка релиза останавливается.
 - Загружает артефакты
 - Создает GitHub Release (для тегов)
 
@@ -69,10 +71,10 @@ git push origin main
 
 Для работы workflows необходимо настроить следующие secrets в репозитории:
 
-### Обязательные для всех workflows:
+### Настройки Sentry
 - `SENTRY_DSN` - Sentry DSN для error tracking (опционально)
 
-### Для Android сборки:
+### Обязательные секреты для сборки Android
 - `KEYSTORE_BASE64` - Base64-encoded keystore файл для подписи APK
 - `KEYSTORE_PASSWORD` - Пароль keystore
 - `KEY_PASSWORD` - Пароль ключа

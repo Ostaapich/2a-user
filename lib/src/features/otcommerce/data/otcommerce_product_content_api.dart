@@ -1,4 +1,4 @@
-import 'package:dio/dio.dart';
+import 'otcommerce_request.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../domain/otcommerce_product_details.dart';
@@ -20,11 +20,13 @@ final otcommerceProductOverviewProvider = FutureProvider.autoDispose
     .family<OtcommerceProductOverview, OtcommerceContentRequest>(
       (ref, request) =>
           ref.watch(otcommerceProductContentApiProvider).overview(request),
+      retry: (_, _) => null,
     );
 final otcommerceProductDescriptionProvider = FutureProvider.autoDispose
     .family<OtcommerceProductDescription, OtcommerceContentRequest>(
       (ref, request) =>
           ref.watch(otcommerceProductContentApiProvider).description(request),
+      retry: (_, _) => null,
     );
 
 class OtcommerceProductContentApi {
@@ -54,10 +56,11 @@ class OtcommerceProductContentApi {
       shouldCache: (value) =>
           value['available'] == true && value['partial'] != true,
       load: () async {
-        final response = await api.get(
+        final response = await otcommerceGet(
+          api,
           path,
           queryParameters: query,
-          options: Options(receiveTimeout: const Duration(seconds: 55)),
+          deadline: const Duration(seconds: 35),
         );
         return response.data as Map<String, dynamic>;
       },

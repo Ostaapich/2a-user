@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/data/otcommerce_product_content_api.dart';
 import 'package:twoalogisticcabineuser/src/features/otcommerce/data/otcommerce_read_cache.dart';
@@ -75,12 +76,12 @@ void main() {
         );
     final initial = product('Brand A');
     await show(initial, 'A1', 'ru');
-    expect(find.text('Артикул'), findsOneWidget);
+    expect(find.byTooltip('Скопировать артикул'), findsOneWidget);
     await show(initial, 'A2', 'ru');
-    expect(find.text('A1'), findsNothing);
-    expect(find.text('A2'), findsOneWidget);
+    expect(find.text('Артикул: A1'), findsNothing);
+    expect(find.text('Артикул: A2'), findsOneWidget);
     await show(initial, 'A2', 'zh');
-    expect(find.text('货号'), findsOneWidget);
+    expect(find.text('货号：A2'), findsOneWidget);
     await show(product('Brand B'), 'A2', 'zh');
     expect(find.text('Brand A'), findsNothing);
     expect(find.text('Brand B'), findsOneWidget);
@@ -389,14 +390,21 @@ void main() {
         ),
       );
       expect(find.text('Property 7'), findsNothing);
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('product-expand-specifications')),
+      final toggle = find.byKey(
+        const ValueKey('product-expand-specifications'),
       );
-      await tester.tap(
-        find.byKey(const ValueKey('product-expand-specifications')),
-      );
-      await tester.pump();
+      expect(tester.widget(toggle), isA<OutlinedButton>());
+      expect(tester.getSize(toggle).height, greaterThanOrEqualTo(44));
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
       expect(find.text('Property 7'), findsOneWidget);
+      expect(find.text('Свернуть характеристики'), findsOneWidget);
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(find.text('Property 7'), findsNothing);
+      expect(find.text('Показать все характеристики'), findsOneWidget);
       expect(tester.widget<Text>(find.text(description)).maxLines, isNull);
       expect(
         find.byKey(const ValueKey('product-expand-description')),
@@ -434,8 +442,8 @@ void main() {
       );
       expect(find.text('Бренд'), findsOneWidget);
       expect(find.text('Actual brand'), findsOneWidget);
-      expect(find.text('Артикул'), findsOneWidget);
-      expect(find.text('A-123'), findsOneWidget);
+      expect(find.byTooltip('Скопировать артикул'), findsOneWidget);
+      expect(find.text('Артикул: A-123'), findsOneWidget);
       final first = find.byKey(const ValueKey('description-image-1'));
       final second = find.byKey(const ValueKey('description-image-2'));
       expect(tester.getBottomLeft(first).dy, tester.getTopLeft(second).dy);
@@ -453,6 +461,258 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'ordered description blocks preserve text and ignore unsafe media',
+    (tester) async {
+      final content = OtcommerceProductDescription.fromJson({
+        'available': true,
+        'text': 'flattened text',
+        'blocks': [
+          {'type': 'text', 'text': 'First'},
+          {'type': 'image', 'url': 'javascript:alert(1)'},
+          {'type': 'image', 'url': 'https://example.org/one.jpg'},
+          {'type': 'text', 'text': 'Last'},
+          {'type': 'image', 'url': 'https://private@example.org/secret'},
+        ],
+      });
+      expect(content.blocks, hasLength(3));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: OtcommerceProductContent(
+              product: OtcommerceProduct.fromJson({
+                'provider': '1688',
+                'id': '1',
+              }),
+              descriptionText: content.text,
+              descriptionBlocks: content.blocks,
+              descriptionImageBuilder: (_, url) => Text(url),
+            ),
+          ),
+        ),
+      );
+      final image = find.text('https://example.org/one.jpg');
+      expect(
+        tester.getCenter(image).dy,
+        greaterThan(tester.getCenter(find.text('First')).dy),
+      );
+      expect(
+        tester.getCenter(image).dy,
+        lessThan(tester.getCenter(find.text('Last')).dy),
+      );
+      expect(find.text(content.text), findsNothing);
+    },
+  );
+
+  for (final zh in [false, true]) {
+    testWidgets(
+      'size guide, verified category link, one POST seller action (zh: $zh)',
+      (tester) async {
+        final product = OtcommerceProduct.fromJson({
+          'provider': '1688',
+          'id': '12',
+          'vendorId': 'v-x',
+          if (!zh) 'vendorName': 'Vendor',
+          'article': 'SKU-10',
+          'attributes': [
+            {'name': '货号', 'value': 'SKU-10'},
+            {'name': '品牌', 'value': 'other/其他'},
+          ],
+          'configuredItems': [
+            {
+              'id': 'c1',
+              'options': [
+                {'name': zh ? '尺码' : 'Размер', 'value': 'L'},
+              ],
+            },
+          ],
+        });
+        final request = (
+          provider: product.provider,
+          itemId: product.id,
+          language: zh ? 'zh' : 'ru',
+        );
+        final categoryName = zh
+            ? '适合户外运动和日常旅行的长款夹克'
+            : 'Очень длинное название категории товара';
+        var selected = '';
+        tester.view.physicalSize = const Size(320, 720);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final router = GoRouter(
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (context, state) => Scaffold(
+                body: Localizations.override(
+                  context: context,
+                  locale: Locale(request.language),
+                  child: MediaQuery.withClampedTextScaling(
+                    minScaleFactor: 1.3,
+                    maxScaleFactor: 1.3,
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          OtcommerceSizeChartButton(product: product),
+                          OtcommerceProductSupplement(
+                            product: product,
+                            postDelivery: true,
+                            onCategory: (id, name) => selected = '$id/$name',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            GoRoute(
+              name: 'otcommerce-seller',
+              path: '/seller/:provider/:itemId',
+              builder: (context, state) => Text(state.uri.toString()),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+        int reads = 0;
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              otcommerceProductOverviewProvider(request).overrideWith(
+                (ref) async => OtcommerceProductOverview.fromJson({
+                  'available': true,
+                  'vendor': {'id': 'v-x', if (!zh) 'name': 'Vendor'},
+                  'categoryPath': [
+                    {'name': 'Top', 'id': 'internal'},
+                    {'name': categoryName, 'id': '567'},
+                  ],
+                }),
+              ),
+              otcommerceProductDescriptionProvider(request).overrideWith((
+                ref,
+              ) async {
+                reads++;
+                return const OtcommerceProductDescription(
+                  available: true,
+                  text: 'Final description',
+                  sizeChartImageUrls: ['https://example.org/size.jpg'],
+                );
+              }),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(reads, 1);
+        expect(
+          find.byTooltip(zh ? '复制货号' : 'Скопировать артикул'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('SKU-10'), findsOneWidget);
+        expect(
+          find.byType(OtcommerceVendorCard),
+          zh ? findsNothing : findsOneWidget,
+        );
+        expect(find.text('other/其他'), findsNothing);
+        expect(find.textContaining('v-x'), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(OtcommerceSizeChartButton),
+            matching: find.text(zh ? '尺码表' : 'Таблица размеров'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.ancestor(
+            of: find.text('Top'),
+            matching: find.bySubtype<ButtonStyleButton>(),
+          ),
+          findsNothing,
+        );
+        final category = find.widgetWithText(OutlinedButton, categoryName);
+        expect(tester.getSize(category).height, greaterThanOrEqualTo(44));
+        expect(tester.getRect(category).right, lessThanOrEqualTo(320));
+        await tester.ensureVisible(category);
+        await tester.tap(find.text(categoryName));
+        expect(selected, '567/$categoryName');
+        final seller = find.text(zh ? '查看商家的商品' : 'Смотреть товары продавца');
+        await tester.ensureVisible(seller);
+        await tester.pumpAndSettle();
+        await tester.tap(seller);
+        await tester.pumpAndSettle();
+        expect(find.text('/seller/1688/12?delivery=post'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  test('Poizon recognises placeholders even with a numeric vendor ID', () {
+    OtcommerceProduct item(String name) => OtcommerceProduct.fromJson({
+      'provider': 'poizon',
+      'id': '12',
+      'vendorId': '42',
+      'vendorName': name,
+    });
+    for (final name in ['pz-Dewu', 'pz-得物', 'Poizon Китай']) {
+      expect(item(name).hasMeaningfulSeller, isFalse);
+    }
+    expect(item('Nike').hasMeaningfulSeller, isTrue);
+  });
+
+  testWidgets('generic Poizon seller and absent size chart stay hidden', (
+    tester,
+  ) async {
+    final product = OtcommerceProduct.fromJson({
+      'provider': 'poizon',
+      'id': '12',
+      'vendorId': 'Poizon',
+      'vendorName': 'Poizon',
+      'configuredItems': [
+        {
+          'id': 'a',
+          'options': [
+            {'name': 'Size', 'value': '42'},
+          ],
+        },
+      ],
+    });
+    final request = (
+      provider: product.provider,
+      itemId: product.id,
+      language: 'ru',
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          otcommerceProductOverviewProvider(request).overrideWith(
+            (ref) async => const OtcommerceProductOverview(
+              available: true,
+              vendor: OtcommerceVendor(id: 'Poizon', name: 'Poizon'),
+            ),
+          ),
+          otcommerceProductDescriptionProvider(request).overrideWith(
+            (ref) async => const OtcommerceProductDescription(available: true),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                OtcommerceSizeChartButton(product: product),
+                OtcommerceProductSupplement(product: product),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(OtcommerceVendorCard), findsNothing);
+    expect(find.text('Таблица размеров'), findsNothing);
+  });
+
   testWidgets(
     'normalized description keeps all images in a continuous vertical list',
     (tester) async {

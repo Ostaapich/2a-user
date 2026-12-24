@@ -33,6 +33,11 @@ String invoicePaymentMethodLabel(
     ru: action ? 'Оплатить в юанях · Alipay' : 'Юани · Alipay',
     zh: action ? '用人民币 · 支付宝支付' : '人民币 · 支付宝',
   ),
+  'wechat' => tr(
+    context,
+    ru: action ? 'Оплатить в юанях · WeChat' : 'Юани · WeChat',
+    zh: action ? '用人民币 · 微信支付' : '人民币 · 微信支付',
+  ),
   'manager' => tr(
     context,
     ru: action
@@ -165,13 +170,19 @@ class _InvoicePaymentMethodSheetState
         ? widget.amountUsd
         : cargoInvoiceUsdAmount(options!.totalUsd!);
     final methods = [
-      for (final code in ['bank_qr', 'alipay', 'usdt_trc20', 'manager'])
+      for (final code in [
+        'bank_qr',
+        'alipay',
+        'wechat',
+        'usdt_trc20',
+        'manager',
+      ])
         ...?options?.methods.where((method) => method.code == code),
     ];
     final post = widget.postDelivery ? PostDesign(context) : null;
     final rows = [
       for (final method in methods)
-        _PaymentMethodRow(
+        PaymentMethodRow(
           method: method,
           postDelivery: widget.postDelivery,
           selected: _selectedMethod == method.code,
@@ -549,8 +560,9 @@ class _PostPaymentPage extends StatelessWidget {
   }
 }
 
-class _PaymentMethodRow extends StatelessWidget {
-  const _PaymentMethodRow({
+class PaymentMethodRow extends StatelessWidget {
+  const PaymentMethodRow({
+    super.key,
     required this.method,
     required this.selected,
     required this.postDelivery,
@@ -570,8 +582,17 @@ class _PaymentMethodRow extends StatelessWidget {
         'invoiceQr',
       ),
       'alipay' => (
-        tr(context, ru: 'В юанях', zh: '人民币'),
-        'Alipay',
+        method.available
+            ? tr(context, ru: 'В юанях', zh: '人民币')
+            : tr(context, ru: 'Юани · Alipay', zh: '人民币 · 支付宝'),
+        tr(context, ru: 'Alipay', zh: '支付宝'),
+        'invoiceWallet',
+      ),
+      'wechat' => (
+        method.available
+            ? tr(context, ru: 'В юанях', zh: '人民币')
+            : tr(context, ru: 'Юани · WeChat', zh: '人民币 · 微信支付'),
+        tr(context, ru: 'WeChat', zh: '微信支付'),
         'invoiceWallet',
       ),
       'usdt_trc20' => (

@@ -6,12 +6,14 @@ class _AssemblyDeliveryHistoryButton extends ConsumerWidget {
     required this.enabled,
     required this.onSelected,
     this.allowedMethod,
+    required this.policy,
   });
 
   final int assemblyId;
   final bool enabled;
   final ValueChanged<AssemblyDeliveryHistoryEntry> onSelected;
   final String? allowedMethod;
+  final ForwardingPolicy? policy;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -24,7 +26,11 @@ class _AssemblyDeliveryHistoryButton extends ConsumerWidget {
     return OutlinedButton.icon(
       key: const ValueKey('assembly-delivery-history'),
       icon: const Icon(Icons.history_rounded, size: 20),
-      label: Text(tr(context, ru: 'Выбрать из истории', zh: '从历史记录中选择')),
+      label: Text(
+        policy?.warehouseAddress == null
+            ? tr(context, ru: 'Выбрать из истории', zh: '从历史记录中选择')
+            : tr(context, ru: 'Получатель из истории', zh: '从历史记录中选择收货人'),
+      ),
       style: CargoDesign(context).outline(radius: 12, height: 44),
       onPressed: !enabled
           ? null
@@ -41,6 +47,7 @@ class _AssemblyDeliveryHistoryButton extends ConsumerWidget {
                       generation: generation,
                       assemblyId: assemblyId,
                       allowedMethod: allowedMethod,
+                      policy: policy,
                     ),
                   );
               if (!context.mounted ||
@@ -60,12 +67,14 @@ class _AssemblyDeliveryHistorySheet extends ConsumerStatefulWidget {
     required this.clientId,
     required this.generation,
     required this.allowedMethod,
+    required this.policy,
   });
 
   final int assemblyId;
   final int clientId;
   final int generation;
   final String? allowedMethod;
+  final ForwardingPolicy? policy;
 
   @override
   ConsumerState<_AssemblyDeliveryHistorySheet> createState() =>
@@ -106,7 +115,11 @@ class _AssemblyDeliveryHistorySheetState
       if (!mounted || !_sessionIsCurrent) return;
       setState(() {
         _entries.addAll(
-          page.entries.where((entry) => _seen.add(entry.identity)),
+          page.entries.where(
+            (entry) =>
+                widget.policy?.allows(entry.method) != false &&
+                _seen.add(entry.identity),
+          ),
         );
         _nextOffset = page.nextOffset;
         _loading = false;
@@ -122,6 +135,14 @@ class _AssemblyDeliveryHistorySheetState
 
   Widget _choice(BuildContext context, AssemblyDeliveryHistoryEntry entry) {
     final pickup = entry.method == 'self_pickup';
+    final policy = widget.policy;
+    final showAddress =
+        policy?.warehouseAddress == null && entry.recipientCity.isNotEmpty;
+    final showCarrier =
+        showAddress &&
+        (policy == null ||
+            policy.companyFor(entry.transportCompanyName) ==
+                entry.transportCompanyName);
     final design = CargoDesign(context);
     final compatible =
         widget.allowedMethod == null || entry.method == widget.allowedMethod;
@@ -135,7 +156,9 @@ class _AssemblyDeliveryHistorySheetState
       title: Text(
         pickup
             ? tr(context, ru: 'Самовывоз', zh: '自提')
-            : entry.transportCompanyName,
+            : showCarrier
+            ? entry.transportCompanyName
+            : entry.recipientName,
         style: design.text(
           15,
           FontWeight.w800,
@@ -145,8 +168,8 @@ class _AssemblyDeliveryHistorySheetState
       subtitle: Text(
         [
           if (!pickup) ...[
-            entry.recipientName,
-            entry.recipientCity,
+            if (showCarrier) entry.recipientName,
+            if (showAddress) entry.recipientCity,
             entry.recipientPhone,
           ],
           entry.assemblyNumber,
@@ -174,11 +197,17 @@ class _AssemblyDeliveryHistorySheetState
     return _TrackSheetSurface(
       icon: Icons.history_rounded,
       title: tr(context, ru: 'История доставки', zh: '收货历史'),
-      subtitle: tr(
-        context,
-        ru: 'Выбранные данные подставятся в форму.',
-        zh: '所选信息将填入表单。',
-      ),
+      subtitle: widget.policy != null
+          ? tr(
+              context,
+              ru: 'Перенесём данные получателя. Условия доставки определяет тариф.',
+              zh: '将填入收货人资料，配送条件以当前运价为准。',
+            )
+          : tr(
+              context,
+              ru: 'Выбранные данные подставятся в форму.',
+              zh: '所选信息将填入表单。',
+            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,

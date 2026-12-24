@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Склад · 3D</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme:dark; --brass:#e3bb83; --line:#ffffff25; --ink:#14191d }
+  * { box-sizing:border-box }
+  body { margin:0; height:100vh; height:100dvh; display:grid;
+    grid-template-rows:auto minmax(0,1fr) auto;
+    font:500 14px/1.4 system-ui,sans-serif; color:#f5efe5;
+    background:#243b40 }
+  main { background:radial-gradient(ellipse at 52% 45%,#fff7e6,#d6e5e1 70%,#bfd4d2) }
+  footer,nav,.tools,a,button { display:flex; align-items:center; gap:8px }
+  header,footer { padding:16px clamp(12px,3vw,52px) }
+  header { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:8px;
+    border-bottom:1px solid var(--line); padding-top:max(14px,env(safe-area-inset-top)) }
+  footer { justify-content:space-between; border-top:1px solid var(--line); padding-bottom:max(14px,env(safe-area-inset-bottom)) }
+  button,a { justify-content:center; min-height:44px; min-width:44px; padding:0 14px;
+    background:#151a1d80; border:1px solid var(--line); border-radius:12px;
+    font:inherit; font-weight:600; color:inherit; cursor:pointer; text-decoration:none }
+  button:hover,a:hover { background:#ffffff12 }
+  button:focus-visible,a:focus-visible,canvas:focus-visible { outline:2px solid var(--brass); outline-offset:-2px }
+  button[aria-pressed=true] { color:var(--ink); background:var(--brass); border-color:var(--brass) }
+  nav { padding:4px; background:#11171bc9; border:1px solid var(--line); border-radius:16px; gap:0 }
+  nav button { background:none; border:none; min-width:116px }
+  a { justify-self:start; padding:0; background:none; border-color:transparent }
+  .tools button { padding:0; font-size:20px }
+  #motion { color:var(--brass) }
+  main { position:relative; min-height:0; overflow:hidden }
+  #stage,canvas,#preview { position:absolute; inset:0; width:100%; height:100%; display:block }
+  #preview { object-fit:contain }
+  [hidden] { display:none!important }
+  canvas { cursor:grab; touch-action:none }
+  canvas:active { cursor:grabbing }
+  svg { width:20px; height:20px; stroke:currentColor; stroke-width:1.6; fill:none; stroke-linecap:round; stroke-linejoin:round }
+  .hint { color:#c6cdd0; font-size:13px; max-width:42ch; text-wrap:balance }
+  #notice { position:absolute; left:50%; bottom:6%; transform:translateX(-50%);
+    width:max-content; max-width:90%; padding:10px 16px; text-align:center;
+    background:#10161aea; color:var(--brass); border-radius:10px; pointer-events:none }
+  .edge { position:absolute; width:16px; height:16px; border:solid #dcbd8d60; pointer-events:none }
+  .edge:first-of-type { top:4%; left:3%; border-width:1px 0 0 1px }
+  .edge:last-of-type { bottom:4%; right:3%; border-width:0 1px 1px 0 }
+  @media(max-width:600px) {
+    header,footer { padding-inline:10px; gap:6px }
+    a span { display:none }
+    nav button { min-width:44px; padding-inline:10px; font-size:13px }
+    .tools { gap:5px }
+    .hint { font-size:12px }
+  }
+  @media(max-width:420px) {
+    footer { flex-direction:column; text-align:center }
+    footer .hint { max-width:100% }
+  }
+  @media(max-height:450px) {
+    header,footer { padding-block:3px }
+  }
+</style>
+<script type="importmap">
+{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}
+</script>
+</head>
+<body>
+<header>
+  <a id="back" href="#">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg><span></span>
+  </a>
+  <nav><button id="warehouse">Склад</button><button id="dragon">Дракон</button></nav>
+</header>
+<main>
+  <div id="stage"></div>
+  <img id="preview" hidden alt="">
+  <i class="edge"></i><i class="edge"></i>
+  <div id="notice" role="status"></div>
+</main>
+<footer>
+  <div class="hint"></div>
+  <div class="tools">
+    <button id="motion">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
+    </button>
+    <button id="out">−</button><button id="in">+</button>
+    <button id="reset">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 9a8.3 8.3 0 1 1 .8 8M4 4v5h5"/></svg>
+    </button>
+  </div>
+</footer>
+<script type="module">
+const $ = id => document.getElementById(id);
+const stage = $('stage');
+const native = Boolean(window.korobyshBytes);
+const query = new URLSearchParams(native ? window.korobyshQuery : location.search);
+function tell(message) {
+  if (native) window.Korobysh.postMessage(message);
+  else if (parent !== window) parent.postMessage(message, location.origin);
+}
+if (native || parent !== window) {
+  $('back').onclick = event => {
+    event.preventDefault();
+    tell('close');
+  };
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.repeat) tell('close');
+  });
+} else {
+  $('back').href = typeof KOROBYSH_BUNDLED === 'undefined'
+    ? 'http://127.0.0.1:58247/' : '../../../';
+}
+const zh = query.get('lang') === 'zh';
+let selected = (query.get('model') ?? window.korobyshModel) === 'dragon' ? 'dragon' : 'warehouse';
+let status = 'loading';
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let paused = reducedMotion.matches;
+const models = new Map();
+const labels = {
+  warehouse: ['Склад','仓库'], dragon: ['Дракон','小龙'], back: ['В игру','返回游戏'],
+  hint: ['Потяните, чтобы повернуть модель.', '拖动可旋转模型。'],
+  greet: ['Коснитесь дракона, чтобы поздороваться.', '轻触小龙，向它打招呼。'],
+  operate: ['Коснитесь рабочей зоны, ворот или дракона.', '轻触工作区、大门或小龙。'],
+  key: ['Нажмите Enter, чтобы поздороваться.', '按回车键向小龙打招呼。'],
+  play: ['Включить анимацию', '播放动画'], pause: ['Приостановить анимацию', '暂停动画'],
+  reset: ['Сбросить ракурс','重置视角'],
+  out: ['Отдалить','缩小'], in: ['Приблизить','放大'],
+  loading: ['Загружаем модель…','正在加载模型…'],
+  unavailable: ['3D недоступно. Показан снимок.','无法显示三维模型，已切换为预览图。'],
+  error: ['Модель недоступна. Обновите страницу.','无法加载模型，请刷新页面。']
+};
+function t(key) { return labels[key][Number(zh)]; }
+function updateUI() {
+  document.documentElement.lang = zh ? 'zh' : 'ru';
+  document.title = t(selected) + ' · 3D';
+  for (const id of ['warehouse','dragon']) {
+    $(id).textContent = t(id);
+    $(id).setAttribute('aria-pressed', id === selected);
+  }
+  for (const id of ['back','in','out','reset']) {
+    $(id).setAttribute('aria-label',t(id));
+    $(id).title = t(id);
+  }
+  $('back').querySelector('span').textContent = t('back');
+  $('motion').title = t(paused ? 'play' : 'pause');
+  $('motion').setAttribute('aria-label', $('motion').title);
+  $('motion').querySelector('path').setAttribute('d', paused ? 'M7 4v16l12-8z' : 'M8 5v14M16 5v14');
+  const action = selected === 'warehouse' ? 'operate' : 'greet';
+  document.querySelector('.hint').textContent = status ? '' : t('hint') + (paused ? '' : ' ' + t(action));
+  document.querySelector('.tools').hidden = Boolean(status);
+  $('notice').hidden = !status;
+  $('notice').textContent = status ? t(status) : '';
+  $('preview').alt = t(selected);
+  stage.querySelector('canvas')?.setAttribute('aria-label',
+    t(selected) + ' · ' + t('hint') + (paused ? '' : ' ' + t('key')));
+}
+updateUI();
+
+function preview() {
+  stage.hidden = true;
+  if (native) {
+    status = 'error';
+    updateUI();
+    tell('stage-unavailable');
+    return;
+  }
+  $('preview').onerror = () => { status = 'error'; updateUI(); };
+  $('preview').src = selected + '.png';
+  $('preview').hidden = false;
+  status = 'unavailable';
+  updateUI();
+  tell('stage-ready');
+}
+try {
+  const [T,{OrbitControls},{GLTFLoader},{rigDragon,rigStations,mergeStatic,sizeScene,daylight,walkDragon,wardrobe,decorate,equipment,animateDragon}] = await Promise.all([
+    import('three'), import('three/addons/controls/OrbitControls.js'),
+    import('three/addons/loaders/GLTFLoader.js'), import('./motion.js')
+  ]);
+  const renderer = new T.WebGLRenderer({alpha:true, antialias:true});
+  renderer.localClippingEnabled = true;
+  renderer.shadowMap.enabled = true;
+  stage.append(renderer.domElement);
+  renderer.domElement.tabIndex = 0;
+  const scene = new T.Scene();
+  const camera = new T.OrthographicCamera(-1,1,1,-1,.01,120);
+  const orbit = new OrbitControls(camera,renderer.domElement);
+  orbit.enablePan = false;
+  orbit.minZoom = .5;
+  orbit.maxZoom = 6;
+  orbit.maxPolarAngle = Math.PI * .495;
+  orbit.minPolarAngle = .075;
+  const hemi = new T.HemisphereLight(0xfff5e5,0x9aabbb,1.65);
+  const sun = new T.DirectionalLight(0xffe1bc,2.3);
+  daylight(renderer,scene,sun);
+  sun.position.set(-6,13,8);
+  sun.castShadow = true;
+  const mapSize = matchMedia('(pointer: coarse)').matches ? 1024 : 2048;
+  sun.shadow.mapSize.set(mapSize,mapSize);
+  sun.shadow.bias = -.00025;
+  const rim = new T.DirectionalLight(0xb1d6ff,2.1);
+  rim.position.set(3,6,-8);
+  scene.add(hemi,sun,sun.target,rim);
+  const ground = new T.Mesh(new T.PlaneGeometry(100,100),
+    new T.ShadowMaterial({opacity:.23,color:0x294747}));
+  ground.rotation.x = -Math.PI/2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+  const loader = new GLTFLoader();
+  let current = null, frame = 0, last = null, dirty = true, width = 1, height = 1;
+  function schedule() {
+    if (frame || !current || document.hidden) return;
+    frame = requestAnimationFrame(paint);
+  }
+  function paint(now) {
+    frame = 0;
+    if (!current || document.hidden) return;
+    // Keep the ambient motion at 30 fps. Camera interaction draws immediately.
+    if (dirty || (!paused && (last == null || now - last >= 32))) {
+      if (!paused) {
+        if (last != null) current.time += Math.min((now - last) / 1000, .1);
+        current.activity.update(current.time);
+      }
+      last = now;
+      dirty = false;
+      renderer.render(scene,camera);
+    }
+    if (!paused) schedule();
+  }
+  function redraw() { dirty = true; schedule(); }
+  function sync() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    last = null;
+    redraw();
+  }
+  document.addEventListener('visibilitychange',sync);
+  function setPaused(value) {
+    paused = value;
+    updateUI();
+    sync();
+  }
+  $('motion').onclick = () => setPaused(!paused);
+  reducedMotion.addEventListener('change',event => setPaused(event.matches));
+  orbit.addEventListener('change',redraw);
+  function resize() {
+    const {width:w,height:h} = stage.getBoundingClientRect();
+    if (!sizeScene(renderer,w,h)) return;
+    const half = Math.max(height,width*h/w)*.56;
+    Object.assign(camera,{top:half,bottom:-half,left:-half*w/h,right:half*w/h});
+    camera.updateProjectionMatrix();
+    redraw();
+  }
+  new ResizeObserver(resize).observe(stage);
+  window.addEventListener('resize',resize);
+  function reset() {
+    if (!current) return;
+    const box = current.bounds;
+    const center = box.getCenter(new T.Vector3());
+    const dragon = selected === 'dragon';
+    orbit.target.copy(center);
+    camera.position.copy(center).add(dragon ? new T.Vector3(1,.5,3.1) : new T.Vector3(8,13,16));
+    camera.zoom = 1;
+    orbit.update();
+    camera.updateMatrixWorld();
+    // Fit the projected silhouette rather than padding to a sphere.
+    const bounds = new T.Box3(), matrix = new T.Matrix4();
+    current.model.traverse(node => {
+      if (!node.isMesh) return;
+      matrix.multiplyMatrices(camera.matrixWorldInverse,node.matrixWorld);
+      if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
+      bounds.union(node.geometry.boundingBox.clone().applyMatrix4(matrix));
+    });
+    width = 2*Math.max(-bounds.min.x,bounds.max.x);
+    height = 2*Math.max(-bounds.min.y,bounds.max.y);
+    ground.position.y = box.min.y - .003;
+    sun.target.position.copy(center);
+    const extent = dragon ? 2.3 : 10;
+    Object.assign(sun.shadow.camera,{top:extent,bottom:-extent,left:-extent,right:extent});
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.normalBias = dragon ? .002 : .017;
+    resize();
+  }
+  function zoom(scale) {
+    camera.zoom = T.MathUtils.clamp(camera.zoom*scale,orbit.minZoom,orbit.maxZoom);
+    camera.updateProjectionMatrix();
+    redraw();
+  }
+  $('reset').onclick = reset;
+  $('in').onclick = () => zoom(1.25);
+  $('out').onclick = () => zoom(.8);
+  function greet() {
+    if (!current || paused) return;
+    const q = current.actor.getWorldQuaternion(new T.Quaternion()).invert();
+    const view = camera.getWorldDirection(new T.Vector3()).negate().applyQuaternion(q);
+    current.activity.greet(current.time, Math.atan2(view.x, view.z));
+  }
+  const canvas = renderer.domElement;
+  const ray = new T.Raycaster();
+  // World-space footprints from studio.py. Blender's floor (x, y) maps to
+  // (x, -y) in glTF.
+  const areas = [
+    ['gate',      -6.8, -3.1, -5.1,  .15],
+    ['receiving', -6.6, -5.1,   .5,  1.9],
+    ['receiving', -3.0,  -.4,  2.2,  4.7],
+    ['sorting',   -2.8,  -.8, -2.0,  1.8],
+    ['storage',   -2.9,  3.0, -4.6, -2.9],
+    ['photo',      3.4,  6.9, -4.7, -1.9],
+    ['packing',    3.4,  6.9,  -.3,  1.5],
+    ['dispatch',   3.0,  6.7,  2.2,  4.7],
+    ['returns',     .9,  2.8,  2.2,  4.7]
+  ];
+  let start = null;
+  canvas.onpointerdown = e => {
+    start = e.button === 0 && e.isPrimary && !paused ? e : null;
+  };
+  canvas.onpointermove = e => {
+    if (start && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 6) start = null;
+  };
+  canvas.onpointercancel = () => { start = null; };
+  canvas.onpointerup = e => {
+    const tap = start;
+    start = null;
+    if (!current || paused || !tap || tap.pointerId !== e.pointerId || e.timeStamp - tap.timeStamp > 650) return;
+    const rect = canvas.getBoundingClientRect();
+    ray.setFromCamera({
+      x: 2 * (e.clientX - rect.left) / rect.width - 1,
+      y: 1 - 2 * (e.clientY - rect.top) / rect.height
+    }, camera);
+    const hit = ray.intersectObject(current.model, true).find(result => result.object.visible);
+    if (!hit) return;
+    for (let node = hit.object; node; node = node.parent) {
+      if (!node.visible) return;
+      if (node === current.actor) return greet();
+    }
+    if (!current.stations || hit.point.y < 0) return;
+    const {x,z} = hit.point;
+    const zone = areas.find(([,left,right,back,front]) =>
+      x >= left && x <= right && z >= back && z <= front);
+    if (zone) current.activity.visit(zone[0],current.time);
+  };
+  renderer.domElement.onkeydown = e => {
+    if (e.key === 'Enter' && !e.repeat) greet();
+    if (e.key === 'Home') reset();
+    if (e.key === '+' || e.key === '=') zoom(1.25);
+    if (e.key === '-') zoom(.8);
+  };
+  // Only cosmetic indexes travel to the renderer.
+  const picks = key => (query.get(key) ?? '').split(',').filter(i=>/^\d{1,2}$/.test(i)).map(Number);
+  const gear = picks('gear');
+  async function load(id) {
+    const {scene:model} = await (native
+      ? loader.parseAsync(Uint8Array.from(atob(window.korobyshBytes[id]),c=>c.charCodeAt(0)).buffer,'')
+      : loader.loadAsync(id + '.glb'));
+    const actor = model.getObjectByName('Dragon');
+    const dragon = rigDragon(actor);
+    const stations = id === 'warehouse' ? rigStations(model) : null;
+    const walk = stations ? walkDragon(actor,dragon) : null;
+    const wear = picks('wear');
+    wardrobe(actor,dragon)(wear);
+    const addons = stations && gear.length ? equipment() : [];
+    if (stations) {
+      decorate(model)(picks('design')[0] ?? -1);
+      addons.forEach((g,i)=>{if(gear.includes(i))model.add(g);});
+    }
+    mergeStatic(model);
+    model.traverse(node => {
+      if (node.isMesh && !node.material.transparent) node.castShadow = node.receiveShadow = true;
+    });
+    const bounds = new T.Box3().setFromObject(model,true);
+    const activity=animateDragon(actor,dragon,walk,stations,addons);
+    activity.receive({wear,gear,scanner:gear.includes(0)},0);
+    return {model,actor,activity,stations,bounds,time:0};
+  }
+  async function open(id) {
+    selected = id;
+    status = 'loading';
+    updateUI();
+    if (current) scene.remove(current.model);
+    current = null;
+    sync();
+    stage.hidden = false;
+    $('preview').hidden = true;
+    renderer.clear();
+    try {
+      if (!models.has(id)) models.set(id,load(id));
+      const loaded = await models.get(id);
+      if (id !== selected) return;
+      current = loaded;
+      scene.add(current.model);
+      reset();
+      status = '';
+      updateUI();
+      tell('stage-ready');
+    } catch {
+      models.delete(id);
+      if (id === selected) preview();
+    }
+  }
+  $('warehouse').onclick = () => open('warehouse');
+  $('dragon').onclick = () => open('dragon');
+  open(selected);
+} catch {
+  for (const id of ['warehouse','dragon']) $(id).onclick = () => { selected=id; preview(); };
+  preview();
+}
+</script>
+</body>
+</html>

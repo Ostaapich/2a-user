@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/theme/web_cjk_font.dart';
 import '../../../core/ui/agent_palette.dart';
 import '../../../core/ui/app_interface_style.dart';
 import '../../../core/ui/app_layout.dart';
@@ -14,6 +15,8 @@ import '../../../core/ui/freight/freight_scene.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../clients/application/client_codes_controller.dart';
 import '../../notifications/presentation/notifications_bell_button.dart';
+import '../../otcommerce/data/otcommerce_markets.dart';
+import '../../otcommerce/presentation/otcommerce_market_labels.dart';
 import '../../shell/presentation/side_navigation_header.dart';
 import '../../shell/presentation/wide_navigation_icon.dart';
 import 'post_mode_labels.dart';
@@ -59,6 +62,7 @@ class PostDesign {
     double? height,
   }) => TextStyle(
     fontFamily: 'Gilroy',
+    fontFamilyFallback: webCjkFallback,
     fontWeight: weight,
     fontSize: size,
     height: height ?? 1.2,
@@ -83,6 +87,23 @@ class PostDesign {
               ]
             : null,
       );
+
+  AgentPalette get palette => AgentPalette(
+    background: background,
+    surface: surface,
+    border: border,
+    ink: ink,
+    secondary: secondary,
+    inset: inset,
+    muted: inset,
+    primary: mint,
+    secondaryAccent: accent,
+    notification: ink,
+    assemblyTop: success,
+    assemblyEnd: surface,
+    onPrimary: deep,
+    accentForeground: accent,
+  );
 
   ThemeData get theme {
     final base = Theme.of(context);
@@ -110,22 +131,7 @@ class PostDesign {
         ...base.extensions.values.where(
           (extension) => extension is! AgentPalette,
         ),
-        AgentPalette(
-          background: background,
-          surface: surface,
-          border: border,
-          ink: ink,
-          secondary: secondary,
-          inset: inset,
-          muted: inset,
-          primary: mint,
-          secondaryAccent: accent,
-          notification: ink,
-          assemblyTop: success,
-          assemblyEnd: surface,
-          onPrimary: deep,
-          accentForeground: accent,
-        ),
+        palette,
       ],
       colorScheme: scheme,
       scaffoldBackgroundColor: background,
@@ -366,14 +372,23 @@ void navigatePostTab(BuildContext context, PostTab next) {
     Navigator.maybePop(context);
     return;
   }
-  Navigator.of(
-    context,
-  ).popUntil((route) => route.isFirst || route.settings is Page);
-  router.go(switch (next) {
-    PostTab.support => '/post/support',
-    PostTab.profile => '/post/passport',
-    _ => Uri(path: '/post', queryParameters: {'tab': next.name}).toString(),
-  });
+  void open() {
+    Navigator.of(
+      context,
+    ).popUntil((route) => route.isFirst || route.settings is Page);
+    router.go(switch (next) {
+      PostTab.shop => '/shop?delivery=post',
+      PostTab.support => '/post/support',
+      PostTab.profile => '/post/passport',
+      _ => Uri(path: '/post', queryParameters: {'tab': next.name}).toString(),
+    });
+  }
+
+  if (next == PostTab.shop) {
+    PostModeTransition.toShop(context, open);
+  } else {
+    open();
+  }
 }
 
 class PostPage extends StatelessWidget {

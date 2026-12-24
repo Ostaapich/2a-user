@@ -2,12 +2,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/ui/app_bottom_navigation.dart';
+import '../../../core/ui/app_keyboard_dismiss.dart';
+import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
 import '../../post/presentation/post_design.dart';
 import '../../post/presentation/post_widgets.dart';
 import '../domain/otcommerce_product.dart';
 import 'otcommerce_post_delivery.dart';
+
+/// Space to clear the floating menu at the end of a scrollable. Scaffold
+/// consumes the IME inset, so read visibility above it, as in the Cargo shell.
+double storeNavigationInset(BuildContext context) {
+  if (AppLayout.useSideNavigation(context) ||
+      AppKeyboardDismissRegion.isKeyboardVisibleOf(context)) {
+    return 0;
+  }
+  return MediaQuery.paddingOf(context).bottom +
+      BubbleBottomNavItem.height +
+      AppLayout.bottomBarBottomMarginFor(context);
+}
 
 class StoreMarketplaceSelector extends StatelessWidget {
   const StoreMarketplaceSelector({
@@ -16,12 +31,14 @@ class StoreMarketplaceSelector extends StatelessWidget {
     required this.onSelect,
     required this.keyPrefix,
     this.includeAll = true,
+    this.markets = OtcommerceMarketplace.values,
   });
 
   final OtcommerceMarketplace? selected;
   final ValueChanged<OtcommerceMarketplace?> onSelect;
   final String keyPrefix;
   final bool includeAll;
+  final List<OtcommerceMarketplace> markets;
 
   @override
   Widget build(BuildContext context) {
@@ -33,10 +50,7 @@ class StoreMarketplaceSelector extends StatelessWidget {
         padding: const EdgeInsets.all(4),
         child: Row(
           children: [
-            for (final entry in [
-              if (includeAll) null,
-              ...OtcommerceMarketplace.values,
-            ])
+            for (final entry in [if (includeAll) null, ...markets])
               Expanded(
                 child: Semantics(
                   selected: entry == selected,
@@ -227,9 +241,11 @@ class PostStoreHeading extends StatelessWidget {
     required this.title,
     required this.subtitle,
     this.onBack,
+    this.heading,
   });
 
   final String title, subtitle;
+  final Widget? heading;
   final VoidCallback? onBack;
 
   @override
@@ -241,6 +257,9 @@ class PostStoreHeading extends StatelessWidget {
       spacing: 5,
       children: [
         Row(
+          crossAxisAlignment: heading == null
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.start,
           spacing: 10,
           children: [
             if (onBack != null)
@@ -261,10 +280,12 @@ class PostStoreHeading extends StatelessWidget {
             Expanded(
               child: Semantics(
                 header: true,
-                child: Text(
-                  title,
-                  style: d.text(31, FontWeight.w800, height: 40 / 31),
-                ),
+                child:
+                    heading ??
+                    Text(
+                      title,
+                      style: d.text(31, FontWeight.w800, height: 40 / 31),
+                    ),
               ),
             ),
           ],

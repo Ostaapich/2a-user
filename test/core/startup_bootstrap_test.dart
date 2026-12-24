@@ -17,18 +17,22 @@ import 'package:twoalogisticcabineuser/main.dart' as entrypoint;
 import 'package:twoalogisticcabineuser/src/core/ui/startup_screen.dart';
 import 'package:twoalogisticcabineuser/src/features/splash/presentation/splash_screen.dart';
 
-// Production creates its binding in main's guarded zone. The test binding is
-// created by the harness earlier, so ignore only this harness zone mismatch.
+// The harness creates its binding before main. Record the real runApp zones
+// so a tap from the test zone cannot silently move a retry out of main's zone.
 class _BootstrapBinding extends AutomatedTestWidgetsFlutterBinding {
+  final launches = <Zone>[];
+
   @override
-  bool debugCheckZone(String entryPoint) => true;
+  bool debugCheckZone(String entryPoint) {
+    if (entryPoint == 'runApp') launches.add(Zone.current);
+    return true;
+  }
 }
 
 void main() {
-  _BootstrapBinding();
-  testWidgets(
-    'actual main shows first frame, bounds hung storage and retries',
-    (tester) async {
+  final binding = _BootstrapBinding();
+  for (final scenario in ['retry', 'late response', 'iOS cold start']) {
+    testWidgets('actual main recovers storage on $scenario', (tester) async {
       final originalErrorHandler = FlutterError.onError;
       final originalPlatformErrorHandler =
           ui.PlatformDispatcher.instance.onError;
@@ -42,14 +46,20 @@ void main() {
       addTearDown(() => SharedPreferencesAsyncPlatform.instance = platform);
       SharedPreferences.resetStatic();
       final originalPlatform = debugDefaultTargetPlatformOverride;
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      debugDefaultTargetPlatformOverride = scenario == 'iOS cold start'
+          ? TargetPlatform.iOS
+          : TargetPlatform.android;
       addTearDown(() => debugDefaultTargetPlatformOverride = originalPlatform);
       final pending = Completer<Map<String, Object>>();
+      var reads = 0;
       const channel = MethodChannel('plugins.flutter.io/shared_preferences');
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
         call,
       ) async {
-        if (call.method == 'getAll') return pending.future;
+        if (call.method == 'getAll') {
+          reads++;
+          return pending.future;
+        }
         return true;
       });
       addTearDown(
@@ -58,19 +68,27 @@ void main() {
           null,
         ),
       );
+      binding.launches.clear();
       unawaited(entrypoint.main());
       await tester.pump();
       expect(find.byType(StartupScreen), findsOneWidget);
       expect(find.byType(SplashScreen), findsOneWidget);
       await tester.pump(const Duration(seconds: 11));
       await tester.pump();
-      expect(
-        find.text('Не удалось запустить приложение / 启动失败'),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('Повторить / 重试'));
-      await tester.pump();
-      expect(find.byType(SplashScreen), findsOneWidget);
+      if (scenario == 'iOS cold start') {
+        expect(find.byType(SplashScreen), findsOneWidget);
+        expect(find.byType(FilledButton), findsNothing);
+      } else {
+        expect(
+          find.text('Не удалось запустить приложение / 启动失败'),
+          findsOneWidget,
+        );
+      }
+      if (scenario == 'retry') {
+        await tester.tap(find.text('Повторить / 重试'));
+        await tester.pump();
+        expect(find.byType(SplashScreen), findsOneWidget);
+      }
       pending.complete({});
       await tester.pump();
       await tester.pump(const Duration(seconds: 4));
@@ -79,10 +97,21 @@ void main() {
       ui.PlatformDispatcher.instance.onError = originalPlatformErrorHandler;
       expect(find.byType(StartupScreen), findsNothing);
       expect(find.byType(App), findsOneWidget);
+      expect(reads, 1);
+      expect(binding.launches.toSet(), hasLength(1));
+      expect(binding.launches.first, isNot(same(Zone.current)));
+      expect(
+        binding.launches,
+        hasLength(switch (scenario) {
+          'retry' => 4,
+          'late response' => 3,
+          _ => 2,
+        }),
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 30));
       debugDefaultTargetPlatformOverride = originalPlatform;
-    },
-  );
+    });
+  }
 }

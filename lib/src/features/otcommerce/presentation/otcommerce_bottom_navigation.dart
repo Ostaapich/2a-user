@@ -9,6 +9,7 @@ import '../../../core/ui/app_layout.dart';
 import '../../../core/ui/app_bottom_navigation.dart';
 import '../../../core/ui/cargo_design.dart';
 import '../../../core/utils/locale_text.dart';
+import '../../post/presentation/post_mode_transition.dart';
 import '../data/otcommerce_store_api.dart';
 import '../data/otcommerce_store_navigation.dart';
 import '../domain/otcommerce_store.dart';
@@ -26,7 +27,11 @@ class OtcommerceBottomNavigation extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tab = ref.watch(otcommerceStoreTabProvider);
+    final uri = GoRouterState.of(context).uri;
+    final post = uri.queryParameters['delivery'] == 'post';
+    final tabs = storeTabsFor(post);
+    final tab = ref.watch(tabs);
+    final home = storeLocation('/shop', post: post);
     final favoriteCount = ref.watch(
       otcommerceFavoritesProvider.select(
         (saved) => saved.isLoading && !saved.isRefreshing
@@ -39,7 +44,7 @@ class OtcommerceBottomNavigation extends ConsumerWidget {
         ? 0
         : cart.asData?.value.fold<int>(0, (sum, item) => sum + item.quantity) ??
               0;
-    final path = GoRouterState.of(context).uri.path;
+    final path = uri.path;
     final selected = switch (path) {
       '/shop/support' => 4,
       '/shop/favorites' => 2,
@@ -89,26 +94,22 @@ class OtcommerceBottomNavigation extends ConsumerWidget {
       (
         icon: Icons.local_shipping_outlined,
         activeIcon: Icons.local_shipping_rounded,
-        label: tr(context, ru: 'Карго', zh: '货运'),
-        visible: tr(context, ru: 'Карго', zh: '货运'),
+        label: post ? 'Post' : tr(context, ru: 'Карго', zh: '货运'),
+        visible: post ? 'Post' : tr(context, ru: 'Карго', zh: '货运'),
         count: 0,
       ),
     ];
     void open(int index) {
       HapticFeedback.lightImpact();
       if (index == 0) {
-        ref
-            .read(otcommerceStoreTabProvider.notifier)
-            .select(OtcommerceStoreTab.home);
-        if (path != '/shop') context.go('/shop');
+        ref.read(tabs.notifier).select(OtcommerceStoreTab.home);
+        if (path != '/shop') context.go(home);
       } else if (index == 5) {
-        context.go('/');
+        PostModeTransition.fromShop(context, post: post);
       } else if (index == 1) {
-        final catalogRequests = ref.read(
-          otcommerceCatalogOpenRequestProvider.notifier,
-        );
-        if (GoRouterState.of(context).uri.path != '/shop') {
-          context.go('/shop');
+        final catalogRequests = ref.read(catalogRequestsFor(post).notifier);
+        if (path != '/shop') {
+          context.go(home);
         }
         // Navigating from another shop page first reveals the root owner.
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -120,7 +121,7 @@ class OtcommerceBottomNavigation extends ConsumerWidget {
           3 => '/shop/basket',
           _ => '/shop/support',
         };
-        if (path != target) context.push(target);
+        if (path != target) context.push(storeLocation(target, post: post));
       }
     }
 
@@ -195,122 +196,108 @@ class OtcommerceBottomNavigation extends ConsumerWidget {
         );
       }
 
-      return Material(
+      return CargoBottomNavSurface(
         key: const ValueKey('store-bottom-navigation'),
-        type: bubble ? MaterialType.transparency : MaterialType.canvas,
-        color: bubble ? null : design.surface,
-        shape: bubble
-            ? null
-            : RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-                side: BorderSide(color: design.border),
-              ),
-        clipBehavior: bubble ? Clip.none : Clip.antiAlias,
-        child: SizedBox(
-          height: 62,
-          child: Padding(
-            padding: bubble
-                ? EdgeInsets.zero
-                : const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-            child: Row(
-              children: [
-                for (final (index, item) in items.indexed)
-                  Expanded(
-                    child: Semantics(
-                      key: ValueKey('store-nav-$index'),
-                      label: item.count > 0
-                          ? '${item.label}, ${item.count}'
-                          : item.label,
-                      selected: selected == index,
-                      button: true,
-                      child: InkWell(
-                        onTap: () => open(index),
-                        borderRadius: bubble ? BorderRadius.circular(22) : null,
-                        child: ExcludeSemantics(
-                          child: bubble
-                              ? BubbleBottomNavItem(
-                                  selected: selected == index,
-                                  label: item.visible,
-                                  labelSize: index == 2 ? 9 : 10,
-                                  badge: countBadge(item.count),
-                                  icon: CargoIcon(
-                                    'procurement${assets[index]}',
-                                    width: 20,
-                                    height: 20,
-                                    color: selected == index
-                                        ? design.onAccent
-                                        : design.secondary,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Row(
+            children: [
+              for (final (index, item) in items.indexed)
+                Expanded(
+                  child: Semantics(
+                    key: ValueKey('store-nav-$index'),
+                    label: item.count > 0
+                        ? '${item.label}, ${item.count}'
+                        : item.label,
+                    selected: selected == index,
+                    button: true,
+                    child: InkWell(
+                      onTap: () => open(index),
+                      borderRadius: bubble ? BorderRadius.circular(22) : null,
+                      child: ExcludeSemantics(
+                        child: bubble
+                            ? BubbleBottomNavItem(
+                                selected: selected == index,
+                                label: item.visible,
+                                labelSize: index == 2 ? 9 : 10,
+                                badge: countBadge(item.count),
+                                icon: CargoIcon(
+                                  'procurement${assets[index]}',
+                                  width: 20,
+                                  height: 20,
+                                  color: selected == index
+                                      ? design.onAccent
+                                      : design.secondary,
+                                ),
+                              )
+                            : Column(
+                                mainAxisSize: MainAxisSize.min,
+                                spacing: 2,
+                                children: [
+                                  Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      Container(
+                                        width: 36,
+                                        height: 34,
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          color: selected == index
+                                              ? design.accent
+                                              : null,
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                        ),
+                                        child: CargoIcon(
+                                          'procurement${assets[index]}',
+                                          width: 20,
+                                          height: 20,
+                                          color: selected == index
+                                              ? design.onAccent
+                                              : design.ink,
+                                        ),
+                                      ),
+                                      if (countBadge(item.count)
+                                          case final badge?)
+                                        Positioned(
+                                          right: -6,
+                                          top: -2,
+                                          child: badge,
+                                        ),
+                                    ],
                                   ),
-                                )
-                              : Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  spacing: 2,
-                                  children: [
-                                    Stack(
-                                      clipBehavior: Clip.none,
-                                      children: [
-                                        Container(
-                                          width: 36,
-                                          height: 34,
-                                          alignment: Alignment.center,
-                                          decoration: BoxDecoration(
+                                  SizedBox(
+                                    height: 14,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 2,
+                                      ),
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(
+                                          item.visible,
+                                          style: design.text(
+                                            index == 2 ? 9 : 10,
+                                            selected == index
+                                                ? FontWeight.w800
+                                                : FontWeight.w700,
                                             color: selected == index
-                                                ? design.accent
-                                                : null,
-                                            borderRadius: BorderRadius.circular(
-                                              10,
-                                            ),
-                                          ),
-                                          child: CargoIcon(
-                                            'procurement${assets[index]}',
-                                            width: 20,
-                                            height: 20,
-                                            color: selected == index
-                                                ? design.onAccent
-                                                : design.ink,
-                                          ),
-                                        ),
-                                        if (countBadge(item.count)
-                                            case final badge?)
-                                          Positioned(
-                                            right: -6,
-                                            top: -2,
-                                            child: badge,
-                                          ),
-                                      ],
-                                    ),
-                                    SizedBox(
-                                      height: 14,
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 2,
-                                        ),
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Text(
-                                            item.visible,
-                                            style: design.text(
-                                              index == 2 ? 9 : 10,
-                                              selected == index
-                                                  ? FontWeight.w800
-                                                  : FontWeight.w700,
-                                              color: selected == index
-                                                  ? design.ink
-                                                  : design.secondary,
-                                              lineHeight: 14,
-                                            ),
+                                                ? design.ink
+                                                : design.secondary,
+                                            lineHeight: 14,
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ],
-                                ),
-                        ),
+                                  ),
+                                ],
+                              ),
                       ),
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
       );

@@ -12,13 +12,14 @@ class OtcommerceCatalogHeader extends StatelessWidget {
     super.key,
     required this.controller,
     this.focusNode,
+    this.scrollController,
     required this.provider,
     required this.sort,
     required this.imageSearch,
-    required this.partial,
     required this.onSearch,
     required this.onPhotoSearch,
     this.onClearPhotoSearch,
+    this.onClearSearch,
     required this.onProviderChanged,
     required this.onSortChanged,
     required this.onFilters,
@@ -29,14 +30,17 @@ class OtcommerceCatalogHeader extends StatelessWidget {
     this.searchAllProviders = false,
     this.searchProvider,
     this.showProviderSelector = true,
+    this.markets = OtcommerceMarketplace.values,
   });
+  final List<OtcommerceMarketplace> markets;
   final TextEditingController controller;
   final FocusNode? focusNode;
+  final ScrollController? scrollController;
   final OtcommerceMarketplace? provider;
   final String sort;
-  final bool imageSearch, partial, showControls, showSort;
+  final bool imageSearch, showControls, showSort;
   final VoidCallback onSearch, onPhotoSearch, onFilters;
-  final VoidCallback? onClearPhotoSearch;
+  final VoidCallback? onClearPhotoSearch, onClearSearch;
   final bool filtersActive;
   final String? filterSummary;
   final bool searchAllProviders, showProviderSelector;
@@ -64,6 +68,7 @@ class OtcommerceCatalogHeader extends StatelessWidget {
                 child: AppSearchField(
                   controller: controller,
                   focusNode: focusNode,
+                  scrollController: scrollController,
                   keepFocusOnScroll: true,
                   hintText: imageSearch
                       ? tr(context, ru: 'Поиск по фото', zh: '以图搜图')
@@ -81,39 +86,51 @@ class OtcommerceCatalogHeader extends StatelessWidget {
                   prefixWidth: 36,
                   textInputAction: TextInputAction.search,
                   onChanged: (_) {},
+                  onClear: onClearSearch,
                   onSubmitted: (_) => onSearch(),
-                  trailingAction: IconButton(
-                    tooltip: imageSearch && onClearPhotoSearch != null
-                        ? tr(
-                            context,
-                            ru: 'Отменить поиск по фото',
-                            zh: '取消图片搜索',
-                          )
-                        : tr(context, ru: 'Поиск по фото', zh: '以图搜图'),
-                    onPressed: imageSearch && onClearPhotoSearch != null
-                        ? onClearPhotoSearch
-                        : onPhotoSearch,
-                    style: design.bubble
-                        ? IconButton.styleFrom(
-                            backgroundColor: design.surface,
-                            side: BorderSide(color: design.border),
-                            shape: const CircleBorder(),
-                            minimumSize: const Size.square(40),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          )
-                        : null,
-                    icon: imageSearch && onClearPhotoSearch != null
-                        ? Icon(
-                            Icons.close_rounded,
-                            color: design.accentInk,
-                            size: 20,
-                          )
-                        : CargoIcon(
-                            'storePhoto',
-                            width: 17,
-                            height: 14,
-                            color: design.ink,
-                          ),
+                  trailingAction: ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: controller,
+                    builder: (context, value, _) {
+                      // The field already has an X for a text draft. Show the
+                      // photo X again only once that draft has been cleared.
+                      final clearPhoto =
+                          imageSearch &&
+                          onClearPhotoSearch != null &&
+                          value.text.isEmpty;
+                      return IconButton(
+                        tooltip: clearPhoto
+                            ? tr(
+                                context,
+                                ru: 'Отменить поиск по фото',
+                                zh: '取消图片搜索',
+                              )
+                            : tr(context, ru: 'Поиск по фото', zh: '以图搜图'),
+                        onPressed: clearPhoto
+                            ? onClearPhotoSearch
+                            : onPhotoSearch,
+                        style: design.bubble
+                            ? IconButton.styleFrom(
+                                backgroundColor: design.surface,
+                                side: BorderSide(color: design.border),
+                                shape: const CircleBorder(),
+                                minimumSize: const Size.square(40),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              )
+                            : null,
+                        icon: clearPhoto
+                            ? Icon(
+                                Icons.close_rounded,
+                                color: design.accentInk,
+                                size: 20,
+                              )
+                            : CargoIcon(
+                                'storePhoto',
+                                width: 17,
+                                height: 14,
+                                color: design.ink,
+                              ),
+                      );
+                    },
                   ),
                 ),
               ),
@@ -218,6 +235,7 @@ class OtcommerceCatalogHeader extends StatelessWidget {
               selected: provider,
               onSelect: onProviderChanged,
               keyPrefix: 'store-provider',
+              markets: markets,
             ),
           if (sort != 'default' || filterSummary != null)
             Padding(
@@ -227,18 +245,6 @@ class OtcommerceCatalogHeader extends StatelessWidget {
                   if (sort != 'default') _sortLabel(context, sort),
                   if (filterSummary != null) filterSummary!,
                 ].join(' · '),
-                style: TextStyle(fontSize: 12, color: design.secondary),
-              ),
-            ),
-          if (partial)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-              child: Text(
-                tr(
-                  context,
-                  ru: 'Часть данных временно недоступна. Повторите поиск.',
-                  zh: '部分数据暂时不可用，请重试。',
-                ),
                 style: TextStyle(fontSize: 12, color: design.secondary),
               ),
             ),

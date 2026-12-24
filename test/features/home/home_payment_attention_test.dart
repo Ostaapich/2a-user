@@ -13,6 +13,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:twoalogisticcabineuser/src/core/network/api_client.dart';
+import 'package:twoalogisticcabineuser/src/features/shop/data/shop_availability_provider.dart';
+import '../../helpers/shop_availability.dart';
 import 'package:twoalogisticcabineuser/src/core/persistence/shared_preferences_provider.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/agent_palette.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/cargo_design.dart';
@@ -22,6 +24,7 @@ import 'package:twoalogisticcabineuser/src/features/home/data/current_cny_rate_p
 import 'package:twoalogisticcabineuser/src/features/home/data/home_counts_provider.dart';
 import 'package:twoalogisticcabineuser/src/features/home/presentation/home_payment_attention.dart';
 import 'package:twoalogisticcabineuser/src/features/home/presentation/cargo_home_widgets.dart';
+import 'package:twoalogisticcabineuser/src/features/home/presentation/korobysh_window.dart';
 import 'package:twoalogisticcabineuser/src/features/post/presentation/post_design.dart'
     show ShopBanner;
 import 'package:twoalogisticcabineuser/src/features/home/presentation/home_screen.dart';
@@ -252,6 +255,7 @@ class _LoggedIn extends AuthNotifier {
     isLoading: false,
     clientId: 1,
     userDomain: 'test.example',
+    clientData: {'agentId': 1},
   );
   void switchClient() => state = const AuthState(
     isLoggedIn: true,
@@ -308,6 +312,11 @@ Future<({GoRouter router, ProviderContainer container})> _host(
   final container = ProviderContainer(
     retry: (_, _) => null,
     overrides: [
+      shopAvailabilityProvider.overrideWith(
+        (ref) => ref.watch(authProvider).clientId == 1
+            ? allShopMarkets
+            : MarketplaceAvailability.unavailable,
+      ),
       sharedPreferencesProvider.overrideWithValue(prefs),
       apiClientProvider.overrideWithValue(api),
       if (paymentApi != null)
@@ -372,6 +381,10 @@ Future<({GoRouter router, ProviderContainer container})> _host(
         ),
       ),
       GoRoute(
+        path: '/profile/warehouse',
+        builder: (_, _) => const Scaffold(body: Text('GAME_ROUTE')),
+      ),
+      GoRoute(
         path: '/tracks',
         builder: (_, state) => Scaffold(body: Text('TRACKS ${state.extra}')),
       ),
@@ -425,16 +438,55 @@ void main() {
     await initializeDateFormatting('ru');
     await initializeDateFormatting('zh');
   });
+  testWidgets('Home window opens the game once and returns directly home', (
+    tester,
+  ) async {
+    final host = await _host(tester, _Api(), realHome: true);
+    final window = find.byType(KorobyshWindow);
+    final corner = tester.getTopRight(window) + const Offset(-50, 35);
+    await tester.tapAt(corner);
+    await tester.tapAt(corner);
+    await tester.pumpAndSettle();
+    expect(find.text('GAME_ROUTE'), findsOneWidget);
+    host.router.pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
+    // The full-window InkWell handles taps above the painted label.
+    final play = find.descendant(of: window, matching: find.text('Играть'));
+    await tester.tapAt(tester.getCenter(play));
+    await tester.pumpAndSettle();
+    expect(find.text('GAME_ROUTE'), findsOneWidget);
+  });
+
+  testWidgets('Switching to an inactive partner hides the home shop banner', (
+    tester,
+  ) async {
+    final host = await _host(tester, _Api(), realHome: true, height: 1100);
+    expect(find.byType(ShopBanner), findsOneWidget);
+    (host.container.read(authProvider.notifier) as _LoggedIn).switchClient();
+    await _frames(tester);
+    expect(find.byType(ShopBanner), findsNothing);
+  });
+
   testWidgets('Shop banner opens the Cargo store during animation', (
     tester,
   ) async {
-    await _host(tester, _Api(), realHome: true, height: 1100);
+    final host = await _host(tester, _Api(), realHome: true, height: 1100);
     final banner = find.byType(ShopBanner);
     await tester.ensureVisible(banner);
     await tester.pump();
     await tester.tap(banner);
+    await tester.tap(banner);
     await _frames(tester);
+    final scene = find.byKey(const ValueKey('shop.mode.transition'));
+    expect(scene, findsOneWidget);
     expect(find.text('SHOP_ROUTE'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(scene, findsNothing);
+    host.router.pop();
+    await tester.pumpAndSettle();
+    expect(banner, findsOneWidget);
+    expect(scene, findsNothing);
   });
   for (final (width, brightness, warehouseCount) in [
     (320.0, Brightness.dark, 5),
@@ -486,8 +538,12 @@ void main() {
           ),
           renderKey: renderKey,
         );
+        await tester.runAsync(
+          () => precacheImage(KorobyshWindow.atlas, renderKey.currentContext!),
+        );
+        await tester.pump();
         final rates = tester.getRect(find.byType(CargoHomeRates));
-        final identity = tester.getRect(find.byType(CargoHomeIdentity));
+        final window = tester.getRect(find.byType(KorobyshWindow));
         final trackStages = find.byType(CargoHomeStages).first;
         final tracks = tester.getRect(trackStages);
         final status = tester.getRect(
@@ -515,9 +571,12 @@ void main() {
         }
         final catalog = find.byType(ShopBanner);
         final catalogBounds = tester.getRect(catalog);
-        expect(identity.height, closeTo(90, 1));
+        expect(
+          window.height,
+          closeTo(KorobyshWindow.heightFor(width - 32), .01),
+        );
         expect(rates.height, closeTo(108, 1));
-        expect(rates.top - identity.bottom, 12);
+        expect(rates.top - window.bottom, 12);
         expect(tracks.top - rates.bottom, 15);
         expect(catalogBounds.height, closeTo(72, 1));
         expect(find.text('1688, Таобао, Пойзон'), findsOneWidget);
@@ -538,7 +597,9 @@ void main() {
           expect(catalogBounds.top - tracks.bottom, 16);
         }
         expect(find.byType(HomePaymentAttentionCard), findsNothing);
-        expect(find.text('Добрый день'), findsOneWidget);
+        expect(find.text('Анна'), findsNothing);
+        expect(find.text('Добрый день'), findsNothing);
+        expect(find.text('Коробыш'), findsOneWidget);
         expect(find.text('Курс валют'), findsOneWidget);
         expect(find.text('1 ¥ = 12,40 ₽'), findsOneWidget);
         expect(find.text(r'1 $ = 92,40 ₽'), findsOneWidget);
@@ -603,6 +664,10 @@ void main() {
         expect(find.text('SHOP_ROUTE'), findsOneWidget);
         host.router.pop();
         await _frames(tester);
+        expect(
+          find.byKey(const ValueKey('shop.mode.transition')),
+          findsNothing,
+        );
         if (warehouseCount > 0) {
           await tester.tap(create);
           await _frames(tester);

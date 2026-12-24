@@ -160,13 +160,18 @@ void main() {
       () async {
         final api = _MockApiClient();
         when(
-          () => api.post('/assemblies', data: any(named: 'data')),
+          () => api.postOnce('/assemblies', data: any(named: 'data')),
         ).thenAnswer((invocation) async {
           final body = invocation.namedArguments[#data] as Map<String, dynamic>;
           return Response<Map<String, dynamic>>(
             requestOptions: RequestOptions(path: '/assemblies'),
             statusCode: 201,
-            data: {...body, 'id': 9, 'supportsPackagingRemovalTargets': true},
+            data: {
+              ...body,
+              'id': 9,
+              'number': 'A-9',
+              'supportsPackagingRemovalTargets': true,
+            },
           );
         });
         final container = ProviderContainer(
@@ -184,8 +189,10 @@ void main() {
         expect(result.isSuccess, isTrue);
         final body =
             verify(
-                  () =>
-                      api.post('/assemblies', data: captureAny(named: 'data')),
+                  () => api.postOnce(
+                    '/assemblies',
+                    data: captureAny(named: 'data'),
+                  ),
                 ).captured.single
                 as Map;
         expect(body['packagingRemoval'], 'none');
