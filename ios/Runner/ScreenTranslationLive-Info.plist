@@ -47,6 +47,8 @@
 	<string>Камера используется для фото товаров и сканирования штрих-кодов</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Face ID используется для быстрого входа в личный кабинет</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Камера может использовать геопозицию, чтобы сохранить место съёмки в данных фотографии. Для работы с заказами доступ не требуется.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>При наклоне устройства меняется ракурс в окне Коробыша на главной. Данные движения остаются на устройстве.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

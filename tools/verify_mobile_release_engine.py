@@ -48,13 +48,15 @@ def verify_ios_engine(archive):
         raise RuntimeError(f'Unexpected iOS Flutter engine. Expected SDK engine {ENGINE_REVISION}')
 
 
-def verify_ios_motion_usage(archive):
+def verify_ios_usage_descriptions(archive):
     # Release may select a different plist when live screen translation is on.
     info = archive / 'Products/Applications/Runner.app/Info.plist'
     with info.open('rb') as stream:
-        description = plistlib.load(stream).get('NSMotionUsageDescription')
-    if not isinstance(description, str) or not description.strip():
-        raise RuntimeError('Missing NSMotionUsageDescription in archived Runner.app')
+        values = plistlib.load(stream)
+    for key in ('NSMotionUsageDescription', 'NSLocationWhenInUseUsageDescription'):
+        description = values.get(key)
+        if not isinstance(description, str) or not description.strip():
+            raise RuntimeError(f'Missing {key} in archived Runner.app')
 
 
 def main():
@@ -66,7 +68,7 @@ def main():
             verify_android_engine(artifact)
         elif artifact.suffix.lower() == '.xcarchive':
             verify_ios_engine(artifact)
-            verify_ios_motion_usage(artifact)
+            verify_ios_usage_descriptions(artifact)
         else:
             parser.error('Expected an .apk, .aab or .xcarchive')
     except (OSError, RuntimeError, plistlib.InvalidFileException, subprocess.CalledProcessError, zipfile.BadZipFile) as error:
