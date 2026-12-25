@@ -61,14 +61,24 @@ class _QuantityEditorState extends State<_QuantityEditor> {
         ? tr(
             context,
             ru: 'Минимум ${widget.minimum} шт.',
+            en: 'Minimum ${widget.minimum} units',
+            be: 'Мінімум ${widget.minimum} шт.',
             zh: '最少 ${widget.minimum} 件',
           )
         : value > maximum
-        ? tr(context, ru: 'Максимум $maximum шт.', zh: '最多 $maximum 件')
+        ? tr(
+            context,
+            ru: 'Максимум $maximum шт.',
+            en: 'Maximum $maximum units',
+            be: 'Максімум $maximum шт.',
+            zh: '最多 $maximum 件',
+          )
         : (value - widget.minimum) % widget.step != 0
         ? tr(
             context,
             ru: 'Количество: ${widget.minimum}, ${widget.minimum + widget.step}, ${widget.minimum + widget.step * 2}…',
+            en: 'Number: ${widget.minimum}, ${widget.minimum + widget.step}, ${widget.minimum + widget.step * 2}…',
+            be: 'Колькасць: ${widget.minimum}, ${widget.minimum + widget.step}, ${widget.minimum + widget.step * 2}…',
             zh: '数量：${widget.minimum}、${widget.minimum + widget.step}、${widget.minimum + widget.step * 2}…',
           )
         : null;

@@ -187,16 +187,38 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
       steps: [
         TutorialStep(
           icon: Icons.photo_camera_rounded,
-          title: 'Фотоотчёты',
-          description:
-              'Мы фотографируем ваши посылки на складе. Здесь хранятся все снимки и видео по вашим отправлениям.',
+          title: tr(
+            context,
+            ru: 'Фотоотчёты',
+            en: 'Photo reports',
+            be: 'Фотаздымкі',
+            zh: '照片报告',
+          ),
+          description: tr(
+            context,
+            ru: 'Мы фотографируем ваши посылки на складе. Здесь хранятся все снимки и видео по вашим отправлениям.',
+            en: 'We\'re taking pictures of your packages in the warehouse, where all the pictures and videos of your shipments are stored.',
+            be: 'Мы фатаграфуем вашы пасылкі на складзе. Тут захоўваюцца ўсе здымкі і відэа па вашых адпраўленнях.',
+            zh: '我们在仓库里拍摄你的包裹 存放你货物的所有照片和录像',
+          ),
           targetKey: _statsKey,
         ),
         TutorialStep(
           icon: Icons.fullscreen_rounded,
-          title: 'Просмотр фото',
-          description:
-              'Нажмите на любое фото для полноэкранного просмотра. Видеофайлы отмечены значком воспроизведения.',
+          title: tr(
+            context,
+            ru: 'Просмотр фото',
+            en: 'Photo Viewer',
+            be: 'Прагляд фота',
+            zh: '图片查看器',
+          ),
+          description: tr(
+            context,
+            ru: 'Нажмите на любое фото для полноэкранного просмотра. Видеофайлы отмечены значком воспроизведения.',
+            en: 'Press any photo for full screen view. Video files are marked with a playback badge.',
+            be: 'Націсніце на любое фота для поўнаэкраннага прагляду. Відэафайлы адзначаны значком прайгравання.',
+            zh: '按下任何照片以获取全屏视图。 视频文件将标记为播放徽章 。',
+          ),
           targetKey: _photoGridKey,
         ),
       ],

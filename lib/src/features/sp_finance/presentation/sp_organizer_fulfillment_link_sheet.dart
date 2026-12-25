@@ -115,6 +115,8 @@ class _SpOrganizerFulfillmentLinkSheetState
         title: tr(
           context,
           ru: 'Связать с операцией $companyName',
+          en: 'Link to Operation $companyName',
+          be: 'Звязаць з аперацыяй $companyName',
           zh: '关联$companyName操作',
         ),
         keyboardAware: true,
@@ -197,6 +199,8 @@ class _SpOrganizerFulfillmentLinkSheetState
                 message: tr(
                   context,
                   ru: 'Не удалось загрузить доступные операции $companyName.',
+                  en: 'Unable to download $companyName transactions.',
+                  be: 'Немагчыма загрузіць даступныя аперацыі $companyName.',
                   zh: '无法加载可用的$companyName操作。',
                 ),
                 actionLabel: tr(context, ru: 'Повторить', zh: '重试'),
@@ -244,6 +248,8 @@ class _SpOrganizerFulfillmentLinkSheetState
               message: tr(
                 context,
                 ru: 'Создаётся только связь с существующей операцией. Статусы, суммы и данные $companyName не изменяются; отвязка здесь не предусмотрена.',
+                en: 'Only the connection to an existing operation is created. The status, amount and data of $companyName are not changed; no link is provided here.',
+                be: 'Ствараецца толькі сувязь з існуючай аперацыяй. Статусы, сумы і даныя $companyName не змяняюцца; адвязка тут не прадугледжана.',
                 zh: '仅创建与现有操作的关联。$companyName状态、金额和数据不会更改；此处不支持取消关联。',
               ),
             ),
@@ -629,6 +635,8 @@ String _searchHint(
     SpOrganizerFulfillmentLinkKind.invoice => tr(
       context,
       ru: 'Номер счёта $companyName',
+      en: 'Invoice number $companyName',
+      be: 'Нумар рахунку $companyName',
       zh: '$companyName账单编号',
     ),
   };

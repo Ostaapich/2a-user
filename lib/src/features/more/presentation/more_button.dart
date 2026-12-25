@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:flutter/material.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.dart';
 
@@ -9,7 +10,7 @@ class MoreButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IconButton(
-      tooltip: 'Меню',
+      tooltip: tr(context, ru: 'Меню', en: 'Menu', be: 'Меню', zh: '菜单'),
       icon: const Icon(Icons.more_horiz_rounded),
       onPressed: () => showBlurredModalBottomSheet<void>(
         context: context,

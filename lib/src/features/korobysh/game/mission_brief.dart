@@ -97,7 +97,13 @@ class MissionBrief extends StatelessWidget {
                 if (step case final n?) ...[
                   const SizedBox(height: 6),
                   Semantics(
-                    label: tr(context, ru: 'Шаг $n из 5', zh: '第$n步，共5步'),
+                    label: tr(
+                      context,
+                      ru: 'Шаг $n из 5',
+                      en: 'Step $n out of 5',
+                      be: 'Крок $n з 5',
+                      zh: '第$n步，共5步',
+                    ),
                     child: Row(
                       spacing: 3,
                       children: [

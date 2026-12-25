@@ -102,7 +102,13 @@ class OtcommerceProductPage extends StatelessWidget {
         ),
         icon: const Icon(Icons.storefront_outlined, size: 19),
         label: Text(
-          tr(context, ru: 'Другие товары $brand', zh: '更多 $brand 商品'),
+          tr(
+            context,
+            ru: 'Другие товары $brand',
+            en: 'Other goods $brand',
+            be: 'Іншыя тавары $brand',
+            zh: '更多 $brand 商品',
+          ),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),

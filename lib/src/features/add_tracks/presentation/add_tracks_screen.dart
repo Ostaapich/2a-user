@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'add_track_error.dart';
 import '../../../core/services/analytics_service.dart';
@@ -43,11 +44,22 @@ class _AddTracksScreenState extends ConsumerState<AddTracksScreen> {
     try {
       final clientCode = ref.watch(activeClientCodeProvider);
       if (clientCode == null) {
-        return const EmptyState(
+        return EmptyState(
           icon: Icons.badge_outlined,
-          title: 'Выберите код клиента',
-          message:
-              'Сначала выберите код клиента в шапке, затем добавляйте треки.',
+          title: tr(
+            context,
+            ru: 'Выберите код клиента',
+            en: 'Select client code',
+            be: 'Выберыце код кліента',
+            zh: '选择客户端代码',
+          ),
+          message: tr(
+            context,
+            ru: 'Сначала выберите код клиента в шапке, затем добавляйте треки.',
+            en: 'First select the client code in the hat, then add the parcels.',
+            be: 'Спачатку выберыце код кліента ў шапцы, затым дадавайце трэкі.',
+            zh: '先在帽子中选择客户代码, 然后添加包裹 。',
+          ),
         );
       }
 
@@ -58,8 +70,20 @@ class _AddTracksScreenState extends ConsumerState<AddTracksScreen> {
 
       return EmptyState(
         icon: Icons.error_outline_rounded,
-        title: 'Ошибка загрузки',
-        message: 'Произошла ошибка при загрузке экрана. Попробуйте ещё раз.',
+        title: tr(
+          context,
+          ru: 'Ошибка загрузки',
+          en: 'Loading Error',
+          be: 'Памылка загрузкі',
+          zh: '装入错误',
+        ),
+        message: tr(
+          context,
+          ru: 'Произошла ошибка при загрузке экрана. Попробуйте ещё раз.',
+          en: 'There\'s been an error in loading the screen. Try again.',
+          be: 'Адбылася памылка пры загрузцы экрана. Паспрабуйце яшчэ раз.',
+          zh: '装入屏幕出错,再试一次',
+        ),
         actionLabel: 'Обновить',
         onAction: () {
           setState(() {
@@ -76,18 +100,40 @@ class _AddTracksScreenState extends ConsumerState<AddTracksScreen> {
 
     return TutorialScreenWrapper(
       screenKey: 'add_tracks',
-      steps: const [
+      steps: [
         TutorialStep(
           icon: Icons.add_box_rounded,
-          title: 'Добавить треки',
-          description:
-              'Вставьте трек-номера — по одному или сразу несколько через новую строку.',
+          title: tr(
+            context,
+            ru: 'Добавить треки',
+            en: 'Add tracking numbers',
+            be: 'Дадаць трэкі',
+            zh: '添加跟踪编号',
+          ),
+          description: tr(
+            context,
+            ru: 'Вставьте трек-номера — по одному или сразу несколько через новую строку.',
+            en: 'Insert a tracking number, one or more times through a new line.',
+            be: 'Устаўце трэк-номеры - па адным або адразу некалькі праз новы радок.',
+            zh: '通过新行插入跟踪编号,一次或多次。',
+          ),
         ),
         TutorialStep(
           icon: Icons.playlist_add_check_rounded,
-          title: 'Несколько треков',
-          description:
-              'Каждый трек-номер на отдельной строке. Нажмите кнопку «Добавить» — треки сохранятся и появятся в разделе «Треки».',
+          title: tr(
+            context,
+            ru: 'Несколько треков',
+            en: 'Several parcels',
+            be: 'Некалькі трэкаў',
+            zh: '几个包裹',
+          ),
+          description: tr(
+            context,
+            ru: 'Каждый трек-номер на отдельной строке. Нажмите кнопку «Добавить» — треки сохранятся и появятся в разделе «Треки».',
+            en: 'Each tracking number on a separate line. Press the "Add" button, the parcels will be retained and appear under "parcels".',
+            be: 'Кожны трэк-нумар на асобным радку. Націсніце кнопку «Дадаць» - трэкі захаваюцца і з\'явяцца ў раздзеле «Трэкі».',
+            zh: '单行的每个跟踪编号。 按“ 添加” 按钮, 包裹将被保留并显示在“ 批注” 下 。',
+          ),
         ),
       ],
       child: SingleChildScrollView(
@@ -101,7 +147,13 @@ class _AddTracksScreenState extends ConsumerState<AddTracksScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Добавить треки',
+              tr(
+                context,
+                ru: 'Добавить треки',
+                en: 'Add tracking numbers',
+                be: 'Дадаць трэкі',
+                zh: '添加跟踪编号',
+              ),
               style: Theme.of(
                 context,
               ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
@@ -125,16 +177,28 @@ class _AddTracksScreenState extends ConsumerState<AddTracksScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text(
-                        'Введите трек-номера',
+                      Text(
+                        tr(
+                          context,
+                          ru: 'Введите трек-номера',
+                          en: 'Enter tracking numbers',
+                          be: 'Увядзіце трэк-нумары',
+                          zh: '输入运单号',
+                        ),
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 15,
                         ),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
-                        'По одному в строке или через запятую',
+                      Text(
+                        tr(
+                          context,
+                          ru: 'По одному в строке или через запятую',
+                          en: 'One per line or separated by commas',
+                          be: 'Па адным у радку або праз коску',
+                          zh: '每行一个或用逗号分隔',
+                        ),
                         style: TextStyle(
                           color: Color(0xFF999999),
                           fontSize: 13,
@@ -146,9 +210,14 @@ class _AddTracksScreenState extends ConsumerState<AddTracksScreen> {
                           controller: _ctrl,
                           minLines: 6,
                           maxLines: 10,
-                          decoration: const InputDecoration(
-                            hintText:
-                                'Пример:\nTRACK123456\nTRACK789012\nTRACK345678',
+                          decoration: InputDecoration(
+                            hintText: tr(
+                              context,
+                              ru: 'Пример:\nTRACK123456\nTRACK789012\nTRACK345678',
+                              en: 'Example:\nTRACK123456\nTRACK789012\nTRACK345678',
+                              be: 'Прыклад:\nTRACK123456\nTRACK789012\nTRACK345678',
+                              zh: '示例:\nTRACK123456\nTRACK789012\nTRACK345678',
+                            ),
                             hintStyle: TextStyle(
                               fontSize: 14,
                               color: Color(0xFF999999),
@@ -208,7 +277,15 @@ class _AddTracksScreenState extends ConsumerState<AddTracksScreen> {
                                   color: Colors.white,
                                 ),
                               )
-                            : const Text('Добавить треки'),
+                            : Text(
+                                tr(
+                                  context,
+                                  ru: 'Добавить треки',
+                                  en: 'Add tracking numbers',
+                                  be: 'Дадаць трэкі',
+                                  zh: '添加跟踪编号',
+                                ),
+                              ),
                       ),
                     ],
                   ),
@@ -428,7 +505,13 @@ class _ResultCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${result.added} треков добавлено в систему',
+                      tr(
+                        context,
+                        ru: '${result.added} треков добавлено в систему',
+                        en: '${result.added} parcels added to the system',
+                        be: '${result.added} трэкаў дададзена ў сістэму',
+                        zh: '${result.added}个包裹添加到系统中',
+                      ),
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.9),
                         fontSize: 13,
@@ -451,7 +534,13 @@ class _ResultCard extends StatelessWidget {
                       child: _StatBox(
                         icon: Icons.check_rounded,
                         iconColor: Colors.green,
-                        label: 'Добавлено',
+                        label: tr(
+                          context,
+                          ru: 'Добавлено',
+                          en: 'Added',
+                          be: 'Дададзена',
+                          zh: '已添加',
+                        ),
                         value: '${result.added}',
                       ),
                     ),
@@ -460,7 +549,13 @@ class _ResultCard extends StatelessWidget {
                       child: _StatBox(
                         icon: Icons.close_rounded,
                         iconColor: Colors.red,
-                        label: 'Пропущено',
+                        label: tr(
+                          context,
+                          ru: 'Пропущено',
+                          en: 'Missing',
+                          be: 'Прапушчана',
+                          zh: '失踪',
+                        ),
                         value: '${result.skipped.length}',
                       ),
                     ),
@@ -468,8 +563,14 @@ class _ResultCard extends StatelessWidget {
                 ),
                 if (result.skipped.isNotEmpty) ...[
                   const SizedBox(height: 16),
-                  const Text(
-                    'Не добавленные треки:',
+                  Text(
+                    tr(
+                      context,
+                      ru: 'Не добавленные треки:',
+                      en: 'Tracking numbers not added:',
+                      be: 'Не дададзеныя трэкі:',
+                      zh: '未添加的运单号：',
+                    ),
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                   ),
                   const SizedBox(height: 10),
@@ -522,7 +623,13 @@ class _ResultCard extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(
-                        '…и ещё ${result.skipped.length - 10} треков',
+                        tr(
+                          context,
+                          ru: '…и ещё ${result.skipped.length - 10} треков',
+                          en: '…and ${result.skipped.length - 10} parcels',
+                          be: '...і яшчэ ${result.skipped.length - 10} трэкаў',
+                          zh: '...和${result.skipped.length - 10}个包裹',
+                        ),
                         style: const TextStyle(
                           color: Color(0xFF666666),
                           fontSize: 13,

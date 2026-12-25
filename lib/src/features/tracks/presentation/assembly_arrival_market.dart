@@ -393,6 +393,8 @@ class _AssemblyTariffPanel extends StatelessWidget {
     String tariffCost(Tariff tariff) => tr(
       context,
       ru: 'от \$${tariff.baseCost.toStringAsFixed(2)} / кг',
+      en: 'US\$ ${tariff.baseCost.toStringAsFixed(2)}/kg',
+      be: 'ад \$${tariff.baseCost.toStringAsFixed(2)} / кг',
       zh: '\$${tariff.baseCost.toStringAsFixed(2)} / 公斤起',
     );
 

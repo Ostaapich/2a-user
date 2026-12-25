@@ -417,6 +417,8 @@ class _ClientNotificationPreferencesCardState
                         tr(
                           context,
                           ru: '${group.value.where((e) => e.enabled || !e.isConfigurable).length} из ${group.value.length}',
+                          en: '${group.value.where((e) => e.enabled || !e.isConfigurable).length} of ${group.value.length}',
+                          be: '${group.value.where((e) => e.enabled || !e.isConfigurable).length} з ${group.value.length}',
                           zh: '${group.value.where((e) => e.enabled || !e.isConfigurable).length} / ${group.value.length}',
                         ),
                         style: design.text(

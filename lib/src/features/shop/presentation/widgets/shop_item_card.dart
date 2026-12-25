@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:twoalogisticcabineuser/src/core/media/authenticated_media.dart';
 import 'package:twoalogisticcabineuser/src/features/training/presentation/training_target.dart';
 import 'package:flutter/material.dart';
@@ -174,7 +175,13 @@ class ShopItemCard extends StatelessWidget {
                           ),
                           const SizedBox(width: 3),
                           Text(
-                            '${item.totalSales} продаж',
+                            tr(
+                              context,
+                              ru: '${item.totalSales} продаж',
+                              en: '${item.totalSales} sales',
+                              be: '${item.totalSales} продажаў',
+                              zh: '${item.totalSales}销售',
+                            ),
                             style: TextStyle(
                               fontSize: 11,
                               color: Colors.grey.shade600,

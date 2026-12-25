@@ -58,9 +58,12 @@ extension _Radio on _CarrierGameState {
                         style: _radioLabel.copyWith(color: color, fontSize: 13),
                       ),
                       Semantics(
-                        label: t(
-                          'Терпение $_patience из 4',
-                          '耐心 $_patience / 4',
+                        label: tr(
+                          context,
+                          ru: 'Терпение $_patience из 4',
+                          en: 'Patience $_patience out of 4',
+                          be: 'Цярпенне $_patience з 4',
+                          zh: '耐心 $_patience / 4',
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,

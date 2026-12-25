@@ -393,6 +393,8 @@ class _PhotoThumbnail extends StatelessWidget {
                                 tr(
                                   context,
                                   ru: '${item.reportVideos.length} видео',
+                                  en: '${item.reportVideos.length} videos',
+                                  be: '${item.reportVideos.length} відэа',
                                   zh: '${item.reportVideos.length} 个视频',
                                 ),
                                 style: design.text(

@@ -134,6 +134,8 @@ class _SearchableDocumentState extends State<SearchableDocument> {
             ru: widget.cargo
                 ? '${_selected + 1} из ${_matches.length}'
                 : 'Фрагмент ${_selected + 1} из ${_matches.length}',
+            en: '${_selected + 1} of ${_matches.length}',
+            be: '${_selected + 1} з ${_matches.length}',
             zh: '第 ${_selected + 1} / ${_matches.length} 段',
           );
     final actions = Wrap(

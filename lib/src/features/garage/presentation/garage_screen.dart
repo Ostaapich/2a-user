@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:twoalogisticcabineuser/src/features/training/presentation/training_target.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -45,7 +46,10 @@ class _GarageScreenState extends ConsumerState<GarageScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(16, top * 0.7 + 16, 16, bottom + 22),
       children: [
-        const GaragePageHeader(title: 'Гараж', fallbackLocation: '/'),
+        GaragePageHeader(
+          title: tr(context, ru: 'Гараж', en: 'Garage', be: 'Гараж', zh: '停车场'),
+          fallbackLocation: '/',
+        ),
         const SizedBox(height: 12),
         ...children,
       ],
@@ -62,8 +66,20 @@ class _GarageScreenState extends ConsumerState<GarageScreen> {
       error: (error, _) => page([
         _AccessMessage(
           icon: Icons.cloud_off_rounded,
-          title: 'Не удалось проверить доступ',
-          subtitle: 'Потяните экран вниз или повторите позже.',
+          title: tr(
+            context,
+            ru: 'Не удалось проверить доступ',
+            en: 'Unable to check access',
+            be: 'Немагчыма праверыць доступ',
+            zh: '无法检查访问',
+          ),
+          subtitle: tr(
+            context,
+            ru: 'Потяните экран вниз или повторите позже.',
+            en: 'Pull the screen down or repeat it later.',
+            be: 'Пацягніце экран ўніз або паўтарыце пазней.',
+            zh: '拉下屏幕或稍后再重复',
+          ),
           onRetry: () => ref.invalidate(garageAvailabilityProvider),
         ),
       ]),
@@ -72,7 +88,13 @@ class _GarageScreenState extends ConsumerState<GarageScreen> {
           return page([
             _AccessMessage(
               icon: Icons.garage_outlined,
-              title: 'Гараж пока недоступен',
+              title: tr(
+                context,
+                ru: 'Гараж пока недоступен',
+                en: 'The garage is not yet available',
+                be: 'Гараж недаступны',
+                zh: '车库尚没有车库',
+              ),
               subtitle: _availabilityText(access.reason),
               onRetry: () => ref.invalidate(garageAvailabilityProvider),
             ),
@@ -84,7 +106,16 @@ class _GarageScreenState extends ConsumerState<GarageScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(16, top * 0.7 + 16, 16, bottom + 22),
             children: [
-              const GaragePageHeader(title: 'Гараж', fallbackLocation: '/'),
+              GaragePageHeader(
+                title: tr(
+                  context,
+                  ru: 'Гараж',
+                  en: 'Garage',
+                  be: 'Гараж',
+                  zh: '停车场',
+                ),
+                fallbackLocation: '/',
+              ),
               const SizedBox(height: 12),
               _buildHero(context),
               const SizedBox(height: 18),
@@ -122,8 +153,14 @@ class _GarageScreenState extends ConsumerState<GarageScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Подбор запчастей',
+          Text(
+            tr(
+              context,
+              ru: 'Подбор запчастей',
+              en: 'Spare parts selection',
+              be: 'Падбор запчастак',
+              zh: '备件选择',
+            ),
             style: TextStyle(
               color: Colors.white,
               fontFamily: 'Gilroy',
@@ -135,7 +172,13 @@ class _GarageScreenState extends ConsumerState<GarageScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Добавьте автомобиль и отправьте список деталей — менеджер подберёт подходящие варианты.',
+            tr(
+              context,
+              ru: 'Добавьте автомобиль и отправьте список деталей — менеджер подберёт подходящие варианты.',
+              en: 'Add a car and send a list of details -- the manager will pick up the right options.',
+              be: 'Дадайце аўтамабіль і адпраўце спіс дэталяў — менеджэр падбярэ прыдатныя варыянты.',
+              zh: '添加一辆车并发送一个详细信息列表 -- -- 经理将选择正确的选项。',
+            ),
             style: TextStyle(
               color: context.appSurface(const Color(0xE6FFFFFF)),
               fontFamily: 'Gilroy',
@@ -154,7 +197,13 @@ class _GarageScreenState extends ConsumerState<GarageScreen> {
                   onActivate: () => showGarageVehicleFormModal(context),
                   child: _HeroAction(
                     icon: Icons.directions_car_filled_rounded,
-                    label: 'Добавить авто',
+                    label: tr(
+                      context,
+                      ru: 'Добавить авто',
+                      en: 'Add Auto',
+                      be: 'Дадаць аўто',
+                      zh: '自动添加',
+                    ),
                     onTap: () => showGarageVehicleFormModal(context),
                   ),
                 ),
@@ -164,7 +213,13 @@ class _GarageScreenState extends ConsumerState<GarageScreen> {
                       : 'garage.request.create',
                   child: _HeroAction(
                     icon: Icons.playlist_add_rounded,
-                    label: 'Новая заявка',
+                    label: tr(
+                      context,
+                      ru: 'Новая заявка',
+                      en: 'New request',
+                      be: 'Новая заяўка',
+                      zh: '新请求',
+                    ),
                     onTap: () {
                       if (vehicles.isEmpty) {
                         AppToast.show(
@@ -218,9 +273,27 @@ class _GarageScreenState extends ConsumerState<GarageScreen> {
   Widget _buildSectionPicker(BuildContext context) {
     return GarageSegmentedControl(
       selectedIndex: _section,
-      items: const [
-        (icon: Icons.directions_car_rounded, label: 'Автомобили'),
-        (icon: Icons.assignment_rounded, label: 'Заявки'),
+      items: [
+        (
+          icon: Icons.directions_car_rounded,
+          label: tr(
+            context,
+            ru: 'Автомобили',
+            en: 'Vehicles',
+            be: 'Аўтамабілі',
+            zh: '车辆',
+          ),
+        ),
+        (
+          icon: Icons.assignment_rounded,
+          label: tr(
+            context,
+            ru: 'Заявки',
+            en: 'Requests',
+            be: 'Заяўкі',
+            zh: '请求',
+          ),
+        ),
       ],
       onChanged: (index) => setState(() => _section = index),
     );
@@ -238,17 +311,41 @@ class _VehiclesSection extends StatelessWidget {
     return state.when(
       loading: () => const AppSkeleton(),
       error: (error, _) => _InlineError(
-        text: 'Не удалось загрузить автомобили',
+        text: tr(
+          context,
+          ru: 'Не удалось загрузить автомобили',
+          en: 'Unable to load vehicles',
+          be: 'Немагчыма загрузіць аўтамабілі',
+          zh: '无法装载车辆',
+        ),
         onRetry: () => ref.invalidate(garageVehiclesControllerProvider),
       ),
       data: (data) {
         if (data.vehicles.isEmpty) {
           return GarageEmptyState(
             icon: Icons.directions_car_outlined,
-            title: 'Автомобилей пока нет',
-            subtitle: 'Добавьте VIN и основные данные автомобиля.',
+            title: tr(
+              context,
+              ru: 'Автомобилей пока нет',
+              en: 'No cars yet',
+              be: 'Пакуль няма аўтамабіляў.',
+              zh: '还没有汽车',
+            ),
+            subtitle: tr(
+              context,
+              ru: 'Добавьте VIN и основные данные автомобиля.',
+              en: 'Add VIN and the main data of the car.',
+              be: 'Дадайце VIN і асноўныя дадзеныя аўтамабіля.',
+              zh: '添加VIN和汽车主数据',
+            ),
             action: GarageSecondaryButton(
-              label: 'Добавить автомобиль',
+              label: tr(
+                context,
+                ru: 'Добавить автомобиль',
+                en: 'Add Car',
+                be: 'Дадаць аўтамабіль',
+                zh: '添加驱动器',
+              ),
               icon: Icons.add_rounded,
               onPressed: () => showGarageVehicleFormModal(context),
             ),
@@ -290,7 +387,13 @@ class _VehiclesSection extends StatelessWidget {
                           if (vehicle.activeRequestCount > 0) ...[
                             const SizedBox(height: 7),
                             Text(
-                              'Активных заявок: ${vehicle.activeRequestCount}',
+                              tr(
+                                context,
+                                ru: 'Активных заявок: ${vehicle.activeRequestCount}',
+                                en: 'Active requests: ${vehicle.activeRequestCount}',
+                                be: 'Актыўных заявак: ${vehicle.activeRequestCount}',
+                                zh: '主动请求:${vehicle.activeRequestCount}',
+                              ),
                               style: TextStyle(
                                 color: context.brandInk,
                                 fontFamily: 'Gilroy',
@@ -328,15 +431,33 @@ class _RequestsSection extends StatelessWidget {
     return requests.when(
       loading: () => const AppSkeleton(),
       error: (error, _) => _InlineError(
-        text: 'Не удалось загрузить заявки',
+        text: tr(
+          context,
+          ru: 'Не удалось загрузить заявки',
+          en: 'Unable to download requests',
+          be: 'Немагчыма загрузіць заяўкі',
+          zh: '无法下载请求',
+        ),
         onRetry: () => ref.invalidate(garageRequestsProvider),
       ),
       data: (rows) {
         if (rows.isEmpty) {
-          return const GarageEmptyState(
+          return GarageEmptyState(
             icon: Icons.assignment_outlined,
-            title: 'Заявок пока нет',
-            subtitle: 'Создайте заявку и добавьте несколько позиций.',
+            title: tr(
+              context,
+              ru: 'Заявок пока нет',
+              en: 'No request yet',
+              be: 'Заяўак пакуль няма',
+              zh: '尚未提出要求',
+            ),
+            subtitle: tr(
+              context,
+              ru: 'Создайте заявку и добавьте несколько позиций.',
+              en: 'Create an request and add several entries.',
+              be: 'Стварыце заяўку і дадайце некалькі пазіцый.',
+              zh: '创建请求并添加多个条目 。',
+            ),
           );
         }
         return Column(
@@ -529,9 +650,21 @@ class _InlineError extends StatelessWidget {
     return GarageEmptyState(
       icon: Icons.error_outline_rounded,
       title: text,
-      subtitle: 'Проверьте соединение и повторите.',
+      subtitle: tr(
+        context,
+        ru: 'Проверьте соединение и повторите.',
+        en: 'Check the connection and repeat it.',
+        be: 'Праверце злучэнне і паўтарыце.',
+        zh: '检查连接并重复 。',
+      ),
       action: GarageSecondaryButton(
-        label: 'Повторить',
+        label: tr(
+          context,
+          ru: 'Повторить',
+          en: 'Retry',
+          be: 'Паўтарыць',
+          zh: '重试',
+        ),
         icon: Icons.refresh_rounded,
         onPressed: onRetry,
       ),
@@ -564,7 +697,13 @@ class _AccessMessage extends StatelessWidget {
             title: title,
             subtitle: subtitle,
             action: GarageSecondaryButton(
-              label: 'Проверить снова',
+              label: tr(
+                context,
+                ru: 'Проверить снова',
+                en: 'Check again',
+                be: 'Праверыць зноў',
+                zh: '再次检查',
+              ),
               icon: Icons.refresh_rounded,
               onPressed: onRetry,
             ),

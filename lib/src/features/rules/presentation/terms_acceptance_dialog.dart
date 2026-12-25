@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -70,8 +71,14 @@ class TermsAcceptanceDialog extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      const Text(
-                        'Добро пожаловать!',
+                      Text(
+                        tr(
+                          context,
+                          ru: 'Добро пожаловать!',
+                          en: 'Welcome!',
+                          be: 'Вітаем!',
+                          zh: '欢迎！',
+                        ),
                         style: TextStyle(
                           fontSize: 24,
                           fontWeight: FontWeight.w900,
@@ -90,8 +97,14 @@ class TermsAcceptanceDialog extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Text(
-                          'Прежде чем продолжить',
+                        Text(
+                          tr(
+                            context,
+                            ru: 'Прежде чем продолжить',
+                            en: 'Before you continue',
+                            be: 'Перш чым працягнуць',
+                            zh: '在我们继续之前',
+                          ),
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
@@ -101,7 +114,13 @@ class TermsAcceptanceDialog extends ConsumerWidget {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          'Для использования приложения необходимо ознакомиться и принять правила оказания услуг компании $companyName.',
+                          tr(
+                            context,
+                            ru: 'Для использования приложения необходимо ознакомиться и принять правила оказания услуг компании $companyName.',
+                            en: 'To use the app, read and accept the terms of service of $companyName.',
+                            be: 'Каб карыстацца праграмай, прачытайце і прыміце правілы аказання паслуг кампаніі $companyName.',
+                            zh: '使用本应用前，请阅读并同意 $companyName 的服务条款。',
+                          ),
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w500,
@@ -128,25 +147,49 @@ class TermsAcceptanceDialog extends ConsumerWidget {
                             children: [
                               _buildInfoItem(
                                 icon: Icons.check_circle_outline_rounded,
-                                text: 'Условия оказания услуг',
+                                text: tr(
+                                  context,
+                                  ru: 'Условия оказания услуг',
+                                  en: 'Terms of service',
+                                  be: 'Умовы аказання паслуг',
+                                  zh: '服务条件',
+                                ),
                                 color: context.brandPrimary,
                               ),
                               const SizedBox(height: 12),
                               _buildInfoItem(
                                 icon: Icons.verified_user_outlined,
-                                text: 'Права и обязанности клиентов',
+                                text: tr(
+                                  context,
+                                  ru: 'Права и обязанности клиентов',
+                                  en: 'Client rights and obligations',
+                                  be: 'Правы і абавязкі кліентаў',
+                                  zh: '客户权利和义务',
+                                ),
                                 color: context.brandPrimary,
                               ),
                               const SizedBox(height: 12),
                               _buildInfoItem(
                                 icon: Icons.inventory_2_outlined,
-                                text: 'Правила упаковки и маркировки',
+                                text: tr(
+                                  context,
+                                  ru: 'Правила упаковки и маркировки',
+                                  en: 'Packing and labelling rules',
+                                  be: 'Правілы ўпакоўкі і маркіроўкі',
+                                  zh: '包装和标签规则',
+                                ),
                                 color: context.brandPrimary,
                               ),
                               const SizedBox(height: 12),
                               _buildInfoItem(
                                 icon: Icons.policy_outlined,
-                                text: 'Порядок работы и процедуры',
+                                text: tr(
+                                  context,
+                                  ru: 'Порядок работы и процедуры',
+                                  en: 'Working arrangements and procedures',
+                                  be: 'Парадак працы і працэдуры',
+                                  zh: '工作安排和程序',
+                                ),
                                 color: context.brandPrimary,
                               ),
                             ],
@@ -162,7 +205,15 @@ class TermsAcceptanceDialog extends ConsumerWidget {
                             context.go('/rules');
                           },
                           icon: const Icon(Icons.article_outlined, size: 20),
-                          label: const Text('Ознакомиться с правилами'),
+                          label: Text(
+                            tr(
+                              context,
+                              ru: 'Ознакомиться с правилами',
+                              en: 'Get acquainted with rules',
+                              be: 'Азнаёміцца з правіламі',
+                              zh: '熟悉规则',
+                            ),
+                          ),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: context.brandInk,
                             side: BorderSide(color: context.brandInk, width: 2),
@@ -189,8 +240,14 @@ class TermsAcceptanceDialog extends ConsumerWidget {
                             }
                           },
                           icon: const Icon(Icons.done_rounded, size: 22),
-                          label: const Text(
-                            'Соглашаюсь',
+                          label: Text(
+                            tr(
+                              context,
+                              ru: 'Соглашаюсь',
+                              en: 'I agree',
+                              be: 'Пагаджаюся',
+                              zh: '我同意',
+                            ),
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
@@ -213,7 +270,13 @@ class TermsAcceptanceDialog extends ConsumerWidget {
 
                         // Мелкий текст
                         Text(
-                          'Нажимая кнопку "Соглашаюсь", вы подтверждаете, что ознакомились с правилами оказания услуг и обязуетесь их соблюдать.',
+                          tr(
+                            context,
+                            ru: 'Нажимая кнопку "Соглашаюсь", вы подтверждаете, что ознакомились с правилами оказания услуг и обязуетесь их соблюдать.',
+                            en: 'By pressing the "I agree" button, you confirm that you are familiar with the rules of service and that you are under an obligation to respect them.',
+                            be: 'Націскаючы кнопку "Пагаджаюся", вы пацвярджаеце, што азнаёміліся з правіламі аказання паслуг і абавязваецеся іх выконваць.',
+                            zh: '通过按下“我同意”按钮,你确认你熟悉服务规则,你有义务尊重这些规则。',
+                          ),
                           style: TextStyle(
                             fontSize: 12,
                             color: Colors.grey.shade600,

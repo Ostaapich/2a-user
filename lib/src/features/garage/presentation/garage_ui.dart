@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -475,7 +476,13 @@ class GarageVehiclePickerField extends StatelessWidget {
           child: InputDecorator(
             isEmpty: false,
             decoration: InputDecoration(
-              labelText: 'Автомобиль *',
+              labelText: tr(
+                context,
+                ru: 'Автомобиль *',
+                en: 'Vehicle *',
+                be: 'Аўтамабіль *',
+                zh: '车辆*',
+              ),
               floatingLabelBehavior: FloatingLabelBehavior.always,
               prefixIcon: const Icon(Icons.directions_car_rounded),
               suffixIcon: const Icon(Icons.keyboard_arrow_down_rounded),
@@ -540,7 +547,13 @@ class GaragePartPreferencePickerField extends StatelessWidget {
           child: InputDecorator(
             isEmpty: false,
             decoration: InputDecoration(
-              labelText: 'Тип запчасти *',
+              labelText: tr(
+                context,
+                ru: 'Тип запчасти *',
+                en: 'Type of spare parts *',
+                be: 'Тып запчасткі *',
+                zh: '备件类型*',
+              ),
               floatingLabelBehavior: FloatingLabelBehavior.always,
               prefixIcon: const Icon(Icons.category_outlined),
               suffixIcon: const Icon(Icons.keyboard_arrow_down_rounded),
@@ -628,7 +641,13 @@ class _GarageVehiclePickerSheet extends StatelessWidget {
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                'Выберите автомобиль',
+                tr(
+                  context,
+                  ru: 'Выберите автомобиль',
+                  en: 'Select the car',
+                  be: 'Выберыце аўтамабіль',
+                  zh: '选择汽车',
+                ),
                 style: TextStyle(
                   color: context.appInk,
                   fontFamily: 'Gilroy',
@@ -643,7 +662,13 @@ class _GarageVehiclePickerSheet extends StatelessWidget {
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                'Заявка будет привязана к выбранному автомобилю.',
+                tr(
+                  context,
+                  ru: 'Заявка будет привязана к выбранному автомобилю.',
+                  en: 'The request will be linked to the selected vehicle.',
+                  be: 'Заяўка будзе прывязаная да выбранага аўтамабіля.',
+                  zh: '申请将关联所选车辆。',
+                ),
                 style: TextStyle(
                   color: context.appSecondaryInk,
                   fontFamily: 'Gilroy',
@@ -769,7 +794,13 @@ class _GaragePartPreferencePickerSheet extends StatelessWidget {
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                'Выберите тип запчасти',
+                tr(
+                  context,
+                  ru: 'Выберите тип запчасти',
+                  en: 'Select the type of parts',
+                  be: 'Выберыце тып дэталі',
+                  zh: '选择部件的类型',
+                ),
                 style: TextStyle(
                   color: context.appInk,
                   fontFamily: 'Gilroy',
@@ -784,7 +815,13 @@ class _GaragePartPreferencePickerSheet extends StatelessWidget {
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                'Укажите, какой вариант должен подобрать менеджер.',
+                tr(
+                  context,
+                  ru: 'Укажите, какой вариант должен подобрать менеджер.',
+                  en: 'Please indicate which option the manager should choose.',
+                  be: 'Пакажыце, які варыянт павінен падабраць менеджэр.',
+                  zh: '请指出管理者应选择哪个选项 。',
+                ),
                 style: TextStyle(
                   color: context.appSecondaryInk,
                   fontFamily: 'Gilroy',

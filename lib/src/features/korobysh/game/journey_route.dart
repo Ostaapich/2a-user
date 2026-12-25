@@ -323,9 +323,12 @@ class LessonHeader extends StatelessWidget {
                   Row(
                     children: [
                       Text(
-                        t(
-                          'Глава ${step.chapter + 1}/5',
-                          '旅程 ${step.chapter + 1}/5',
+                        tr(
+                          context,
+                          ru: 'Глава ${step.chapter + 1}/5',
+                          en: 'Chapter ${step.chapter + 1}/5',
+                          be: 'Кіраўнік ${step.chapter + 1}/5',
+                          zh: '旅程 ${step.chapter + 1}/5',
                         ),
                         style: _bold.copyWith(
                           color: warehouseGold,

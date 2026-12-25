@@ -166,7 +166,13 @@ class _ScanDeskState extends _Worktop<_ScanDesk> {
                   : word('Совпадение найдено', '匹配成功')
             : widget.tracking
             ? compare
-                  ? word('Заказ № ${parcel.order}', '订单号 ${parcel.order}')
+                  ? tr(
+                      context,
+                      ru: 'Заказ № ${parcel.order}',
+                      zh: '订单号 ${parcel.order}',
+                      en: 'Order № ${parcel.order}',
+                      be: 'Заказ № ${parcel.order}',
+                    )
                   : word('Накладная продавца', '卖家发货单')
             : word('Терминал приёмки', '收货终端'));
     final color = hint != null || scanned && widget.missing
@@ -364,7 +370,13 @@ class _RacksState extends _Worktop<_Racks> {
   JourneyParcel get parcel => widget.parcel;
   int get rowIndex => parcel.sortingRows[round] - 1;
   String get tag => rows
-      ? word('Ряд ${rowIndex + 1}', '第${rowIndex + 1}排')
+      ? tr(
+          context,
+          ru: 'Ряд ${rowIndex + 1}',
+          en: 'Several ${rowIndex + 1}',
+          be: 'Шэраг ${rowIndex + 1}',
+          zh: '第${rowIndex + 1}排',
+        )
       : claim
       ? parcel.track
       : parcel.code;
@@ -436,7 +448,13 @@ class _RacksState extends _Worktop<_Racks> {
         ? word('Без кода', '无编号')
         : rows
         ? '${round + 1} / 3'
-        : word('Ячеек · ${list.length}', '货位 · ${list.length}');
+        : tr(
+            context,
+            ru: 'Ячеек · ${list.length}',
+            en: 'Cell · ${list.length}',
+            be: 'Ячэек · ${list.length}',
+            zh: '货位 · ${list.length}',
+          );
     return _ConsoleShell(
       child: Column(
         children: [

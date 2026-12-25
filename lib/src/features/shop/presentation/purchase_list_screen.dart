@@ -310,6 +310,8 @@ class _PurchaseListScreenState extends ConsumerState<PurchaseListScreen> {
       message: tr(
         context,
         ru: '«${item.title}» будет удалён из списка.',
+        en: '${item.title} will be removed from the list.',
+        be: '«${item.title}» будзе выдалены з спісу.',
         zh: '将从清单删除「${item.title}」。',
       ),
       confirmLabel: tr(context, ru: 'Удалить', zh: '删除'),
@@ -429,7 +431,13 @@ class _SubmitBar extends StatelessWidget {
       spacing: 3,
       children: [
         Text(
-          tr(context, ru: '${list.totalItems} шт.', zh: '${list.totalItems} 件'),
+          tr(
+            context,
+            ru: '${list.totalItems} шт.',
+            be: '${list.totalItems} шт.',
+            en: '${list.totalItems} pcs',
+            zh: '${list.totalItems} 件',
+          ),
           style: design.text(
             12,
             FontWeight.w700,

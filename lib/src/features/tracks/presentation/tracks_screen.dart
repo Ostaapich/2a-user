@@ -735,26 +735,56 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       builder: (sheetContext) {
         return _TrackSheetSurface(
           icon: Icons.help_rounded,
-          title: 'Вопрос складу',
-          subtitle: 'Проверим трек ${track.code} и код клиента',
+          title: tr(
+            context,
+            ru: 'Вопрос складу',
+            en: 'The Warehouse Question',
+            be: 'Пытанне склада',
+            zh: '仓库问题',
+          ),
+          subtitle: tr(
+            context,
+            ru: 'Проверим трек ${track.code} и код клиента',
+            en: 'Check track ${track.code} and client code',
+            be: 'Праверым трэк ${track.code} і код кліента',
+            zh: '检查运单${track.code}和客户代码',
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _TrackSheetMetaCard(
                 icon: Icons.lock_outline_rounded,
-                title: 'Текст задачи',
+                title: tr(
+                  context,
+                  ru: 'Текст задачи',
+                  en: 'Text of the task',
+                  be: 'Тэкст задачы',
+                  zh: '任务文本',
+                ),
                 value: _unknownTrackQuestionText,
                 valueMaxLines: 4,
               ),
               const SizedBox(height: 12),
               _TrackSheetNoticeCard(
                 icon: Icons.task_alt_rounded,
-                text: 'Склад получит задачу и ответит прямо в карточке трека.',
+                text: tr(
+                  context,
+                  ru: 'Склад получит задачу и ответит прямо в карточке трека.',
+                  en: 'The warehouse will get a problem and answer right on the track card.',
+                  be: 'Склад атрымае задачу і адкажа прама ў картцы трэка.',
+                  zh: '仓库会出问题 直接在追踪卡上回答',
+                ),
                 color: Colors.green.shade700,
               ),
               const SizedBox(height: 14),
               _TrackSheetPrimaryButton(
-                label: 'Отправить на склад',
+                label: tr(
+                  context,
+                  ru: 'Отправить на склад',
+                  en: 'Send to warehouse',
+                  be: 'Адправіць на склад',
+                  zh: '发送到仓库',
+                ),
                 icon: Icons.send_rounded,
                 onTap: () => Navigator.of(sheetContext).pop(true),
               ),
@@ -786,7 +816,13 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       if (track.id == null || clientId == null) {
         _showStyledSnackBar(
           context,
-          'Ошибка: нет данных для запроса',
+          tr(
+            context,
+            ru: 'Ошибка: нет данных для запроса',
+            en: 'Missing request details',
+            be: 'Бракуе даных для запыту',
+            zh: '缺少请求信息',
+          ),
           isError: true,
         );
         return;
@@ -816,7 +852,16 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
 
       if (success) {
         if (!context.mounted) return;
-        _showStyledSnackBar(context, 'Вопрос отправлен');
+        _showStyledSnackBar(
+          context,
+          tr(
+            context,
+            ru: 'Вопрос отправлен',
+            en: 'Question sent',
+            be: 'Пытанне адпраўлены',
+            zh: '发送的问题',
+          ),
+        );
         // Обновляем список треков
         _refreshTracks();
       } else {
@@ -829,7 +874,17 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
           }
           _questionUpdatedAt.remove(track.code);
         });
-        _showStyledSnackBar(context, 'Ошибка отправки вопроса', isError: true);
+        _showStyledSnackBar(
+          context,
+          tr(
+            context,
+            ru: 'Ошибка отправки вопроса',
+            en: 'Error Sending Question',
+            be: 'Памылка адпраўкі пытання',
+            zh: '发送问题出错',
+          ),
+          isError: true,
+        );
       }
     }
   }
@@ -860,7 +915,17 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
   ) async {
     final trackId = track.id;
     if (trackId == null) {
-      _showStyledSnackBar(context, 'Ошибка: трек не найден', isError: true);
+      _showStyledSnackBar(
+        context,
+        tr(
+          context,
+          ru: 'Ошибка: трек не найден',
+          en: 'Tracking number not found',
+          be: 'Трэк не знойдзены',
+          zh: '未找到运单',
+        ),
+        isError: true,
+      );
       return;
     }
 
@@ -870,7 +935,13 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     if (options.isEmpty) {
       _showStyledSnackBar(
         context,
-        'Нет другого кода клиента для переноса',
+        tr(
+          context,
+          ru: 'Нет другого кода клиента для переноса',
+          en: 'There\'s no other client code to transfer',
+          be: 'Няма іншага кода кліента для пераносу',
+          zh: '没有其他客户密码可以调用',
+        ),
         isError: true,
       );
       return;
@@ -889,11 +960,28 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
 
             return _TrackSheetSurface(
               icon: Icons.switch_account_rounded,
-              title: 'Перенос кода',
-              subtitle:
-                  'Склад переложит трек ${track.code} после выполнения задачи',
+              title: tr(
+                context,
+                ru: 'Перенос кода',
+                en: 'Transfer of code',
+                be: 'Перанос кода',
+                zh: '代码传输',
+              ),
+              subtitle: tr(
+                context,
+                ru: 'Склад переложит трек ${track.code} после выполнения задачи',
+                en: 'Warehouse will move track ${track.code} after the task has been completed',
+                be: 'Склад перакладзе трэк ${track.code} пасля выканання задачы',
+                zh: '在任务完成后,仓库将移动第${track.code}运单',
+              ),
               footer: _TrackSheetPrimaryButton(
-                label: 'Создать задачу складу',
+                label: tr(
+                  context,
+                  ru: 'Создать задачу складу',
+                  en: 'Create a warehouse task',
+                  be: 'Стварыць задачу склада',
+                  zh: '创建仓库任务',
+                ),
                 icon: Icons.task_alt_rounded,
                 onTap: () => Navigator.of(sheetContext).pop(true),
               ),
@@ -902,13 +990,25 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                 children: [
                   _TrackSheetMetaCard(
                     icon: Icons.qr_code_rounded,
-                    title: 'Текущий трек',
+                    title: tr(
+                      context,
+                      ru: 'Текущий трек',
+                      en: 'Current track',
+                      be: 'Бягучы трэк',
+                      zh: '当前运单',
+                    ),
                     value: track.code,
                   ),
                   const SizedBox(height: 12),
                   _TrackFilterSectionCard(
                     icon: Icons.badge_rounded,
-                    title: 'Новый код клиента',
+                    title: tr(
+                      context,
+                      ru: 'Новый код клиента',
+                      en: 'New client code',
+                      be: 'Новы код кліента',
+                      zh: '新客户端代码',
+                    ),
                     child: SizedBox(
                       height: codeListHeight,
                       child: ListView.separated(
@@ -919,7 +1019,13 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                           return _SheetOptionTile(
                             icon: Icons.badge_outlined,
                             title: options[i].code,
-                            subtitle: 'Создать задачу на перенос',
+                            subtitle: tr(
+                              context,
+                              ru: 'Создать задачу на перенос',
+                              en: 'Create a migration task',
+                              be: 'Стварыць задачу на перанос',
+                              zh: '创建迁移任务',
+                            ),
                             selected: selected.id == options[i].id,
                             onTap: () =>
                                 setSheetState(() => selected = options[i]),
@@ -946,12 +1052,27 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     if (!context.mounted) return;
 
     if (success) {
-      _showStyledSnackBar(context, 'Задача на перенос создана');
+      _showStyledSnackBar(
+        context,
+        tr(
+          context,
+          ru: 'Задача на перенос создана',
+          en: 'Postponement objective established',
+          be: 'Задача на перанос створана',
+          zh: '确定推迟实现的目标',
+        ),
+      );
       _refreshTracks();
     } else {
       _showStyledSnackBar(
         context,
-        'Не удалось создать задачу на перенос',
+        tr(
+          context,
+          ru: 'Не удалось создать задачу на перенос',
+          en: 'Could not create a transfer task',
+          be: 'Немагчыма стварыць задачу на перанос',
+          zh: '无法创建传输任务',
+        ),
         isError: true,
       );
     }
@@ -989,7 +1110,17 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
           ),
         );
       } else {
-        _showStyledSnackBar(context, 'Ошибка отмены запроса', isError: true);
+        _showStyledSnackBar(
+          context,
+          tr(
+            context,
+            ru: 'Ошибка отмены запроса',
+            en: 'Failure to cancel request',
+            be: 'Памылка адмены запыту',
+            zh: '未取消请求',
+          ),
+          isError: true,
+        );
       }
     } else {
       if (!mounted) return;
@@ -999,7 +1130,16 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         _photoRequestCreatedAt.remove(track.code);
         _photoRequestUpdatedAt.remove(track.code);
       });
-      _showStyledSnackBar(context, 'Запрос фотоотчёта отменён');
+      _showStyledSnackBar(
+        context,
+        tr(
+          context,
+          ru: 'Запрос фотоотчёта отменён',
+          en: 'Photo report request canceled',
+          be: 'Запыт фотазвіту адменены',
+          zh: '取消照片报告请求',
+        ),
+      );
     }
   }
 
@@ -1087,8 +1227,20 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
   Future<void> _cancelQuestion(TrackItem track) async {
     final confirmed = await _confirmAction(
       context,
-      title: 'Отменить вопрос?',
-      message: 'Вопрос будет отменён.',
+      title: tr(
+        context,
+        ru: 'Отменить вопрос?',
+        en: 'Cancel the question?',
+        be: 'Скасаваць пытанне?',
+        zh: '取消问题?',
+      ),
+      message: tr(
+        context,
+        ru: 'Вопрос будет отменён.',
+        en: 'The question will be cancelled.',
+        be: 'Пытанне будзе адменена.',
+        zh: '问题将被取消 。',
+      ),
     );
 
     if (!confirmed) return;
@@ -1109,10 +1261,29 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
           _questionCreatedAt.remove(track.code);
           _questionUpdatedAt.remove(track.code);
         });
-        _showStyledSnackBar(context, 'Вопрос отменён');
+        _showStyledSnackBar(
+          context,
+          tr(
+            context,
+            ru: 'Вопрос отменён',
+            en: 'Issue cancelled',
+            be: 'Пытанне скасавана',
+            zh: '注销已取消',
+          ),
+        );
       } else {
         if (!mounted) return;
-        _showStyledSnackBar(context, 'Ошибка отмены вопроса', isError: true);
+        _showStyledSnackBar(
+          context,
+          tr(
+            context,
+            ru: 'Ошибка отмены вопроса',
+            en: 'Error to cancel question',
+            be: 'Памылка адмены пытання',
+            zh: '取消问题时出错',
+          ),
+          isError: true,
+        );
       }
     } else {
       if (!mounted) return;
@@ -1124,7 +1295,16 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         _questionCreatedAt.remove(track.code);
         _questionUpdatedAt.remove(track.code);
       });
-      _showStyledSnackBar(context, 'Вопрос отменён');
+      _showStyledSnackBar(
+        context,
+        tr(
+          context,
+          ru: 'Вопрос отменён',
+          en: 'Issue cancelled',
+          be: 'Пытанне скасавана',
+          zh: '注销已取消',
+        ),
+      );
     }
   }
 
@@ -1160,9 +1340,28 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
             .removeTrackOptimistically(trackId);
       }
       _refreshTracks();
-      _showStyledSnackBar(context, 'Трек ${track.code} удалён');
+      _showStyledSnackBar(
+        context,
+        tr(
+          context,
+          ru: 'Трек ${track.code} удалён',
+          en: 'Track ${track.code} deleted',
+          be: 'Трэк ${track.code} выдалены',
+          zh: '删除第${track.code}运单',
+        ),
+      );
     } else {
-      _showStyledSnackBar(context, 'Ошибка удаления трека', isError: true);
+      _showStyledSnackBar(
+        context,
+        tr(
+          context,
+          ru: 'Ошибка удаления трека',
+          en: 'Deleting track failed',
+          be: 'Памылка выдалення трэка',
+          zh: '删除音轨失败',
+        ),
+        isError: true,
+      );
     }
   }
 
@@ -1179,11 +1378,29 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
 
               return _TrackSheetSurface(
                 icon: Icons.assignment_return_rounded,
-                title: 'Возврат товара',
-                subtitle: 'Оформим возврат по треку ${track.code}',
+                title: tr(
+                  context,
+                  ru: 'Возврат товара',
+                  en: 'Return of goods',
+                  be: 'Вяртанне тавару',
+                  zh: '退还货物',
+                ),
+                subtitle: tr(
+                  context,
+                  ru: 'Оформим возврат по треку ${track.code}',
+                  en: 'Let\'s get back on track ${track.code}',
+                  be: 'Аформім вяртанне па трэку ${track.code}',
+                  zh: '让我们回到${track.code}运单',
+                ),
                 keyboardAware: true,
                 footer: _TrackSheetPrimaryButton(
-                  label: 'Оформить возврат',
+                  label: tr(
+                    context,
+                    ru: 'Оформить возврат',
+                    en: 'Form the return',
+                    be: 'Аформіць вяртанне',
+                    zh: '返回的形式',
+                  ),
                   icon: Icons.assignment_return_rounded,
                   onTap: canSubmit
                       ? () => Navigator.of(sheetContext).pop(true)
@@ -1194,21 +1411,38 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                   children: [
                     _TrackSheetNoticeCard(
                       icon: Icons.schedule_rounded,
-                      text:
-                          'Возврат можно оформить в окно с 13:00 до 15:00 по Китаю. Склад получит задачу и код возврата.',
+                      text: tr(
+                        context,
+                        ru: 'Возврат можно оформить в окно с 13:00 до 15:00 по Китаю. Склад получит задачу и код возврата.',
+                        en: 'Request a return between 13:00 and 15:00 China time. The warehouse will receive the task and return code.',
+                        be: 'Вяртанне можна аформіць з 13:00 да 15:00 паводле кітайскага часу. Склад атрымае заданне і код вяртання.',
+                        zh: '可在中国时间 13:00 至 15:00 申请退货。仓库将收到任务和退货码。',
+                      ),
                       color: Colors.orange.shade800,
                     ),
                     const SizedBox(height: 12),
                     _TrackFilterSectionCard(
                       icon: Icons.qr_code_2_rounded,
-                      title: 'Код возврата',
+                      title: tr(
+                        context,
+                        ru: 'Код возврата',
+                        en: 'Return code',
+                        be: 'Код вяртання',
+                        zh: '返回代码码',
+                      ),
                       child: AppGradientInputFrame(
                         child: TextField(
                           controller: returnCodeController,
                           textCapitalization: TextCapitalization.characters,
                           onChanged: (_) => setSheetState(() {}),
-                          decoration: const InputDecoration(
-                            hintText: 'Введите код возврата…',
+                          decoration: InputDecoration(
+                            hintText: tr(
+                              context,
+                              ru: 'Введите код возврата…',
+                              en: 'Enter the return code…',
+                              be: 'Увядзіце код вяртання...',
+                              zh: '输入返回代码...',
+                            ),
                             hintStyle: TextStyle(
                               fontSize: 14,
                               color: Color(0xFF999999),
@@ -1230,7 +1464,13 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                     const SizedBox(height: 12),
                     _TrackSheetMetaCard(
                       icon: Icons.storefront_rounded,
-                      title: 'Где взять код',
+                      title: tr(
+                        context,
+                        ru: 'Где взять код',
+                        en: 'Where do you get the code',
+                        be: 'Дзе ўзяць код',
+                        zh: '你从哪里得到代码',
+                      ),
                       value:
                           'Код возврата можно найти в приложении продавца: Taobao, 1688 или другом магазине.',
                       valueMaxLines: 3,
@@ -1247,7 +1487,17 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
 
       final returnCode = returnCodeController.text.trim();
       if (returnCode.isEmpty) {
-        _showStyledSnackBar(context, 'Введите код возврата', isError: true);
+        _showStyledSnackBar(
+          context,
+          tr(
+            context,
+            ru: 'Введите код возврата',
+            en: 'Enter return code',
+            be: 'Увядзіце код вяртання',
+            zh: '输入返回代码',
+          ),
+          isError: true,
+        );
         return;
       }
 
@@ -1272,13 +1522,25 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         _refreshTracks();
         _showStyledSnackBar(
           context,
-          'Возврат оформлен. Склад получит уведомление.',
+          tr(
+            context,
+            ru: 'Возврат оформлен. Склад получит уведомление.',
+            en: 'The warehouse will be notified.',
+            be: 'Вяртанне аформлены. Склад атрымае апавяшчэнне.',
+            zh: '仓库会接到通知',
+          ),
         );
       } else {
         setState(() => _returnRequestBaseline.remove(track.code));
         _showStyledSnackBar(
           context,
-          'Ошибка оформления возврата',
+          tr(
+            context,
+            ru: 'Ошибка оформления возврата',
+            en: 'Failure to process the return',
+            be: 'Памылка афармлення вяртання',
+            zh: '未处理返回手续',
+          ),
           isError: true,
         );
       }
@@ -1298,21 +1560,45 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         builder: (sheetContext, setSheetState) {
           return _TrackSheetSurface(
             icon: Icons.sticky_note_2_rounded,
-            title: 'Заметка',
-            subtitle: 'Личный комментарий к треку ${track.code}',
+            title: tr(
+              context,
+              ru: 'Заметка',
+              en: 'Note',
+              be: 'Нататка',
+              zh: '注 注 注 注注注',
+            ),
+            subtitle: tr(
+              context,
+              ru: 'Личный комментарий к треку ${track.code}',
+              en: 'Personal comment on track ${track.code}',
+              be: 'Асабісты каментар да трэка ${track.code}',
+              zh: '${track.code}运单上的个人评论',
+            ),
             keyboardAware: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _TrackFilterSectionCard(
                   icon: Icons.edit_note_rounded,
-                  title: 'Текст заметки',
+                  title: tr(
+                    context,
+                    ru: 'Текст заметки',
+                    en: 'Text of Note',
+                    be: 'Тэкст нататкі',
+                    zh: '注注全文',
+                  ),
                   child: AppGradientInputFrame(
                     child: TextField(
                       controller: controller,
                       maxLines: 4,
-                      decoration: const InputDecoration(
-                        hintText: 'Добавьте или отредактируйте заметку…',
+                      decoration: InputDecoration(
+                        hintText: tr(
+                          context,
+                          ru: 'Добавьте или отредактируйте заметку…',
+                          en: 'Add or edit the note…',
+                          be: 'Дадайце або адрэдагаваць нататку...',
+                          zh: '添加或编辑注释...',
+                        ),
                         hintStyle: TextStyle(
                           fontSize: 14,
                           color: Color(0xFF999999),
@@ -1391,7 +1677,13 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       if (context.mounted) {
         _showStyledSnackBar(
           context,
-          'Ошибка: нет данных для запроса',
+          tr(
+            context,
+            ru: 'Ошибка: нет данных для запроса',
+            en: 'Missing request details',
+            be: 'Бракуе даных для запыту',
+            zh: '缺少请求信息',
+          ),
           isError: true,
         );
       }
@@ -1430,7 +1722,16 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
     }
     if (!mounted || !context.mounted) return success;
     if (success) {
-      _showStyledSnackBar(context, 'Запрос фотоотчёта отправлен');
+      _showStyledSnackBar(
+        context,
+        tr(
+          context,
+          ru: 'Запрос фотоотчёта отправлен',
+          en: 'Photo report request sent',
+          be: 'Запыт фота справаздачы адпраўлены',
+          zh: '发出提交照片报告请求',
+        ),
+      );
       _refreshTracks();
     } else {
       setState(() {
@@ -1459,7 +1760,13 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       if (context.mounted) {
         _showStyledSnackBar(
           context,
-          'Ошибка: нет данных для запроса',
+          tr(
+            context,
+            ru: 'Ошибка: нет данных для запроса',
+            en: 'Missing request details',
+            be: 'Бракуе даных для запыту',
+            zh: '缺少请求信息',
+          ),
           isError: true,
         );
       }
@@ -1484,7 +1791,16 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         );
     if (!context.mounted) return success;
     if (success) {
-      _showStyledSnackBar(context, 'Вопрос отправлен');
+      _showStyledSnackBar(
+        context,
+        tr(
+          context,
+          ru: 'Вопрос отправлен',
+          en: 'Question sent',
+          be: 'Пытанне адпраўлены',
+          zh: '发送的问题',
+        ),
+      );
       _refreshTracks();
     } else {
       setState(() {
@@ -1494,7 +1810,17 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         }
         _questionUpdatedAt.remove(track.code);
       });
-      _showStyledSnackBar(context, 'Ошибка отправки вопроса', isError: true);
+      _showStyledSnackBar(
+        context,
+        tr(
+          context,
+          ru: 'Ошибка отправки вопроса',
+          en: 'Error Sending Question',
+          be: 'Памылка адпраўкі пытання',
+          zh: '发送问题出错',
+        ),
+        isError: true,
+      );
     }
     return success;
   }
@@ -1518,11 +1844,27 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       _refreshTracks();
       _showStyledSnackBar(
         context,
-        'Возврат оформлен. Склад получит уведомление.',
+        tr(
+          context,
+          ru: 'Возврат оформлен. Склад получит уведомление.',
+          en: 'The warehouse will be notified.',
+          be: 'Вяртанне аформлены. Склад атрымае апавяшчэнне.',
+          zh: '仓库会接到通知',
+        ),
       );
     } else {
       setState(() => _returnRequestBaseline.remove(track.code));
-      _showStyledSnackBar(context, 'Ошибка оформления возврата', isError: true);
+      _showStyledSnackBar(
+        context,
+        tr(
+          context,
+          ru: 'Ошибка оформления возврата',
+          en: 'Failure to process the return',
+          be: 'Памылка афармлення вяртання',
+          zh: '未处理返回手续',
+        ),
+        isError: true,
+      );
     }
     return success;
   }
@@ -1542,6 +1884,8 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       message: tr(
         context,
         ru: 'После подтверждения трек ${track.code} будет удалён из системы без возможности восстановления.',
+        en: 'Once track ${track.code} is confirmed, it will be removed from the system without the possibility of recovery.',
+        be: 'Пасля пацверджання трэк ${track.code} будзе выдалены з сістэмы без магчымасці аднаўлення.',
         zh: '确认后，运单号 ${track.code} 将从系统中删除，且无法恢复。',
       ),
       cancelLabel: tr(context, ru: 'Отмена', zh: '取消'),
@@ -1631,21 +1975,45 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       builder: (ctx) {
         return _TrackSheetSurface(
           icon: Icons.help_rounded,
-          title: 'Вопрос по сборке',
-          subtitle: 'Склад ответит по сборке ${assembly.number}',
+          title: tr(
+            context,
+            ru: 'Вопрос по сборке',
+            en: 'Shipment question',
+            be: 'Пытанне па зборцы',
+            zh: '装运问题',
+          ),
+          subtitle: tr(
+            context,
+            ru: 'Склад ответит по сборке ${assembly.number}',
+            en: 'The warehouse will respond to shipment ${assembly.number}',
+            be: 'Склад адкажа па зборцы ${assembly.number}',
+            zh: '仓库将应付${assembly.number}批货物',
+          ),
           keyboardAware: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _TrackFilterSectionCard(
                 icon: Icons.edit_note_rounded,
-                title: 'Текст вопроса',
+                title: tr(
+                  context,
+                  ru: 'Текст вопроса',
+                  en: 'Text of the question',
+                  be: 'Тэкст пытання',
+                  zh: '问题案文',
+                ),
                 child: AppGradientInputFrame(
                   child: TextField(
                     controller: controller,
                     maxLines: 3,
-                    decoration: const InputDecoration(
-                      hintText: 'Опишите ваш вопрос по сборке…',
+                    decoration: InputDecoration(
+                      hintText: tr(
+                        context,
+                        ru: 'Опишите ваш вопрос по сборке…',
+                        en: 'Describe your shipment question…',
+                        be: 'Апішыце ваша пытанне па зборцы...',
+                        zh: '描述你的货运问题...',
+                      ),
                       hintStyle: TextStyle(
                         fontSize: 14,
                         color: Color(0xFF999999),
@@ -1664,7 +2032,13 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
               ),
               const SizedBox(height: 14),
               _TrackSheetPrimaryButton(
-                label: 'Задать вопрос',
+                label: tr(
+                  context,
+                  ru: 'Задать вопрос',
+                  en: 'Ask a question',
+                  be: 'Задаць пытанне',
+                  zh: '提问',
+                ),
                 icon: Icons.send_rounded,
                 onTap: () => Navigator.of(ctx).pop(true),
               ),
@@ -1686,7 +2060,16 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         }
         _groupQuestionUpdatedAt[assembly.id.toString()] = now;
       });
-      _showStyledSnackBar(context, 'Вопрос по сборке отправлен');
+      _showStyledSnackBar(
+        context,
+        tr(
+          context,
+          ru: 'Вопрос по сборке отправлен',
+          en: 'The shipment question has been sent',
+          be: 'Пытанне па зборцы адпраўлены',
+          zh: '货运问题已经发出',
+        ),
+      );
     }
   }
 
@@ -1770,6 +2153,8 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         tr(
           context,
           ru: 'Способ получения: $methodLabel',
+          en: 'Method of receipt: $methodLabel',
+          be: 'Спосаб атрымання: $methodLabel',
           zh: '收货方式：$methodLabel',
         ),
       );
@@ -2259,6 +2644,8 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                     text: tr(
                       context,
                       ru: 'Есть треки (${tracksWithActiveTasks.length} шт.) с неотвеченными вопросами. Если создать сборку, эти вопросы будут отменены.',
+                      en: 'There are parcels (${tracksWithActiveTasks.length}) with unanswered questions. If you build a shipment, these questions will be cancelled.',
+                      be: 'Ёсць трэкі (${tracksWithActiveTasks.length} шт.) з неадказнымі пытаннямі. Калі стварыць зборку, гэтыя пытанні будуць адмененыя.',
                       zh: '有 ${tracksWithActiveTasks.length} 个运单存在未回答的问题。创建打包单将取消这些问题。',
                     ),
                     color: Colors.orange.shade800,
@@ -2356,11 +2743,15 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
               ? tr(
                   context,
                   ru: 'Созданы сборки: ${createResult.assemblies.map((item) => item.number).join(', ')}',
+                  en: 'Shipment: ${createResult.assemblies.map((item) => item.number).join(', ')}',
+                  be: 'Створаны зборкі: ${createResult.assemblies.map((item) => item.number).join(', ')}',
                   zh: '已创建打包单：${createResult.assemblies.map((item) => item.number).join(', ')}',
                 )
               : tr(
                   context,
                   ru: 'Сборка ${assembly.number} создана',
+                  en: 'Shipment ${assembly.number} created',
+                  be: 'Зборка ${assembly.number} створана',
                   zh: '打包单 ${assembly.number} 已创建',
                 ),
         );
@@ -2660,14 +3051,18 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
           }) {
             final warning =
                 hasFragileGoods && !packaging.suitableForFragileGoods;
-            final unit = isZh(context)
-                ? switch (packaging.unitLabel) {
-                    'шт.' || 'шт' => '件',
-                    'кг' => '公斤',
-                    'м' => '米',
-                    _ => packaging.unitLabel,
-                  }
-                : packaging.unitLabel;
+            final unit = switch (packaging.unitLabel) {
+              'шт.' || 'шт' => tr(
+                context,
+                ru: packaging.unitLabel,
+                zh: '件',
+                en: 'pcs',
+                be: 'шт.',
+              ),
+              'кг' => tr(context, ru: 'кг', zh: '公斤', en: 'kg', be: 'кг'),
+              'м' => tr(context, ru: 'м', zh: '米', en: 'm', be: 'м'),
+              _ => packaging.unitLabel,
+            };
             final description = [
               if (warning)
                 tr(
@@ -3778,6 +4173,8 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
         subtitle: tr(
           sheetContext,
           ru: 'Трек ${track.code}',
+          en: 'Track ${track.code}',
+          be: 'Трэк ${track.code}',
           zh: '单号 ${track.code}',
         ),
         child: TrackWarehouseDeliveryPanel(track: track),
@@ -4070,11 +4467,22 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       (_, _) => _clearTrackSelection(),
     );
     if (clientCode == null) {
-      return const EmptyState(
+      return EmptyState(
         icon: Icons.badge_outlined,
-        title: 'Выберите код клиента',
-        message:
-            'Чтобы увидеть треки, сначала выберите или добавьте код клиента.',
+        title: tr(
+          context,
+          ru: 'Выберите код клиента',
+          en: 'Select client code',
+          be: 'Выберыце код кліента',
+          zh: '选择客户端代码',
+        ),
+        message: tr(
+          context,
+          ru: 'Чтобы увидеть треки, сначала выберите или добавьте код клиента.',
+          en: 'To see the parcels, select or add the client code first.',
+          be: 'Каб убачыць трэкі, спачатку выберыце або дадайце код кліента.',
+          zh: '要查看包裹, 请先选择或添加客户代码 。',
+        ),
       );
     }
 
@@ -4238,65 +4646,164 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       steps: [
         TutorialStep(
           icon: Icons.local_shipping_rounded,
-          title: 'Список треков',
-          description:
-              'Каждая строка — одна посылка. Цветной статус показывает этап: склад в Китае, в пути, склад в России или получено клиентом.',
+          title: tr(
+            context,
+            ru: 'Список треков',
+            en: 'Track List',
+            be: 'Спіс трэкаў',
+            zh: '音轨列表',
+          ),
+          description: tr(
+            context,
+            ru: 'Каждая строка — одна посылка. Цветной статус показывает этап: склад в Китае, в пути, склад в России или получено клиентом.',
+            en: 'Each line is one package. Color status shows the stage: a warehouse in China, on the way, a warehouse in Russia, or a customer.',
+            be: 'Кожны радок - адна спасылка. Каляровы статус паказвае этап: склад у Кітаі, у шляху, склад у Расіі або атрымана кліентам.',
+            zh: '每条线都是一个包。颜色状态显示舞台:中国的仓库、行进途中的仓库、俄罗斯的仓库或顾客。',
+          ),
           targetKey: _tracksListKey,
         ),
         TutorialStep(
           icon: Icons.add_circle_rounded,
-          title: 'Добавить трек',
-          description:
-              'Нажмите кнопку «+» в верхней панели, чтобы добавить трек-номер новой посылки. Мы начнём её отслеживать.',
+          title: tr(
+            context,
+            ru: 'Добавить трек',
+            en: 'Add tracking number',
+            be: 'Дадаць трэк',
+            zh: '添加跟踪编号',
+          ),
+          description: tr(
+            context,
+            ru: 'Нажмите кнопку «+» в верхней панели, чтобы добавить трек-номер новой посылки. Мы начнём её отслеживать.',
+            en: 'Press the "+" button in the top panel to add a new package tracking number. We\'ll start tracking it.',
+            be: 'Націсніце кнопку «+» у верхняй панэлі, каб дадаць трэк-нумар новай пасылкі. Мы пачнем яе адсочваць.',
+            zh: '按顶部面板中的“+”按钮添加一个新的软件包跟踪编号。 我们将开始跟踪它。',
+          ),
           targetKey: _fabKey,
         ),
         TutorialStep(
           icon: Icons.filter_list_rounded,
-          title: 'Фильтр по статусу',
-          description:
-              'Нажмите на статус в верхней панели, чтобы показать только посылки на этом этапе. Удобно при большом количестве треков.',
+          title: tr(
+            context,
+            ru: 'Фильтр по статусу',
+            en: 'Status Filter',
+            be: 'Фільтр па статусе',
+            zh: '状态过滤器',
+          ),
+          description: tr(
+            context,
+            ru: 'Нажмите на статус в верхней панели, чтобы показать только посылки на этом этапе. Удобно при большом количестве треков.',
+            en: 'Press the top panel status to show only packages at this stage. It is convenient for a lot of parcels.',
+            be: 'Націсніце на статус у верхняй панэлі, каб паказаць толькі пасылкі на гэтым этапе. Зручна пры вялікай колькасці трэкаў.',
+            zh: '按住顶部面板状态, 只在目前阶段显示软件包 。 方便许多包裹 。',
+          ),
           targetKey: _filtersKey,
         ),
         TutorialStep(
           icon: Icons.touch_app_rounded,
-          title: 'Детали посылки',
-          description:
-              'Нажмите на трек, чтобы развернуть карточку с подробностями: вес, тариф, история статусов и кнопки действий.',
+          title: tr(
+            context,
+            ru: 'Детали посылки',
+            en: 'Package Details',
+            be: 'Дэталі пасылкі',
+            zh: '套件详细细节',
+          ),
+          description: tr(
+            context,
+            ru: 'Нажмите на трек, чтобы развернуть карточку с подробностями: вес, тариф, история статусов и кнопки действий.',
+            en: 'Press the track to open the card with details: weight, rate, status history and action buttons.',
+            be: 'Націсніце на трэк, каб разгарнуць картку з падрабязнасцямі: вага, тарыф, гісторыя статусаў і кнопкі дзеянняў.',
+            zh: '按下音轨打开卡片, 详细信息为: 重量、 速率、 状态历史和动作按钮 。',
+          ),
           targetKey: _trackDetailKey,
         ),
         TutorialStep(
           icon: Icons.photo_camera_rounded,
-          title: 'Запросить фотоотчёт',
-          description:
-              'Кнопка «Запросить фотоотчёт» внутри карточки отправляет запрос на склад. Мы сфотографируем посылку и пришлём снимки. Услуга может быть платной.',
+          title: tr(
+            context,
+            ru: 'Запросить фотоотчёт',
+            en: 'Request Photo Report',
+            be: 'Запытаць фотазвіт',
+            zh: '请求照片报告',
+          ),
+          description: tr(
+            context,
+            ru: 'Кнопка «Запросить фотоотчёт» внутри карточки отправляет запрос на склад. Мы сфотографируем посылку и пришлём снимки. Услуга может быть платной.',
+            en: 'The "Ask a Photo Report" button inside the card sends a request to the warehouse. We\'ll take a picture of the package and send a photo. The service can be paid.',
+            be: 'Кнопка «Запытаць фотазвіт» ўнутры карткі адпраўляе запыт на склад. Мы сфатаграфуем пасылку і прышлем здымкі. Паслуга можа быць платнай.',
+            zh: '卡片里的"问照片报告"按钮 向仓库发出请求 我们会拍下包裹的照片 发照片 服务费用可以支付',
+          ),
           targetKey: _actionsRowKey,
         ),
         TutorialStep(
           icon: Icons.help_outline_rounded,
-          title: 'Задать вопрос',
-          description:
-              'Кнопка «Задать вопрос» открывает форму для обращения к менеджеру по конкретному треку. Ответ придёт в этой же карточке.',
+          title: tr(
+            context,
+            ru: 'Задать вопрос',
+            en: 'Ask a question',
+            be: 'Задаць пытанне',
+            zh: '提问',
+          ),
+          description: tr(
+            context,
+            ru: 'Кнопка «Задать вопрос» открывает форму для обращения к менеджеру по конкретному треку. Ответ придёт в этой же карточке.',
+            en: 'The question button opens the form to address the track manager. The answer will come from the same card.',
+            be: 'Кнопка «Задаць пытанне» адкрывае форму для звароту да мэнэджэра па канкрэтным трэку. Адказ прыйдзе ў гэтай жа картцы.',
+            zh: '问题按钮打开了要给音轨管理器地址的表格。 答案将来自同一卡片 。',
+          ),
           targetKey: _actionsRowKey,
         ),
         TutorialStep(
           icon: Icons.sticky_note_2_rounded,
-          title: 'Комментарий к треку',
-          description:
-              'В карточке трека есть поле для заметки. Введите текст и нажмите «Сохранить заметку» — заметка видна только вам.',
+          title: tr(
+            context,
+            ru: 'Комментарий к треку',
+            en: 'Comment to the track',
+            be: 'Каментар да трэка',
+            zh: '注释到音轨',
+          ),
+          description: tr(
+            context,
+            ru: 'В карточке трека есть поле для заметки. Введите текст и нажмите «Сохранить заметку» — заметка видна только вам.',
+            en: 'The track card has a note field. Enter the text and click "Save Note", a note that is only visible to you.',
+            be: 'У картцы трэка ёсць поле для нататкі. Увядзіце тэкст і націсніце «Захаваць нататку» - нататка бачная толькі вам.',
+            zh: '音轨卡有一个备注字段。输入文本并单击“保存备注”,一个只为您可见的备注。',
+          ),
           targetKey: _actionsRowKey,
         ),
         TutorialStep(
           icon: Icons.assignment_return_rounded,
-          title: 'Оформить возврат',
-          description:
-              '«Оформить возврат» — открывает форму возврата товара. Укажите причину и код — заявка уйдёт на склад в Китае.',
+          title: tr(
+            context,
+            ru: 'Оформить возврат',
+            en: 'Form the return',
+            be: 'Аформіць вяртанне',
+            zh: '返回的形式',
+          ),
+          description: tr(
+            context,
+            ru: '«Оформить возврат» — открывает форму возврата товара. Укажите причину и код — заявка уйдёт на склад в Китае.',
+            en: '"Return" opens the form of return. Please specify the reason and the code: the request will go to a warehouse in China.',
+            be: '«Аформіць вяртанне» - адкрывае форму вяртання тавару. Пакажыце прычыну і код - заяўка сыдзе на склад у Кітаі.',
+            zh: '“ 返回” 打开返回的形式。 请具体说明原因和代码: 请求将转到中国的仓库 。',
+          ),
           targetKey: _actionsRowKey,
         ),
         TutorialStep(
           icon: Icons.inventory_2_rounded,
-          title: 'Сборка и доставка по РФ',
-          description:
-              'Блок сборки показывает транспортную компанию, коробки с весами, тариф и упаковку. Нажмите «Выбрать ТК» для настройки доставки.',
+          title: tr(
+            context,
+            ru: 'Сборка и доставка по РФ',
+            en: 'Collection and delivery for the Russian Federation',
+            be: 'Зборка і дастаўка па РФ',
+            zh: '俄罗斯联邦的收集和交付',
+          ),
+          description: tr(
+            context,
+            ru: 'Блок сборки показывает транспортную компанию, коробки с весами, тариф и упаковку. Нажмите «Выбрать ТК» для настройки доставки.',
+            en: 'The shipment block shows the carrier, the weight boxes, the rate and the package. Press "Shoot TC" for delivery settings.',
+            be: 'Блок зборкі паказвае транспартную кампанію, скрынкі з вагамі, тарыф і ўпакоўку. Націсніце «Выбраць ТК» для налады дастаўкі.',
+            zh: '装运区块显示承运人、重量箱、费率和包件。 按“ shout TC” 键进行交付设置 。',
+          ),
           targetKey: _assemblyKey,
         ),
       ],
@@ -4394,7 +4901,13 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
                   SizedBox(
                     width: 86,
                     child: _TrackSheetSecondaryButton(
-                      label: 'Все',
+                      label: tr(
+                        context,
+                        ru: 'Все',
+                        en: 'All',
+                        be: 'Усе',
+                        zh: '全部',
+                      ),
                       onTap: _selectAll,
                     ),
                   ),
@@ -4693,13 +5206,29 @@ class _TracksScreenState extends ConsumerState<TracksScreen> {
       }
     });
     if (allAlreadySelected) {
-      _showStyledSnackBar(context, 'Выделение треков снято');
+      _showStyledSnackBar(
+        context,
+        tr(
+          context,
+          ru: 'Выделение треков снято',
+          en: 'Selecting parcels off',
+          be: 'Вылучэнне трэкаў знята',
+          zh: '选择关闭的包裹',
+        ),
+      );
       return;
     }
     _showStyledSnackBar(
       context,
-      'Рекомендуем проверить все трек-номера перед передачей на сборку, '
-      'так как будут отправлены именно те трек-номера которые были выбраны.',
+      tr(
+        context,
+        ru:
+            'Рекомендуем проверить все трек-номера перед передачей на сборку, '
+            'так как будут отправлены именно те трек-номера которые были выбраны.',
+        en: 'Check your tracking numbers before requesting consolidation. Only the selected parcels will ship.',
+        be: 'Праверце трэк-нумары перад зборкай. Будуць адпраўлены толькі выбраныя пасылкі.',
+        zh: '请在提交集运前核对所有运单号，只有选中的包裹会被发出。',
+      ),
     );
   }
 
@@ -5387,7 +5916,10 @@ class _TrackFiltersSheetState extends State<_TrackFiltersSheet> {
 
   List<_StatusOption> _buildStatusOptions() {
     final options = <_StatusOption>[
-      const _StatusOption(code: null, label: 'Все'),
+      _StatusOption(
+        code: null,
+        label: tr(context, ru: 'Все', en: 'All', be: 'Усе', zh: '全部'),
+      ),
     ];
     final added = <String>{};
     final isAssemblyMode = widget.viewMode == ViewMode.groups;
@@ -5419,7 +5951,7 @@ class _TrackFiltersSheetState extends State<_TrackFiltersSheet> {
           _StatusOption(
             code: assembly.status,
             label: assembly.statusName?.isNotEmpty == true
-                ? assembly.statusName!
+                ? localizedStatusName(context, assembly.statusName!)
                 : assembly.status,
           ),
         );
@@ -5428,7 +5960,12 @@ class _TrackFiltersSheetState extends State<_TrackFiltersSheet> {
           continue;
         }
         added.add(track.statusCode);
-        options.add(_StatusOption(code: track.statusCode, label: track.status));
+        options.add(
+          _StatusOption(
+            code: track.statusCode,
+            label: localizedStatusName(context, track.status),
+          ),
+        );
       }
     }
 
@@ -5441,7 +5978,10 @@ class _TrackFiltersSheetState extends State<_TrackFiltersSheet> {
     required String noneLabel,
   }) {
     final options = <_StatusOption>[
-      const _StatusOption(code: null, label: 'Все'),
+      _StatusOption(
+        code: null,
+        label: tr(context, ru: 'Все', en: 'All', be: 'Усе', zh: '全部'),
+      ),
       _StatusOption(code: _noneStatusCode, label: noneLabel),
     ];
     final added = <String>{_noneStatusCode};
@@ -5839,25 +6379,43 @@ class _AssemblyCompactCard extends StatelessWidget {
         ClientTrackIndicator(
           icon: Icons.local_shipping_outlined,
           trainingTargetId: target('assembly.tracks'),
-          title: 'Треки',
+          title: tr(context, ru: 'Треки', en: 'Parcels', be: 'Трэкі', zh: '运单'),
           value: '$trackCount',
-          label: 'Треки',
+          label: tr(context, ru: 'Треки', en: 'Parcels', be: 'Трэкі', zh: '运单'),
           color: trackCount > 0 ? accent : context.appSecondaryInk,
           tabIndex: 4,
         ),
         ClientTrackIndicator(
           icon: Icons.inventory_2_outlined,
           trainingTargetId: target('assembly.places'),
-          title: 'Места',
+          title: tr(
+            context,
+            ru: 'Места',
+            en: 'Packages',
+            be: 'Месцы',
+            zh: '软件包包包',
+          ),
           value: '$boxCount',
-          label: 'Места',
+          label: tr(
+            context,
+            ru: 'Места',
+            en: 'Packages',
+            be: 'Месцы',
+            zh: '软件包包包',
+          ),
           color: boxCount > 0 ? Colors.green : context.appSecondaryInk,
           tabIndex: 3,
         ),
         ClientTrackIndicator(
           icon: Icons.local_shipping_rounded,
           trainingTargetId: target('assembly.delivery'),
-          title: 'Доставка',
+          title: tr(
+            context,
+            ru: 'Доставка',
+            en: 'Delivery',
+            be: 'Дастаўка',
+            zh: '交付交付',
+          ),
           value: cargoStyle
               ? deliveryLabel.isEmpty && canEditDelivery
                     ? tr(context, ru: 'Выбрать', zh: '选择')
@@ -5865,7 +6423,13 @@ class _AssemblyCompactCard extends StatelessWidget {
               : hasDelivery
               ? 'Выбрана'
               : '',
-          label: 'Доставка',
+          label: tr(
+            context,
+            ru: 'Доставка',
+            en: 'Delivery',
+            be: 'Дастаўка',
+            zh: '交付交付',
+          ),
           color: hasDelivery ? Colors.green : context.appSecondaryInk,
           tabIndex: 2,
         ),
@@ -5874,7 +6438,13 @@ class _AssemblyCompactCard extends StatelessWidget {
         if (canEditDelivery)
           ClientTrackQuickAction(
             icon: Icons.local_shipping_outlined,
-            label: 'Доставка',
+            label: tr(
+              context,
+              ru: 'Доставка',
+              en: 'Delivery',
+              be: 'Дастаўка',
+              zh: '交付交付',
+            ),
             onTap: onDelivery,
           ),
       ],
@@ -5987,11 +6557,44 @@ class _FiltersState extends State<_Filters> {
                 id: 'tracks.view.selector',
                 child: _CustomDropdown<ViewMode>(
                   value: widget.viewMode,
-                  label: 'Вид',
-                  items: const [
-                    _DropdownItem(value: ViewMode.all, label: 'Все'),
-                    _DropdownItem(value: ViewMode.groups, label: 'Сборки'),
-                    _DropdownItem(value: ViewMode.singles, label: 'Одиночные'),
+                  label: tr(
+                    context,
+                    ru: 'Вид',
+                    en: 'View',
+                    be: 'Выгляд',
+                    zh: '视图',
+                  ),
+                  items: [
+                    _DropdownItem(
+                      value: ViewMode.all,
+                      label: tr(
+                        context,
+                        ru: 'Все',
+                        en: 'All',
+                        be: 'Усе',
+                        zh: '全部',
+                      ),
+                    ),
+                    _DropdownItem(
+                      value: ViewMode.groups,
+                      label: tr(
+                        context,
+                        ru: 'Сборки',
+                        en: 'Shipments',
+                        be: 'Зборкі',
+                        zh: '装运',
+                      ),
+                    ),
+                    _DropdownItem(
+                      value: ViewMode.singles,
+                      label: tr(
+                        context,
+                        ru: 'Одиночные',
+                        en: 'Single',
+                        be: 'Адзіночныя',
+                        zh: '单身',
+                      ),
+                    ),
                   ],
                   onChanged: (v) =>
                       v != null ? widget.onViewModeChanged(v) : null,
@@ -6002,9 +6605,20 @@ class _FiltersState extends State<_Filters> {
             Expanded(
               child: _CustomDropdown<String>(
                 value: widget.status,
-                label: 'Статус',
+                label: tr(
+                  context,
+                  ru: 'Статус',
+                  en: 'Status',
+                  be: 'Статус',
+                  zh: '状况现状状况状况',
+                ),
                 items: widget.statuses
-                    .map((s) => _DropdownItem(value: s, label: s))
+                    .map(
+                      (s) => _DropdownItem(
+                        value: s,
+                        label: localizedStatusName(context, s),
+                      ),
+                    )
                     .toList(),
                 onChanged: (v) => v != null ? widget.onStatusChanged(v) : null,
               ),
@@ -6080,9 +6694,15 @@ class _FiltersNewState extends State<_FiltersNew> {
 
     // Формируем список статусов для dropdown
     final statusItems = <_DropdownItem<String?>>[
-      const _DropdownItem(value: null, label: 'Все'),
+      _DropdownItem(
+        value: null,
+        label: tr(context, ru: 'Все', en: 'All', be: 'Усе', zh: '全部'),
+      ),
       ...uniqueStatuses.entries.map(
-        (e) => _DropdownItem(value: e.key, label: e.value),
+        (e) => _DropdownItem(
+          value: e.key,
+          label: localizedStatusName(context, e.value),
+        ),
       ),
     ];
 
@@ -6118,10 +6738,37 @@ class _FiltersNewState extends State<_FiltersNew> {
                 id: 'tracks.view.selector',
                 child: _MiniDropdown<ViewMode>(
                   value: widget.viewMode,
-                  items: const [
-                    _DropdownItem(value: ViewMode.all, label: 'Все'),
-                    _DropdownItem(value: ViewMode.groups, label: 'Сборки'),
-                    _DropdownItem(value: ViewMode.singles, label: 'Одиночные'),
+                  items: [
+                    _DropdownItem(
+                      value: ViewMode.all,
+                      label: tr(
+                        context,
+                        ru: 'Все',
+                        en: 'All',
+                        be: 'Усе',
+                        zh: '全部',
+                      ),
+                    ),
+                    _DropdownItem(
+                      value: ViewMode.groups,
+                      label: tr(
+                        context,
+                        ru: 'Сборки',
+                        en: 'Shipments',
+                        be: 'Зборкі',
+                        zh: '装运',
+                      ),
+                    ),
+                    _DropdownItem(
+                      value: ViewMode.singles,
+                      label: tr(
+                        context,
+                        ru: 'Одиночные',
+                        en: 'Single',
+                        be: 'Адзіночныя',
+                        zh: '单身',
+                      ),
+                    ),
                   ],
                   onChanged: (v) =>
                       v != null ? widget.onViewModeChanged(v) : null,
@@ -6137,18 +6784,36 @@ class _FiltersNewState extends State<_FiltersNew> {
               const SizedBox(width: 6),
               _MiniDropdown<ProductInfoMode>(
                 value: widget.productInfoMode,
-                items: const [
+                items: [
                   _DropdownItem(
                     value: ProductInfoMode.all,
-                    label: 'О товаре: все',
+                    label: tr(
+                      context,
+                      ru: 'О товаре: все',
+                      en: 'Goods: all',
+                      be: 'Пра тавар: усе',
+                      zh: '货物:所有货物',
+                    ),
                   ),
                   _DropdownItem(
                     value: ProductInfoMode.filled,
-                    label: 'О товаре: заполнено',
+                    label: tr(
+                      context,
+                      ru: 'О товаре: заполнено',
+                      en: 'Goods: Completed',
+                      be: 'Пра тавар: запоўнена',
+                      zh: '货物: 货物:已完成',
+                    ),
                   ),
                   _DropdownItem(
                     value: ProductInfoMode.empty,
-                    label: 'О товаре: пусто',
+                    label: tr(
+                      context,
+                      ru: 'О товаре: пусто',
+                      en: 'Goods: empty',
+                      be: 'Пра тавар: пуста',
+                      zh: '货物:空',
+                    ),
                   ),
                 ],
                 onChanged: (v) =>
@@ -6353,7 +7018,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
       assembly: true,
       currentStatusCode: assembly.status,
       currentStatusName: assembly.statusName?.isNotEmpty == true
-          ? assembly.statusName!
+          ? localizedStatusName(context, assembly.statusName!)
           : assembly.status,
       currentStatusColor: parseHexColor(assembly.statusColor),
       history: assembly.statusHistory,
@@ -6399,7 +7064,10 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
       );
     }
 
-    final df = DateFormat('dd MMM yyyy', 'ru');
+    final df = DateFormat(
+      'dd MMM yyyy',
+      Localizations.localeOf(context).languageCode,
+    );
     final groupQuestion = widget.assembly != null
         ? (widget.groupQuestions[widget.assembly!.id.toString()] ?? '')
         : '';
@@ -6426,7 +7094,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                     children: [
                       Expanded(
                         child: Text(
-                          'Сборка ${widget.assembly!.number}',
+                          tr(
+                            context,
+                            ru: 'Сборка ${widget.assembly!.number}',
+                            en: 'Shipment ${widget.assembly!.number}',
+                            be: 'Зборка ${widget.assembly!.number}',
+                            zh: '${widget.assembly!.number}船运',
+                          ),
                           style: const TextStyle(fontWeight: FontWeight.w900),
                         ),
                       ),
@@ -6437,9 +7111,11 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                           widget.assembly!,
                         ),
                         child: StatusPill(
-                          text:
-                              widget.assembly!.statusName ??
-                              widget.assembly!.status,
+                          text: localizedStatusName(
+                            context,
+                            widget.assembly!.statusName ??
+                                widget.assembly!.status,
+                          ),
                           color: parseHexColor(widget.assembly!.statusColor),
                           truncate: false,
                           textStyle: const TextStyle(
@@ -6488,8 +7164,14 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                 color: context.appForeground(Colors.black54),
                               ),
                               const SizedBox(width: 6),
-                              const Text(
-                                'Детали сборки',
+                              Text(
+                                tr(
+                                  context,
+                                  ru: 'Детали сборки',
+                                  en: 'Shipment Details',
+                                  be: 'Дэталі зборкі',
+                                  zh: '装运细节',
+                                ),
                                 style: TextStyle(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 13,
@@ -6528,7 +7210,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                             ),
                                             const SizedBox(width: 6),
                                             Text(
-                                              'Тариф: ',
+                                              tr(
+                                                context,
+                                                ru: 'Тариф: ',
+                                                en: 'Rate:',
+                                                be: 'Тарыф:',
+                                                zh: '速率:',
+                                              ),
                                               style: TextStyle(
                                                 color: context.appForeground(
                                                   Colors.black54,
@@ -6568,7 +7256,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                             ),
                                             const SizedBox(width: 6),
                                             Text(
-                                              'Упаковка: ',
+                                              tr(
+                                                context,
+                                                ru: 'Упаковка: ',
+                                                en: 'Packaging:',
+                                                be: 'Упакоўка:',
+                                                zh: '容器 :',
+                                              ),
                                               style: TextStyle(
                                                 color: context.appForeground(
                                                   Colors.black54,
@@ -6665,7 +7359,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                             ),
                                             const SizedBox(width: 6),
                                             Text(
-                                              'Страховка: ',
+                                              tr(
+                                                context,
+                                                ru: 'Страховка: ',
+                                                en: 'Insurance:',
+                                                be: 'Страхаванне:',
+                                                zh: '保险:',
+                                              ),
                                               style: TextStyle(
                                                 color: context.appForeground(
                                                   Colors.black54,
@@ -6850,7 +7550,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                               CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              'Вопрос по сборке',
+                                              tr(
+                                                context,
+                                                ru: 'Вопрос по сборке',
+                                                en: 'Shipment question',
+                                                be: 'Пытанне па зборцы',
+                                                zh: '装运问题',
+                                              ),
                                               style: TextStyle(
                                                 fontFamily: 'Gilroy',
                                                 fontWeight: FontWeight.w800,
@@ -6864,7 +7570,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                                 null) ...[
                                               const SizedBox(height: 3),
                                               Text(
-                                                'Создан: ${df.format(groupQuestionCreated)}',
+                                                tr(
+                                                  context,
+                                                  ru: 'Создан: ${df.format(groupQuestionCreated)}',
+                                                  en: 'Established: ${df.format(groupQuestionCreated)}',
+                                                  be: 'Створаны: ${df.format(groupQuestionCreated)}',
+                                                  zh: '设立:${df.format(groupQuestionCreated)}人',
+                                                ),
                                                 style: TextStyle(
                                                   fontFamily: 'Gilroy',
                                                   fontSize: 12,
@@ -6879,23 +7591,40 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                         ),
                                       ),
                                       const SizedBox(width: 8),
-                                      const _TaskStatusBadge(
-                                        text: 'Новый',
+                                      _TaskStatusBadge(
+                                        text: tr(
+                                          context,
+                                          ru: 'Новый',
+                                          en: 'New',
+                                          be: 'Новы',
+                                          zh: '新建',
+                                        ),
                                         color: Colors.orange,
                                       ),
                                     ],
                                   ),
                                   const SizedBox(height: 10),
                                   _QuestionTextPanel(
-                                    title: 'Вопрос',
+                                    title: tr(
+                                      context,
+                                      ru: 'Вопрос',
+                                      en: 'Question',
+                                      be: 'Пытанне',
+                                      zh: '问 问 问题',
+                                    ),
                                     text: groupQuestion,
                                   ),
                                   if (groupQuestionUpdated != null) ...[
                                     const SizedBox(height: 8),
                                     _QuestionMetaPill(
                                       icon: CupertinoIcons.clock,
-                                      text:
-                                          'Обновлён: ${df.format(groupQuestionUpdated)}',
+                                      text: tr(
+                                        context,
+                                        ru: 'Обновлён: ${df.format(groupQuestionUpdated)}',
+                                        en: 'Updated: ${df.format(groupQuestionUpdated)}',
+                                        be: 'Абноўлена: ${df.format(groupQuestionUpdated)}',
+                                        zh: '更新日期:${df.format(groupQuestionUpdated)}',
+                                      ),
                                       color: Colors.black54,
                                     ),
                                   ],
@@ -6933,6 +7662,8 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                   tr(
                                     context,
                                     ru: 'Коробки (${widget.assembly!.boxes.length})',
+                                    en: 'Boxes (${widget.assembly!.boxes.length})',
+                                    be: 'Скрынкі (${widget.assembly!.boxes.length})',
                                     zh: '箱子 (${widget.assembly!.boxes.length})',
                                   ),
                                   style: const TextStyle(
@@ -6966,7 +7697,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                       alignment: Alignment.centerLeft,
                       child: _ActionChipButton(
                         icon: Icons.local_shipping_outlined,
-                        label: 'Доставка',
+                        label: tr(
+                          context,
+                          ru: 'Доставка',
+                          en: 'Delivery',
+                          be: 'Дастаўка',
+                          zh: '交付交付',
+                        ),
                         onPressed: () =>
                             widget.onSelectDelivery(widget.assembly!),
                       ),
@@ -6993,7 +7730,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                     Text(
                       // Используем реальное количество треков в сборке с бэка
                       // (не зависит от пагинации и загруженной страницы).
-                      'Треки (${widget.assembly?.trackCount ?? widget.tracks.length})',
+                      tr(
+                        context,
+                        ru: 'Треки (${widget.assembly?.trackCount ?? widget.tracks.length})',
+                        en: 'Parcels (${widget.assembly?.trackCount ?? widget.tracks.length})',
+                        be: 'Трэці (${widget.assembly?.trackCount ?? widget.tracks.length})',
+                        zh: '石棺(${widget.assembly?.trackCount ?? widget.tracks.length})',
+                      ),
                       style: const TextStyle(
                         fontWeight: FontWeight.w600,
                         fontSize: 13,
@@ -7129,7 +7872,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                     visibleQuestions.isEmpty) {
                   infoSections.add(
                     _CollapsibleQuestion(
-                      title: 'Вопрос',
+                      title: tr(
+                        context,
+                        ru: 'Вопрос',
+                        en: 'Question',
+                        be: 'Пытанне',
+                        zh: '问 问 问题',
+                      ),
                       statusLabel: widget.questionStatus[track.code] ?? 'Новый',
                       statusColor: Colors.orange,
                       question: pendingLocalQuestion,
@@ -7203,7 +7952,10 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                 onTap: () =>
                                     _showTrackStatusTimeline(context, track),
                                 child: StatusPill(
-                                  text: track.status,
+                                  text: localizedStatusName(
+                                    context,
+                                    track.status,
+                                  ),
                                   color: parseHexColor(track.statusColor),
                                   truncate: false,
                                   textStyle: const TextStyle(
@@ -7253,45 +8005,87 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                           children: [
                             if (canRequestPhoto)
                               _ActionChipButton(
-                                label: 'Фотоотчёт',
+                                label: tr(
+                                  context,
+                                  ru: 'Фотоотчёт',
+                                  en: 'Photo report',
+                                  be: 'Фотазвіт',
+                                  zh: '照片报告',
+                                ),
                                 icon: Icons.photo_camera_outlined,
                                 onPressed: () => widget.onPhotoRequest(track),
                               ),
                             if (canAskQuestion && !hasQuestion)
                               _ActionChipButton(
-                                label: 'Вопрос',
+                                label: tr(
+                                  context,
+                                  ru: 'Вопрос',
+                                  en: 'Question',
+                                  be: 'Пытанне',
+                                  zh: '问 问 问题',
+                                ),
                                 icon: Icons.help_outline_rounded,
                                 onPressed: () => widget.onAskQuestion(track),
                               ),
                             if (canTransferClientCode)
                               _ActionChipButton(
-                                label: 'Перенести',
+                                label: tr(
+                                  context,
+                                  ru: 'Перенести',
+                                  en: 'Move',
+                                  be: 'Перанесці',
+                                  zh: '移动',
+                                ),
                                 icon: Icons.swap_horiz_rounded,
                                 onPressed: () =>
                                     widget.onTransferClientCode(track),
                               ),
                             if (commentValue.isEmpty)
                               _ActionChipButton(
-                                label: 'Заметка',
+                                label: tr(
+                                  context,
+                                  ru: 'Заметка',
+                                  en: 'Note',
+                                  be: 'Нататка',
+                                  zh: '注 注 注 注注注',
+                                ),
                                 icon: Icons.edit_note_rounded,
                                 onPressed: () => widget.onEditComment(track),
                               ),
                             if (availableFillInfo && !hasProductInfo)
                               _ActionChipButton(
-                                label: 'О товаре',
+                                label: tr(
+                                  context,
+                                  ru: 'О товаре',
+                                  en: 'The commodity',
+                                  be: 'Пра тавар',
+                                  zh: '初级商品',
+                                ),
                                 icon: Icons.inventory_2_outlined,
                                 onPressed: () =>
                                     widget.onEditProduct(context, track),
                               ),
                             if (canRequestReturn)
                               _ActionChipButton(
-                                label: 'Возврат',
+                                label: tr(
+                                  context,
+                                  ru: 'Возврат',
+                                  en: 'Return',
+                                  be: 'Вяртанне',
+                                  zh: '返回',
+                                ),
                                 icon: Icons.assignment_return_outlined,
                                 onPressed: () => widget.onReturnRequest(track),
                               ),
                             if (track.isPending)
                               _ActionChipButton(
-                                label: 'Удалить',
+                                label: tr(
+                                  context,
+                                  ru: 'Удалить',
+                                  en: 'Delete',
+                                  be: 'Выдаліць',
+                                  zh: '删除',
+                                ),
                                 icon: Icons.delete_outline_rounded,
                                 isDestructive: true,
                                 onPressed: () => widget.onDeleteTrack(track),
@@ -7407,7 +8201,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
             ? Icons.inventory_2_rounded
             : Icons.inventory_2_outlined,
         trainingTargetId: target('track.product'),
-        title: 'Товар',
+        title: tr(context, ru: 'Товар', en: 'Item', be: 'Тавар', zh: '商品'),
         value: hasProductInfo ? 'Заполнено' : 'Не заполнено',
         label: hasProductInfo ? 'Товар заполнен' : 'Товар не заполнен',
         color: hasProductInfo ? successColor : warningColor,
@@ -7437,7 +8231,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
             ? ClientTrackPhotoState.requested
             : null,
         trainingTargetId: target('track.photos'),
-        title: 'Фото',
+        title: tr(context, ru: 'Фото', en: 'Photo', be: 'Фота', zh: '相片'),
         value: photoDone
             ? 'Готово'
             : photoPending
@@ -7460,7 +8254,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
         icon: questionDone
             ? Icons.mark_chat_read_rounded
             : Icons.help_outline_rounded,
-        title: 'Вопросы',
+        title: tr(
+          context,
+          ru: 'Вопросы',
+          en: 'Questions',
+          be: 'Пытанні',
+          zh: '问 问 提问 问 问题',
+        ),
         value: visibleQuestions.isEmpty && pendingLocalQuestion.isEmpty
             ? 'Нет'
             : questionDone
@@ -7481,9 +8281,21 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
       if (returnRequested)
         ClientTrackIndicator(
           icon: Icons.assignment_return_rounded,
-          title: 'Возврат',
+          title: tr(
+            context,
+            ru: 'Возврат',
+            en: 'Return',
+            be: 'Вяртанне',
+            zh: '返回',
+          ),
           value: 'Оформлен',
-          label: 'Возврат оформлен',
+          label: tr(
+            context,
+            ru: 'Возврат оформлен',
+            en: 'Returns processed',
+            be: 'Зварот аформлены',
+            zh: '处理的回返',
+          ),
           color: warningColor,
           tabIndex: 4,
         ),
@@ -7494,27 +8306,51 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
         ClientTrackQuickAction(
           icon: Icons.swap_horiz_rounded,
           trainingTargetId: target('track.transfer'),
-          label: 'Перенести',
+          label: tr(
+            context,
+            ru: 'Перенести',
+            en: 'Move',
+            be: 'Перанесці',
+            zh: '移动',
+          ),
           onTap: () => widget.onTransferClientCode(track),
         ),
       ClientTrackQuickAction(
         icon: commentValue.isEmpty
             ? Icons.edit_note_rounded
             : Icons.sticky_note_2_outlined,
-        label: 'Заметка',
+        label: tr(
+          context,
+          ru: 'Заметка',
+          en: 'Note',
+          be: 'Нататка',
+          zh: '注 注 注 注注注',
+        ),
         onTap: () => widget.onEditComment(track),
       ),
       if (!embeddedInAssembly && canRequestReturn)
         ClientTrackQuickAction(
           icon: Icons.assignment_return_outlined,
           trainingTargetId: target('track.return'),
-          label: 'Возврат',
+          label: tr(
+            context,
+            ru: 'Возврат',
+            en: 'Return',
+            be: 'Вяртанне',
+            zh: '返回',
+          ),
           onTap: () => widget.onReturnRequest(track),
         ),
       if (track.isPending && !embeddedInAssembly)
         ClientTrackQuickAction(
           icon: Icons.delete_outline_rounded,
-          label: 'Удалить',
+          label: tr(
+            context,
+            ru: 'Удалить',
+            en: 'Delete',
+            be: 'Выдаліць',
+            zh: '删除',
+          ),
           onTap: () => widget.onDeleteTrack(track),
           destructive: true,
         ),
@@ -7527,7 +8363,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
       trainingStatusId: target('track.status'),
       trainingSelectionId: target('tracks.selection'),
       trackNumber: track.code,
-      status: track.status,
+      status: localizedStatusName(context, track.status),
       statusCode: track.statusCode,
       statusColor: widget.allowSelection && !embeddedInAssembly
           ? CargoDesign(
@@ -7561,7 +8397,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
       name: assembly.name,
       statusCode: assembly.status,
       status: assembly.statusName?.isNotEmpty == true
-          ? assembly.statusName!
+          ? localizedStatusName(context, assembly.statusName!)
           : assembly.status,
       statusColor: widget.allowSelection
           ? CargoDesign(
@@ -7638,7 +8474,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                   assembly: true,
                   statusCode: assembly.status,
                   status: assembly.statusName?.isNotEmpty == true
-                      ? assembly.statusName!
+                      ? localizedStatusName(context, assembly.statusName!)
                       : assembly.status,
                   statusColor: CargoDesign(context).statusInk(
                     assembly.status,
@@ -7685,9 +8521,15 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
           );
 
           Widget boxesTab() => assembly.boxes.isEmpty
-              ? const _TrackDetailEmptyState(
+              ? _TrackDetailEmptyState(
                   icon: Icons.inventory_2_outlined,
-                  text: 'Места сборки ещё не добавлены',
+                  text: tr(
+                    context,
+                    ru: 'Места сборки ещё не добавлены',
+                    en: 'Shipment locations not yet added',
+                    be: 'Месцы зборкі яшчэ не дададзеныя',
+                    zh: '尚未增加的装运地点',
+                  ),
                 )
               : Column(
                   children: [
@@ -7900,7 +8742,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
       inset: true,
       children: [
         _CargoModalRow(
-          title: tr(context, ru: 'Место ${index + 1}', zh: '第 ${index + 1} 件'),
+          title: tr(
+            context,
+            ru: 'Место ${index + 1}',
+            en: 'Place ${index + 1}',
+            be: 'Месца ${index + 1}',
+            zh: '第 ${index + 1} 件',
+          ),
           height: 53,
           trailing: order == null || order.isEmpty
               ? null
@@ -7923,7 +8771,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
             children: [
               metric(
                 tr(context, ru: 'Вес', zh: '重量'),
-                tr(context, ru: '$weight кг', zh: '$weight 公斤'),
+                tr(
+                  context,
+                  ru: '$weight кг',
+                  be: '$weight кг',
+                  en: '$weight kg',
+                  zh: '$weight 公斤',
+                ),
               ),
               SizedBox(
                 width: 1,
@@ -7932,7 +8786,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
               ),
               metric(
                 tr(context, ru: 'Габариты', zh: '尺寸'),
-                tr(context, ru: '$dimensions см', zh: '$dimensions 厘米'),
+                tr(
+                  context,
+                  ru: '$dimensions см',
+                  be: '$dimensions см',
+                  en: '$dimensions cm',
+                  zh: '$dimensions 厘米',
+                ),
               ),
             ],
           ),
@@ -7943,6 +8803,8 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
           tr(
             context,
             ru: '${volume.replaceAll(".", ",")} куб. м',
+            be: '${volume.replaceAll(".", ",")} куб. м',
+            en: '${volume.replaceAll(".", ",")} cubic metres',
             zh: '$volume 立方米',
           ),
         ),
@@ -8151,7 +9013,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                 spacing: 12,
                 children: [
                   _TrackDetailOverview(
-                    status: track.status,
+                    status: localizedStatusName(context, track.status),
                     statusCode: track.statusCode,
                     statusColor: design.statusInk(
                       track.statusCode,
@@ -8203,8 +9065,14 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                       .instance
                                       .primaryFocus
                                       ?.unfocus(),
-                                  decoration: const InputDecoration(
-                                    hintText: 'Введите комментарий…',
+                                  decoration: InputDecoration(
+                                    hintText: tr(
+                                      context,
+                                      ru: 'Введите комментарий…',
+                                      en: 'Enter comment…',
+                                      be: 'Увядзіце каментар...',
+                                      zh: '输入注释...',
+                                    ),
                                     border: InputBorder.none,
                                     enabledBorder: InputBorder.none,
                                     focusedBorder: InputBorder.none,
@@ -8220,7 +9088,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                 children: [
                                   Expanded(
                                     child: _TrackSheetSecondaryButton(
-                                      label: 'Отмена',
+                                      label: tr(
+                                        context,
+                                        ru: 'Отмена',
+                                        en: 'Cancel',
+                                        be: 'Скасаваць',
+                                        zh: '取消',
+                                      ),
                                       onTap: isSavingComment
                                           ? () {}
                                           : () => setSheetState(() {
@@ -8559,6 +9433,8 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                     tr(
                                       sheetContext,
                                       ru: 'Запрошен ${dateFormat.format(photoCreated)}',
+                                      en: 'Requested ${dateFormat.format(photoCreated)}',
+                                      be: 'Запытана ${dateFormat.format(photoCreated)}',
                                       zh: '申请于 ${dateFormat.format(photoCreated)}',
                                     ),
                                     style: design.text(
@@ -8638,7 +9514,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                   ),
                 if (pendingLocalQuestion.isNotEmpty && visibleQuestions.isEmpty)
                   _QuestionDetailsItem(
-                    title: 'Вопрос',
+                    title: tr(
+                      context,
+                      ru: 'Вопрос',
+                      en: 'Question',
+                      be: 'Пытанне',
+                      zh: '问 问 问题',
+                    ),
                     statusLabel: widget.questionStatus[track.code] ?? 'Новый',
                     statusColor: Colors.orange,
                     question: pendingLocalQuestion,
@@ -8677,7 +9559,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                     if (isCreatingQuestion) ...[
                       _TrackSheetMetaCard(
                         icon: Icons.lock_outline_rounded,
-                        title: 'Текст задачи',
+                        title: tr(
+                          context,
+                          ru: 'Текст задачи',
+                          en: 'Text of the task',
+                          be: 'Тэкст задачы',
+                          zh: '任务文本',
+                        ),
                         value: _unknownTrackQuestionText,
                         valueMaxLines: 4,
                       ),
@@ -8686,7 +9574,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                         children: [
                           Expanded(
                             child: _TrackSheetSecondaryButton(
-                              label: 'Отмена',
+                              label: tr(
+                                context,
+                                ru: 'Отмена',
+                                en: 'Cancel',
+                                be: 'Скасаваць',
+                                zh: '取消',
+                              ),
                               onTap: isSavingQuestion
                                   ? () {}
                                   : () => setSheetState(
@@ -8743,18 +9637,30 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
 
             Widget buildReturnTab() {
               if (track.id == null || embeddedInAssembly) {
-                return const _TrackDetailEmptyState(
+                return _TrackDetailEmptyState(
                   icon: Icons.assignment_return_outlined,
-                  text: 'Возврат недоступен в этом представлении',
+                  text: tr(
+                    context,
+                    ru: 'Возврат недоступен в этом представлении',
+                    en: 'Return is not available in this submission',
+                    be: 'Зварот недаступны ў гэтым прадстаўленні',
+                    zh: '本呈件中无法提供返回信息',
+                  ),
                 );
               }
               final future = returnFuture ??= track.id == null
                   ? null
                   : widget.onLoadReturn(track.id!);
               if (future == null) {
-                return const _TrackDetailEmptyState(
+                return _TrackDetailEmptyState(
                   icon: Icons.assignment_return_outlined,
-                  text: 'Информация о возврате недоступна',
+                  text: tr(
+                    context,
+                    ru: 'Информация о возврате недоступна',
+                    en: 'Return information is not available',
+                    be: 'Інфармацыя аб вяртанні недаступная',
+                    zh: '没有返回信息',
+                  ),
                 );
               }
               return FutureBuilder<TrackReturnInfo?>(
@@ -8775,13 +9681,25 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const _TrackDetailEmptyState(
+                        _TrackDetailEmptyState(
                           icon: Icons.cloud_off_outlined,
-                          text: 'Не удалось загрузить информацию о возврате',
+                          text: tr(
+                            context,
+                            ru: 'Не удалось загрузить информацию о возврате',
+                            en: 'Could not download return information',
+                            be: 'Немагчыма загрузіць інфармацыю аб вяртанні',
+                            zh: '无法下载返回信息',
+                          ),
                         ),
                         const SizedBox(height: 12),
                         _TrackSheetSecondaryButton(
-                          label: 'Повторить',
+                          label: tr(
+                            context,
+                            ru: 'Повторить',
+                            en: 'Retry',
+                            be: 'Паўтарыць',
+                            zh: '重试',
+                          ),
                           onTap: () => setSheetState(() {
                             returnFuture = widget.onLoadReturn(track.id!);
                           }),
@@ -8794,17 +9712,28 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const _TrackDetailEmptyState(
+                        _TrackDetailEmptyState(
                           icon: Icons.assignment_return_outlined,
-                          text: 'Возврат по этому треку ещё не оформлен',
+                          text: tr(
+                            context,
+                            ru: 'Возврат по этому треку ещё не оформлен',
+                            en: 'The return on this track is still pending',
+                            be: 'Вяртанне па гэтым трэку яшчэ не аформлены',
+                            zh: '这一运单的返回仍有待于返回',
+                          ),
                         ),
                         if (canRequestReturn) ...[
                           const SizedBox(height: 12),
                           if (isEditingReturn) ...[
                             _TrackSheetNoticeCard(
                               icon: Icons.schedule_rounded,
-                              text:
-                                  'Возврат можно оформить в окно с 13:00 до 15:00 по Китаю.',
+                              text: tr(
+                                context,
+                                ru: 'Возврат можно оформить в окно с 13:00 до 15:00 по Китаю.',
+                                en: 'Request a return between 13:00 and 15:00 China time.',
+                                be: 'Вяртанне можна аформіць з 13:00 да 15:00 паводле кітайскага часу.',
+                                zh: '可在中国时间 13:00 至 15:00 申请退货。',
+                              ),
                               color: Colors.orange.shade800,
                             ),
                             const SizedBox(height: 10),
@@ -8820,8 +9749,14 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                     .instance
                                     .primaryFocus
                                     ?.unfocus(),
-                                decoration: const InputDecoration(
-                                  hintText: 'Введите код возврата…',
+                                decoration: InputDecoration(
+                                  hintText: tr(
+                                    context,
+                                    ru: 'Введите код возврата…',
+                                    en: 'Enter the return code…',
+                                    be: 'Увядзіце код вяртання...',
+                                    zh: '输入返回代码...',
+                                  ),
                                   border: InputBorder.none,
                                   enabledBorder: InputBorder.none,
                                   focusedBorder: InputBorder.none,
@@ -8837,7 +9772,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                               children: [
                                 Expanded(
                                   child: _TrackSheetSecondaryButton(
-                                    label: 'Отмена',
+                                    label: tr(
+                                      context,
+                                      ru: 'Отмена',
+                                      en: 'Cancel',
+                                      be: 'Скасаваць',
+                                      zh: '取消',
+                                    ),
                                     onTap: isSavingReturn
                                         ? () {}
                                         : () => setSheetState(
@@ -8884,7 +9825,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                             ),
                           ] else
                             _TrackSheetPrimaryButton(
-                              label: 'Запросить возврат',
+                              label: tr(
+                                context,
+                                ru: 'Запросить возврат',
+                                en: 'Request return',
+                                be: 'Запытаць вяртанне',
+                                zh: '请求返回',
+                              ),
                               icon: Icons.assignment_return_outlined,
                               onTap: () =>
                                   setSheetState(() => isEditingReturn = true),
@@ -9016,7 +9963,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                       if (info.note?.trim().isNotEmpty == true) ...[
                         const SizedBox(height: 10),
                         _TaskDetailBlock(
-                          title: 'Комментарий',
+                          title: tr(
+                            context,
+                            ru: 'Комментарий',
+                            en: 'Comment',
+                            be: 'Каментар',
+                            zh: '注释',
+                          ),
                           text: info.note!.trim(),
                         ),
                       ],
@@ -9024,7 +9977,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                         const SizedBox(height: 12),
                         _TrackFilterSectionCard(
                           icon: Icons.image_outlined,
-                          title: 'Подтверждение',
+                          title: tr(
+                            context,
+                            ru: 'Подтверждение',
+                            en: 'Confirmation',
+                            be: 'Пацверджанне',
+                            zh: '确认',
+                          ),
                           child: _TrackPhotoGrid(
                             mediaUrls: [info.screenshotUrl!],
                             track: track,
@@ -9040,12 +9999,24 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                         runSpacing: 6,
                         children: [
                           _TaskDateLabel(
-                            label: 'Создан',
+                            label: tr(
+                              context,
+                              ru: 'Создан',
+                              en: 'Created',
+                              be: 'Створаны',
+                              zh: '已创建',
+                            ),
                             value: dateFormat.format(info.createdAt),
                           ),
                           if (info.updatedAt != null)
                             _TaskDateLabel(
-                              label: 'Обновлён',
+                              label: tr(
+                                context,
+                                ru: 'Обновлён',
+                                en: 'Update',
+                                be: 'Абноўлены',
+                                zh: '更新',
+                              ),
                               value: dateFormat.format(info.updatedAt!),
                             ),
                         ],
@@ -9090,10 +10061,15 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
               if (canShowTrackWarehouseDelivery(track)) {
                 return TrackWarehouseDeliveryPanel(track: track);
               }
-              return const _TrackDetailEmptyState(
+              return _TrackDetailEmptyState(
                 icon: Icons.local_shipping_outlined,
-                text:
-                    'Информация о доставке до склада для этого трека недоступна',
+                text: tr(
+                  context,
+                  ru: 'Информация о доставке до склада для этого трека недоступна',
+                  en: 'Information on delivery to the warehouse is not available for this track',
+                  be: 'Інфармацыя аб дастаўцы ў склад для гэтага трэка недаступная',
+                  zh: '本运单没有关于向仓库交付货物的信息',
+                ),
               );
             }
 
@@ -9280,7 +10256,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
 
     _showStyledSnackBar(
       context,
-      'Фотоотчёт недоступен для этого статуса',
+      tr(
+        context,
+        ru: 'Фотоотчёт недоступен для этого статуса',
+        en: 'Photo report is not available for this status',
+        be: 'Фотазвіт недаступны для гэтага статусу',
+        zh: '此状态的相片报告不可用',
+      ),
       isError: true,
     );
   }
@@ -9299,7 +10281,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
 
     _showStyledSnackBar(
       context,
-      'Информация о товаре недоступна для этого статуса',
+      tr(
+        context,
+        ru: 'Информация о товаре недоступна для этого статуса',
+        en: 'Item details are unavailable at this stage',
+        be: 'Звесткі пра тавар недаступныя пры гэтым статусе',
+        zh: '当前状态下无法查看商品详情',
+      ),
       isError: true,
     );
   }
@@ -9330,7 +10318,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
 
     _showStyledSnackBar(
       context,
-      'Вопрос недоступен для этого статуса',
+      tr(
+        context,
+        ru: 'Вопрос недоступен для этого статуса',
+        en: 'Questions are unavailable at this stage',
+        be: 'Пытанне недаступнае пры гэтым статусе',
+        zh: '当前状态下无法提问',
+      ),
       isError: true,
     );
   }
@@ -9354,7 +10348,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
       isScrollControlled: true,
       builder: (sheetContext) => _TrackSheetSurface(
         icon: Icons.photo_library_rounded,
-        title: 'Фотоотчёт',
+        title: tr(
+          context,
+          ru: 'Фотоотчёт',
+          en: 'Photo report',
+          be: 'Фотазвіт',
+          zh: '照片报告',
+        ),
         subtitle: track.code,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -9368,21 +10368,39 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
               PhotoReportSummary(request: track.activePhotoRequest!),
             if (note.isNotEmpty)
               _TaskDetailBlock(
-                title: 'Пожелание',
+                title: tr(
+                  context,
+                  ru: 'Пожелание',
+                  en: 'Desire',
+                  be: 'Пажаданне',
+                  zh: '欲望',
+                ),
                 text: note.isNotEmpty ? note : 'Пожелание не указано',
                 muted: note.isEmpty,
               ),
             if (warehouseComment?.trim().isNotEmpty == true) ...[
               const SizedBox(height: 10),
               _TaskDetailBlock(
-                title: 'Комментарий склада',
+                title: tr(
+                  context,
+                  ru: 'Комментарий склада',
+                  en: 'Warehouse Comment',
+                  be: 'Каментар склада',
+                  zh: '仓库注释',
+                ),
                 text: warehouseComment!.trim(),
               ),
             ],
             if (mediaUrls.isNotEmpty) ...[
               const SizedBox(height: 12),
               Text(
-                'Фото и видео',
+                tr(
+                  context,
+                  ru: 'Фото и видео',
+                  en: 'Photo and video',
+                  be: 'Фота і відэа',
+                  zh: '照片和录像',
+                ),
                 style: Theme.of(
                   context,
                 ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
@@ -9484,12 +10502,24 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                 children: [
                   if (createdAt != null)
                     _TaskDateLabel(
-                      label: 'Создан',
+                      label: tr(
+                        context,
+                        ru: 'Создан',
+                        en: 'Created',
+                        be: 'Створаны',
+                        zh: '已创建',
+                      ),
                       value: df.format(createdAt),
                     ),
                   if (updatedAt != null)
                     _TaskDateLabel(
-                      label: 'Обновлён',
+                      label: tr(
+                        context,
+                        ru: 'Обновлён',
+                        en: 'Update',
+                        be: 'Абноўлены',
+                        zh: '更新',
+                      ),
                       value: df.format(updatedAt),
                     ),
                 ],
@@ -9507,7 +10537,15 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                           widget.onEditPhotoWish(track);
                         },
                         icon: const Icon(Icons.edit_outlined, size: 18),
-                        label: const Text('Изменить'),
+                        label: Text(
+                          tr(
+                            context,
+                            ru: 'Изменить',
+                            en: 'Edit',
+                            be: 'Змяніць',
+                            zh: '编辑编辑',
+                          ),
+                        ),
                       ),
                     ),
                   if (canEdit && canCancel) const SizedBox(width: 10),
@@ -9519,7 +10557,15 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                           widget.onCancelPhotoRequest(track);
                         },
                         icon: const Icon(Icons.delete_outline, size: 18),
-                        label: const Text('Отменить'),
+                        label: Text(
+                          tr(
+                            context,
+                            ru: 'Отменить',
+                            en: 'Cancel',
+                            be: 'Скасаваць',
+                            zh: '取消',
+                          ),
+                        ),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: Colors.redAccent,
                         ),
@@ -9550,7 +10596,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
         ),
       if (pendingLocalQuestion.isNotEmpty && visibleQuestions.isEmpty)
         _QuestionDetailsItem(
-          title: 'Вопрос',
+          title: tr(
+            context,
+            ru: 'Вопрос',
+            en: 'Question',
+            be: 'Пытанне',
+            zh: '问 问 问题',
+          ),
           statusLabel: widget.questionStatus[track.code] ?? 'Новый',
           statusColor: Colors.orange,
           question: pendingLocalQuestion,
@@ -9570,7 +10622,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
       isScrollControlled: true,
       builder: (sheetContext) => _TrackSheetSurface(
         icon: Icons.help_rounded,
-        title: 'Вопрос по треку',
+        title: tr(
+          context,
+          ru: 'Вопрос по треку',
+          en: 'Question on the track',
+          be: 'Пытанне па трэку',
+          zh: '赛道上的问题',
+        ),
         subtitle: track.code,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -9587,7 +10645,15 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                   widget.onCancelQuestion(track);
                 },
                 icon: const Icon(Icons.delete_outline, size: 18),
-                label: const Text('Отменить вопрос'),
+                label: Text(
+                  tr(
+                    context,
+                    ru: 'Отменить вопрос',
+                    en: 'Cancel question',
+                    be: 'Адклікаць пытанне',
+                    zh: '撤回问题',
+                  ),
+                ),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: Colors.redAccent,
                 ),
@@ -9709,7 +10775,7 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                         behavior: HitTestBehavior.opaque,
                         onTap: () => _showTrackStatusTimeline(context, track),
                         child: _TrackCardStatusPill(
-                          text: track.status,
+                          text: localizedStatusName(context, track.status),
                           color: statusColor,
                         ),
                       ),
@@ -9726,7 +10792,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                 done: photoDone,
                                 pending: photoPending,
                               ),
-                              tooltip: 'Фотоотчёт',
+                              tooltip: tr(
+                                context,
+                                ru: 'Фотоотчёт',
+                                en: 'Photo report',
+                                be: 'Фотазвіт',
+                                zh: '照片报告',
+                              ),
                               onTap: onPhotoMarkerTap,
                             ),
                             const SizedBox(width: 5),
@@ -9737,7 +10809,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                 done: hasProductInfo,
                                 pending: false,
                               ),
-                              tooltip: 'О товаре',
+                              tooltip: tr(
+                                context,
+                                ru: 'О товаре',
+                                en: 'The commodity',
+                                be: 'Пра тавар',
+                                zh: '初级商品',
+                              ),
                               onTap: onProductMarkerTap,
                             ),
                             const SizedBox(width: 5),
@@ -9748,7 +10826,13 @@ class _TrackGroupCardState extends State<_TrackGroupCard> {
                                 done: questionDone,
                                 pending: questionPending,
                               ),
-                              tooltip: 'Вопрос',
+                              tooltip: tr(
+                                context,
+                                ru: 'Вопрос',
+                                en: 'Question',
+                                be: 'Пытанне',
+                                zh: '问 问 问题',
+                              ),
                               onTap: onQuestionMarkerTap,
                             ),
                           ],
@@ -10570,7 +11654,13 @@ class _QuestionDetailsCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     _TaskDateLabel(
-                      label: 'Создан',
+                      label: tr(
+                        context,
+                        ru: 'Создан',
+                        en: 'Created',
+                        be: 'Створаны',
+                        zh: '已创建',
+                      ),
                       value: dateFormat.format(item.createdAt),
                     ),
                   ],
@@ -10587,10 +11677,28 @@ class _QuestionDetailsCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          _TaskDetailBlock(title: 'Вопрос', text: item.question),
+          _TaskDetailBlock(
+            title: tr(
+              context,
+              ru: 'Вопрос',
+              en: 'Question',
+              be: 'Пытанне',
+              zh: '问 问 问题',
+            ),
+            text: item.question,
+          ),
           if (item.answer?.trim().isNotEmpty == true) ...[
             const SizedBox(height: 10),
-            _TaskDetailBlock(title: 'Ответ', text: item.answer!.trim()),
+            _TaskDetailBlock(
+              title: tr(
+                context,
+                ru: 'Ответ',
+                en: 'Response',
+                be: 'Адказ',
+                zh: '答复回应回应答复回应答复回应答复回应',
+              ),
+              text: item.answer!.trim(),
+            ),
           ],
           if (item.answerPhotoUrls.isNotEmpty) ...[
             const SizedBox(height: 10),
@@ -10603,7 +11711,13 @@ class _QuestionDetailsCard extends StatelessWidget {
             const SizedBox(height: 10),
             _QuestionMetaPill(
               icon: CupertinoIcons.checkmark_alt_circle,
-              text: 'Отвечен: ${dateFormat.format(item.answeredAt!)}',
+              text: tr(
+                context,
+                ru: 'Отвечен: ${dateFormat.format(item.answeredAt!)}',
+                en: 'Answered: ${dateFormat.format(item.answeredAt!)}',
+                be: 'Адказ атрыманы: ${dateFormat.format(item.answeredAt!)}',
+                zh: '已回复：${dateFormat.format(item.answeredAt!)}',
+              ),
               color: const Color(0xFF27C47A),
             ),
           ],
@@ -10714,7 +11828,13 @@ class _QuestionAnswerPhotoGrid extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Фото склада',
+          tr(
+            context,
+            ru: 'Фото склада',
+            en: 'Photo of the warehouse',
+            be: 'Фота склада',
+            zh: '仓库照片',
+          ),
           style: TextStyle(
             color: context.appInk,
             fontFamily: 'Gilroy',
@@ -12009,7 +13129,13 @@ class _CollapsibleNoteState extends State<_CollapsibleNote> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Заметка',
+                        tr(
+                          context,
+                          ru: 'Заметка',
+                          en: 'Note',
+                          be: 'Нататка',
+                          zh: '注 注 注 注注注',
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -12174,7 +13300,13 @@ class _TrackSpItemsBlock extends StatelessWidget {
           if (items.length > visibleItems.length) ...[
             const SizedBox(height: 8),
             Text(
-              '+ ещё ${items.length - visibleItems.length} товар(а)',
+              tr(
+                context,
+                ru: '+ ещё ${items.length - visibleItems.length} товар(а)',
+                en: '+ ${items.length - visibleItems.length} goods(s)',
+                be: '+ яшчэ ${items.length - visibleItems.length} тавар(а)',
+                zh: '+${items.length - visibleItems.length}货物',
+              ),
               style: TextStyle(
                 color: accent,
                 fontFamily: 'Gilroy',
@@ -12250,7 +13382,13 @@ class _TrackSpItemRow extends StatelessWidget {
                       ),
                     _TrackSpMiniPill(
                       icon: Icons.inventory_2_outlined,
-                      label: '${item.quantity} шт',
+                      label: tr(
+                        context,
+                        ru: '${item.quantity} шт',
+                        en: '${item.quantity} pcs',
+                        be: '${item.quantity} шт',
+                        zh: '${item.quantity} 件',
+                      ),
                     ),
                     _TrackSpMiniPill(
                       icon: Icons.verified_outlined,
@@ -12532,7 +13670,13 @@ class _ProductInfoInline extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  '$quantity шт',
+                  tr(
+                    context,
+                    ru: '$quantity шт',
+                    en: '$quantity pcs',
+                    be: '$quantity шт',
+                    zh: '$quantity 件',
+                  ),
                   style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
@@ -12774,13 +13918,25 @@ class _CollapsibleQuestionState extends State<_CollapsibleQuestion>
                       children: [
                         if (widget.question.isNotEmpty)
                           _QuestionTextPanel(
-                            title: 'Вопрос',
+                            title: tr(
+                              context,
+                              ru: 'Вопрос',
+                              en: 'Question',
+                              be: 'Пытанне',
+                              zh: '问 问 问题',
+                            ),
                             text: widget.question,
                           ),
                         if (widget.answer?.trim().isNotEmpty == true) ...[
                           const SizedBox(height: 8),
                           _QuestionTextPanel(
-                            title: 'Ответ склада',
+                            title: tr(
+                              context,
+                              ru: 'Ответ склада',
+                              en: 'Warehouse reply',
+                              be: 'Адказ склада',
+                              zh: '仓库回复',
+                            ),
                             text: widget.answer!.trim(),
                             muted: true,
                           ),

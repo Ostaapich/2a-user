@@ -51,6 +51,8 @@ class HomePaymentAttentionCard extends StatelessWidget {
       title: tr(
         context,
         ru: '${_invoiceCountRu(count)} к оплате',
+        en: 'Invoices due: $count',
+        be: 'Рахункаў да аплаты: $count',
         zh: '$count 笔待付账单',
       ),
       subtitle: tr(
@@ -222,6 +224,8 @@ class _HomePaymentAttentionSheetState
       subtitle = tr(
         context,
         ru: _invoiceCountRu(page.total),
+        be: 'Рахункаў: ${page.total}',
+        en: 'Invoices: ${page.total}',
         zh: '共 ${page.total} 笔账单',
       );
     }

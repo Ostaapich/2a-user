@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -51,18 +52,42 @@ class _GarageOrderDetailScreenState
         await showDialog<bool>(
           context: context,
           builder: (dialogContext) => AlertDialog(
-            title: const Text('Отменить заказ?'),
-            content: const Text(
-              'Неоплаченный заказ и его счёт будут отменены. Для повторного заказа создайте новую заявку.',
+            title: Text(
+              tr(
+                context,
+                ru: 'Отменить заказ?',
+                en: 'Cancel order?',
+                be: 'Скасаваць заказ?',
+                zh: '取消订单？',
+              ),
+            ),
+            content: Text(
+              tr(
+                context,
+                ru: 'Неоплаченный заказ и его счёт будут отменены. Для повторного заказа создайте новую заявку.',
+                en: 'The unpaid order and its invoice will be cancelled. To order again, submit a new request.',
+                be: 'Неаплачаны заказ і рахунак будуць скасаваныя. Каб замовіць яшчэ раз, стварыце новую заяўку.',
+                zh: '未付款的订单和对应账单将被取消。如需重新下单，请提交新申请。',
+              ),
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Назад'),
+                child: Text(
+                  tr(context, ru: 'Назад', en: 'Back', be: 'Назад', zh: '后退'),
+                ),
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(dialogContext, true),
-                child: const Text('Отменить'),
+                child: Text(
+                  tr(
+                    context,
+                    ru: 'Отменить',
+                    en: 'Cancel',
+                    be: 'Скасаваць',
+                    zh: '取消',
+                  ),
+                ),
               ),
             ],
           ),
@@ -95,8 +120,16 @@ class _GarageOrderDetailScreenState
     return order.when(
       loading: () => ListView(
         padding: EdgeInsets.fromLTRB(16, top * 0.7 + 16, 16, bottom + 26),
-        children: const [
-          GaragePageHeader(title: 'Заказ Гаража'),
+        children: [
+          GaragePageHeader(
+            title: tr(
+              context,
+              ru: 'Заказ Гаража',
+              en: 'Garage order',
+              be: 'Заказ гаража',
+              zh: '停车场',
+            ),
+          ),
           SizedBox(height: 12),
           AppSkeleton(kind: SkeletonKind.detail),
           SizedBox(height: 12),
@@ -106,14 +139,40 @@ class _GarageOrderDetailScreenState
       error: (error, _) => ListView(
         padding: EdgeInsets.fromLTRB(16, top * 0.7 + 16, 16, bottom + 26),
         children: [
-          const GaragePageHeader(title: 'Заказ Гаража'),
+          GaragePageHeader(
+            title: tr(
+              context,
+              ru: 'Заказ Гаража',
+              en: 'Garage order',
+              be: 'Заказ гаража',
+              zh: '停车场',
+            ),
+          ),
           const SizedBox(height: 12),
           GarageEmptyState(
             icon: Icons.error_outline_rounded,
-            title: 'Заказ не загрузился',
-            subtitle: 'Проверьте ссылку и соединение.',
+            title: tr(
+              context,
+              ru: 'Заказ не загрузился',
+              en: 'The order hasn\'t been loaded',
+              be: 'Заказ не загрузіўся',
+              zh: '订单没有上膛',
+            ),
+            subtitle: tr(
+              context,
+              ru: 'Проверьте ссылку и соединение.',
+              en: 'Check the link and connection.',
+              be: 'Праверце спасылку і злучэнне.',
+              zh: '检查链接和连接 。',
+            ),
             action: GarageSecondaryButton(
-              label: 'Повторить',
+              label: tr(
+                context,
+                ru: 'Повторить',
+                en: 'Retry',
+                be: 'Паўтарыць',
+                zh: '重试',
+              ),
               icon: Icons.refresh_rounded,
               onPressed: () =>
                   ref.invalidate(garageOrderProvider(widget.orderId)),
@@ -127,7 +186,15 @@ class _GarageOrderDetailScreenState
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(16, top * 0.7 + 16, 16, bottom + 26),
           children: [
-            const GaragePageHeader(title: 'Заказ Гаража'),
+            GaragePageHeader(
+              title: tr(
+                context,
+                ru: 'Заказ Гаража',
+                en: 'Garage order',
+                be: 'Заказ гаража',
+                zh: '停车场',
+              ),
+            ),
             const SizedBox(height: 12),
             _summary(value),
             const SizedBox(height: 12),
@@ -171,15 +238,33 @@ class _GarageOrderDetailScreenState
           ),
           const SizedBox(height: 12),
           GarageInfoRow(
-            label: 'Автомобиль',
+            label: tr(
+              context,
+              ru: 'Автомобиль',
+              en: 'Vehicle',
+              be: 'Аўтамабіль',
+              zh: '车辆',
+            ),
             value: vehicleLabel.isEmpty ? 'Не указан' : vehicleLabel,
           ),
           GarageInfoRow(
-            label: 'Состав',
+            label: tr(
+              context,
+              ru: 'Состав',
+              en: 'Contents',
+              be: 'Змесціва',
+              zh: '内容',
+            ),
             value: '${order.items.length} позиций',
           ),
           GarageInfoRow(
-            label: 'Итого',
+            label: tr(
+              context,
+              ru: 'Итого',
+              en: 'Total',
+              be: 'Разам',
+              zh: '共计共计',
+            ),
             value: garageMoney(order.totalRub, '₽'),
             emphasized: true,
           ),
@@ -208,7 +293,13 @@ class _GarageOrderDetailScreenState
       loading: () => const AppSkeleton(kind: SkeletonKind.summary),
       error: (error, _) => GarageCard(
         child: Text(
-          'Счёт ещё формируется',
+          tr(
+            context,
+            ru: 'Счёт ещё формируется',
+            en: 'The invoice\'s still being formed',
+            be: 'Рахунак яшчэ фарміруецца',
+            zh: '账单仍在形成中',
+          ),
           style: TextStyle(
             color: context.appSecondaryInk,
             fontFamily: 'Gilroy',
@@ -248,7 +339,13 @@ class _GarageOrderDetailScreenState
       children: [
         if (canEditSelection) ...[
           GarageSecondaryButton(
-            label: 'Изменить состав и количество',
+            label: tr(
+              context,
+              ru: 'Изменить состав и количество',
+              en: 'Change composition and quantity',
+              be: 'Змяніць склад і колькасць',
+              zh: '组成和数量变化',
+            ),
             icon: Icons.edit_note_rounded,
             onPressed: _working
                 ? null
@@ -265,7 +362,13 @@ class _GarageOrderDetailScreenState
         ],
         if (canCancel)
           GarageSecondaryButton(
-            label: 'Отменить заказ',
+            label: tr(
+              context,
+              ru: 'Отменить заказ',
+              en: 'Cancel Order',
+              be: 'Скасаваць заказ',
+              zh: '取消顺序',
+            ),
             icon: Icons.cancel_outlined,
             color: Colors.redAccent,
             onPressed: _working ? null : () => _cancel(order),

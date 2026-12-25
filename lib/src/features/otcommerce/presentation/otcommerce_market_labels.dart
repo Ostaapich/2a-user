@@ -8,7 +8,8 @@ String shopMarketLabels(
   bool banner = false,
 }) {
   if (markets.isEmpty) return tr(context, ru: 'Каталог товаров', zh: '商品目录');
-  final zh = isZh(context);
+  final language = AppCopy.languageOf(context);
+  final zh = language == 'zh';
   return markets
       .map(
         (market) => switch (market) {
@@ -16,13 +17,13 @@ String shopMarketLabels(
           OtcommerceMarketplace.taobao =>
             zh
                 ? '淘宝'
-                : banner
+                : banner && language == 'ru'
                 ? 'Таобао'
                 : 'Taobao',
           OtcommerceMarketplace.poizon =>
             zh
                 ? '得物'
-                : banner
+                : banner && language == 'ru'
                 ? 'Пойзон'
                 : 'Poizon',
         },

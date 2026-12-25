@@ -24,7 +24,7 @@ Future<void> showSpCatalogExport(
   required String query,
   required int filteredCount,
 }) async {
-  final localeIsChinese = isZh(context);
+  final language = AppCopy.languageOf(context);
   var filtered = false;
   var busy = false;
   var failed = false;
@@ -98,7 +98,8 @@ Future<void> showSpCatalogExport(
             final bytes = buildSpCatalogXlsx(
               products,
               photos,
-              chinese: localeIsChinese,
+              chinese: language == 'zh',
+              languageCode: language,
             );
             if (!sheet.mounted) return;
             if (!await downloadFile(bytes: bytes, fileName: filename)) {
@@ -136,7 +137,13 @@ Future<void> showSpCatalogExport(
                       children: [
                         SpWorkflowRow(
                           title: filename,
-                          subtitle: t('$total товаров', '$total 件商品'),
+                          subtitle: tr(
+                            context,
+                            ru: '$total товаров',
+                            en: '$total goods',
+                            be: '$total тавараў',
+                            zh: '$total 件商品',
+                          ),
                           icon: 'procurementBlank',
                         ),
                       ],

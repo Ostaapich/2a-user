@@ -57,8 +57,11 @@
         // Storage may be disabled during startup. Use the browser preferences.
       }
       var root = document.documentElement;
-      root.lang = language === 'ru' || language === 'zh' ? language :
-        (/^zh(?:-|$)/i.test(navigator.language) ? 'zh' : 'ru');
+      var supported = ['ru', 'be', 'en', 'zh'];
+      var preferred = (navigator.languages || [navigator.language])
+        .map(function (tag) { return tag.toLowerCase().split('-')[0]; })
+        .find(function (code) { return supported.includes(code); });
+      root.lang = supported.includes(language) ? language : (preferred || 'ru');
       if (mode === 'dark' || (mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
         root.dataset.startupTheme = 'dark';
       }
@@ -85,8 +88,10 @@
       opacity: 0;
       pointer-events: none;
     }
-    html[lang="ru"] #flutter-splash [lang="zh"],
-    html[lang="zh"] #flutter-splash [lang="ru"] {
+    html:not([lang="en"]) #flutter-splash [lang="en"],
+    html:not([lang="ru"]) #flutter-splash [lang="ru"],
+    html:not([lang="be"]) #flutter-splash [lang="be"],
+    html:not([lang="zh"]) #flutter-splash [lang="zh"] {
       display: none;
     }
     #flutter-splash img {
@@ -169,11 +174,11 @@
       <img src="launch/desktop-v1.webp" alt="" fetchpriority="high">
     </picture>
     <div class="startup-content">
-      <p id="flutter-startup-status" class="startup-status" role="status"><span lang="ru">Загрузка кабинета…</span><span lang="zh">正在加载个人中心…</span></p>
-      <p id="flutter-startup-slow" class="startup-status" role="status" hidden><span lang="ru">Загрузка занимает больше времени.</span><span lang="zh">加载时间比平时更长。</span></p>
-      <p id="flutter-startup-error" class="startup-status" role="alert" hidden><span lang="ru">Не удалось загрузить кабинет. Проверьте соединение и повторите.</span><span lang="zh">无法加载个人中心，请检查网络后重试。</span></p>
+      <p id="flutter-startup-status" class="startup-status" role="status"><span lang="ru">Загрузка кабинета…</span><span lang="be">Загрузка кабінета…</span><span lang="en">Loading your account…</span><span lang="zh">正在加载个人中心…</span></p>
+      <p id="flutter-startup-slow" class="startup-status" role="status" hidden><span lang="ru">Загрузка занимает больше времени.</span><span lang="be">Загрузка займае больш часу.</span><span lang="en">Loading is taking longer than usual.</span><span lang="zh">加载时间比平时更长。</span></p>
+      <p id="flutter-startup-error" class="startup-status" role="alert" hidden><span lang="ru">Не удалось загрузить кабинет. Проверьте соединение и повторите.</span><span lang="be">Не ўдалося загрузіць кабінет. Праверце злучэнне і паўтарыце спробу.</span><span lang="en">Could not load your account. Check your connection and try again.</span><span lang="zh">无法加载个人中心，请检查网络后重试。</span></p>
       <div id="flutter-startup-spinner" aria-hidden="true"></div>
-      <button id="flutter-startup-retry" type="button" hidden><span lang="ru">Повторить</span><span lang="zh">重试</span></button>
+      <button id="flutter-startup-retry" type="button" hidden><span lang="ru">Повторить</span><span lang="be">Паўтарыць</span><span lang="en">Try again</span><span lang="zh">重试</span></button>
     </div>
   </div>
   <script id="web-startup-guard">

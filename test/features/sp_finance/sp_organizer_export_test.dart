@@ -1,3 +1,4 @@
+import 'package:excel/excel.dart' as xls;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:twoalogisticcabineuser/src/features/sp_finance/data/sp_organizer_export_models.dart';
 import 'package:twoalogisticcabineuser/src/features/sp_finance/data/sp_organizer_export_xlsx.dart';
@@ -69,4 +70,27 @@ void main() {
     expect(ru.take(2), [0x50, 0x4B]);
     expect(zh.take(2), [0x50, 0x4B]);
   });
+
+  for (final (language, summary, items, status, price) in const [
+    ('ru', 'Сводка', 'Товары', 'Сбор оплат', 'К оплате, ₽'),
+    ('en', 'Summary', 'Items', 'Collecting payments', 'Amount due, ₽'),
+    ('be', 'Зводка', 'Тавары', 'Збор аплат', 'Да аплаты, ₽'),
+    ('zh', '汇总', '商品', '收款中', '应付, ₽'),
+  ]) {
+    test(
+      'export localizes cells while preserving customer text and amounts in $language',
+      () {
+        final workbook = xls.Excel.decodeBytes(
+          buildSpOrganizerPurchaseXlsx(export, languageCode: language),
+        );
+        final details = workbook.tables[summary]!.rows;
+        final entries = workbook.tables[items]!.rows;
+        expect(details[0][1]!.value.toString(), 'Закупка июля');
+        expect(details[1][1]!.value.toString(), status);
+        expect(entries[0][2]!.value.toString(), price);
+        expect(entries[1][1]!.value, isA<xls.TextCellValue>());
+        expect(entries[1][2]!.value.toString(), '325.5');
+      },
+    );
+  }
 }

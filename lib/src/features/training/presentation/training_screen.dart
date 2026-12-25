@@ -232,6 +232,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final progressText = tr(
       context,
       ru: '$count из ${lessons.length} тем',
+      en: '$count out of ${lessons.length} topics',
+      be: '$count з ${lessons.length} тэмы',
       zh: '$count / ${lessons.length} 个主题',
     );
     final studiedText = tr(context, ru: 'Изучено', zh: '已学习');
@@ -264,6 +266,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
               tr(
                 context,
                 ru: firstRun ? 'Пройти экскурсию' : 'Продолжить экскурсию',
+                en: firstRun ? 'Start tour' : 'Continue tour',
+                be: firstRun ? 'Пачаць экскурсію' : 'Працягнуць экскурсію',
                 zh: firstRun ? '开始导览' : '继续导览',
               ),
               textAlign: TextAlign.center,
@@ -428,6 +432,8 @@ class _TrainingScreenState extends State<TrainingScreen> {
         tr(
           context,
           ru: 'Тема ${index + 1} из ${lessons.length}',
+          en: 'Topic ${index + 1} out of ${lessons.length}',
+          be: 'Тэма ${index + 1} з ${lessons.length}',
           zh: '第 ${index + 1} / ${lessons.length} 个主题',
         ),
         style: design.text(

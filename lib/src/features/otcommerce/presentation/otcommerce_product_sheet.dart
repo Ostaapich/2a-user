@@ -105,7 +105,7 @@ class _OtcommerceProductSheetState
             widget.preview.provider,
             widget.preview.id,
             forceRefresh: forceRefresh,
-            language: isZh(context) ? 'zh' : 'ru',
+            language: AppCopy.languageOf(context),
           );
       if (!mounted) return;
       if (identity != ref.read(otcommerceIdentityProvider)) return;
@@ -426,6 +426,8 @@ class _OtcommerceProductSheetState
           : tr(
               context,
               ru: 'От ${otcommercePrice(context, startingPrice)}',
+              en: 'From ${otcommercePrice(context, startingPrice)}',
+              be: 'Ад ${otcommercePrice(context, startingPrice)}',
               zh: '${otcommercePrice(context, startingPrice)}起',
             ),
       style: CargoDesign(context).text(24, FontWeight.w900),
@@ -524,7 +526,11 @@ class _OtcommerceProductSheetState
       conflict: conflict,
     );
     final reviews = OtcommerceDeferredMedia(
-      key: ValueKey((item.identity, item.reviewCount, isZh(context))),
+      key: ValueKey((
+        item.identity,
+        item.reviewCount,
+        AppCopy.languageOf(context),
+      )),
       placeholder: const SizedBox(width: double.infinity, height: 24),
       preloadExtent: 0,
       builder: (_) => _loading || _error != null
@@ -533,7 +539,7 @@ class _OtcommerceProductSheetState
               request: (
                 provider: item.provider,
                 itemId: item.id,
-                language: isZh(context) ? 'zh' : 'ru',
+                language: AppCopy.languageOf(context),
               ),
               compact: true,
               knownReviewCount: item.reviewCount,
@@ -746,6 +752,8 @@ class _OtcommerceProductSheetState
                         : tr(
                             context,
                             ru: 'Доступно: $stock шт.',
+                            en: 'Available: $stock units',
+                            be: 'Даступна: $stock шт.',
                             zh: '库存：$stock 件',
                           ),
                     style: TextStyle(color: context.appSecondaryInk),
@@ -755,6 +763,8 @@ class _OtcommerceProductSheetState
                       tr(
                         context,
                         ru: 'Минимум ${item.minOrderQuantity} шт.',
+                        en: 'Minimum ${item.minOrderQuantity} units',
+                        be: 'Мінімум ${item.minOrderQuantity} шт.',
                         zh: '起订量 ${item.minOrderQuantity} 件',
                       ),
                     ),
@@ -771,6 +781,8 @@ class _OtcommerceProductSheetState
                           tr(
                             context,
                             ru: 'От ${tier.minQuantity} шт. — ${otcommercePrice(context, tier.priceCny)}',
+                            en: '${tier.minQuantity} - ${otcommercePrice(context, tier.priceCny)}',
+                            be: 'Ад ${tier.minQuantity} шт. - ${otcommercePrice(context, tier.priceCny)}',
                             zh: '${tier.minQuantity} 件起 — ${otcommercePrice(context, tier.priceCny)}',
                           ),
                         ),

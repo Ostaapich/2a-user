@@ -214,10 +214,12 @@ double? _kgMinimum(UserDeliveryTariff tariff) {
 }
 
 String _pricePerKg(BuildContext context, double kg) {
-  final format = NumberFormat('0.00', isZh(context) ? 'zh' : 'ru');
+  final format = NumberFormat('0.00', AppCopy.languageOf(context));
   return tr(
     context,
     ru: 'от\u202f${format.format(kg)}\u202f\$/кг',
+    en: 'from \$${format.format(kg)}/kg',
+    be: 'ад ${format.format(kg)} \$/кг',
     zh: '${format.format(kg)}\$/kg 起',
   );
 }

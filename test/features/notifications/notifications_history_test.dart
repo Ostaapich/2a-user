@@ -1,3 +1,12 @@
+import 'dart:io';
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:twoalogisticcabineuser/src/app/theme/app_theme.dart';
+import 'package:twoalogisticcabineuser/src/core/services/app_language_service.dart';
+import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
+import '../../helpers/pixso_render.dart';
 import 'dart:async';
 
 import 'package:dio/dio.dart';
@@ -76,9 +85,94 @@ class _Repo implements NotificationsRepository {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
-    await initializeDateFormatting('ru');
+    await initializeDateFormatting();
+    final path = kIsWeb ? null : Platform.environment['PROFILE_TEST_ZH_FONT'];
+    if (path != null) {
+      final font = FontLoader('ProfileCJK');
+      font.addFont(File(path).readAsBytes().then(ByteData.sublistView));
+      await font.load();
+    }
+
     await loadKeyboardAcceptanceFonts();
   });
+  for (final (lang, heading, read, status) in const [
+    ('en', 'Notifications', 'Mark all as read', 'At warehouse'),
+    ('ru', 'Уведомления', 'Прочитать всё', 'На складе'),
+    ('be', 'Апавяшчэнні', 'Прачытаць усё', 'На складзе'),
+    ('zh', '通知', '全部已读', '已到仓'),
+  ]) {
+    testWidgets('localized inbox and statuses at 320px in $lang', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repo = _Repo(
+        total: 1,
+        unread: 1,
+        notifications: [
+          NotificationItem(
+            id: '42',
+            type: NotificationType.news,
+            isRead: false,
+            title: status,
+            message: '2A-42',
+            createdAt: DateTime.utc(2026),
+          ),
+        ],
+      );
+      final theme = AppTheme.lightWithColors(BrandColors.defaultColors);
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            activeClientCodeProvider.overrideWith((ref) => '2A-01'),
+            notificationsRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: RepaintBoundary(
+            key: key,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              locale: Locale(lang),
+              supportedLocales: AppLanguage.supportedLocales,
+              localizationsDelegates: const [
+                AppCopy.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              theme: theme.copyWith(
+                textTheme: theme.textTheme.apply(
+                  fontFamilyFallback: const ['ProfileCJK'],
+                ),
+              ),
+              home: Scaffold(
+                body: NotificationsSheet(
+                  clientCode: '2A-01',
+                  onNavigate: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(heading), findsOneWidget);
+      expect(find.text(status), findsOneWidget);
+      final context = tester.element(find.text(heading));
+      expect(localizedStatusName(context, 'На складе'), status);
+      expect(localizedStatusName(context, '2A-42'), '2A-42');
+      expect(
+        localizedStatusName(context, 'На складе', chinese: '仓库'),
+        lang == 'zh' ? '仓库' : status,
+      );
+      expect(tester.takeException(), isNull);
+      await savePixsoRender(tester, key, 'inbox-$lang');
+      await tester.tap(find.text(read));
+      await tester.pumpAndSettle();
+      expect(repo.markAllCalls, 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
   for (final width in [320.0, 390.0, 440.0, 768.0]) {
     testWidgets('notification header has clear mark-all action at $width px', (
       tester,

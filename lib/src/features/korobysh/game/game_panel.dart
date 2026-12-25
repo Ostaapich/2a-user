@@ -99,8 +99,21 @@ class GamePanel extends StatelessWidget {
       final stage = game.stageFor(id);
       final best = game.bestScore(scoreKey(id, game.skillMode));
       return [
-        t('Уровень $stage', '第 $stage 关'),
-        if (best != null) t('Рекорд $best%', '最佳 $best%'),
+        tr(
+          context,
+          ru: 'Уровень $stage',
+          en: 'Level $stage',
+          be: 'Узровень $stage',
+          zh: '第 $stage 关',
+        ),
+        if (best != null)
+          tr(
+            context,
+            ru: 'Рекорд $best%',
+            en: 'Record $best%',
+            be: 'Рэкорд $best%',
+            zh: '最佳 $best%',
+          ),
       ].join(' · ');
     }
 
@@ -280,7 +293,13 @@ class GamePanel extends StatelessWidget {
               const SizedBox(width: 7),
               Expanded(
                 child: Text(
-                  t('${game.coins} монет', '${game.coins} 金币'),
+                  tr(
+                    context,
+                    ru: '${game.coins} монет',
+                    en: '${game.coins} coins',
+                    be: '${game.coins} манет',
+                    zh: '${game.coins} 金币',
+                  ),
                   style: _heading,
                 ),
               ),
@@ -316,7 +335,13 @@ class GamePanel extends StatelessWidget {
                         ),
                   Icons.warehouse_outlined,
                   game.daysLeft > 0
-                      ? t('${game.daysLeft} д.', '${game.daysLeft}天')
+                      ? tr(
+                          context,
+                          ru: '${game.daysLeft} д.',
+                          zh: '${game.daysLeft}天',
+                          en: '${game.daysLeft} d',
+                          be: '${game.daysLeft} дз.',
+                        )
                       : t('100 монет', '100 金币'),
                   (game.visibleCoins ?? 0) >= GameProgress.rent &&
                           game.daysLeft == 0
@@ -408,7 +433,13 @@ class GamePanel extends StatelessWidget {
                             const SizedBox(width: 6),
                             Flexible(
                               child: Text(
-                                t('${game.coins} монет', '${game.coins} 金币'),
+                                tr(
+                                  context,
+                                  ru: '${game.coins} монет',
+                                  en: '${game.coins} coins',
+                                  be: '${game.coins} манет',
+                                  zh: '${game.coins} 金币',
+                                ),
                                 style: _heading,
                               ),
                             ),
@@ -438,13 +469,19 @@ class GamePanel extends StatelessWidget {
                   '今日金币已达上限，可以继续游戏并解锁新关卡。',
                 )
               : !game.serverRewards
-              ? t(
-                  'По $daily монет за первое выполнение каждого задания дня.',
-                  '每天首次完成每项任务可获$daily金币。',
+              ? tr(
+                  context,
+                  ru: 'По $daily монет за первое выполнение каждого задания дня.',
+                  en: '$daily coins for the first day of each day\'s work.',
+                  be: 'Па $daily манет за першае выкананне кожнага задання дня.',
+                  zh: '每天首次完成每项任务可获$daily金币。',
                 )
-              : t(
-                  'За первое выполнение каждого задания дня — до $daily монет. За помощь каждому соседу из подборки — до $visit монет.',
-                  '每天首次完成每项任务最多可获$daily金币。帮助每日名单中的邻居，每人最多获得$visit枚金币。',
+              : tr(
+                  context,
+                  ru: 'За первое выполнение каждого задания дня — до $daily монет. За помощь каждому соседу из подборки — до $visit монет.',
+                  en: 'Earn up to $daily coins the first time you complete each daily task and up to $visit coins for helping each featured neighbor.',
+                  be: 'За першае выкананне кожнага задання дня - да $daily манет. За дапамогу кожнаму суседу з падборкі - да $visit манеты.',
+                  zh: '每天首次完成每项任务最多可获$daily金币。帮助每日名单中的邻居，每人最多获得$visit枚金币。',
                 ),
           style: _small,
         ),
@@ -644,9 +681,12 @@ class _SkillSelector extends StatelessWidget {
                 'Больше грузов и сложнее задачи. Награды те же.',
                 '更多货物，更难的任务。奖励相同。',
               ),
-              SkillMode.master => t(
-                'Самые сложные задания. Награды те же. Игр пройдено на мастере · ${game.masteredCount} / 13',
-                '难度最高，奖励相同。大师通关 ${game.masteredCount} / 13',
+              SkillMode.master => tr(
+                context,
+                ru: 'Самые сложные задания. Награды те же. Игр пройдено на мастере · ${game.masteredCount} / 13',
+                en: 'The most difficult tasks. The awards are the same. The games were played by Master ${game.masteredCount} / 13',
+                be: 'Самыя складаныя заданні. Узнагароды тыя ж. Гульняў пройдзена на майстры · ${game.masteredCount} / 13',
+                zh: '难度最高，奖励相同。大师通关 ${game.masteredCount} / 13',
               ),
             }, style: _small),
           ],

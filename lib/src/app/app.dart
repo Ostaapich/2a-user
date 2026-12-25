@@ -167,6 +167,11 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangeLocales(List<Locale>? locales) {
+    ref.invalidate(effectiveLanguageProvider);
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
@@ -303,6 +308,11 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
     ref.watch(pushNotificationBrandingProvider);
 
     final brandColors = ref.watch(brandColorsProvider);
+    ref.listen(effectiveLanguageProvider, (previous, next) {
+      if (previous != next) {
+        unawaited(ref.read(authProvider.notifier).refreshPushRegistration());
+      }
+    });
     final language = ref.watch(appLanguageProvider);
     final themeMode = ref.watch(appThemeModeProvider);
     final interfaceStyle = ref.watch(appInterfaceStyleProvider);
@@ -312,14 +322,16 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
     ApiConfig.setChineseMode(false);
 
     return MaterialApp.router(
-      title: 'Карго',
+      onGenerateTitle: (context) =>
+          tr(context, ru: 'Карго', be: 'Карга', en: 'Cargo', zh: '货运'),
       debugShowCheckedModeBanner: false,
       localizationsDelegates: const [
+        AppCopy.delegate,
         GlobalMaterialLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
       ],
-      supportedLocales: const [Locale('ru'), Locale('zh')],
+      supportedLocales: AppLanguage.supportedLocales,
       locale: language.locale,
       theme: AppTheme.lightWithColors(brandColors, style: interfaceStyle),
       darkTheme: AppTheme.darkWithColors(brandColors, style: interfaceStyle),

@@ -1,4 +1,5 @@
 import '../../../core/services/analytics_service.dart';
+import '../../../core/services/app_language_service.dart';
 import '../../home/data/home_counts_provider.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -821,6 +822,7 @@ class AuthNotifier extends Notifier<AuthState> {
     }
 
     _pushRegistrationInFlight = true;
+    String? submittedLanguage;
     final generation = _pushSessionGeneration;
     final clientId = state.clientId;
     bool sessionIsCurrent() =>
@@ -850,6 +852,7 @@ class AuthNotifier extends Notifier<AuthState> {
             .timeout(const Duration(seconds: 4));
       } catch (_) {}
       if (!sessionIsCurrent()) return;
+      submittedLanguage = ref.read(effectiveLanguageProvider);
       final response = await _apiClient
           .post(
             '/devices',
@@ -861,7 +864,7 @@ class AuthNotifier extends Notifier<AuthState> {
               'deviceModel': runtime.device,
               'osVersion': runtime.osVersion,
               'appVersion': runtime.appVersion,
-              'locale': PlatformDispatcher.instance.locale.languageCode,
+              'locale': submittedLanguage,
               if (pushDiagnostics != null) 'pushDiagnostics': pushDiagnostics,
             },
           )
@@ -922,7 +925,14 @@ class AuthNotifier extends Notifier<AuthState> {
         _pushRegistrationInFlight = false;
         final pendingToken = _pendingRefreshedPushToken;
         _pendingRefreshedPushToken = null;
-        if (pendingToken != null && sessionIsCurrent()) {
+        // A language change during a registration must not leave the old
+        // locale on the device token. Coalesce rapid changes to the last one.
+        if (ref.mounted &&
+            sessionIsCurrent() &&
+            (pendingToken != null ||
+                (submittedLanguage != null &&
+                    submittedLanguage !=
+                        ref.read(effectiveLanguageProvider)))) {
           unawaited(
             _registerForPush(state.userDomain ?? domain, token: pendingToken),
           );

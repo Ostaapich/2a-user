@@ -90,7 +90,7 @@ class _SellerBodyState extends ConsumerState<_SellerBody> {
             itemId: widget.itemId,
             kind: 'seller',
             page: _page + 1,
-            language: isZh(context) ? 'zh' : 'ru',
+            language: AppCopy.languageOf(context),
             forceRefresh: refresh,
           );
       if (!mounted) return;
@@ -128,7 +128,7 @@ class _SellerBodyState extends ConsumerState<_SellerBody> {
     final request = (
       provider: widget.provider,
       itemId: widget.itemId,
-      language: isZh(context) ? 'zh' : 'ru',
+      language: AppCopy.languageOf(context),
     );
     final overview = ref
         .watch(otcommerceProductOverviewProvider(request))

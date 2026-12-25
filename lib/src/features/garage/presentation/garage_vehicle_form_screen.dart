@@ -385,6 +385,8 @@ class _GarageVehicleFormScreenState
                           : tr(
                               context,
                               ru: 'Введите год от 1886 до $max',
+                              en: 'Enter the year from 1886 to $max',
+                              be: 'Увядзіце год ад 1886 да $max',
                               zh: '请输入1886至$max之间的年份',
                             );
                     },

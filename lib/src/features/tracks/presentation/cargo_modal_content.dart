@@ -312,6 +312,8 @@ String _assemblyDescriptionHint(BuildContext context, List<TrackItem> tracks) {
     return tr(
       context,
       ru: 'В треке $code не указан товар. Опишите, что входит в сборку.',
+      en: 'There\'s no item on track $code. Describe what\'s in the shipment.',
+      be: 'У трэку $code не паказаны тавар. Апішыце, што ўваходзіць у зборку.',
       zh: '运单 $code 缺少商品名称，请填写整单商品描述。',
     );
   }
@@ -321,12 +323,16 @@ String _assemblyDescriptionHint(BuildContext context, List<TrackItem> tracks) {
       ? tr(
           context,
           ru: '$codes и ещё $more',
+          en: '$codes and $more',
+          be: '$codes і іншыя $more',
           zh: '$codes 等共 ${tracks.length} 个运单',
         )
       : codes;
   return tr(
     context,
     ru: 'Не указаны товары в треках $shortList. Введите общее описание для сборки.',
+    en: 'No items are listed on parcels $shortList. Enter a general description for shipment.',
+    be: 'Не пазначаны тавары ў трэках $shortList. Увядзіце агульны апісанне для зборкі.',
     zh: '$shortList 缺少商品名称，请填写整单商品描述。',
   );
 }

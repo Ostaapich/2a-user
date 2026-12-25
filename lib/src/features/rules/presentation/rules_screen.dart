@@ -120,6 +120,8 @@ class _RulesScreenState extends ConsumerState<RulesScreen> {
                 tr(
                   context,
                   ru: _matchesLabel(matches.length),
+                  be: 'Знойдзена правілаў: ${matches.length}',
+                  en: 'Rules found: ${matches.length}',
                   zh: '找到 ${matches.length} 条规则',
                 ),
                 style: design.text(
@@ -167,14 +169,38 @@ class _RulesScreenState extends ConsumerState<RulesScreen> {
       steps: [
         TutorialStep(
           icon: Icons.rule_rounded,
-          title: 'Правила оказания услуг',
-          description: 'Здесь собраны условия работы и доставки.',
+          title: tr(
+            context,
+            ru: 'Правила оказания услуг',
+            en: 'Rules for service delivery',
+            be: 'Правілы аказання паслуг',
+            zh: '服务交付规则',
+          ),
+          description: tr(
+            context,
+            ru: 'Здесь собраны условия работы и доставки.',
+            en: 'Here are our service and delivery terms.',
+            be: 'Тут сабраны ўмовы працы і дастаўкі.',
+            zh: '这里列出了服务和配送条款。',
+          ),
           targetKey: _listKey,
         ),
         TutorialStep(
           icon: Icons.open_in_new_rounded,
-          title: 'Читать правило',
-          description: 'Нажмите на пункт, чтобы открыть полный текст.',
+          title: tr(
+            context,
+            ru: 'Читать правило',
+            en: 'Read Rule',
+            be: 'Чытаць правіла',
+            zh: '朗读规则',
+          ),
+          description: tr(
+            context,
+            ru: 'Нажмите на пункт, чтобы открыть полный текст.',
+            en: 'Press the paragraph to open the full text.',
+            be: 'Націсніце на пункт, каб адкрыць поўны тэкст.',
+            zh: '按下段落打开全文。',
+          ),
           targetKey: _firstRuleKey,
         ),
       ],

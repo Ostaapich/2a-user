@@ -77,10 +77,15 @@ class _SpOrganizerGarageImportSheetState
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: EdgeInsets.zero,
           children: [
-            const _GarageImportNotice(
+            _GarageImportNotice(
               icon: Icons.shield_outlined,
-              message:
-                  'Заказ, счёт и статус Garage останутся без изменений. В СП копируются карточка, фото, количество и ваша цена покупки; цену для участника задайте отдельно.',
+              message: tr(
+                context,
+                ru: 'Заказ, счёт и статус Garage останутся без изменений. В СП копируются карточка, фото, количество и ваша цена покупки; цену для участника задайте отдельно.',
+                en: 'The order, invoice, and status of Garage will remain unchanged.',
+                be: 'Заказ, кошт і статус Garage застануцца без змен. У СП капіруюцца картка, фота, колькасць і ваша кошт пакупкі; цану для ўдзельніка задайце асобна.',
+                zh: '停车场的订单、账单和状况保持不变。',
+              ),
             ),
             const SizedBox(height: 12),
             customers.when(
@@ -399,7 +404,15 @@ class _GarageImportCandidateTile extends StatelessWidget {
                       spacing: 6,
                       runSpacing: 5,
                       children: [
-                        _GarageMetaChip(label: '${candidate.quantity} шт.'),
+                        _GarageMetaChip(
+                          label: tr(
+                            context,
+                            ru: '${candidate.quantity} шт.',
+                            en: '${candidate.quantity} pcs',
+                            be: '${candidate.quantity} шт.',
+                            zh: '${candidate.quantity} 件',
+                          ),
+                        ),
                         for (final price in priceParts)
                           _GarageMetaChip(label: price),
                         if (candidate.supplierOrderNumber != null)

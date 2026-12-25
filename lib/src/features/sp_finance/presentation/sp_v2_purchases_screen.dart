@@ -414,7 +414,18 @@ class _DirectoryInlineError extends StatelessWidget {
               ),
             ),
           ),
-          TextButton(onPressed: onRetry, child: const Text('Повторить')),
+          TextButton(
+            onPressed: onRetry,
+            child: Text(
+              tr(
+                context,
+                ru: 'Повторить',
+                en: 'Retry',
+                be: 'Паўтарыць',
+                zh: '重试',
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -473,8 +484,15 @@ class _PurchaseDirectoryGrid extends StatelessWidget {
                 onPressed: onLoadMore,
                 icon: const Icon(Icons.expand_more_rounded),
                 label: Text(
-                  'Показать ещё · ${state.purchases.length} из '
-                  '${state.pagination.total}',
+                  tr(
+                    context,
+                    ru:
+                        'Показать ещё · ${state.purchases.length} из '
+                        '${state.pagination.total}',
+                    en: 'Show more · ${state.purchases.length} of ${state.pagination.total}',
+                    be: 'Паказаць яшчэ · ${state.purchases.length} з ${state.pagination.total}',
+                    zh: '加载更多 · ${state.purchases.length} / ${state.pagination.total}',
+                  ),
                 ),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: context.brandInk,
@@ -563,7 +581,7 @@ class _PurchaseDirectoryFilterSheetState
       for (final status in statuses)
         (
           status.code,
-          isZh(context) ? spStatusText(context, status.code) : status.label,
+          spStatusText(context, status.code, fallback: status.label),
         ),
     ];
     final kinds = <(String?, String)>[
@@ -720,8 +738,20 @@ class _PurchaseDirectoryFilterSheetState
     final now = DateTime.now();
     final selected = await showSpFinanceDateRangeSheet(
       context: context,
-      title: 'Период создания закупки',
-      subtitle: 'Укажите даты, за которые нужно показать закупки',
+      title: tr(
+        context,
+        ru: 'Период создания закупки',
+        en: 'Procurement period',
+        be: 'Перыяд стварэння закупкі',
+        zh: '采购期间',
+      ),
+      subtitle: tr(
+        context,
+        ru: 'Укажите даты, за которые нужно показать закупки',
+        en: 'Indicate the dates for which the procurement is required',
+        be: 'Пакажыце даты, за якія трэба паказаць закупкі',
+        zh: '指明要求采购的日期',
+      ),
       firstDate: DateTime(2020),
       lastDate: DateTime(now.year + 3, 12, 31),
       initialDateRange: _period,
@@ -793,21 +823,45 @@ class _SpV2PurchaseCard extends StatelessWidget {
     final outstanding =
         deliveryDue - (purchase.workflowDeliveryPaid ?? stats.deliveryPaidRub);
     final count = stats.customersCount;
-    final customers = isZh(context)
-        ? '$count 位客户'
-        : Intl.plural(
-            count,
-            locale: 'ru',
-            one: '$count клиент',
-            few: '$count клиента',
-            other: '$count клиентов',
-          );
+    final customers = tr(
+      context,
+      zh: '$count 位客户',
+      en: Intl.plural(
+        count,
+        locale: 'en',
+        one: '$count customer',
+        other: '$count customers',
+      ),
+      be: Intl.plural(
+        count,
+        locale: 'be',
+        one: '$count кліент',
+        few: '$count кліенты',
+        other: '$count кліентаў',
+      ),
+      ru: Intl.plural(
+        count,
+        locale: 'ru',
+        one: '$count клиент',
+        few: '$count клиента',
+        other: '$count клиентов',
+      ),
+    );
     final metadata = [
-      text('СП №${purchase.id}', '采购 №${purchase.id}'),
+      tr(
+        context,
+        ru: 'СП №${purchase.id}',
+        zh: '采购 №${purchase.id}',
+        en: 'Group purchase #${purchase.id}',
+        be: 'Сумесная закупка №${purchase.id}',
+      ),
       if (status == 'arrived_msk' && date != null)
-        text(
-          'с ${procurementDate(context, date)}',
-          '${procurementDate(context, date)} 起',
+        tr(
+          context,
+          ru: 'с ${procurementDate(context, date)}',
+          en: 'since ${procurementDate(context, date)}',
+          be: 'з ${procurementDate(context, date)}',
+          zh: '${procurementDate(context, date)} 起',
         )
       else
         customers,
@@ -840,9 +894,12 @@ class _SpV2PurchaseCard extends StatelessWidget {
         text('Доставка начислена', '已计运费'),
         text('Записать оплату', '记录付款'),
         outstanding > 0
-            ? text(
-                'Осталось получить ${procurementAmount(context, outstanding, symbol: '', decimals: outstanding == outstanding.roundToDouble() ? 0 : 2)} ₽',
-                '剩余应收 ${procurementAmount(context, outstanding, symbol: '', decimals: 2)} ₽',
+            ? tr(
+                context,
+                ru: 'Осталось получить ${procurementAmount(context, outstanding, symbol: '', decimals: outstanding == outstanding.roundToDouble() ? 0 : 2)} ₽',
+                en: 'Outstanding: ${procurementAmount(context, outstanding, symbol: '', decimals: outstanding == outstanding.roundToDouble() ? 0 : 2)} ₽',
+                be: 'Засталося атрымаць ${procurementAmount(context, outstanding, symbol: '', decimals: outstanding == outstanding.roundToDouble() ? 0 : 2)} ₽',
+                zh: '剩余应收 ${procurementAmount(context, outstanding, symbol: '', decimals: 2)} ₽',
               )
             : null,
         'sp22Wallet',

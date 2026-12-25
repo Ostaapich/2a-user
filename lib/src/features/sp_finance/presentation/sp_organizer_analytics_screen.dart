@@ -554,6 +554,8 @@ class _ComparisonCard extends StatelessWidget {
         tr(
           context,
           ru: '${_number(context, previous.averageDeliveryDays, digits: 1)} дн.',
+          be: '${_number(context, previous.averageDeliveryDays, digits: 1)} дз.',
+          en: '${_number(context, previous.averageDeliveryDays, digits: 1)} days',
           zh: '${_number(context, previous.averageDeliveryDays, digits: 1)} 天',
         ),
         changes.averageDeliveryDays,
@@ -697,6 +699,8 @@ class _ComparisonMetric extends StatelessWidget {
             tr(
               context,
               ru: 'было ${metric.previousValue}',
+              be: 'было ${metric.previousValue}',
+              en: 'was ${metric.previousValue}',
               zh: '此前 ${metric.previousValue}',
             ),
             maxLines: 1,
@@ -1349,6 +1353,8 @@ class _MetricsGrid extends StatelessWidget {
         tr(
           context,
           ru: '${_number(context, summary.averageDeliveryDays, digits: 1)} дн.',
+          be: '${_number(context, summary.averageDeliveryDays, digits: 1)} дз.',
+          en: '${_number(context, summary.averageDeliveryDays, digits: 1)} days',
           zh: '${_number(context, summary.averageDeliveryDays, digits: 1)} 天',
         ),
       ),
@@ -1438,7 +1444,13 @@ class _IntegrationsSection extends ConsumerWidget {
     final items = [
       _IntegrationData(
         Icons.currency_yuan_rounded,
-        tr(context, ru: 'Выкуп через $companyName', zh: '通过$companyName采购'),
+        tr(
+          context,
+          ru: 'Выкуп через $companyName',
+          en: 'The buyout is $companyName',
+          be: 'Выкуп праз $companyName',
+          zh: '通过$companyName采购',
+        ),
         integrations.buyoutLinkedItemsCount,
         integrations.buyoutLinkedItemsShare,
         tr(context, ru: 'товаров', zh: '件商品'),
@@ -1452,14 +1464,26 @@ class _IntegrationsSection extends ConsumerWidget {
       ),
       _IntegrationData(
         Icons.local_shipping_outlined,
-        tr(context, ru: 'Логистика $companyName', zh: '$companyName物流'),
+        tr(
+          context,
+          ru: 'Логистика $companyName',
+          en: 'Logistics $companyName',
+          be: 'Лагістыка $companyName',
+          zh: '$companyName物流',
+        ),
         integrations.fulfillmentPurchasesCount,
         integrations.fulfillmentPurchasesShare,
         tr(context, ru: 'закупок', zh: '个采购'),
       ),
       _IntegrationData(
         Icons.receipt_long_outlined,
-        tr(context, ru: 'Со счётом $companyName', zh: '已关联$companyName账单'),
+        tr(
+          context,
+          ru: 'Со счётом $companyName',
+          en: 'On invoice $companyName',
+          be: 'З рахункам $companyName',
+          zh: '已关联$companyName账单',
+        ),
         integrations.invoiceLinkedPurchasesCount,
         integrations.invoiceLinkedPurchasesShare,
         tr(context, ru: 'закупок', zh: '个采购'),
@@ -1475,6 +1499,8 @@ class _IntegrationsSection extends ConsumerWidget {
             tr(
               context,
               ru: 'Использование $companyName',
+              en: 'Use $companyName',
+              be: 'Выкарыстанне $companyName',
               zh: '$companyName使用情况',
             ),
             style: SpFinanceUi.sectionTitleStyle(context),
@@ -1795,12 +1821,16 @@ class _RankingsSection extends StatelessWidget {
                   subtitle: tr(
                     context,
                     ru: '${customer.purchasesCount} закупок · ${customer.itemsCount} товаров',
+                    en: '${customer.purchasesCount} purchases · ${customer.itemsCount} goods',
+                    be: '${customer.purchasesCount} закупак · ${customer.itemsCount} тавараў',
                     zh: '${customer.purchasesCount} 次采购 · ${customer.itemsCount} 件商品',
                   ),
                   value: _rub(context, customer.turnoverRub),
                   secondary: tr(
                     context,
                     ru: 'прибыль ${_rub(context, customer.profitRub)}',
+                    en: 'income ${_rub(context, customer.profitRub)}',
+                    be: 'прыбытак ${_rub(context, customer.profitRub)}',
                     zh: '利润 ${_rub(context, customer.profitRub)}',
                   ),
                   onTap: () =>
@@ -1820,12 +1850,16 @@ class _RankingsSection extends StatelessWidget {
                   subtitle: tr(
                     context,
                     ru: '${product.quantity} шт. · ${product.customersCount} клиентов',
+                    en: '${product.quantity} clients ${product.customersCount}',
+                    be: '${product.quantity} шт. · ${product.customersCount} кліентаў',
                     zh: '${product.quantity} 件 · ${product.customersCount} 位客户',
                   ),
                   value: _rub(context, product.turnoverRub),
                   secondary: tr(
                     context,
                     ru: 'прибыль ${_rub(context, product.profitRub)}',
+                    en: 'income ${_rub(context, product.profitRub)}',
+                    be: 'прыбытак ${_rub(context, product.profitRub)}',
                     zh: '利润 ${_rub(context, product.profitRub)}',
                   ),
                   onTap: () =>
@@ -1845,12 +1879,16 @@ class _RankingsSection extends StatelessWidget {
                   subtitle: tr(
                     context,
                     ru: '${marketplace.productsCount} товаров · ${marketplace.purchasesCount} закупок',
+                    en: '${marketplace.productsCount} goods · ${marketplace.purchasesCount} purchases',
+                    be: '${marketplace.productsCount} тавараў · ${marketplace.purchasesCount} закупак',
                     zh: '${marketplace.productsCount} 个商品 · ${marketplace.purchasesCount} 次采购',
                   ),
                   value: _rub(context, marketplace.turnoverRub),
                   secondary: tr(
                     context,
                     ru: 'прибыль ${_rub(context, marketplace.profitRub)}',
+                    en: 'income ${_rub(context, marketplace.profitRub)}',
+                    be: 'прыбытак ${_rub(context, marketplace.profitRub)}',
                     zh: '利润 ${_rub(context, marketplace.profitRub)}',
                   ),
                 ),

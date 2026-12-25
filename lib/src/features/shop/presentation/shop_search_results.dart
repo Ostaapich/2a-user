@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -99,7 +100,13 @@ class _ShopSearchResultsState extends ConsumerState<ShopSearchResults> {
                   Icon(Icons.search_off, size: 64, color: Colors.grey.shade300),
                   const SizedBox(height: 16),
                   Text(
-                    'Ничего не найдено',
+                    tr(
+                      context,
+                      ru: 'Ничего не найдено',
+                      en: 'Nothing found',
+                      be: 'Нічога не знойдзена',
+                      zh: '未找到任何发现',
+                    ),
                     style: TextStyle(
                       fontSize: 16,
                       color: Colors.grey.shade500,
@@ -108,7 +115,13 @@ class _ShopSearchResultsState extends ConsumerState<ShopSearchResults> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Попробуйте изменить запрос',
+                    tr(
+                      context,
+                      ru: 'Попробуйте изменить запрос',
+                      en: 'Try to change the request',
+                      be: 'Паспрабуйце змяніць запыт',
+                      zh: '尝试更改请求',
+                    ),
                     style: TextStyle(fontSize: 14, color: Colors.grey.shade400),
                   ),
                 ],
@@ -145,7 +158,13 @@ class _ShopSearchResultsState extends ConsumerState<ShopSearchResults> {
             Icon(Icons.error_outline, size: 48, color: Colors.grey.shade400),
             const SizedBox(height: 12),
             Text(
-              'Ошибка загрузки',
+              tr(
+                context,
+                ru: 'Ошибка загрузки',
+                en: 'Loading Error',
+                be: 'Памылка загрузкі',
+                zh: '装入错误',
+              ),
               style: TextStyle(fontSize: 16, color: Colors.grey.shade500),
             ),
             const SizedBox(height: 16),
@@ -153,7 +172,15 @@ class _ShopSearchResultsState extends ConsumerState<ShopSearchResults> {
               onPressed: () {
                 ref.invalidate(shopSearchProvider(params));
               },
-              child: const Text('Повторить'),
+              child: Text(
+                tr(
+                  context,
+                  ru: 'Повторить',
+                  en: 'Retry',
+                  be: 'Паўтарыць',
+                  zh: '重试',
+                ),
+              ),
             ),
           ],
         ),

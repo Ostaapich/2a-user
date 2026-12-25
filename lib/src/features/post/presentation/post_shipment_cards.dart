@@ -90,7 +90,13 @@ class _TrackingCard extends StatelessWidget {
     final d = PostDesign(context);
     String title(String carrier) => carriers.length == 1
         ? tr(context, ru: 'Трек доставки', zh: '配送运单')
-        : tr(context, ru: 'Трек доставки · $carrier', zh: '配送运单 · $carrier');
+        : tr(
+            context,
+            ru: 'Трек доставки · $carrier',
+            en: 'Delivery track · $carrier',
+            be: 'Трэк дастаўкі · $carrier',
+            zh: '配送运单 · $carrier',
+          );
     if (d.wide) {
       return PostCard(
         padding: const EdgeInsets.fromLTRB(17, 16, 17, 25),
@@ -118,6 +124,8 @@ class _TrackingCard extends StatelessWidget {
                     tooltip: tr(
                       context,
                       ru: 'Скопировать трек ${carrier.key}',
+                      en: 'Copy track ${carrier.key}',
+                      be: 'Скапіраваць трэк ${carrier.key}',
                       zh: '复制 ${carrier.key} 运单号',
                     ),
                     icon: const PostIcon('copy'),
@@ -171,6 +179,8 @@ class _TrackingCard extends StatelessWidget {
                   tooltip: tr(
                     context,
                     ru: 'Скопировать трек ${carrier.key}',
+                    en: 'Copy track ${carrier.key}',
+                    be: 'Скапіраваць трэк ${carrier.key}',
                     zh: '复制 ${carrier.key} 运单号',
                   ),
                   onPressed: () => _copy(context, carrier.value),
@@ -292,7 +302,7 @@ class _History extends StatelessWidget {
     final zh = isZh(context);
     final format = DateFormat(
       zh ? 'M月d日 HH:mm' : 'd MMM, HH:mm',
-      zh ? 'zh' : 'ru',
+      AppCopy.languageOf(context),
     );
     String label(PostRecord event) => [
       if (DateTime.tryParse(event['occurredAt']?.toString() ?? '')
@@ -399,6 +409,8 @@ class _InvoiceCard extends StatelessWidget {
                 tr(
                   context,
                   ru: 'Счёт № ${row["reference"]}',
+                  en: 'Invoice № ${row["reference"]}',
+                  be: 'Рахунак № ${row["reference"]}',
                   zh: '账单编号 ${row["reference"]}',
                 ),
                 style: d

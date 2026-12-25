@@ -92,7 +92,13 @@ class ClientFreightAlbum extends ConsumerWidget {
               children: [
                 Expanded(
                   child: Text(
-                    tr(context, ru: 'Код клиента · $code', zh: '客户编号 · $code'),
+                    tr(
+                      context,
+                      ru: 'Код клиента · $code',
+                      en: 'Client code · $code',
+                      be: 'Код кліента · $code',
+                      zh: '客户编号 · $code',
+                    ),
                     style: design.text(15, FontWeight.w700),
                   ),
                 ),

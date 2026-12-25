@@ -222,7 +222,13 @@ class _SeriesCardState extends State<_SeriesCard> {
                         Text(metrics, style: _small),
                         if (next != null)
                           Text(
-                            t('Ещё $remaining', '还差 $remaining'),
+                            tr(
+                              context,
+                              ru: 'Ещё $remaining',
+                              en: '$remaining more',
+                              be: 'Яшчэ $remaining',
+                              zh: '还差 $remaining',
+                            ),
                             style: _small.copyWith(color: color),
                           ),
                       ],
@@ -305,8 +311,22 @@ class _BadgeRow extends StatelessWidget {
         : next
         ? t('Следующая цель', '下一个目标')
         : t('Пока закрыто', '未解锁');
-    final text = t('Ступень $rank', '第 $rank 阶');
-    final hint = left == null ? state : t('Ещё $left', '还差 $left');
+    final text = tr(
+      context,
+      ru: 'Ступень $rank',
+      zh: '第 $rank 阶',
+      en: 'Tier $rank',
+      be: 'Ступень $rank',
+    );
+    final hint = left == null
+        ? state
+        : tr(
+            context,
+            ru: 'Ещё $left',
+            en: '$left more',
+            be: 'Яшчэ $left',
+            zh: '还差 $left',
+          );
     return Semantics(
       button: true,
       expanded: expanded,
@@ -487,7 +507,7 @@ String _amount(BuildContext context, FreightSeries series, num n) {
   final kg = (grams / 1000)
       .toStringAsFixed(3)
       .replaceFirst(RegExp(r'\.?0+$'), '');
-  return "${isZh(context) ? kg : kg.replaceFirst('.', ',')} ${t('кг', '公斤')}";
+  return "${const {'zh', 'en'}.contains(AppCopy.languageOf(context)) ? kg : kg.replaceFirst('.', ',')} ${t('кг', '公斤')}";
 }
 
 /// Targets are public game rules. No locks, earned marks or personal counters

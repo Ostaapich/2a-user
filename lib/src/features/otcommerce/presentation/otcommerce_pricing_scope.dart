@@ -92,7 +92,13 @@ class OtcommerceCommissionBreakdown extends StatelessWidget {
               policy.mode == 'flat' && policy.percentBasisPoints == 0
           ? tr(context, ru: 'Без комиссии', zh: '免服务费')
           : policy.mode == 'flat'
-          ? tr(context, ru: 'Комиссия $rate%', zh: '服务费 $rate%')
+          ? tr(
+              context,
+              ru: 'Комиссия $rate%',
+              en: 'Commission $rate%',
+              be: 'Камісія $rate%',
+              zh: '服务费 $rate%',
+            )
           : policy.basis == 'unit_price'
           ? tr(context, ru: 'Комиссия зависит от цены товара', zh: '服务费按商品单价计算')
           : tr(
@@ -115,6 +121,8 @@ class OtcommerceCommissionBreakdown extends StatelessWidget {
         : tr(
             context,
             ru: 'Комиссия $percent%: +${otcommerceRubles(result.commissionRub)}',
+            en: 'Commission $percent%: +${otcommerceRubles(result.commissionRub)}',
+            be: 'Камісія $percent%: +${otcommerceRubles(result.commissionRub)}',
             zh: '服务费 $percent%：+${otcommerceRubles(result.commissionRub)}',
           );
     if (compact) {
@@ -137,6 +145,8 @@ class OtcommerceCommissionBreakdown extends StatelessWidget {
           tr(
             context,
             ru: 'Итого за $quantity шт.: ${otcommerceRubles(result.totalRub)}',
+            en: 'Total for $quantity units: ${otcommerceRubles(result.totalRub)}',
+            be: 'Разам за $quantity шт.: ${otcommerceRubles(result.totalRub)}',
             zh: '$quantity 件合计：${otcommerceRubles(result.totalRub)}',
           ),
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),

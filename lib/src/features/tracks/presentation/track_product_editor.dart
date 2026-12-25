@@ -6,6 +6,8 @@ String _localizedProductPrice(BuildContext context, String price) =>
 String _productUnitPrice(BuildContext context, String price) => tr(
   context,
   ru: '${_localizedProductPrice(context, price)} ¥ за штуку',
+  be: '${_localizedProductPrice(context, price)} ¥ за адзінку',
+  en: '${_localizedProductPrice(context, price)} ¥ per item',
   zh: '单价 ¥$price',
 );
 
@@ -135,7 +137,13 @@ class _CargoProductRow extends StatelessWidget {
                   ),
                   if (product?.quantity case final quantity? when quantity > 0)
                     Text(
-                      tr(context, ru: '$quantity шт.', zh: '$quantity 件'),
+                      tr(
+                        context,
+                        ru: '$quantity шт.',
+                        be: '$quantity шт.',
+                        en: '$quantity pcs',
+                        zh: '$quantity 件',
+                      ),
                       style: caption,
                     ),
                   if (product?.priceCny case final price?)

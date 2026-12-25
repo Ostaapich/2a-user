@@ -444,6 +444,8 @@ class _PostTracksState extends ConsumerState<PostTracks> {
                               tr(
                                 context,
                                 ru: 'Найдено треков — $count',
+                                en: 'The parcels Found — $count',
+                                be: 'Знойдзена трэкаў — $count',
                                 zh: '找到 $count 个运单',
                               ),
                               style: d.text(

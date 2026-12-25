@@ -197,7 +197,13 @@ class _Cell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: tr(context, ru: 'Ячейка $label', zh: '货格 $label'),
+    label: tr(
+      context,
+      ru: 'Ячейка $label',
+      en: 'Cell $label',
+      be: 'Ячэйка $label',
+      zh: '货格 $label',
+    ),
     button: true,
     onTap: tap,
     excludeSemantics: true,

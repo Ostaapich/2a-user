@@ -35,7 +35,13 @@ class HomeAgentContactsCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(left: 2, bottom: 8),
             child: Text(
-              tr(context, ru: 'Контакты $companyName', zh: '$companyName 联系方式'),
+              tr(
+                context,
+                ru: 'Контакты $companyName',
+                en: 'Contacts $companyName',
+                be: 'Кантакты $companyName',
+                zh: '$companyName 联系方式',
+              ),
               style: design.text(19, FontWeight.w800, lineHeight: 24),
             ),
           ),

@@ -176,9 +176,12 @@ class _SpPurchaseWorkflowViewState
       return _purchase.status == 'completed'
           ? (_purchase.completedAt == null
                 ? _t('Завершена', '已完成')
-                : _t(
-                    'Завершена ${procurementDate(context, _purchase.completedAt!)}',
-                    '${procurementDate(context, _purchase.completedAt!)} 完成',
+                : tr(
+                    context,
+                    ru: 'Завершена ${procurementDate(context, _purchase.completedAt!)}',
+                    en: '${procurementDate(context, _purchase.completedAt!)} completed',
+                    be: 'Завершана ${procurementDate(context, _purchase.completedAt!)}',
+                    zh: '${procurementDate(context, _purchase.completedAt!)} 完成',
                   ))
           : _t('Отменена', '已取消');
     }
@@ -192,9 +195,12 @@ class _SpPurchaseWorkflowViewState
     if (_data.tracks.isNotEmpty && _data.weighed > 0) {
       return _data.weighed == _data.tracks.length
           ? _t('Веса внесены', '已记录重量')
-          : _t(
-              'Взвешено ${_data.weighed} из ${_data.tracks.length}',
-              '已称重 ${_data.weighed}/${_data.tracks.length}',
+          : tr(
+              context,
+              ru: 'Взвешено ${_data.weighed} из ${_data.tracks.length}',
+              en: 'Weighted ${_data.weighed} out of ${_data.tracks.length}',
+              be: 'Ўзважана ${_data.weighed} з ${_data.tracks.length}',
+              zh: '已称重 ${_data.weighed}/${_data.tracks.length}',
             );
     }
     if (_data.assembly?['received'] == true) {
@@ -279,7 +285,13 @@ class _SpPurchaseWorkflowViewState
         padding: cargoProfilePagePadding(context),
         children: [
           SpPageHeader(
-            title: _t('СП №${_purchase.id}', '采购 №${_purchase.id}'),
+            title: tr(
+              context,
+              ru: 'СП №${_purchase.id}',
+              zh: '采购 №${_purchase.id}',
+              en: 'Group buy №${_purchase.id}',
+              be: 'Сумесная закупка №${_purchase.id}',
+            ),
             fallbackRoute: '/sp-finance',
             trailing: Row(
               mainAxisSize: MainAxisSize.min,

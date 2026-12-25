@@ -9,6 +9,7 @@ const paymentPayerWarning = 'НЕ ОПЛАЧИВАТЬ С ИП/ООО';
 /// Exports a payment QR with a permanent payer warning outside its quiet zone.
 /// Supplied images retain their original pixels and dimensions.
 Future<Uint8List> createPaymentQrImage({
+  String warning = paymentPayerWarning,
   String? payload,
   Uint8List? imageBytes,
 }) async {
@@ -44,7 +45,7 @@ Future<Uint8List> createPaymentQrImage({
     final outputWidth = width + margin * 2;
     final text = TextPainter(
       text: TextSpan(
-        text: paymentPayerWarning,
+        text: warning,
         style: TextStyle(
           color: const Color(0xFFB91C1C),
           fontFamily: 'Gilroy',

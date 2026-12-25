@@ -436,6 +436,8 @@ String _trackingTitle(BuildContext context) =>
 String _arrivalLabel(BuildContext context, int arrived, int places) => tr(
   context,
   ru: 'Прибыло $arrived из $places мест',
+  en: '$arrived out of $places seats arrived',
+  be: 'Прыбыла $arrived з $places месцаў',
   zh: '已到达 $arrived/$places 件',
 );
 
@@ -465,6 +467,8 @@ String _boxLabel(BuildContext context, List<Box> boxes) {
   return tr(
     context,
     ru: 'Коробки № ${numbers.join(', ')}',
+    en: 'Boxes № ${numbers.join(', ')}',
+    be: 'Скрынкі № ${numbers.join(', ')}',
     zh: '箱号 ${numbers.join('、')}',
   );
 }
@@ -542,6 +546,8 @@ class _ShipmentCard extends StatelessWidget {
                 tr(
                   context,
                   ru: 'Обновлено: ${carrierTrackingDate(s.updatedAt, local: true)}',
+                  en: 'Updated: ${carrierTrackingDate(s.updatedAt, local: true)}',
+                  be: 'Абноўлена: ${carrierTrackingDate(s.updatedAt, local: true)}',
                   zh: '更新时间：${carrierTrackingDate(s.updatedAt, local: true)}',
                 ),
                 style: _trackingSecondary(context),
@@ -566,6 +572,8 @@ class _ShipmentCard extends StatelessWidget {
                 tr(
                   context,
                   ru: 'Ожидаемое прибытие: ${carrierTrackingDate(s.eta, dateOnly: true)} · прогноз',
+                  en: 'Expected arrival: ${carrierTrackingDate(s.eta, dateOnly: true)}',
+                  be: 'Чаканае прыбыццё: ${carrierTrackingDate(s.eta, dateOnly: true)} · прагноз',
                   zh: '预计到达：${carrierTrackingDate(s.eta, dateOnly: true)} · 预测',
                 ),
                 style: _trackingSecondary(context),

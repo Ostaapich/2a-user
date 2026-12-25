@@ -50,19 +50,31 @@ class GrowthPanel extends StatelessWidget {
     final left = game.experienceToNext;
     final earned = game.milestones;
     final count = '${earned.length} / ${Milestone.values.length}';
-    final heading = t('Уровень $level', '第 $level 级');
+    final heading = tr(
+      context,
+      ru: 'Уровень $level',
+      en: 'Level $level',
+      be: 'Узровень $level',
+      zh: '第 $level 级',
+    );
     final xp = t('${game.xp} XP', '${game.xp} 经验');
-    final next = t(
-      'До уровня ${level + 1} ещё $left XP',
-      '距 ${level + 1} 级还差 $left 经验',
+    final next = tr(
+      context,
+      ru: 'До уровня ${level + 1} ещё $left XP',
+      en: 'Up to ${level + 1} additional $left XP',
+      be: 'Да ўзроўню ${level + 1} яшчэ $left XP',
+      zh: '距 ${level + 1} 级还差 $left 经验',
     );
     final achievements = t('Достижения', '成就');
     final freight = freightAlbum == null ? demoFreight(game.demoTrips) : null;
     final cargoCount = freight == null
         ? t('Достижения за грузы', '货运成就')
-        : t(
-            'Достижения за грузы · ${freight.earned} / ${FreightProgress.total}',
-            '货运成就 · ${freight.earned} / ${FreightProgress.total}',
+        : tr(
+            context,
+            ru: 'Достижения за грузы · ${freight.earned} / ${FreightProgress.total}',
+            en: 'Achievements for goods · ${freight.earned} / ${FreightProgress.total}',
+            be: 'Дасягненні за грузы · ${freight.earned} / ${FreightProgress.total}',
+            zh: '货运成就 · ${freight.earned} / ${FreightProgress.total}',
           );
     final corners = BorderRadius.circular(14);
     return Material(

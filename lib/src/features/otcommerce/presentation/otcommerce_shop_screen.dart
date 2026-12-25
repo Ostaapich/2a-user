@@ -158,7 +158,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       !_photoExpired &&
       !_searchPending &&
       _error == null &&
-      _resultsLanguage == (isZh(context) ? 'zh' : 'ru');
+      _resultsLanguage == AppCopy.languageOf(context);
 
   Object? _error, _homeError;
   bool _catalogOpen = false;
@@ -207,6 +207,43 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
                 false))
           market,
     ];
+  }
+
+  String? _catalogLanguage;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final language = AppCopy.languageOf(context);
+    final previous = _catalogLanguage;
+    _catalogLanguage = language;
+    if (previous == null || previous == language) return;
+
+    // Supplier cursors and outstanding responses belong to the old language.
+    _generation++;
+    _homeGeneration++;
+    _warmGeneration++;
+    _feedGeneration++;
+    _home = null;
+    _homePages = OtcommerceProductPages();
+    _homeCursor = null;
+    _feedLoading = false;
+    _feedHasMore = true;
+    _loading = false;
+    _hasMore = false;
+    _searchCursor = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || language != _catalogLanguage) return;
+      if (_tab == OtcommerceStoreTab.home) {
+        unawaited(_loadHomeFeed(reset: true));
+        unawaited(_loadHome());
+        unawaited(_warmCategoryTrees());
+      } else if (_tab == OtcommerceStoreTab.catalog &&
+          _catalogStarted &&
+          !_photoExpired) {
+        unawaited(_load(preserveDraft: true));
+      }
+    });
   }
 
   @override
@@ -272,7 +309,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
   Future<void> _warmCategoryTrees() async {
     final generation = ++_warmGeneration;
     final api = ref.read(otcommerceStoreApiProvider);
-    final language = isZh(context) ? 'zh' : 'ru';
+    final language = AppCopy.languageOf(context);
     for (final provider in widget.markets) {
       // Let the feed start before decompressing each saved category tree.
       await Future<void>.delayed(Duration.zero);
@@ -282,7 +319,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
           _searchFocus.hasFocus ||
           _catalogOpen ||
           !identical(api, ref.read(otcommerceStoreApiProvider)) ||
-          language != (isZh(context) ? 'zh' : 'ru')) {
+          language != AppCopy.languageOf(context)) {
         return;
       }
       // Keep the other GET slots free for a search or a product tap.
@@ -318,7 +355,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
           .read(otcommerceStoreApiProvider)
           .storefront(
             provider,
-            language: isZh(context) ? 'zh' : 'ru',
+            language: AppCopy.languageOf(context),
             forceRefresh: forceRefresh,
           );
       if (!mounted) return;
@@ -359,7 +396,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     });
     try {
       final catalog = ref.read(otcommerceCatalogProvider);
-      final language = isZh(context) ? 'zh' : 'ru';
+      final language = AppCopy.languageOf(context);
       final result = provider == null
           ? await catalog.searchMarketplaces(
               markets: widget.markets,
@@ -607,6 +644,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     bool automatic = false,
     bool recoveringCursor = false,
     bool keepCards = false,
+    bool preserveDraft = false,
   }) async {
     if (_photoExpired) {
       // Keep the filters editable without resending an invalid photo token.
@@ -624,8 +662,10 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     setState(() {
       _selectTab(OtcommerceStoreTab.catalog);
       _catalogStarted = true;
-      _pausedForEdit = false;
-      _draftChanged = false;
+      if (!preserveDraft) {
+        _pausedForEdit = false;
+        _draftChanged = false;
+      }
       _loading = true;
       _error = null;
       if (reset) {
@@ -639,7 +679,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     if (reset && !preserve && _scroll.hasClients) _scroll.jumpTo(0);
     try {
       final catalog = ref.read(otcommerceCatalogProvider);
-      final language = isZh(context) ? 'zh' : 'ru';
+      final language = AppCopy.languageOf(context);
       final result = await catalog.searchMarketplaces(
         markets: widget.markets,
         provider: _selectedProvider,
@@ -888,7 +928,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
       _path = [];
       _searchPages = OtcommerceProductPages()
         ..addPage(_allowedProducts(result.items));
-      _resultsLanguage = isZh(context) ? 'zh' : 'ru';
+      _resultsLanguage = AppCopy.languageOf(context);
       _emptySearchPages = _items.isEmpty ? 1 : 0;
       _catalogStarted = true;
       _loading = false;
@@ -987,7 +1027,7 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
     // The root sheet may rebuild while its caller is being removed.
     // Keep its requests bound to the same account-scoped cache.
     final api = ref.read(otcommerceStoreApiProvider);
-    final language = isZh(context) ? 'zh' : 'ru';
+    final language = AppCopy.languageOf(context);
     final path = await showBlurredModalBottomSheet<List<OtcommerceCategory>>(
       context: context,
       useRootNavigator: true,
@@ -1362,16 +1402,29 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
             )) {
               widgets.add(
                 block(
-                  _title(
-                    isZh(context)
-                        ? section.kind == 'popular'
-                              ? '热门商品'
-                              : section.kind == 'catalog'
-                              ? '商品'
-                              : '精选商品'
-                        : section.title,
-                    onAll: section.kind == 'catalog' ? () => _load() : null,
-                  ),
+                  _title(switch (section.kind) {
+                    'popular' => tr(
+                      context,
+                      ru: section.title,
+                      zh: '热门商品',
+                      en: 'Popular products',
+                      be: 'Папулярныя тавары',
+                    ),
+                    'catalog' => tr(
+                      context,
+                      ru: section.title,
+                      zh: '商品',
+                      en: 'Products',
+                      be: 'Тавары',
+                    ),
+                    _ => tr(
+                      context,
+                      ru: section.title,
+                      zh: '精选商品',
+                      en: 'Featured products',
+                      be: 'Выбраныя тавары',
+                    ),
+                  }, onAll: section.kind == 'catalog' ? () => _load() : null),
                 ),
               );
               widgets.add(grid(_allowedProducts(section.items)));
@@ -1491,9 +1544,21 @@ class _StoreBodyState extends ConsumerState<_StoreBody> {
               [
                 if (_searchProvider != null) _searchProvider!.label,
                 if (_minPrice != null)
-                  tr(context, ru: 'от ${_minPrice!} ₽', zh: '${_minPrice!} ₽起'),
+                  tr(
+                    context,
+                    ru: 'от ${_minPrice!} ₽',
+                    en: 'from ${_minPrice!} ₽',
+                    be: 'ад ${_minPrice!} ₽',
+                    zh: '${_minPrice!} ₽起',
+                  ),
                 if (_maxPrice != null)
-                  tr(context, ru: 'до ${_maxPrice!} ₽', zh: '至${_maxPrice!} ₽'),
+                  tr(
+                    context,
+                    ru: 'до ${_maxPrice!} ₽',
+                    en: 'up to ${_maxPrice!} ₽',
+                    be: 'да ${_maxPrice!} ₽',
+                    zh: '至${_maxPrice!} ₽',
+                  ),
               ].join(' · '),
           ];
           if (filters.isNotEmpty) {

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'src/core/services/app_language_service.dart';
+import 'src/core/utils/locale_text.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -23,8 +25,11 @@ class TrainingPreviewApp extends StatelessWidget {
     locale: const Locale(
       String.fromEnvironment('TRAINING_LOCALE', defaultValue: 'ru'),
     ),
-    supportedLocales: const [Locale('ru'), Locale('zh')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    supportedLocales: AppLanguage.supportedLocales,
+    localizationsDelegates: const [
+      AppCopy.delegate,
+      ...GlobalMaterialLocalizations.delegates,
+    ],
     theme: ThemeData(
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF6B7280)),
       scaffoldBackgroundColor: const Color(0xFFF2F2F7),

@@ -1075,6 +1075,8 @@ class AuthCallCard extends StatelessWidget {
             tr(
               context,
               ru: 'Позвоните с номера $sourceNumber. Бесплатный звонок сбросится автоматически.',
+              en: 'Call $sourceNumber. A free call will be dropped automatically.',
+              be: 'Патэлефануйце з нумара $sourceNumber. Бясплатны званок скінуцца аўтаматычна.',
               zh: '请用 $sourceNumber 拨打。电话免费，会自动挂断。',
             ),
             style: authText(

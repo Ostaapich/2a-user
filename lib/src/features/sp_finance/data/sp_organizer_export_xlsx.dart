@@ -1,3 +1,4 @@
+import 'sp_localized_labels.dart';
 import 'dart:typed_data';
 
 import 'package:excel/excel.dart' as xls;
@@ -10,19 +11,27 @@ Uint8List buildSpOrganizerPurchaseXlsx(
   required String languageCode,
   SpWorkflow? workflow,
 }) {
+  String label(String ru, String zh) => spExportLabel(ru, languageCode, zh: zh);
   final excel = xls.Excel.createExcel();
-  final summarySheet = excel[languageCode == 'zh' ? '汇总' : 'Сводка'];
-  final itemsSheet = excel[languageCode == 'zh' ? '商品' : 'Товары'];
+  final summarySheet = excel[label('Сводка', '汇总')];
+  final itemsSheet = excel[label('Товары', '商品')];
 
   void summaryRow(String ru, String zh, Object? value) {
     summarySheet.appendRow([
-      xls.TextCellValue(languageCode == 'zh' ? zh : ru),
+      xls.TextCellValue(label(ru, zh)),
       _cellValue(value, 'text'),
     ]);
   }
 
   summaryRow('Закупка', '采购', export.purchase['title']?.toString() ?? '');
-  summaryRow('Статус', '状态', export.purchase['statusLabel']?.toString() ?? '');
+  summaryRow(
+    'Статус',
+    '状态',
+    spExportStatus(
+      export.purchase['statusLabel']?.toString() ?? '',
+      languageCode,
+    ),
+  );
   summaryRow('Валюта', '币种', export.purchase['currency']?.toString() ?? '');
   summaryRow(
     'Товаров',
@@ -67,7 +76,14 @@ Uint8List buildSpOrganizerPurchaseXlsx(
   );
   for (final row in export.rows) {
     final values = export.columns
-        .map((column) => _cellValue(row[column.key], column.type))
+        .map(
+          (column) => _cellValue(
+            column.key == 'status' && row[column.key] is String
+                ? spExportStatus(row[column.key] as String, languageCode)
+                : row[column.key],
+            column.type,
+          ),
+        )
         .toList(growable: false);
     assert(values.length == export.columns.length);
     itemsSheet.appendRow(values);
@@ -82,10 +98,14 @@ Uint8List buildSpOrganizerPurchaseXlsx(
 
   if (workflow != null) {
     final zh = languageCode == 'zh';
-    final clients = excel[zh ? '客户' : 'Клиенты'];
-    final payments = excel[zh ? '付款' : 'Оплаты'];
+    final clients = excel[label('Клиенты', '客户')];
+    final payments = excel[label('Оплаты', '付款')];
     void headers(xls.Sheet sheet, List<String> labels) {
-      sheet.appendRow(labels.map(xls.TextCellValue.new).toList());
+      sheet.appendRow(
+        labels
+            .map((text) => xls.TextCellValue(spExportLabel(text, languageCode)))
+            .toList(),
+      );
       for (var i = 0; i < labels.length; i++) {
         sheet.setColumnWidth(i, i == 0 ? 30 : 20);
       }
@@ -131,9 +151,9 @@ Uint8List buildSpOrganizerPurchaseXlsx(
     }
     for (final row in workflow.receipts) {
       final kind = switch (row['kind']) {
-        'goods' => zh ? '商品' : 'Товары',
-        'delivery' => zh ? '运费' : 'Доставка',
-        _ => zh ? '服务费' : 'Работа',
+        'goods' => label('Товары', '商品'),
+        'delivery' => label('Доставка', '运费'),
+        _ => label('Работа', '服务费'),
       };
       payments.appendRow([
         xls.TextCellValue(

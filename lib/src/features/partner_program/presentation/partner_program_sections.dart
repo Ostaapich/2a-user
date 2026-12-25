@@ -18,7 +18,7 @@ String _decimal(
   required int minDigits,
   required int maxDigits,
 }) {
-  final format = NumberFormat.decimalPattern(isZh(context) ? 'zh' : 'ru')
+  final format = NumberFormat.decimalPattern(AppCopy.languageOf(context))
     ..minimumFractionDigits = minDigits
     ..maximumFractionDigits = maxDigits;
   return format.format(value);

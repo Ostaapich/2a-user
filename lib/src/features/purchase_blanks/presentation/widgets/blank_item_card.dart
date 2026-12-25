@@ -133,7 +133,13 @@ class BlankItemCard extends StatelessWidget {
         ProcurementMetrics([
           (
             label('Количество', '数量'),
-            label('${item.quantity} шт.', '${item.quantity} 件'),
+            tr(
+              context,
+              ru: '${item.quantity} шт.',
+              zh: '${item.quantity} 件',
+              en: '${item.quantity} pcs',
+              be: '${item.quantity} шт.',
+            ),
           ),
           (
             cancelled ? label('Цена', '价格') : label('За штуку', '单价'),

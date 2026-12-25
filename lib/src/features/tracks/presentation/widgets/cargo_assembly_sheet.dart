@@ -13,6 +13,19 @@ String cargoTrackCount(BuildContext context, int count) => tr(
     other: '$count треков',
     locale: 'ru',
   ),
+  en: Intl.plural(
+    count,
+    locale: 'en',
+    one: '$count parcel',
+    other: '$count parcels',
+  ),
+  be: Intl.plural(
+    count,
+    locale: 'be',
+    one: '$count трэк',
+    few: '$count трэкі',
+    other: '$count трэкаў',
+  ),
   zh: '$count 个运单',
 );
 
@@ -80,7 +93,13 @@ class CargoAssemblyHeader extends StatelessWidget {
                     vertical: 6.5,
                   ),
                   child: Text(
-                    tr(context, ru: '$step из 5', zh: '$step / 5'),
+                    tr(
+                      context,
+                      ru: '$step из 5',
+                      en: '$step out of 5',
+                      be: '$step з 5',
+                      zh: '$step / 5',
+                    ),
                     style: design.text(
                       12,
                       FontWeight.w800,

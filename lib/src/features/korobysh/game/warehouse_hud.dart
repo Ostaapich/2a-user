@@ -31,11 +31,19 @@ class WarehouseHud extends StatelessWidget {
     if (level == null) {
       return tr(context, ru: 'Уровень пока недоступен', zh: '等级暂不可用');
     }
-    final label = tr(context, ru: 'Уровень $level', zh: '第 $level 级');
+    final label = tr(
+      context,
+      ru: 'Уровень $level',
+      en: 'Level $level',
+      be: 'Узровень $level',
+      zh: '第 $level 级',
+    );
     if (onLevel == null) return label;
     return tr(
       context,
       ru: '$label, $xp XP. Достижения',
+      en: '$label, $xp XP. Achievements',
+      be: '$label, $xp XP. Дасягненні',
       zh: '$label，$xp 经验。成就',
     );
   }
@@ -99,7 +107,13 @@ class WarehouseHud extends StatelessWidget {
                       child: Text(
                         level == null
                             ? '…'
-                            : tr(context, ru: 'Ур. $level', zh: '$level 级'),
+                            : tr(
+                                context,
+                                ru: 'Ур. $level',
+                                en: 'Ur $level',
+                                be: 'Узр. $level',
+                                zh: '$level 级',
+                              ),
                         style: const TextStyle(
                           fontSize: 14,
                           height: 1.15,
@@ -132,6 +146,12 @@ class WarehouseHud extends StatelessWidget {
                         ru: coins == null
                             ? 'Уточнить баланс в магазине'
                             : 'Монеты, $coins. Открыть магазин',
+                        en: coins == null
+                            ? 'Check balance in the store'
+                            : 'Coins: $coins. Open store',
+                        be: coins == null
+                            ? 'Удакладніць баланс у краме'
+                            : 'Манеты: $coins. Адкрыць краму',
                         zh: coins == null ? '前往商店核对余额' : '金币 $coins。打开商店',
                       ),
                 picture: 4,

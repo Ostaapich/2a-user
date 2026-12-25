@@ -148,7 +148,7 @@ class _ImageSearchState extends ConsumerState<OtcommerceImageSearchSheet> {
             sort: widget.sort,
             minPriceRub: widget.minPriceRub,
             maxPriceRub: widget.maxPriceRub,
-            language: isZh(context) ? 'zh' : 'ru',
+            language: AppCopy.languageOf(context),
             isCurrent: () =>
                 _active && identity == ref.read(otcommerceIdentityProvider),
           );

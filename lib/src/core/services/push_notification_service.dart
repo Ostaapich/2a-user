@@ -13,6 +13,7 @@ import '../../../../firebase_options.dart';
 import '../../features/notifications/domain/notification_item.dart';
 import '../ui/app_colors.dart';
 import '../branding/company_branding_provider.dart';
+import 'app_language_service.dart';
 import 'platform_helper.dart';
 
 /// Проверка платформы (безопасно для Web)
@@ -87,27 +88,56 @@ final pushNotificationServiceProvider = Provider<PushNotificationService>((
 final pushNotificationBrandingProvider = Provider<void>((ref) {
   final companyName = ref.watch(companyNameProvider);
   final service = ref.read(pushNotificationServiceProvider);
-  unawaited(service.updateCompanyName(companyName));
+  unawaited(
+    service.updateCompanyName(
+      companyName,
+      language: ref.watch(effectiveLanguageProvider),
+    ),
+  );
 });
 
 List<AndroidNotificationChannel> companyNotificationChannels(
-  String companyName,
-) => [
-  AndroidNotificationChannel(
-    'fcm_channel',
-    'Основные уведомления',
-    description: 'Важные уведомления $companyName',
-    importance: Importance.high,
-    playSound: true,
-  ),
-  AndroidNotificationChannel(
-    'fcm_channel_silent',
-    'Основные уведомления без звука',
-    description: 'Уведомления $companyName без звука',
-    importance: Importance.high,
-    playSound: false,
-  ),
-];
+  String companyName, {
+  String language = 'ru',
+}) {
+  final (name, description, silent, silentDescription) = switch (language) {
+    'en' => (
+      'General notifications',
+      'Important notifications from $companyName',
+      'Silent notifications',
+      'Silent notifications from $companyName',
+    ),
+    'be' => (
+      'Асноўныя апавяшчэнні',
+      'Важныя апавяшчэнні $companyName',
+      'Апавяшчэнні без гуку',
+      'Апавяшчэнні $companyName без гуку',
+    ),
+    'zh' => ('常规通知', '$companyName 的重要通知', '静音通知', '$companyName 的静音通知'),
+    _ => (
+      'Основные уведомления',
+      'Важные уведомления $companyName',
+      'Основные уведомления без звука',
+      'Уведомления $companyName без звука',
+    ),
+  };
+  return [
+    AndroidNotificationChannel(
+      'fcm_channel',
+      name,
+      description: description,
+      importance: Importance.high,
+      playSound: true,
+    ),
+    AndroidNotificationChannel(
+      'fcm_channel_silent',
+      silent,
+      description: silentDescription,
+      importance: Importance.high,
+      playSound: false,
+    ),
+  ];
+}
 
 /// Простой Notifier для bool состояния
 class IsChatScreenOpenNotifier extends Notifier<bool> {
@@ -146,11 +176,17 @@ class PushNotificationService {
 
   String _companyName = fallbackCompanyName;
 
-  Future<void> updateCompanyName(String companyName) async {
+  String _language = 'ru';
+
+  Future<void> updateCompanyName(
+    String companyName, {
+    String language = 'ru',
+  }) async {
     final name = companyName.trim().isEmpty
         ? fallbackCompanyName
         : companyName.trim();
-    if (_companyName == name) return;
+    if (_companyName == name && _language == language) return;
+    _language = language;
     _companyName = name;
     if (_isInitialized && !kIsWeb && _isAndroid) {
       try {
@@ -166,7 +202,10 @@ class PushNotificationService {
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
-    for (final channel in companyNotificationChannels(_companyName)) {
+    for (final channel in companyNotificationChannels(
+      _companyName,
+      language: _language,
+    )) {
       await android?.createNotificationChannel(channel);
     }
   }
@@ -1061,92 +1100,119 @@ class PushNotificationService {
 
   /// Получить настройки канала для типа уведомления
   _ChannelConfig _getChannelConfig(NotificationType type) {
-    switch (type) {
-      case NotificationType.trackStatus:
-        return _ChannelConfig(
-          id: 'track_status_channel',
-          name: 'Статусы треков',
-          description: 'Уведомления об изменении статусов трек-номеров',
-        );
-      case NotificationType.assemblyStatus:
-        return _ChannelConfig(
-          id: 'assembly_status_channel',
-          name: 'Статусы сборок',
-          description: 'Уведомления об изменении статусов сборок',
-        );
-      case NotificationType.photoReportStatus:
-        return _ChannelConfig(
-          id: 'photo_report_channel',
-          name: 'Фотоотчёты',
-          description: 'Уведомления о готовности фотоотчётов',
-        );
-      case NotificationType.questionStatus:
-        return _ChannelConfig(
-          id: 'question_channel',
-          name: 'Ответы на вопросы',
-          description: 'Уведомления о получении ответов на вопросы',
-        );
-      case NotificationType.chatMessage:
-        return _ChannelConfig(
-          id: 'chat_channel',
-          name: 'Чат поддержки',
-          description: 'Уведомления о новых сообщениях в чате поддержки',
-        );
-      case NotificationType.paymentChatMessage:
-        return _ChannelConfig(
-          id: 'payment_chat_channel',
-          name: 'Чат по оплате',
-          description: 'Уведомления о новых сообщениях в чате по оплате',
-        );
-      case NotificationType.news:
-        return _ChannelConfig(
-          id: 'news_channel',
-          name: 'Новости',
-          description: 'Уведомления о новых новостях',
-        );
-      case NotificationType.serviceRules:
-        return _ChannelConfig(
-          id: 'service_rules_channel',
-          name: 'Правила оказания услуг',
-          description: 'Уведомления о новых правилах оказания услуг',
-        );
-      case NotificationType.invoice:
-        return _ChannelConfig(
-          id: 'invoice_channel',
-          name: 'Счета',
-          description: 'Уведомления о новых счетах на оплату',
-        );
-      case NotificationType.paymentStatus:
-        return _ChannelConfig(
-          id: 'payment_status_channel',
-          name: 'Оплата',
-          description: 'Уведомления о состоянии и подтверждении оплаты',
-        );
-      case NotificationType.selfBuyout:
-        return _ChannelConfig(
-          id: 'self_buyout_channel',
-          name: 'Самовыкуп',
-          description: 'Уведомления по заявкам самовыкупа',
-        );
-      case NotificationType.garage:
-        return _ChannelConfig(
-          id: 'garage_channel',
-          name: 'Гараж',
-          description: 'Уведомления по заявкам и заказам автозапчастей',
-        );
-      case NotificationType.storeOrder:
-        return _ChannelConfig(
-          id: 'store_orders_channel',
-          name: 'Заказы магазина',
-          description: 'Уведомления о статусах и трек-номерах заказов магазина',
-        );
-      case NotificationType.broadcast:
-        return _ChannelConfig(
-          id: 'broadcast_channel',
-          name: 'Объявления',
-          description: 'Информационные сообщения компании',
-        );
-    }
+    final (id, ru, en, be, zh) = switch (type) {
+      NotificationType.trackStatus => (
+        'track_status_channel',
+        ('Статусы треков', 'Уведомления об изменении статусов трек-номеров'),
+        ('Parcel status', 'Tracking updates'),
+        ('Статусы трэкаў', 'Змены статусаў трэкаў'),
+        ('运单状态', '运单状态更新'),
+      ),
+      NotificationType.assemblyStatus => (
+        'assembly_status_channel',
+        ('Статусы сборок', 'Уведомления об изменении статусов сборок'),
+        ('Shipment status', 'Shipment status updates'),
+        ('Статусы зборак', 'Змены статусаў зборак'),
+        ('集运单状态', '集运单状态更新'),
+      ),
+      NotificationType.photoReportStatus => (
+        'photo_report_channel',
+        ('Фотоотчёты', 'Уведомления о готовности фотоотчётов'),
+        ('Photo reports', 'New photo reports'),
+        ('Фотасправаздачы', 'Паведамленні пра гатовыя фотасправаздачы'),
+        ('照片报告', '照片报告已就绪'),
+      ),
+      NotificationType.questionStatus => (
+        'question_channel',
+        ('Ответы на вопросы', 'Уведомления о получении ответов на вопросы'),
+        ('Answers', 'Replies to your questions'),
+        ('Адказы на пытанні', 'Паведамленні пра адказы на пытанні'),
+        ('问题回复', '您的问题有新回复'),
+      ),
+      NotificationType.chatMessage => (
+        'chat_channel',
+        ('Чат поддержки', 'Уведомления о новых сообщениях в чате поддержки'),
+        ('Support chat', 'New support messages'),
+        ('Чат падтрымкі', 'Новыя паведамленні ў чаце падтрымкі'),
+        ('客服聊天', '新的客服消息'),
+      ),
+      NotificationType.paymentChatMessage => (
+        'payment_chat_channel',
+        ('Чат по оплате', 'Уведомления о новых сообщениях в чате по оплате'),
+        ('Payment chat', 'New payment messages'),
+        ('Чат пра аплату', 'Новыя паведамленні ў чаце пра аплату'),
+        ('付款聊天', '新的付款消息'),
+      ),
+      NotificationType.news => (
+        'news_channel',
+        ('Новости', 'Уведомления о новых новостях'),
+        ('News', 'Company news'),
+        ('Навіны', 'Навіны кампаніі'),
+        ('新闻', '公司新闻'),
+      ),
+      NotificationType.serviceRules => (
+        'service_rules_channel',
+        (
+          'Правила оказания услуг',
+          'Уведомления о новых правилах оказания услуг',
+        ),
+        ('Service terms', 'Updates to service terms'),
+        ('Правілы аказання паслуг', 'Змены правілаў аказання паслуг'),
+        ('服务条款', '服务条款更新'),
+      ),
+      NotificationType.invoice => (
+        'invoice_channel',
+        ('Счета', 'Уведомления о новых счетах на оплату'),
+        ('Invoices', 'New invoices'),
+        ('Рахункі', 'Новыя рахункі на аплату'),
+        ('账单', '新账单'),
+      ),
+      NotificationType.paymentStatus => (
+        'payment_status_channel',
+        ('Оплата', 'Уведомления о состоянии и подтверждении оплаты'),
+        ('Payments', 'Payment status and confirmation'),
+        ('Аплата', 'Статус і пацвярджэнне аплаты'),
+        ('付款', '付款状态和确认'),
+      ),
+      NotificationType.selfBuyout => (
+        'self_buyout_channel',
+        ('Самовыкуп', 'Уведомления по заявкам самовыкупа'),
+        ('Self-purchase', 'Self-purchase request updates'),
+        ('Самавыкуп', 'Абнаўленні заявак на самавыкуп'),
+        ('自助采购', '自助采购申请更新'),
+      ),
+      NotificationType.garage => (
+        'garage_channel',
+        ('Гараж', 'Уведомления по заявкам и заказам автозапчастей'),
+        ('Garage', 'Auto parts requests and orders'),
+        ('Гараж', 'Заяўкі і заказы аўтазапчастак'),
+        ('车库', '汽车配件申请和订单'),
+      ),
+      NotificationType.storeOrder => (
+        'store_orders_channel',
+        (
+          'Заказы магазина',
+          'Уведомления о статусах и трек-номерах заказов магазина',
+        ),
+        ('Store orders', 'Order status and tracking numbers'),
+        ('Заказы крамы', 'Статусы і трэк-нумары заказаў крамы'),
+        ('商城订单', '订单状态和运单号'),
+      ),
+      NotificationType.broadcast => (
+        'broadcast_channel',
+        ('Объявления', 'Информационные сообщения компании'),
+        ('Announcements', 'Company announcements'),
+        ('Аб’явы', 'Паведамленні кампаніі'),
+        ('公告', '公司公告'),
+      ),
+    };
+    final (name, description) = switch (_language) {
+      'en' => en,
+      'be' => be,
+      'zh' => zh,
+      _ => ru,
+    };
+    return _ChannelConfig(id: id, name: name, description: description);
   }
 
   /// Показать push-уведомление на основе NotificationItem
@@ -1174,7 +1240,7 @@ class PushNotificationService {
       styleInformation: BigTextStyleInformation(
         item.message,
         contentTitle: item.title,
-        summaryText: item.type.displayName,
+        summaryText: channelConfig.name,
       ),
     );
 

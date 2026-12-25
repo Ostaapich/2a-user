@@ -124,6 +124,8 @@ class _PhotoReportSelectionSheetState extends State<PhotoReportSelectionSheet> {
       subtitle: tr(
         context,
         ru: 'Трек ${widget.trackNumber}',
+        en: 'Track ${widget.trackNumber}',
+        be: 'Трэк ${widget.trackNumber}',
         zh: '包裹 ${widget.trackNumber}',
       ),
       keyboardAware: true,
@@ -134,6 +136,8 @@ class _PhotoReportSelectionSheetState extends State<PhotoReportSelectionSheet> {
                   ? tr(
                       context,
                       ru: 'Запросить за ${_loyalty!.reward(_rewardType!).cost} бонусов',
+                      en: 'Request ${_loyalty!.reward(_rewardType!).cost} bonus',
+                      be: 'Запытаць за ${_loyalty!.reward(_rewardType!).cost} бонусаў',
                       zh: '使用${_loyalty!.reward(_rewardType!).cost}积分申请',
                     )
                   : widget.initialType == null
@@ -217,6 +221,8 @@ class _PhotoReportSelectionSheetState extends State<PhotoReportSelectionSheet> {
                 tr(
                   context,
                   ru: 'Оплатить бонусами · баланс ${_loyalty!.balance}',
+                  en: 'Pay with bonuses · balance ${_loyalty!.balance}',
+                  be: 'Аплаціць бонусамі · баланс ${_loyalty!.balance}',
                   zh: '使用积分 · 余额${_loyalty!.balance}',
                 ),
                 style: const TextStyle(fontWeight: FontWeight.w700),
@@ -244,6 +250,8 @@ class _PhotoReportSelectionSheetState extends State<PhotoReportSelectionSheet> {
                       subtitle: tr(
                         context,
                         ru: '${_loyalty!.reward(reward).cost} бонусов${_loyalty!.canRedeem(reward) ? '' : ' · недостаточно бонусов'}',
+                        en: '${_loyalty!.reward(reward).cost} bonus ${_loyalty!.canRedeem(reward) ? '' : ' · недостаточно бонусов'}',
+                        be: '${_loyalty!.reward(reward).cost} бонусы${_loyalty!.canRedeem(reward) ? '' : ' · недостаточно бонусов'}',
                         zh: '${_loyalty!.reward(reward).cost}积分${_loyalty!.canRedeem(reward) ? '' : ' · 积分不足'}',
                       ),
                       selected: _rewardType == reward,
@@ -394,6 +402,8 @@ class _PhotoReportSelectionSheetState extends State<PhotoReportSelectionSheet> {
                     tr(
                       context,
                       ru: 'Выполненный отчёт стоит \$${_price.toStringAsFixed(2)} и оплачивается также при возврате товара. Стоимость включат в ближайший счёт на доставку.',
+                      en: 'A completed report costs \$${_price.toStringAsFixed(2)} even if you return the item. The fee will be added to your next shipping invoice.',
+                      be: 'Гатовая справаздача каштуе \$${_price.toStringAsFixed(2)} і аплачваецца таксама пры вяртанні тавару. Кошт уключаць у найбліжэйшы рахунак на дастаўку.',
                       zh: '报告完成后收费 \$${_price.toStringAsFixed(2)}，退货也需支付。费用将计入下一张运输账单。',
                     ),
                     style: TextStyle(

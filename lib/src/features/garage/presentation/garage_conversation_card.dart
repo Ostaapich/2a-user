@@ -325,7 +325,13 @@ class _GarageConversationCardState
             children: [
               Expanded(
                 child: Text(
-                  'Диалог по заявке',
+                  tr(
+                    context,
+                    ru: 'Диалог по заявке',
+                    en: 'Dialogue on the request',
+                    be: 'Дыялог па заяўцы',
+                    zh: '就要求进行对话',
+                  ),
                   style: TextStyle(
                     color: context.appInk,
                     fontFamily: 'Gilroy',
@@ -345,7 +351,13 @@ class _GarageConversationCardState
                     borderRadius: BorderRadius.circular(99),
                   ),
                   child: Text(
-                    'Новых: $_initialUnreadCount',
+                    tr(
+                      context,
+                      ru: 'Новых: $_initialUnreadCount',
+                      en: 'New: $_initialUnreadCount',
+                      be: 'Новых: $_initialUnreadCount',
+                      zh: '新设:$_initialUnreadCount',
+                    ),
                     style: TextStyle(
                       color: context.brandInk,
                       fontFamily: 'Gilroy',
@@ -362,10 +374,22 @@ class _GarageConversationCardState
           else if (_error != null)
             GarageEmptyState(
               icon: Icons.forum_outlined,
-              title: 'Диалог не загрузился',
+              title: tr(
+                context,
+                ru: 'Диалог не загрузился',
+                en: 'The dialogue didn\'t start',
+                be: 'Дыялог не загрузіўся',
+                zh: '对话没有开始',
+              ),
               subtitle: _error!,
               action: GarageSecondaryButton(
-                label: 'Повторить',
+                label: tr(
+                  context,
+                  ru: 'Повторить',
+                  en: 'Retry',
+                  be: 'Паўтарыць',
+                  zh: '重试',
+                ),
                 icon: Icons.refresh_rounded,
                 onPressed: _load,
               ),
@@ -375,7 +399,13 @@ class _GarageConversationCardState
               Padding(
                 padding: EdgeInsets.symmetric(vertical: 14),
                 child: Text(
-                  'Сообщений пока нет. Здесь можно уточнить детали заявки.',
+                  tr(
+                    context,
+                    ru: 'Сообщений пока нет. Здесь можно уточнить детали заявки.',
+                    en: 'There are no messages yet. The details of the request can be specified here.',
+                    be: 'Паведамленняў пакуль няма. Тут можна ўдакладніць дэталі заяўкі.',
+                    zh: '还没有消息。 请求的细节可以在此指定 。',
+                  ),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: context.appSecondaryInk,
@@ -450,7 +480,13 @@ class _GarageConversationCardState
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Отменить ответ',
+                  tooltip: tr(
+                    context,
+                    ru: 'Отменить ответ',
+                    en: 'Cancel Response',
+                    be: 'Скасаваць адказ',
+                    zh: '撤销回复',
+                  ),
                   onPressed: () => setState(() => _replyTo = null),
                   icon: const Icon(Icons.close_rounded),
                 ),
@@ -495,13 +531,25 @@ class _GarageConversationCardState
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             IconButton(
-              tooltip: 'Добавить изображения',
+              tooltip: tr(
+                context,
+                ru: 'Добавить изображения',
+                en: 'Add Images',
+                be: 'Дадаць выявы',
+                zh: '添加图像',
+              ),
               onPressed: _sending || _uploading ? null : _pickImages,
               icon: const Icon(Icons.add_photo_alternate_outlined),
               color: context.brandPrimary,
             ),
             IconButton(
-              tooltip: 'Добавить файл',
+              tooltip: tr(
+                context,
+                ru: 'Добавить файл',
+                en: 'Add File',
+                be: 'Дадаць файл',
+                zh: '添加文件',
+              ),
               onPressed: _sending || _uploading ? null : _pickFiles,
               icon: const Icon(Icons.attach_file_rounded),
               color: context.appSecondaryInk,
@@ -527,7 +575,13 @@ class _GarageConversationCardState
             ),
             const SizedBox(width: 8),
             IconButton.filled(
-              tooltip: 'Отправить',
+              tooltip: tr(
+                context,
+                ru: 'Отправить',
+                en: 'Send',
+                be: 'Даслаць',
+                zh: '发送',
+              ),
               onPressed: _sending || _uploading ? null : _send,
               icon: _sending
                   ? const SizedBox(
@@ -559,7 +613,13 @@ class _GarageConversationCardState
         borderRadius: BorderRadius.circular(14),
       ),
       child: Text(
-        'Диалог доступен только для чтения.',
+        tr(
+          context,
+          ru: 'Диалог доступен только для чтения.',
+          en: 'The dialogue is available only for reading.',
+          be: 'Дыялог даступны толькі для чытання.',
+          zh: '对话框仅供阅读。',
+        ),
         textAlign: TextAlign.center,
         style: TextStyle(
           color: context.appSecondaryInk,
@@ -673,7 +733,15 @@ class _MessageBubble extends StatelessWidget {
               TextButton.icon(
                 onPressed: onReply,
                 icon: const Icon(Icons.reply_rounded, size: 17),
-                label: const Text('Ответить'),
+                label: Text(
+                  tr(
+                    context,
+                    ru: 'Ответить',
+                    en: 'Reply',
+                    be: 'Адказаць',
+                    zh: '回复',
+                  ),
+                ),
               ),
             ],
           ],

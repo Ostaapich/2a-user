@@ -526,16 +526,38 @@ class _PaymentChatScreenState extends ConsumerState<PaymentChatScreen>
       steps: [
         TutorialStep(
           icon: Icons.payments_rounded,
-          title: 'Чат по оплате',
-          description:
-              'Здесь обсуждается оплата счетов. Напишите, если есть вопросы по сумме или реквизитам.',
+          title: tr(
+            context,
+            ru: 'Чат по оплате',
+            en: 'Payment chat',
+            be: 'Чат па аплаце',
+            zh: '付款聊天',
+          ),
+          description: tr(
+            context,
+            ru: 'Здесь обсуждается оплата счетов. Напишите, если есть вопросы по сумме или реквизитам.',
+            en: 'Here we discuss the payment of invoices, write if there are any questions about the amount or the details.',
+            be: 'Тут абмяркоўваецца аплата рахункаў. Напішыце, калі ёсць пытанні па суме або рэквізітам.',
+            zh: '我们在这里讨论账单的支付问题, 写下是否有关于金额或细节的疑问。',
+          ),
           targetKey: _messagesAreaKey,
         ),
         TutorialStep(
           icon: Icons.receipt_rounded,
-          title: 'Прикрепить чек',
-          description:
-              'После оплаты нажмите значок скрепки и прикрепите скриншот или чек — это ускорит подтверждение платежа.',
+          title: tr(
+            context,
+            ru: 'Прикрепить чек',
+            en: 'Attach the receipt',
+            be: 'Прымацаваць чэк',
+            zh: '附上收据',
+          ),
+          description: tr(
+            context,
+            ru: 'После оплаты нажмите значок скрепки и прикрепите скриншот или чек — это ускорит подтверждение платежа.',
+            en: 'Once paid, press the clip pin and attach a screenchamber or receipt — this will speed up the payment confirmation.',
+            be: 'Пасля аплаты націсніце значок скрепки і прымацуйце скрыншот або чэк - гэта паскорыць пацверджанне плацяжу.',
+            zh: '一旦付款,按剪贴针,并附上屏幕复印机或收据——这将加快付款确认。',
+          ),
           targetKey: _inputAreaKey,
         ),
       ],
@@ -877,7 +899,7 @@ class _InvoicePaymentBubble extends ConsumerWidget {
         invoice?.invoiceNumber ?? meta['invoiceNumber']?.toString() ?? '—';
     final code = invoice?.status ?? meta['invoiceStatus']?.toString();
     final amounts = NumberFormat.decimalPatternDigits(
-      locale: 'ru',
+      locale: AppCopy.languageOf(context),
       decimalDigits: 2,
     );
     final totalUsd = invoice?.totalCostUsd ?? _metadataDouble(meta, 'amount');
@@ -946,7 +968,13 @@ class _InvoicePaymentBubble extends ConsumerWidget {
                   ],
                 ),
                 Text(
-                  tr(context, ru: 'Счёт $number', zh: '账单 $number'),
+                  tr(
+                    context,
+                    ru: 'Счёт $number',
+                    en: 'Invoice $number',
+                    be: 'Рахунак $number',
+                    zh: '账单 $number',
+                  ),
                   style: design.text(15, FontWeight.w800),
                 ),
                 if (code != null)

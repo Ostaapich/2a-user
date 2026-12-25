@@ -170,6 +170,8 @@ class OtcommerceProductModels extends StatelessWidget {
                                 ? tr(
                                     context,
                                     ru: 'Вариант ${index + 1}',
+                                    en: 'Option ${index + 1}',
+                                    be: 'Варыянт ${index + 1}',
                                     zh: '款式 ${index + 1}',
                                   )
                                 : option.value,
@@ -475,6 +477,8 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                       ? tr(
                           context,
                           ru: 'От ${otcommercePrice(context, displayPrice)}',
+                          en: 'From ${otcommercePrice(context, displayPrice)}',
+                          be: 'Ад ${otcommercePrice(context, displayPrice)}',
                           zh: '${otcommercePrice(context, displayPrice)}起',
                         )
                       : otcommercePrice(context, displayPrice),
@@ -578,6 +582,8 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                                   tr(
                                     context,
                                     ru: 'Доступно: $stock шт.',
+                                    en: 'Available: $stock units',
+                                    be: 'Даступна: $stock шт.',
                                     zh: '库存：$stock 件',
                                   ),
                                   style: design.text(
@@ -673,6 +679,8 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                 tr(
                   context,
                   ru: 'Максимум $otcommerceQuantityLimit шт.',
+                  en: 'Maximum $otcommerceQuantityLimit units',
+                  be: 'Максімум $otcommerceQuantityLimit шт.',
                   zh: '最多 $otcommerceQuantityLimit 件',
                 ),
                 style: design.text(
@@ -748,7 +756,13 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
     final selected = _selection[option.propertyId] == option.valueId;
     final photo = _photo(option);
     final label = option.value.isEmpty
-        ? tr(context, ru: 'Вариант ${index + 1}', zh: '款式 ${index + 1}')
+        ? tr(
+            context,
+            ru: 'Вариант ${index + 1}',
+            en: 'Option ${index + 1}',
+            be: 'Варыянт ${index + 1}',
+            zh: '款式 ${index + 1}',
+          )
         : option.value;
     final title = Text(
       label,
@@ -826,6 +840,8 @@ class _VariantPickerState extends State<OtcommerceVariantPicker> {
                             tooltip: tr(
                               context,
                               ru: 'Увеличить фото ${option.value}',
+                              en: 'Increase Photo ${option.value}',
+                              be: 'Павялічыць фота ${option.value}',
                               zh: '放大${option.value}图片',
                             ),
                             icon: Icon(

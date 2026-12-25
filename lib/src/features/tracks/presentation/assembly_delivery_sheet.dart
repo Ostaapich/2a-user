@@ -28,6 +28,8 @@ extension on _AssemblyDeliveryEditorState {
       subtitle: tr(
         context,
         ru: 'Настройте выдачу сборки ${assembly.number}',
+        en: 'Set the shipment to ${assembly.number}',
+        be: 'Наладзіць выдачу зборкі ${assembly.number}',
         zh: '设置集运单 ${assembly.number} 的收货方式',
       ),
       keyboardAware: true,

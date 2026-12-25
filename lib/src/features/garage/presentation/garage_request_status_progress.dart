@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/ui/app_colors.dart';
@@ -112,7 +113,13 @@ class _GarageRequestStatusProgressState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Текущий статус',
+                          tr(
+                            context,
+                            ru: 'Текущий статус',
+                            en: 'Current status',
+                            be: 'Бягучы статус',
+                            zh: '目前现状',
+                          ),
                           style: TextStyle(
                             color: context.appSecondaryInk,
                             fontFamily: 'Gilroy',

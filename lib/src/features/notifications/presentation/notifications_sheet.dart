@@ -55,6 +55,8 @@ class _NotificationsSheetState extends ConsumerState<NotificationsSheet>
     final unreadLabel = tr(
       context,
       ru: pluralUnread(unreadCount),
+      en: '$unreadCount unread',
+      be: 'Непрачытаных: $unreadCount',
       zh: '$unreadCount 条未读',
     );
     final hasItems = items?.isNotEmpty == true;

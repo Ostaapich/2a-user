@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import '../../../core/ui/app_skeleton.dart';
 import '../../../core/ui/app_refresh_indicator.dart';
@@ -305,6 +306,8 @@ class _SpOrganizerCustomersScreenState
             message: tr(
               context,
               ru: 'Долги клиентов организатора не смешиваются со счетами организатора перед $companyName. Архив не удаляет историю.',
+              en: 'The obligations of the organiser\'s clients are not mixed with the invoice of the organizer before $companyName. The archives do not remove history.',
+              be: 'Даўгі кліентаў арганізатара ўлічваюцца асобна ад рахункаў арганізатара перад $companyName. Архіў захоўвае гісторыю.',
               zh: '团长客户欠款不会与团长对$companyName的账单混合，归档不会删除历史。',
             ),
           ),
@@ -320,7 +323,24 @@ class _SpOrganizerCustomersScreenState
             2 || 3 || 4 => 'закупки',
             _ => 'закупок',
           };
-    return tr(context, ru: '$count $ending', zh: '$count 次采购');
+    return tr(
+      context,
+      ru: '$count $ending',
+      en: Intl.plural(
+        count,
+        locale: 'en',
+        one: '$count purchase',
+        other: '$count purchases',
+      ),
+      be: Intl.plural(
+        count,
+        locale: 'be',
+        one: '$count закупка',
+        few: '$count закупкі',
+        other: '$count закупак',
+      ),
+      zh: '$count 次采购',
+    );
   }
 
   void _onSearchChanged(String value) {
@@ -341,6 +361,8 @@ class _SpOrganizerCustomersScreenState
         message: tr(
           context,
           ru: '${customer.fullName} исчезнет из выбора для новых товаров. История, оплаты и отправки сохранятся.',
+          en: '${customer.fullName} will disappear from the choice for new goods, and history, payment and shipping will be preserved.',
+          be: '${customer.fullName} знікне з выбару для новых тавараў. Гісторыя, аплаты і адпраўкі захаваюцца.',
           zh: '${customer.fullName} 将不再出现在新商品的客户选择中，历史、付款和发货都会保留。',
         ),
         confirmLabel: tr(context, ru: 'Перенести в архив', zh: '移至归档'),
@@ -452,8 +474,20 @@ class _CustomersHero extends StatelessWidget {
                       ? Icons.archive_rounded
                       : Icons.person_rounded,
                   label: scope == 'archived'
-                      ? tr(context, ru: '$total в архиве', zh: '$total 位已归档')
-                      : tr(context, ru: '$total активных', zh: '$total 位活跃客户'),
+                      ? tr(
+                          context,
+                          ru: '$total в архиве',
+                          en: '$total in the archives',
+                          be: '$total ў архіве',
+                          zh: '$total 位已归档',
+                        )
+                      : tr(
+                          context,
+                          ru: '$total активных',
+                          en: '$total active',
+                          be: '$total актыўных',
+                          zh: '$total 位活跃客户',
+                        ),
                 ),
               ],
             ),

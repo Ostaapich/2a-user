@@ -182,8 +182,20 @@ class ShopPurchaseSummary extends StatelessWidget {
       withTime: onTap != null,
     );
     final title = onTap == null
-        ? tr(context, ru: 'От $date', zh: '$date 提交')
-        : tr(context, ru: 'Заявка №${list.id}', zh: '申请 №${list.id}');
+        ? tr(
+            context,
+            ru: 'От $date',
+            en: 'From $date',
+            be: 'Ад $date',
+            zh: '$date 提交',
+          )
+        : tr(
+            context,
+            ru: 'Заявка №${list.id}',
+            en: 'Request №${list.id}',
+            be: 'Заяўка №${list.id}',
+            zh: '申请 №${list.id}',
+          );
     return CargoProfileCard(
       radius: 16,
       hasEdgeCutouts: true,
@@ -243,6 +255,8 @@ class ShopPurchaseSummary extends StatelessWidget {
                   tr(
                     context,
                     ru: '${list.totalItems} шт.',
+                    be: '${list.totalItems} шт.',
+                    en: '${list.totalItems} pcs',
                     zh: '${list.totalItems} 件',
                   ),
                 ),
@@ -389,7 +403,13 @@ class ShopPurchaseItem extends StatelessWidget {
           ProcurementMetrics([
             (
               tr(context, ru: 'Количество', zh: '数量'),
-              tr(context, ru: '${item.quantity} шт.', zh: '${item.quantity} 件'),
+              tr(
+                context,
+                ru: '${item.quantity} шт.',
+                be: '${item.quantity} шт.',
+                en: '${item.quantity} pcs',
+                zh: '${item.quantity} 件',
+              ),
             ),
             (
               tr(context, ru: 'Цена за шт.', zh: '单价'),

@@ -8,18 +8,24 @@ import '../../partner_program/presentation/partner_program_ui.dart';
 import '../../referral/presentation/referral_panels.dart';
 
 String invoiceBonusNumber(BuildContext context, double value) =>
-    NumberFormat('0.00', isZh(context) ? 'zh' : 'ru').format(value);
+    NumberFormat('0.00', AppCopy.languageOf(context)).format(value);
 
 String invoiceBonusKg(BuildContext context, double value) {
   final number = NumberFormat(
     '0.00',
-    isZh(context) ? 'zh' : 'ru',
+    AppCopy.languageOf(context),
   ).format(value);
-  return tr(context, ru: '$number кг', zh: '$number 公斤');
+  return tr(
+    context,
+    ru: '$number кг',
+    be: '$number кг',
+    en: '$number kg',
+    zh: '$number 公斤',
+  );
 }
 
 String _bonusUsd(BuildContext context, double value) =>
-    '\$${NumberFormat('0.00', isZh(context) ? 'zh' : 'ru').format(value)}';
+    '\$${NumberFormat('0.00', AppCopy.languageOf(context)).format(value)}';
 
 class InvoiceBonusPanel extends StatelessWidget {
   const InvoiceBonusPanel({
@@ -145,6 +151,8 @@ class InvoiceBonusPanel extends StatelessWidget {
                     tr(
                       context,
                       ru: 'По этому счёту можно списать не больше ${invoiceBonusKg(context, limit)}.',
+                      en: 'You can write off no more than ${invoiceBonusKg(context, limit)} for this invoice.',
+                      be: 'Па гэтым рахунку можна спісаць не больш за ${invoiceBonusKg(context, limit)}.',
                       zh: '本账单最多可抵扣 ${invoiceBonusKg(context, limit)}。',
                     ),
                     style: design.referralText(
@@ -163,6 +171,8 @@ class InvoiceBonusPanel extends StatelessWidget {
               title: tr(
                 context,
                 ru: 'Предварительная скидка ${_bonusUsd(context, discount!)}',
+                en: 'Preliminary adjustment ${_bonusUsd(context, discount!)}',
+                be: 'Папярэдняя зніжка ${_bonusUsd(context, discount!)}',
                 zh: '预计折扣 ${_bonusUsd(context, discount!)}',
               ),
             ),

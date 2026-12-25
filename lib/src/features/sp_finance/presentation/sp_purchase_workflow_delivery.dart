@@ -43,9 +43,12 @@ extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
         const SizedBox(height: 13),
         _summary(
           _t('Начислено клиентам', '已计客户费用'),
-          _t(
-            '${_weight(chargedRows.fold(0, (sum, row) => sum + spWorkflowInt(row, 'grams')))} чистого веса',
-            '${_weight(chargedRows.fold(0, (sum, row) => sum + spWorkflowInt(row, 'grams')))} 净重',
+          tr(
+            context,
+            ru: '${_weight(chargedRows.fold(0, (sum, row) => sum + spWorkflowInt(row, 'grams')))} чистого веса',
+            en: '${_weight(chargedRows.fold(0, (sum, row) => sum + spWorkflowInt(row, 'grams')))} net weight',
+            be: '${_weight(chargedRows.fold(0, (sum, row) => sum + spWorkflowInt(row, 'grams')))} чыстай вагі',
+            zh: '${_weight(chargedRows.fold(0, (sum, row) => sum + spWorkflowInt(row, 'grams')))} 净重',
           ),
           _money(_data.total('deliveryDue')),
         ),
@@ -124,9 +127,12 @@ extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
           CargoProfileCard(
             children: [
               SpWorkflowRow(
-                title: _t(
-                  'Чистый вес пока ${_weight(_data.total('grams'))}',
-                  '当前净重 ${_weight(_data.total('grams'))}',
+                title: tr(
+                  context,
+                  ru: 'Чистый вес пока ${_weight(_data.total('grams'))}',
+                  en: 'The net weight is still ${_weight(_data.total('grams'))}',
+                  be: 'Чысты вага пакуль ${_weight(_data.total('grams'))}',
+                  zh: '当前净重 ${_weight(_data.total('grams'))}',
                 ),
                 subtitle: _t(
                   'Взвесьте товары по оставшимся трекам, чтобы распределить доставку на всех.',
@@ -191,9 +197,12 @@ extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
           _t('Вес по накладной', '运单重量'),
           invoice['grossKg'] == null
               ? '—'
-              : _t(
-                  '${invoice['grossKg']} кг брутто',
-                  '${invoice['grossKg']} kg 毛重',
+              : tr(
+                  context,
+                  ru: '${invoice['grossKg']} кг брутто',
+                  en: '${invoice['grossKg']} kg gross',
+                  be: '${invoice['grossKg']} кг брута',
+                  zh: '${invoice['grossKg']} kg 毛重',
                 ),
         ),
         const CargoProfileDivider(),
@@ -245,9 +254,12 @@ extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
       children: [
         SpWorkflowRow(
           title: _t('Чистый вес', '净重'),
-          subtitle: _t(
-            '${_data.customers.length} клиента взвешены',
-            '已为 ${_data.customers.length} 位客户称重',
+          subtitle: tr(
+            context,
+            ru: '${_data.customers.length} клиента взвешены',
+            en: '${_data.customers.length} clients weighed',
+            be: '${_data.customers.length} кліента ўзважаныя',
+            zh: '已为 ${_data.customers.length} 位客户称重',
           ),
           icon: 'sp22Scale',
           trailing: Text(_weight(spWorkflowInt(preview, 'totalWeight'))),
@@ -291,9 +303,12 @@ extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
     const SizedBox(height: 13),
     _summary(
       _t('Чистый вес', '净重'),
-      _t(
-        'Взвешено ${_data.weighed} из ${_data.tracks.length} треков',
-        '已称重 ${_data.weighed}/${_data.tracks.length} 个运单',
+      tr(
+        context,
+        ru: 'Взвешено ${_data.weighed} из ${_data.tracks.length} треков',
+        en: 'Weighted ${_data.weighed} out of ${_data.tracks.length} parcels',
+        be: 'Узважана ${_data.weighed} з ${_data.tracks.length} трэкаў',
+        zh: '已称重 ${_data.weighed}/${_data.tracks.length} 个运单',
       ),
       _weight(_data.total('grams')),
     ),
@@ -553,9 +568,12 @@ extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
                   ? _t('Сохранить накладную', '保存运单')
                   : selected == null
                   ? _t('Привязать сборку', '关联包裹')
-                  : _t(
-                      'Привязать ${selected!['number']}',
-                      '关联 ${selected!['number']}',
+                  : tr(
+                      context,
+                      ru: 'Привязать ${selected!['number']}',
+                      en: 'Tie ${selected!['number']}',
+                      be: 'Прывязаць ${selected!['number']}',
+                      zh: '关联 ${selected!['number']}',
                     ),
               selected == null ||
                       saving ||
@@ -677,9 +695,12 @@ extension _PurchaseDelivery on _SpPurchaseWorkflowViewState {
                   '${track['trackNumber']} · ${_data.assembly?['number']}',
               footer: _accept(
                 grams > 0
-                    ? _t(
-                        'Сохранить вес ${_weight(grams)}',
-                        '保存 ${_weight(grams)}',
+                    ? tr(
+                        context,
+                        ru: 'Сохранить вес ${_weight(grams)}',
+                        en: 'Save Weight ${_weight(grams)}',
+                        be: 'Захаваць вагу ${_weight(grams)}',
+                        zh: '保存 ${_weight(grams)}',
                       )
                     : _t('Сохранить вес', '保存重量'),
                 saving

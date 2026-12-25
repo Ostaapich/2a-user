@@ -321,7 +321,13 @@ class _ShipmentCard extends StatelessWidget {
     final details = [
       if (row['cityName'] != null) row['cityName'],
       if (tracks.isNotEmpty)
-        tr(context, ru: 'Треков: ${tracks.length}', zh: '${tracks.length} 个运单'),
+        tr(
+          context,
+          ru: 'Треков: ${tracks.length}',
+          en: 'Parcels: ${tracks.length}',
+          be: 'Трэкаў: ${tracks.length}',
+          zh: '${tracks.length} 个运单',
+        ),
     ].join(' · ');
     if (d.wide) {
       return _WideShipmentCard(

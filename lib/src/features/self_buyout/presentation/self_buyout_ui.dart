@@ -733,7 +733,7 @@ String selfBuyoutStatusLabel(BuildContext context, String status) =>
 
 String formatSelfBuyoutMoney(BuildContext context, num amount) =>
     NumberFormat.decimalPatternDigits(
-      locale: isZh(context) ? 'zh_CN' : 'ru_RU',
+      locale: AppCopy.languageOf(context),
       decimalDigits: 2,
     ).format(amount);
 
@@ -746,7 +746,7 @@ String selfBuyoutDate(
   if (date == null) return fallback;
   final local = date.toLocal();
   final zh = isZh(context);
-  final locale = zh ? 'zh_CN' : 'ru';
+  final locale = AppCopy.languageOf(context);
   if (!DateFormat.localeExists(locale)) {
     return DateFormat(includeYear ? 'dd.MM.yyyy' : 'dd.MM').format(local);
   }

@@ -39,11 +39,13 @@ String referralDisplayName(BuildContext context, ReferralData data) {
 }
 
 String _quantity(BuildContext context, double value) =>
-    NumberFormat('0.##', isZh(context) ? 'zh' : 'ru').format(value);
+    NumberFormat('0.##', AppCopy.languageOf(context)).format(value);
 
 String _kg(BuildContext context, double value) => tr(
   context,
   ru: '${_quantity(context, value)} кг',
+  be: '${_quantity(context, value)} кг',
+  en: '${_quantity(context, value)} kg',
   zh: '${_quantity(context, value)} 公斤',
 );
 
@@ -391,6 +393,19 @@ class ReferralClients extends StatelessWidget {
         few: '$count оплаченных счёта',
         other: '$count оплаченных счетов',
       ),
+      en: Intl.plural(
+        count,
+        locale: 'en',
+        one: '$count paid invoice',
+        other: '$count paid invoices',
+      ),
+      be: Intl.plural(
+        count,
+        locale: 'be',
+        one: '$count аплачаны рахунак',
+        few: '$count аплачаныя рахункі',
+        other: '$count аплачаных рахункаў',
+      ),
       zh: '已支付 $count 张账单',
     );
   }
@@ -516,12 +531,20 @@ class ReferralHistory extends StatelessWidget {
       descriptionSize: 12,
       description: number == null
           ? day
-          : tr(context, ru: 'Счёт $number · $day', zh: '账单 $number · $day'),
+          : tr(
+              context,
+              ru: 'Счёт $number · $day',
+              en: 'Invoice $number · $day',
+              be: 'Рахунак $number · $day',
+              zh: '账单 $number · $day',
+            ),
       footnote: expiry == null || negative
           ? null
           : tr(
               context,
               ru: 'Действует до ${date.format(expiry.toLocal())}',
+              en: 'Up to ${date.format(expiry.toLocal())}',
+              be: 'Дзейнічае да ${date.format(expiry.toLocal())}',
               zh: '有效期至 ${date.format(expiry.toLocal())}',
             ),
       trailing: Text(

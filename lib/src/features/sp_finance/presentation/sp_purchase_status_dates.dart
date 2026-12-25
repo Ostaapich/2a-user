@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -158,7 +159,13 @@ class SpPurchaseLifecycleSummary extends StatelessWidget {
       ('Получена', completedAt),
     ];
     return Semantics(
-      label: 'Этапы и даты закупки',
+      label: tr(
+        context,
+        ru: 'Этапы и даты закупки',
+        en: 'Phases and dates of procurement',
+        be: 'Этапы і даты закупкі',
+        zh: '采购阶段和采购日期',
+      ),
       child: Row(
         key: const Key('sp-purchase-lifecycle-summary'),
         children: [
@@ -290,7 +297,13 @@ class SpPurchaseStatusDatesEditor extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Статус и даты',
+                      tr(
+                        context,
+                        ru: 'Статус и даты',
+                        en: 'Status and dates',
+                        be: 'Статус і даты',
+                        zh: '现况和日期',
+                      ),
                       style: TextStyle(
                         color: context.appInk,
                         fontFamily: 'Gilroy',
@@ -300,7 +313,13 @@ class SpPurchaseStatusDatesEditor extends StatelessWidget {
                     ),
                     SizedBox(height: 2),
                     Text(
-                      'Можно сразу создать СП на нужном этапе',
+                      tr(
+                        context,
+                        ru: 'Можно сразу создать СП на нужном этапе',
+                        en: 'A group buy can be created immediately at the right stage',
+                        be: 'Можна адразу стварыць СП на патрэбным этапе',
+                        zh: '团体购买可以在正确的阶段立即创建',
+                      ),
                       style: TextStyle(
                         color: context.appSecondaryInk,
                         fontFamily: 'Gilroy',
@@ -317,7 +336,13 @@ class SpPurchaseStatusDatesEditor extends StatelessWidget {
           _TimelineRow(
             step: 0,
             currentStep: value.stage.index,
-            title: 'Формируется',
+            title: tr(
+              context,
+              ru: 'Формируется',
+              en: 'Being prepared',
+              be: 'Фарміруецца',
+              zh: '正在生成',
+            ),
             dateLabel: 'Дата создания',
             date: value.startedAt,
             enabled: true,
@@ -327,7 +352,13 @@ class SpPurchaseStatusDatesEditor extends StatelessWidget {
           _TimelineRow(
             step: 1,
             currentStep: value.stage.index,
-            title: 'В пути',
+            title: tr(
+              context,
+              ru: 'В пути',
+              en: 'In transit',
+              be: 'У дарозе',
+              zh: '运输中',
+            ),
             dateLabel: 'Дата отправки со склада',
             date: value.dispatchedFromChinaAt,
             enabled: value.stage.index >= 1,
@@ -337,7 +368,13 @@ class SpPurchaseStatusDatesEditor extends StatelessWidget {
           _TimelineRow(
             step: 2,
             currentStep: value.stage.index,
-            title: 'Доставлена',
+            title: tr(
+              context,
+              ru: 'Доставлена',
+              en: 'Delivered',
+              be: 'Дастаўлена',
+              zh: '交付',
+            ),
             dateLabel: 'Дата получения',
             date: value.completedAt,
             enabled: value.stage.index >= 2,
@@ -354,7 +391,9 @@ class SpPurchaseStatusDatesEditor extends StatelessWidget {
                       ? () => onChanged(value.retreat())
                       : null,
                   icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                  label: const Text('Назад'),
+                  label: Text(
+                    tr(context, ru: 'Назад', en: 'Back', be: 'Назад', zh: '后退'),
+                  ),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: context.brandInk,
                     minimumSize: const Size.fromHeight(46),

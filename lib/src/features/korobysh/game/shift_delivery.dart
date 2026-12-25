@@ -62,7 +62,13 @@ class _DeliveryRoundState extends State<_DeliveryRound> {
     return 'SF ${721 + seed % 60} ${suffix + n}';
   }
 
-  String address(int h, int g) => t('Чайная, $h · ворота $g', '茶叶路$h号 · $g号门');
+  String address(int h, int g) => tr(
+    context,
+    ru: 'Чайная, $h · ворота $g',
+    en: 'Tea, $h · Gate $g',
+    be: 'Чайны, $h · вароты $g',
+    zh: '茶叶路$h号 · $g号门',
+  );
 
   void check(bool valid, _Phase next) {
     if (done) return;
@@ -398,7 +404,13 @@ class _DeliveryRoundState extends State<_DeliveryRound> {
                   _Conveyor(remaining: found ? 0 : total - scanned),
                   if (found)
                     Text(
-                      t('$track · Принято', '$track · 已入库'),
+                      tr(
+                        context,
+                        ru: '$track · Принято',
+                        en: '$track Adopted',
+                        be: '$track · Прыняты',
+                        zh: '$track · 已入库',
+                      ),
                       textAlign: TextAlign.center,
                       style: _title,
                     )
@@ -408,9 +420,12 @@ class _DeliveryRoundState extends State<_DeliveryRound> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          t(
-                            'На ленте · ${turn + 1}/$total',
-                            '传送带 · ${turn + 1}/$total',
+                          tr(
+                            context,
+                            ru: 'На ленте · ${turn + 1}/$total',
+                            en: 'On tape · ${turn + 1}/$total',
+                            be: 'На стужцы · ${turn + 1}/$total',
+                            zh: '传送带 · ${turn + 1}/$total',
                           ),
                           style: _title.copyWith(
                             fontSize: 14,

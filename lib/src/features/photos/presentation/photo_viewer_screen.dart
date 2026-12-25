@@ -380,7 +380,13 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
           if (mounted) {
             _showStyledSnackBar(
               context,
-              'Нет разрешения на сохранение в галерею',
+              tr(
+                context,
+                ru: 'Нет разрешения на сохранение в галерею',
+                en: 'No permit to keep in the gallery',
+                be: 'Няма дазволу на захаванне ў галерэю',
+                zh: '不允许留在画廊',
+              ),
               isError: true,
             );
           }
@@ -412,7 +418,16 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
       }
 
       if (mounted) {
-        _showStyledSnackBar(context, 'Сохранено в галерею');
+        _showStyledSnackBar(
+          context,
+          tr(
+            context,
+            ru: 'Сохранено в галерею',
+            en: 'Saved in the gallery',
+            be: 'Захавана ў галерэю',
+            zh: '保存在画廊',
+          ),
+        );
       }
     } on BrowserMediaExportException catch (error) {
       _browserExportMessage(error);
@@ -428,7 +443,17 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
       }
     } catch (e) {
       if (mounted) {
-        _showStyledSnackBar(context, 'Не удалось сохранить', isError: true);
+        _showStyledSnackBar(
+          context,
+          tr(
+            context,
+            ru: 'Не удалось сохранить',
+            en: 'Unable to save',
+            be: 'Немагчыма захаваць',
+            zh: '无法保存',
+          ),
+          isError: true,
+        );
       }
     } finally {
       if (temporaryPath != null) {
@@ -545,7 +570,17 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
       _showStyledSnackBar(context, message, isError: true);
     } catch (e) {
       if (!context.mounted) return;
-      _showStyledSnackBar(context, 'Не удалось поделиться', isError: true);
+      _showStyledSnackBar(
+        context,
+        tr(
+          context,
+          ru: 'Не удалось поделиться',
+          en: 'Unable to share',
+          be: 'Немагчыма падзяліцца',
+          zh: '无法共享',
+        ),
+        isError: true,
+      );
     } finally {
       if (temporaryPath != null) {
         try {
@@ -1233,7 +1268,13 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
-                                  'Трек: ${_currentItem.trackingNumber}',
+                                  tr(
+                                    context,
+                                    ru: 'Трек: ${_currentItem.trackingNumber}',
+                                    en: 'Track: ${_currentItem.trackingNumber}',
+                                    be: 'Трэк: ${_currentItem.trackingNumber}',
+                                    zh: '音轨:${_currentItem.trackingNumber}',
+                                  ),
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w600,
@@ -1253,7 +1294,13 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                'ID сборки: ${_currentItem.assemblyNumber}',
+                                tr(
+                                  context,
+                                  ru: 'ID сборки: ${_currentItem.assemblyNumber}',
+                                  en: 'ID shipments: ${_currentItem.assemblyNumber}',
+                                  be: 'ID зборкі: ${_currentItem.assemblyNumber}',
+                                  zh: 'ID发运:${_currentItem.assemblyNumber}',
+                                ),
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w600,

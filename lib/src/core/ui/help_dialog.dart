@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/blurred_modal_bottom_sheet.dart';
@@ -50,8 +51,14 @@ Future<void> showHelpDialog(
                     const SizedBox(height: 18),
                     FilledButton(
                       onPressed: () => Navigator.of(context).pop(),
-                      child: const Text(
-                        'Понятно',
+                      child: Text(
+                        tr(
+                          context,
+                          ru: 'Понятно',
+                          en: 'Got it',
+                          be: 'Зразумела',
+                          zh: '知道了',
+                        ),
                         style: TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),

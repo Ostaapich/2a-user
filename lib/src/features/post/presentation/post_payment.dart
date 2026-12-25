@@ -13,7 +13,7 @@ import 'post_widgets.dart';
 String postRub(BuildContext context, Object? amount) {
   final value = double.tryParse(amount?.toString() ?? '');
   if (value == null || !value.isFinite) return '—';
-  final format = NumberFormat('#,##0.##', isZh(context) ? 'zh' : 'ru');
+  final format = NumberFormat('#,##0.##', AppCopy.languageOf(context));
   return '${format.format(value)} ₽';
 }
 
@@ -52,7 +52,13 @@ class PostPaymentRequest extends StatelessWidget {
               const PostStateBadge('2A Post'),
               const SizedBox(height: 9),
               Text(
-                tr(context, ru: 'Счёт № $number', zh: '账单号 $number'),
+                tr(
+                  context,
+                  ru: 'Счёт № $number',
+                  en: 'Invoice № $number',
+                  be: 'Рахунак № $number',
+                  zh: '账单号 $number',
+                ),
                 style: d.text(15, FontWeight.w600),
               ),
               const SizedBox(height: 5),

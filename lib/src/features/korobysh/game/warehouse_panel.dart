@@ -280,6 +280,8 @@ class _ZoneKey extends StatelessWidget {
         : tr(
             context,
             ru: '$fullName, посылок $count',
+            en: '$fullName, packages $count',
+            be: '$fullName, пасылак $count',
             zh: '$fullName，$count 件包裹',
           );
     return Semantics(

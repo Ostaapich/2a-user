@@ -492,6 +492,8 @@ class _PostPassportState extends ConsumerState<PostPassportScreen> {
                   : tr(
                       context,
                       ru: 'Введите $digits цифр',
+                      en: 'Enter $digits digits',
+                      be: 'Увядзіце $digits лічбаў',
                       zh: '请输入 $digits 位数字',
                     );
             },

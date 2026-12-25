@@ -12,7 +12,13 @@ class _ClientTrackCargoTicket extends StatelessWidget {
       for (final indicator in card.indicators.skip(3))
         ClientTrackQuickAction(
           icon: indicator.icon,
-          label: 'Возвраты',
+          label: tr(
+            context,
+            ru: 'Возвраты',
+            en: 'Returns',
+            be: 'Вяртанне',
+            zh: '返回返回',
+          ),
           onTap: () => card.onOpenDetails(indicator.tabIndex),
         ),
     ];

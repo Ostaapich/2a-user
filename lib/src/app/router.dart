@@ -531,8 +531,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _adaptivePage(
           context,
           state,
-          const AppScaffold(
-            title: 'Калькулятор доставки',
+          AppScaffold(
+            title: tr(
+              context,
+              ru: 'Калькулятор доставки',
+              en: 'Shipping calculator',
+              be: 'Калькулятар дастаўкі',
+              zh: '运费计算器',
+            ),
             child: TrainingTarget(
               id: 'route.calculator',
               child: CalculatorScreen(),
@@ -548,7 +554,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           context,
           state,
           AppScaffold(
-            title: 'Поиск по трек-номеру',
+            title: tr(
+              context,
+              ru: 'Поиск по трек-номеру',
+              en: 'Search by tracking number',
+              be: 'Пошук па трэк-нумары',
+              zh: '按运单号搜索',
+            ),
             child: TrainingTarget(
               id: 'route.search-nocode',
               child: TrackSearchNoCodeScreen(
@@ -609,7 +621,16 @@ final routerProvider = Provider<GoRouter>((ref) {
             state,
             postDelivery
                 ? PostPage(tab: PostTab.shipments, child: chat)
-                : AppScaffold(title: 'Чат по оплате', child: chat),
+                : AppScaffold(
+                    title: tr(
+                      context,
+                      ru: 'Чат по оплате',
+                      en: 'Payment chat',
+                      be: 'Чат пра аплату',
+                      zh: '付款聊天',
+                    ),
+                    child: chat,
+                  ),
           );
         },
       ),
@@ -620,8 +641,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _adaptivePage(
           context,
           state,
-          const AppScaffold(
-            title: 'Новости',
+          AppScaffold(
+            title: tr(
+              context,
+              ru: 'Новости',
+              en: 'News',
+              be: 'Навіны',
+              zh: '新闻',
+            ),
             child: TrainingTarget(id: 'route.news', child: NewsListScreen()),
           ),
         ),
@@ -636,7 +663,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                 context,
                 state,
                 AppScaffold(
-                  title: 'Статья',
+                  title: tr(
+                    context,
+                    ru: 'Статья',
+                    en: 'Article',
+                    be: 'Артыкул',
+                    zh: '文章',
+                  ),
                   child: NewsDetailScreen(slug: slug),
                 ),
               );
@@ -655,8 +688,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _adaptivePage(
           context,
           state,
-          const AppScaffold(
-            title: 'Профиль',
+          AppScaffold(
+            title: tr(
+              context,
+              ru: 'Профиль',
+              en: 'Profile',
+              be: 'Профіль',
+              zh: '个人中心',
+            ),
             child: TrainingTarget(id: 'route.profile', child: ProfileScreen()),
           ),
         ),
@@ -674,8 +713,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _adaptivePage(
           context,
           state,
-          const AppScaffold(
-            title: 'Настройки уведомлений',
+          AppScaffold(
+            title: tr(
+              context,
+              ru: 'Настройки уведомлений',
+              en: 'Notification settings',
+              be: 'Налады апавяшчэнняў',
+              zh: '通知设置',
+            ),
             child: ClientNotificationPreferencesSection(),
           ),
         ),
@@ -686,8 +731,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _adaptivePage(
           context,
           state,
-          const AppScaffold(
-            title: 'Бонусы и уровень',
+          AppScaffold(
+            title: tr(
+              context,
+              ru: 'Бонусы и уровень',
+              en: 'Bonuses and level',
+              be: 'Бонусы і ўзровень',
+              zh: '奖励和等级',
+            ),
             child: ProfileLoyaltyPage(),
           ),
         ),
@@ -699,8 +750,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _adaptivePage(
           context,
           state,
-          const AppScaffold(
-            title: 'Правила',
+          AppScaffold(
+            title: tr(
+              context,
+              ru: 'Правила',
+              en: 'Rules',
+              be: 'Правілы',
+              zh: '规则',
+            ),
             child: TrainingTarget(id: 'route.rules', child: RulesScreen()),
           ),
         ),
@@ -715,7 +772,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                 context,
                 state,
                 AppScaffold(
-                  title: 'Правило',
+                  title: tr(
+                    context,
+                    ru: 'Правило',
+                    en: 'Rule',
+                    be: 'Правіла',
+                    zh: '规则',
+                  ),
                   child: RuleDetailScreen(slug: slug),
                 ),
               );
@@ -730,8 +793,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _adaptivePage(
           context,
           state,
-          const AppScaffold(
-            title: 'Реферальная программа',
+          AppScaffold(
+            title: tr(
+              context,
+              ru: 'Реферальная программа',
+              en: 'Referral program',
+              be: 'Рэферальная праграма',
+              zh: '推荐计划',
+            ),
             child: TrainingTarget(
               id: 'route.referral',
               child: ReferralScreen(),
@@ -746,8 +815,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _adaptivePage(
           context,
           state,
-          const AppScaffold(
-            title: 'Партнёрская программа',
+          AppScaffold(
+            title: tr(
+              context,
+              ru: 'Партнёрская программа',
+              en: 'Partner program',
+              be: 'Партнёрская праграма',
+              zh: '合作伙伴计划',
+            ),
             child: TrainingTarget(
               id: 'route.partner-program',
               child: PartnerProgramScreen(),
@@ -762,8 +837,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _adaptivePage(
           context,
           state,
-          const AppScaffold(
-            title: 'Тарифы',
+          AppScaffold(
+            title: tr(
+              context,
+              ru: 'Тарифы',
+              en: 'Rates',
+              be: 'Тарыфы',
+              zh: '运价',
+            ),
             child: TrainingTarget(id: 'route.tariffs', child: TariffsScreen()),
           ),
         ),
@@ -993,7 +1074,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                 context,
                 state,
                 AppScaffold(
-                  title: 'Товар ${marketplace.displayName}',
+                  title: tr(
+                    context,
+                    ru: 'Товар ${marketplace.displayName}',
+                    en: '${marketplace.displayName} item',
+                    be: 'Тавар ${marketplace.displayName}',
+                    zh: '${marketplace.displayName} 商品',
+                  ),
                   child: MarketplaceAccessGate(
                     platformCode: marketplace.apiKey,
                     child: ShopItemDetailScreen(
@@ -1012,8 +1099,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) => _adaptivePage(
               context,
               state,
-              const AppScaffold(
-                title: 'Список выкупа',
+              AppScaffold(
+                title: tr(
+                  context,
+                  ru: 'Список выкупа',
+                  en: 'Purchase list',
+                  be: 'Спіс для выкупу',
+                  zh: '采购清单',
+                ),
                 child: MarketplaceAccessGate(
                   requirePurchaseList: true,
                   child: PurchaseListScreen(),
@@ -1028,8 +1121,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) => _adaptivePage(
               context,
               state,
-              const AppScaffold(
-                title: 'История заявок',
+              AppScaffold(
+                title: tr(
+                  context,
+                  ru: 'История заявок',
+                  en: 'Request history',
+                  be: 'Гісторыя заявак',
+                  zh: '申请记录',
+                ),
                 child: PurchaseListsScreen(),
               ),
             ),
@@ -1053,7 +1152,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                 context,
                 state,
                 AppScaffold(
-                  title: 'Заявка на выкуп',
+                  title: tr(
+                    context,
+                    ru: 'Заявка на выкуп',
+                    en: 'Purchase request',
+                    be: 'Заяўка на выкуп',
+                    zh: '采购申请',
+                  ),
                   child: PurchaseListDetailScreen(listId: id),
                 ),
               );
@@ -1349,8 +1454,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _adaptivePage(
           context,
           state,
-          const AppScaffold(
-            title: 'Самовыкуп',
+          AppScaffold(
+            title: tr(
+              context,
+              ru: 'Самовыкуп',
+              en: 'Self-purchase',
+              be: 'Самавыкуп',
+              zh: '自助采购',
+            ),
             child: TrainingTarget(
               id: 'route.self-buyout',
               child: SelfBuyoutScreen(),
@@ -1365,8 +1476,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _adaptivePage(
           context,
           state,
-          const AppScaffold(
-            title: 'Выкуп по бланку',
+          AppScaffold(
+            title: tr(
+              context,
+              ru: 'Выкуп по бланку',
+              en: 'Purchase by form',
+              be: 'Выкуп па бланку',
+              zh: '按表采购',
+            ),
             child: TrainingTarget(
               id: 'route.purchase-blanks',
               child: PurchaseBlanksScreen(),
@@ -1397,7 +1514,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                 context,
                 state,
                 AppScaffold(
-                  title: 'Бланк #$id',
+                  title: tr(
+                    context,
+                    ru: 'Бланк #$id',
+                    en: 'Form #$id',
+                    be: 'Бланк #$id',
+                    zh: '采购单 #$id',
+                  ),
                   child: PurchaseBlankDetailScreen(blankId: id),
                 ),
               );

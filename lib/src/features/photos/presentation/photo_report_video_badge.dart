@@ -15,7 +15,13 @@ class PhotoReportVideoBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (count == 0) return const SizedBox.shrink();
-    final label = tr(context, ru: 'Видео: $count', zh: '视频：$count');
+    final label = tr(
+      context,
+      ru: 'Видео: $count',
+      en: 'Video: $count',
+      be: 'Відэа: $count',
+      zh: '视频：$count',
+    );
     return Semantics(
       button: true,
       label: label,

@@ -151,36 +151,91 @@ class _SpAssemblyDetailScreenState
 
     return TutorialScreenWrapper(
       screenKey: 'sp_assembly_detail',
-      steps: const [
+      steps: [
         TutorialStep(
           icon: Icons.group_rounded,
-          title: 'Участники сборки',
-          description:
-              'Список всех участников совместной покупки с их треками, весом и долей в общем счёте.',
+          title: tr(
+            context,
+            ru: 'Участники сборки',
+            en: 'Shipment Participants',
+            be: 'Удзельнікі зборкі',
+            zh: '运输参与者',
+          ),
+          description: tr(
+            context,
+            ru: 'Список всех участников совместной покупки с их треками, весом и долей в общем счёте.',
+            en: 'A list of all participants in the joint purchase with their parcels, weight and shares in the total invoice.',
+            be: 'Спіс усіх удзельнікаў сумеснай пакупкі з іх трэкамі, вагой і доляй у агульным рахунку.',
+            zh: '联合采购的所有参与者及其包裹、重量和在账单总额中的份额清单。',
+          ),
         ),
         TutorialStep(
           icon: Icons.calculate_rounded,
-          title: 'Финансы',
-          description:
-              'Итоговая сумма к оплате для каждого участника рассчитывается автоматически по весу и тарифу.',
+          title: tr(
+            context,
+            ru: 'Финансы',
+            en: 'Finance',
+            be: 'Фінансы',
+            zh: '财务 财务',
+          ),
+          description: tr(
+            context,
+            ru: 'Итоговая сумма к оплате для каждого участника рассчитывается автоматически по весу и тарифу.',
+            en: 'Each participant’s total is calculated automatically using the weight and rate.',
+            be: 'Выніковая сума для кожнага ўдзельніка разлічваецца аўтаматычна паводле вагі і тарыфу.',
+            zh: '每位参与者的应付总额按重量和费率自动计算。',
+          ),
         ),
         TutorialStep(
           icon: Icons.edit_rounded,
-          title: 'Редактирование трека',
-          description:
-              'Нажмите на трек, чтобы заполнить СП-данные: имя участника, цену в юанях и чистый вес.',
+          title: tr(
+            context,
+            ru: 'Редактирование трека',
+            en: 'Edit Track',
+            be: 'Рэдагаванне трэка',
+            zh: '编辑音轨',
+          ),
+          description: tr(
+            context,
+            ru: 'Нажмите на трек, чтобы заполнить СП-данные: имя участника, цену в юанях и чистый вес.',
+            en: 'Press the track to fill in the group buy data: participant\'s name, price in Yuan and net weight.',
+            be: 'Націсніце на трэк, каб запоўніць СП-дадзеныя: імя ўдзельніка, цану ў юанях і чысты вага.',
+            zh: '按下填充组购买数据的轨迹:参与者姓名、元价和净重。',
+          ),
         ),
         TutorialStep(
           icon: Icons.check_circle_outline_rounded,
-          title: 'Отметить оплату',
-          description:
-              'Чекбокс «Оплачено» рядом с участником — отметьте, когда получите оплату от конкретного человека.',
+          title: tr(
+            context,
+            ru: 'Отметить оплату',
+            en: 'Mark payment',
+            be: 'Пазначыць аплату',
+            zh: '标记付款',
+          ),
+          description: tr(
+            context,
+            ru: 'Чекбокс «Оплачено» рядом с участником — отметьте, когда получите оплату от конкретного человека.',
+            en: 'Select “Paid” next to each participant when you receive their payment.',
+            be: 'Пазначце «Аплачана» побач з удзельнікам, калі атрымаеце ад яго аплату.',
+            zh: '收到某位参与者的付款后，勾选其旁边的“已付款”。',
+          ),
         ),
         TutorialStep(
           icon: Icons.copy_rounded,
-          title: 'Скопировать для отправки',
-          description:
-              '«Скопировать для отправки» формирует текст с суммой для участника — удобно отправить в мессенджер.',
+          title: tr(
+            context,
+            ru: 'Скопировать для отправки',
+            en: 'Copy for dispatch',
+            be: 'Скапіраваць для адпраўкі',
+            zh: '复制待发',
+          ),
+          description: tr(
+            context,
+            ru: '«Скопировать для отправки» формирует текст с суммой для участника — удобно отправить в мессенджер.',
+            en: 'A copy for dispatch creates a text with a sum for the participant, which is convenient to send to the massier.',
+            be: '«Скапіяваць для адпраўкі» фармуе тэкст з сумай для ўдзельніка — зручна адправіць у месенджер.',
+            zh: '发送文件的副本为参与人创建了含有一笔金额的文本,便于发送到按摩师。',
+          ),
         ),
       ],
       child: Stack(
@@ -205,6 +260,8 @@ class _SpAssemblyDetailScreenState
                   title: tr(
                     context,
                     ru: 'Сборка ${assembly.assemblyNumber ?? assembly.displayName}',
+                    en: 'Shipment ${assembly.assemblyNumber ?? assembly.displayName}',
+                    be: 'Зборка ${assembly.assemblyNumber ?? assembly.displayName}',
                     zh: '集运 ${assembly.assemblyNumber ?? assembly.displayName}',
                   ),
                 ),
@@ -340,9 +397,12 @@ class _StatsSection extends StatelessWidget {
       ),
       (
         label('Оплата участников', '参与者付款'),
-        label(
-          '$paid из ${stats.participants.length}',
-          '$paid / ${stats.participants.length}',
+        tr(
+          context,
+          ru: '$paid из ${stats.participants.length}',
+          en: '$paid of ${stats.participants.length}',
+          be: '$paid з ${stats.participants.length}',
+          zh: '$paid / ${stats.participants.length}',
         ),
       ),
     ];
@@ -446,7 +506,13 @@ class _ParticipantsSection extends StatelessWidget {
         children: [
           _SectionHeader(
             icon: Icons.people_rounded,
-            title: 'Участники',
+            title: tr(
+              context,
+              ru: 'Участники',
+              en: 'Attendance',
+              be: 'Удзельнікі',
+              zh: '出席情况 出席情况 出席情况 出席情况出席出席 出席情况',
+            ),
             trailing: '${assembly.stats.participants.length}',
           ),
           const SizedBox(height: 12),
@@ -517,7 +583,13 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
       if (!success) {
         _showStyledSnackBar(
           context,
-          'Ошибка обновления статуса оплаты',
+          tr(
+            context,
+            ru: 'Ошибка обновления статуса оплаты',
+            en: 'Error in updating the payment status',
+            be: 'Памылка абнаўлення статусу аплаты',
+            zh: '更新付款状态出错',
+          ),
           isError: true,
         );
       }
@@ -564,10 +636,29 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
     final copied = await AppClipboard.copyText(buffer.toString());
     if (!mounted) return;
     if (!copied) {
-      _showStyledSnackBar(context, 'Не удалось скопировать', isError: true);
+      _showStyledSnackBar(
+        context,
+        tr(
+          context,
+          ru: 'Не удалось скопировать',
+          en: 'Unable to copy',
+          be: 'Немагчыма скапіяваць',
+          zh: '无法复制',
+        ),
+        isError: true,
+      );
       return;
     }
-    _showStyledSnackBar(context, 'Данные скопированы');
+    _showStyledSnackBar(
+      context,
+      tr(
+        context,
+        ru: 'Данные скопированы',
+        en: 'Data copied',
+        be: 'Дадзеныя скапіраваны',
+        zh: '复制数据',
+      ),
+    );
   }
 
   @override
@@ -667,7 +758,13 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${widget.participant.trackCount} треков • ${widget.participant.weight.toStringAsFixed(2)} кг',
+                            tr(
+                              context,
+                              ru: '${widget.participant.trackCount} треков • ${widget.participant.weight.toStringAsFixed(2)} кг',
+                              en: 'Parcels: ${widget.participant.trackCount} • ${widget.participant.weight.toStringAsFixed(2)} kg',
+                              be: 'Трэкаў: ${widget.participant.trackCount} • ${widget.participant.weight.toStringAsFixed(2)} кг',
+                              zh: '${widget.participant.trackCount} 个包裹 • ${widget.participant.weight.toStringAsFixed(2)} 公斤',
+                            ),
                             style: SpFinanceUi.labelStyle(context).copyWith(
                               color:
                                   CargoDesign(context).palette?.secondary ??
@@ -699,7 +796,13 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
                           ),
                         ),
                         Text(
-                          'прибыль',
+                          tr(
+                            context,
+                            ru: 'прибыль',
+                            en: 'profit',
+                            be: 'прыбытак',
+                            zh: '利润',
+                          ),
                           style: SpFinanceUi.labelStyle(context).copyWith(
                             color:
                                 CargoDesign(context).palette?.secondary ??
@@ -735,7 +838,13 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
                           Expanded(
                             flex: 2,
                             child: Text(
-                              'Трек',
+                              tr(
+                                context,
+                                ru: 'Трек',
+                                en: 'Tracking number',
+                                be: 'Трэк',
+                                zh: '运单号',
+                              ),
                               style: SpFinanceUi.labelStyle(context).copyWith(
                                 color:
                                     CargoDesign(context).palette?.secondary ??
@@ -746,7 +855,13 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
                           ),
                           Expanded(
                             child: Text(
-                              'Цена',
+                              tr(
+                                context,
+                                ru: 'Цена',
+                                en: 'Price',
+                                be: 'Цана',
+                                zh: '价格',
+                              ),
                               style: SpFinanceUi.labelStyle(context).copyWith(
                                 color:
                                     CargoDesign(context).palette?.secondary ??
@@ -758,7 +873,13 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
                           ),
                           Expanded(
                             child: Text(
-                              'Доставка',
+                              tr(
+                                context,
+                                ru: 'Доставка',
+                                en: 'Delivery',
+                                be: 'Дастаўка',
+                                zh: '交付交付',
+                              ),
                               style: SpFinanceUi.labelStyle(context).copyWith(
                                 color:
                                     CargoDesign(context).palette?.secondary ??
@@ -782,7 +903,13 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Итого товары:',
+                          tr(
+                            context,
+                            ru: 'Итого товары:',
+                            en: 'Total goods:',
+                            be: 'Разам тавары:',
+                            zh: '总货物:',
+                          ),
                           style: SpFinanceUi.bodyStyle(
                             context,
                           ).copyWith(fontWeight: FontWeight.w600),
@@ -800,7 +927,13 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Итого доставка:',
+                          tr(
+                            context,
+                            ru: 'Итого доставка:',
+                            en: 'Total delivery:',
+                            be: 'Разам дастаўка:',
+                            zh: '总交付额:',
+                          ),
                           style: SpFinanceUi.bodyStyle(
                             context,
                           ).copyWith(fontWeight: FontWeight.w600),
@@ -818,7 +951,13 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'ВСЕГО:',
+                          tr(
+                            context,
+                            ru: 'ВСЕГО:',
+                            en: 'TOTAL:',
+                            be: 'Усяго:',
+                            zh: '共计:',
+                          ),
                           style: SpFinanceUi.bodyStyle(
                             context,
                           ).copyWith(fontWeight: FontWeight.w700),
@@ -840,8 +979,14 @@ class _ParticipantCardState extends ConsumerState<_ParticipantCard> {
                       child: OutlinedButton.icon(
                         onPressed: _copyParticipantInfo,
                         icon: const Icon(Icons.copy_rounded, size: 18),
-                        label: const Text(
-                          'Скопировать для отправки',
+                        label: Text(
+                          tr(
+                            context,
+                            ru: 'Скопировать для отправки',
+                            en: 'Copy for dispatch',
+                            be: 'Скапіраваць для адпраўкі',
+                            zh: '复制待发',
+                          ),
                           style: TextStyle(
                             fontFamily: 'Gilroy',
                             fontWeight: FontWeight.w600,
@@ -934,7 +1079,13 @@ class _TracksSection extends StatelessWidget {
         children: [
           _SectionHeader(
             icon: Icons.local_shipping_rounded,
-            title: 'Треки',
+            title: tr(
+              context,
+              ru: 'Треки',
+              en: 'Parcels',
+              be: 'Трэкі',
+              zh: '运单',
+            ),
             trailing: '$spTracksCount/${allTracks.length} СП',
           ),
           const SizedBox(height: 12),
@@ -943,7 +1094,13 @@ class _TracksSection extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Text(
-                  'Нет треков в сборке',
+                  tr(
+                    context,
+                    ru: 'Нет треков в сборке',
+                    en: 'No parcels in shipment',
+                    be: 'Няма трэкаў у зборцы',
+                    zh: '装运中无包裹',
+                  ),
                   style: SpFinanceUi.bodyStyle(context).copyWith(
                     color:
                         CargoDesign(context).palette?.secondary ??
@@ -1147,7 +1304,13 @@ class _TrackCard extends StatelessWidget {
                       if (productTitle != null && productTitle.isNotEmpty)
                         _TrackMetaPill(
                           icon: Icons.inventory_2_rounded,
-                          label: '$productTitle × $productQty шт.',
+                          label: tr(
+                            context,
+                            ru: '$productTitle × $productQty шт.',
+                            en: '$productTitle × $productQty pcs',
+                            be: '$productTitle × $productQty шт.',
+                            zh: '$productTitle × $productQty 件',
+                          ),
                         ),
                       if (participantName != null && participantName.isNotEmpty)
                         _TrackMetaPill(
@@ -1171,26 +1334,50 @@ class _TrackCard extends StatelessWidget {
                     children: [
                       _FinanceItem(
                         width: itemWidth,
-                        label: 'Цена товара',
+                        label: tr(
+                          context,
+                          ru: 'Цена товара',
+                          en: 'Price of goods',
+                          be: 'Кошт тавару',
+                          zh: '货物价格',
+                        ),
                         value: clientPriceRub,
                         color: context.brandPrimary,
                       ),
                       _FinanceItem(
                         width: itemWidth,
-                        label: 'Доставка',
+                        label: tr(
+                          context,
+                          ru: 'Доставка',
+                          en: 'Delivery',
+                          be: 'Дастаўка',
+                          zh: '交付交付',
+                        ),
                         value: shippingCostRub,
                         color: context.brandPrimary,
                       ),
                       _FinanceItem(
                         width: itemWidth,
-                        label: 'Итого',
+                        label: tr(
+                          context,
+                          ru: 'Итого',
+                          en: 'Total',
+                          be: 'Разам',
+                          zh: '共计共计',
+                        ),
                         value: totalRub,
                         color: context.brandPrimary,
                         isBold: true,
                       ),
                       _FinanceItem(
                         width: itemWidth,
-                        label: 'Прибыль',
+                        label: tr(
+                          context,
+                          ru: 'Прибыль',
+                          en: 'Profit',
+                          be: 'Прыбытак',
+                          zh: '利润',
+                        ),
                         value: profitRub,
                         color: profitRub != null && profitRub > 0
                             ? Colors.green.shade700
@@ -1363,9 +1550,12 @@ class _BoxesSection extends StatelessWidget {
           title: title,
           subtitle: gallery.isEmpty
               ? label('Фото на весах пока нет', '暂无称重照片')
-              : label(
-                  'Фото на весах · ${gallery.length}',
-                  '称重照片 · ${gallery.length}',
+              : tr(
+                  context,
+                  ru: 'Фото на весах · ${gallery.length}',
+                  en: 'Photo on weights · ${gallery.length}',
+                  be: 'Фота на вагах · ${gallery.length}',
+                  zh: '称重照片 · ${gallery.length}',
                 ),
           onOpen: gallery.isEmpty
               ? null

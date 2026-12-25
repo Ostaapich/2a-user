@@ -86,30 +86,74 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
         _initDefaults(item);
         return TutorialScreenWrapper(
           screenKey: 'shop_item_detail',
-          steps: const [
+          steps: [
             TutorialStep(
               icon: Icons.info_outline_rounded,
-              title: 'О товаре',
-              description:
-                  'Здесь показана подробная информация о товаре: фото, название, характеристики и описание.',
+              title: tr(
+                context,
+                ru: 'О товаре',
+                en: 'The commodity',
+                be: 'Пра тавар',
+                zh: '初级商品',
+              ),
+              description: tr(
+                context,
+                ru: 'Здесь показана подробная информация о товаре: фото, название, характеристики и описание.',
+                en: 'This shows the details of the item: photo, name, characteristics and description.',
+                be: 'Тут паказана падрабязная інфармацыя пра тавар: фота, назва, характарыстыкі і апісанне.',
+                zh: '此表显示项目的细节:照片、姓名、特征和说明。',
+              ),
             ),
             TutorialStep(
               icon: Icons.tune_rounded,
-              title: 'Выбор вариации',
-              description:
-                  'Если у товара есть цвет, размер или другие параметры — выберите нужный вариант, нажав на него.',
+              title: tr(
+                context,
+                ru: 'Выбор вариации',
+                en: 'Choice of variation',
+                be: 'Выбар варыяцыі',
+                zh: '变化的选择',
+              ),
+              description: tr(
+                context,
+                ru: 'Если у товара есть цвет, размер или другие параметры — выберите нужный вариант, нажав на него.',
+                en: 'Tap the color, size or other option you want.',
+                be: 'Націсніце на патрэбны колер, памер або іншы параметр тавару.',
+                zh: '点击选择所需的颜色、尺寸或其他规格。',
+              ),
             ),
             TutorialStep(
               icon: Icons.remove_circle_outline_rounded,
-              title: 'Количество',
-              description:
-                  'Используйте кнопки «−» и «+» внизу экрана, чтобы указать нужное количество товара.',
+              title: tr(
+                context,
+                ru: 'Количество',
+                en: 'Quantity',
+                be: 'Колькасць',
+                zh: '终止原因 原因 终止原因',
+              ),
+              description: tr(
+                context,
+                ru: 'Используйте кнопки «−» и «+» внизу экрана, чтобы указать нужное количество товара.',
+                en: 'Use − and + at the bottom to set the quantity.',
+                be: 'Змяніце колькасць тавару кнопкамі «−» і «+» унізе экрана.',
+                zh: '使用屏幕下方的“−”和“+”调整商品数量。',
+              ),
             ),
             TutorialStep(
               icon: Icons.add_shopping_cart_rounded,
-              title: 'В список выкупа',
-              description:
-                  'Нажмите кнопку «В список выкупа», чтобы добавить товар в текущую заявку на выкуп.',
+              title: tr(
+                context,
+                ru: 'В список выкупа',
+                en: 'To the purchase list',
+                be: 'У спіс выкупу',
+                zh: '至采购清单',
+              ),
+              description: tr(
+                context,
+                ru: 'Нажмите кнопку «В список выкупа», чтобы добавить товар в текущую заявку на выкуп.',
+                en: 'Press the purchase list button to add the item to the current purchase request.',
+                be: 'Націсніце кнопку «У спіс выкупу», каб дадаць тавар у бягучую заяўку на выкуп.',
+                zh: '按下购买列表按钮将项目添加到当前购买请求中 。',
+              ),
             ),
           ],
           child: Stack(
@@ -151,6 +195,8 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
         title: tr(
           context,
           ru: 'Каталог ${widget.marketplace.displayName}',
+          be: 'Каталог ${widget.marketplace.displayName}',
+          en: 'Catalogue ${widget.marketplace.displayName}',
           zh: '${widget.marketplace.displayName} 商品目录',
         ),
         back: _back(context),
@@ -247,7 +293,13 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
                   if (selectedSku != null && selectedSku.quantity > 0) ...[
                     const SizedBox(width: 12),
                     Text(
-                      'В наличии: ${selectedSku.quantity} шт.',
+                      tr(
+                        context,
+                        ru: 'В наличии: ${selectedSku.quantity} шт.',
+                        en: 'In stock: ${selectedSku.quantity} pcs',
+                        be: 'У наяўнасці: ${selectedSku.quantity} шт.',
+                        zh: '库存：${selectedSku.quantity} 件',
+                      ),
                       style: TextStyle(
                         fontSize: 13,
                         color: Colors.grey.shade600,
@@ -267,7 +319,13 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
                 _buildDivider(),
                 const SizedBox(height: 16),
                 Text(
-                  'Характеристики',
+                  tr(
+                    context,
+                    ru: 'Характеристики',
+                    en: 'Characteristics',
+                    be: 'Характарыстыкі',
+                    zh: '特征',
+                  ),
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
@@ -284,7 +342,13 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
                 _buildDivider(),
                 const SizedBox(height: 16),
                 Text(
-                  'Описание',
+                  tr(
+                    context,
+                    ru: 'Описание',
+                    en: 'Description',
+                    be: 'Апісанне',
+                    zh: '说明',
+                  ),
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
@@ -511,7 +575,15 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
         AppToast.showFromSnackBar(
           context,
           SnackBar(
-            content: const Text('Добавлено в список выкупа'),
+            content: Text(
+              tr(
+                context,
+                ru: 'Добавлено в список выкупа',
+                en: 'Added to purchase list',
+                be: 'Дададзена ў спіс для выкупу',
+                zh: '已加入采购清单',
+              ),
+            ),
             backgroundColor: context.brandPrimary,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
@@ -526,7 +598,7 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
         AppToast.showFromSnackBar(
           context,
           SnackBar(
-            content: Text('Ошибка: $e'),
+            content: Text(ErrorUtils.getErrorInfo(e).getMessage(context)),
             backgroundColor: Colors.red,
             behavior: SnackBarBehavior.floating,
           ),
@@ -658,7 +730,13 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    '${item.totalSales} продаж',
+                    tr(
+                      context,
+                      ru: '${item.totalSales} продаж',
+                      en: '${item.totalSales} sales',
+                      be: '${item.totalSales} продажаў',
+                      zh: '${item.totalSales}销售',
+                    ),
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w500,
@@ -685,7 +763,13 @@ class _ShopItemDetailScreenState extends ConsumerState<ShopItemDetailScreen> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    '${item.volume} покупок',
+                    tr(
+                      context,
+                      ru: '${item.volume} покупок',
+                      en: '${item.volume} purchases',
+                      be: '${item.volume} пакупак',
+                      zh: '${item.volume} 采购',
+                    ),
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w500,

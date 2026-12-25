@@ -23,28 +23,38 @@ String procurementAmount(
 }) {
   if (value == null) return '—';
   final format = NumberFormat.decimalPatternDigits(
-    locale: isZh(context) ? 'zh' : 'ru',
+    locale: AppCopy.languageOf(context),
     decimalDigits: decimals,
   );
   return '$symbol${format.format(value)}';
 }
 
-String procurementPositions(BuildContext context, int count) => isZh(context)
-    ? '$count 项'
-    : Intl.plural(
-        count,
-        locale: 'ru',
-        one: '$count позиция',
-        few: '$count позиции',
-        other: '$count позиций',
-      );
+String procurementPositions(BuildContext context, int count) => tr(
+  context,
+  zh: '$count 项',
+  en: count == 1 ? '1 item' : '$count items',
+  be: Intl.plural(
+    count,
+    locale: 'be',
+    one: '$count пазіцыя',
+    few: '$count пазіцыі',
+    other: '$count пазіцый',
+  ),
+  ru: Intl.plural(
+    count,
+    locale: 'ru',
+    one: '$count позиция',
+    few: '$count позиции',
+    other: '$count позиций',
+  ),
+);
 
 String procurementDate(
   BuildContext context,
   DateTime date, {
   bool withTime = false,
 }) {
-  final locale = isZh(context) ? 'zh' : 'ru';
+  final locale = AppCopy.languageOf(context);
   final local = date.toLocal();
   final day = DateFormat.MMMMd(locale).format(local);
   return withTime ? '$day · ${DateFormat.Hm(locale).format(local)}' : day;

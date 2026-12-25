@@ -128,9 +128,14 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
     final cny = double.tryParse(v.replaceAll(',', '.')) ?? 0;
     _syncing = true;
     _rubCtrl.text = cny.isFinite && cny > 0 && _rate > 0
-        ? _roundRublesUp(
-            _floorWhole(cny) * _rate,
-          ).toStringAsFixed(2).replaceFirst('.', isZh(context) ? '.' : ',')
+        ? _roundRublesUp(_floorWhole(cny) * _rate)
+              .toStringAsFixed(2)
+              .replaceFirst(
+                '.',
+                const {'zh', 'en'}.contains(AppCopy.languageOf(context))
+                    ? '.'
+                    : ',',
+              )
         : '';
     _syncing = false;
     setState(() {});
@@ -281,6 +286,8 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
       return tr(
         context,
         ru: 'Минимальная сумма самовыкупа — ${_formatAmount(min)} ¥',
+        en: 'Minimum amount of self-purchase — ${_formatAmount(min)} ¥',
+        be: 'Мінімальная сума самавыкупу - ${_formatAmount(min)} ¥',
         zh: '自助代购最低金额为 ${_formatAmount(min)} ¥',
       );
     }
@@ -288,6 +295,8 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
       return tr(
         context,
         ru: 'Для первого пополнения максимальная сумма — ${_formatAmount(_effectiveMaxCny!)} ¥',
+        en: 'For the first replenishment, the maximum amount - ${_formatAmount(_effectiveMaxCny!)} ¥',
+        be: 'Для першага папаўнення максімальная сума - ${_formatAmount(_effectiveMaxCny!)} ¥',
         zh: '首次充值最高金额为 ${_formatAmount(_effectiveMaxCny!)} ¥',
       );
     }
@@ -365,6 +374,8 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
           ? tr(
               context,
               ru: 'Минимальная сумма самовыкупа — ${_formatAmount(serverMinCny)} ¥',
+              en: 'Minimum amount of self-purchase — ${_formatAmount(serverMinCny)} ¥',
+              be: 'Мінімальная сума самавыкупу - ${_formatAmount(serverMinCny)} ¥',
               zh: '自助代购最低金额为 ${_formatAmount(serverMinCny)} ¥',
             )
           : code == 'FIRST_SELF_BUYOUT_AMOUNT_ABOVE_MAXIMUM' &&
@@ -372,6 +383,8 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
           ? tr(
               context,
               ru: 'Для первого пополнения максимальная сумма — ${_formatAmount(serverMaxCny)} ¥',
+              en: 'For the first replenishment, the maximum amount - ${_formatAmount(serverMaxCny)} ¥',
+              be: 'Для першага папаўнення максімальная сума - ${_formatAmount(serverMaxCny)} ¥',
               zh: '首次充值最高金额为 ${_formatAmount(serverMaxCny)} ¥',
             )
           : code == 'REQUEST_IN_PROGRESS'
@@ -467,6 +480,8 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
                 title: tr(
                   context,
                   ru: 'Лимит первого пополнения · ${_formatAmount(max)} ¥',
+                  en: 'Limited of first replenishment · ${_formatAmount(max)} ¥',
+                  be: 'Ліміт першага папаўнення · ${_formatAmount(max)} ¥',
                   zh: '首次充值限额 · ${_formatAmount(max)} ¥',
                 ),
                 description: tr(
@@ -616,29 +631,39 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
                   ? tr(
                       context,
                       ru: 'Введите не менее ${_formatAmount(min!)} ¥.',
+                      en: 'Enter at least ${_formatAmount(min)} ¥.',
+                      be: 'Увядзіце не менш ${_formatAmount(min)} ¥.',
                       zh: '请输入不少于 ${_formatAmount(min)} ¥ 的金额。',
                     )
                   : above
                   ? tr(
                       context,
                       ru: 'Введите не более ${_formatAmount(max)} ¥.',
+                      en: 'Enter no more than ${_formatAmount(max)} ¥.',
+                      be: 'Увядзіце не больш ${_formatAmount(max)} ¥.',
                       zh: '请输入不超过 ${_formatAmount(max)} ¥ 的金额。',
                     )
                   : max != null && min != null
                   ? tr(
                       context,
                       ru: 'От ${_formatAmount(min)} до ${_formatAmount(max)} ¥ для первого пополнения.',
+                      en: 'From ${_formatAmount(min)} up to ${_formatAmount(max)} ¥ for the first replenishment.',
+                      be: 'Ад ${_formatAmount(min)} да ${_formatAmount(max)} ¥ для першага папаўнення.',
                       zh: '首次充值金额为 ${_formatAmount(min)}–${_formatAmount(max)} ¥。',
                     )
                   : min != null
                   ? tr(
                       context,
                       ru: 'Минимальная сумма · ${_formatAmount(min)} ¥',
+                      en: 'Minimum amount · ${_formatAmount(min)} ¥',
+                      be: 'Мінімальная сума · ${_formatAmount(min)} ¥',
                       zh: '最低金额 · ${_formatAmount(min)} ¥',
                     )
                   : tr(
                       context,
                       ru: 'Максимальная сумма · ${_formatAmount(max!)} ¥',
+                      en: 'Maximum amount · ${_formatAmount(max)} ¥',
+                      be: 'Максімальная сума · ${_formatAmount(max)} ¥',
                       zh: '最高金额 · ${_formatAmount(max)} ¥',
                     ),
               style: design.text(
@@ -818,12 +843,16 @@ class _SelfBuyoutCreateSheetState extends ConsumerState<SelfBuyoutCreateSheet> {
               tr(
                 context,
                 ru: 'После обмена в течение $deadlineDays календарных дней на склад должен поступить хотя бы один новый товар. Если поступлений не будет, доступ закроется. Восстановить его сможет менеджер.',
+                en: 'At least one new item must reach the warehouse within $deadlineDays calendar days of the exchange. Otherwise, access will be blocked. A manager can restore it.',
+                be: 'Пасля абмену на працягу $deadlineDays каляндарных дзён на склад павінен паступіць хоць бы адзін новы тавар. Калі паступленняў не будзе, доступ закрыецца. Аднавіць яго зможа менеджэр.',
                 zh: '兑换后 $deadlineDays 个自然日内，至少应有一件新货物入库。若无新货入库，兑换权限将关闭，需由经理恢复。',
               )
             else
               tr(
                 context,
                 ru: 'После получения юаней оформите доставку на склад в Китае в течение $deadlineDays дней. Иначе помощь с самовыкупом станет недоступна.',
+                en: 'Once the Yuan have been received, arrange for delivery to the warehouse in China within $deadlineDays days, otherwise self-help will not be available.',
+                be: 'Пасля атрымання юаняў аформіце дастаўку на склад у Кітаі на працягу $deadlineDays дзён. Інакш дапамога з самавыкупам стане недаступная.',
                 zh: '收到人民币后，请在 $deadlineDays 天内安排发货至中国仓库，否则将无法继续使用自助代购。',
               ),
           ])

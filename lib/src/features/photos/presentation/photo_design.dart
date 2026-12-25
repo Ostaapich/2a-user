@@ -36,7 +36,13 @@ String photoShipmentLabel(BuildContext context, PhotoItem item) {
   if (track != null && track.isNotEmpty) return track;
   final assembly = item.assemblyNumber?.trim();
   if (assembly != null && assembly.isNotEmpty) {
-    return tr(context, ru: 'Сборка $assembly', zh: '集运单 $assembly');
+    return tr(
+      context,
+      ru: 'Сборка $assembly',
+      en: 'Shipment $assembly',
+      be: 'Зборка $assembly',
+      zh: '集运单 $assembly',
+    );
   }
   return tr(context, ru: 'Фотоотчёт', zh: '仓库照片');
 }

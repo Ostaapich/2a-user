@@ -108,6 +108,8 @@ class _PartnerLinkScreenState extends ConsumerState<PartnerLinkScreen> {
                 ? tr(
                     context,
                     ru: 'Код ${state.clientCode ?? 'клиента'} успешно передан сервису партнёра.',
+                    en: 'The ${state.clientCode ?? 'клиента'} code was successfully handed over to the partner service.',
+                    be: 'Код ${state.clientCode ?? 'клиента'} паспяхова перададзены сэрвісу партнёра.',
                     zh: '客户代码 ${state.clientCode ?? ''} 已发送给合作伙伴。',
                   )
                 : null,

@@ -35,12 +35,12 @@ class OtcommerceProductContent extends StatefulWidget {
 
 class _ProductContentState extends State<OtcommerceProductContent> {
   bool _allSpecifications = false;
-  (OtcommerceProduct, String?, bool)? _specificationKey;
+  (OtcommerceProduct, String?, String)? _specificationKey;
   List<({String label, List<String> values})> _rows = const [];
 
   List<({String label, List<String> values})> _specificationRows() {
     final article = widget.article ?? widget.product.article;
-    final key = (widget.product, article, isZh(context));
+    final key = (widget.product, article, AppCopy.languageOf(context));
     if (_specificationKey != key) {
       _rows = _specifications(context, widget.product, article: article);
       _specificationKey = key;

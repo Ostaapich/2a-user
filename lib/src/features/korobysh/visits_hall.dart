@@ -201,9 +201,12 @@ class _HallPageState extends State<_HallPage> with WidgetsBindingObserver {
                           liveRegion: true,
                           child: Text(
                             _hall.reward > 0
-                                ? t(
-                                    'Открытка доставлена! За разгрузку +${_hall.reward} ${_hall.reward == 1 ? 'монета' : 'монеты'}.',
-                                    '明信片已送达！卸货获得 ${_hall.reward} 枚金币。',
+                                ? tr(
+                                    context,
+                                    ru: 'Открытка доставлена! За разгрузку +${_hall.reward} ${_hall.reward == 1 ? 'монета' : 'монеты'}.',
+                                    en: 'Postcard delivered! Unloading reward: +${_hall.reward} ${_hall.reward == 1 ? 'монета' : 'монеты'}.',
+                                    be: 'Паштоўка дастаўлена! За разгрузку +${_hall.reward} ${_hall.reward == 1 ? 'монета' : 'монеты'}.',
+                                    zh: '明信片已送达！卸货获得 ${_hall.reward} 枚金币。',
                                   )
                                 : t(
                                     'Открытка доставлена! Сегодня вы уже помогли с разгрузкой.',

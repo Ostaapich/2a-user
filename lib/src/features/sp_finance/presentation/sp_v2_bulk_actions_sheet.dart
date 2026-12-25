@@ -114,13 +114,25 @@ class _SpV2BulkActionsSheetState extends ConsumerState<SpV2BulkActionsSheet> {
                   isExpanded: true,
                   decoration: SpFinanceUi.inputDecoration(
                     context,
-                    labelText: 'Область действия',
+                    labelText: tr(
+                      context,
+                      ru: 'Область действия',
+                      en: 'Scope',
+                      be: 'Вобласць дзеяння',
+                      zh: '范围 范围 范围',
+                    ),
                   ),
                   items: [
                     DropdownMenuItem(
                       value: -1,
                       child: Text(
-                        'Вся закупка · ${widget.purchase.items.length}',
+                        tr(
+                          context,
+                          ru: 'Вся закупка · ${widget.purchase.items.length}',
+                          en: 'Entire group buy · ${widget.purchase.items.length}',
+                          be: 'Уся закупка · ${widget.purchase.items.length}',
+                          zh: '全部团购 · ${widget.purchase.items.length}',
+                        ),
                       ),
                     ),
                     ..._sourceCustomers().map(
@@ -146,27 +158,51 @@ class _SpV2BulkActionsSheetState extends ConsumerState<SpV2BulkActionsSheet> {
                   runSpacing: 8,
                   children: [
                     _ActionChoice(
-                      label: 'Статус',
+                      label: tr(
+                        context,
+                        ru: 'Статус',
+                        en: 'Status',
+                        be: 'Статус',
+                        zh: '状况现状状况状况',
+                      ),
                       icon: Icons.flag_rounded,
                       selected: _action == _BulkAction.status,
                       onTap: () => setState(() => _action = _BulkAction.status),
                     ),
                     _ActionChoice(
-                      label: 'Клиент',
+                      label: tr(
+                        context,
+                        ru: 'Клиент',
+                        en: 'Client',
+                        be: 'Кліент',
+                        zh: '客户',
+                      ),
                       icon: Icons.person_rounded,
                       selected: _action == _BulkAction.customer,
                       onTap: () =>
                           setState(() => _action = _BulkAction.customer),
                     ),
                     _ActionChoice(
-                      label: 'Закупка',
+                      label: tr(
+                        context,
+                        ru: 'Закупка',
+                        en: 'Procurement',
+                        be: 'Закупка',
+                        zh: '采购',
+                      ),
                       icon: Icons.drive_file_move_rounded,
                       selected: _action == _BulkAction.purchase,
                       onTap: () =>
                           setState(() => _action = _BulkAction.purchase),
                     ),
                     _ActionChoice(
-                      label: 'В архив',
+                      label: tr(
+                        context,
+                        ru: 'В архив',
+                        en: 'Archive',
+                        be: 'У архіве',
+                        zh: '归档',
+                      ),
                       icon: Icons.archive_rounded,
                       selected: _action == _BulkAction.archive,
                       destructive: true,
@@ -220,7 +256,13 @@ class _SpV2BulkActionsSheetState extends ConsumerState<SpV2BulkActionsSheet> {
           isExpanded: true,
           decoration: SpFinanceUi.inputDecoration(
             context,
-            labelText: 'Новый статус',
+            labelText: tr(
+              context,
+              ru: 'Новый статус',
+              en: 'New status',
+              be: 'Новы статус',
+              zh: '新地位',
+            ),
           ),
           items: options.statuses
               .map(
@@ -244,7 +286,13 @@ class _SpV2BulkActionsSheetState extends ConsumerState<SpV2BulkActionsSheet> {
           isExpanded: true,
           decoration: SpFinanceUi.inputDecoration(
             context,
-            labelText: 'Перенести клиенту',
+            labelText: tr(
+              context,
+              ru: 'Перенести клиенту',
+              en: 'Transfer client',
+              be: 'Перанесці кліенту',
+              zh: '转账客户端',
+            ),
           ),
           items: options.customers
               .map(
@@ -270,7 +318,13 @@ class _SpV2BulkActionsSheetState extends ConsumerState<SpV2BulkActionsSheet> {
           isExpanded: true,
           decoration: SpFinanceUi.inputDecoration(
             context,
-            labelText: 'Перенести в закупку',
+            labelText: tr(
+              context,
+              ru: 'Перенести в закупку',
+              en: 'Transfer to procurement',
+              be: 'Перанесці ў закупку',
+              zh: '转入采购',
+            ),
           ),
           items: options.purchases
               .map(
@@ -292,8 +346,20 @@ class _SpV2BulkActionsSheetState extends ConsumerState<SpV2BulkActionsSheet> {
           maxLines: 2,
           decoration: SpFinanceUi.inputDecoration(
             context,
-            labelText: 'Причина (необязательно)',
-            hintText: 'Например: клиент отказался',
+            labelText: tr(
+              context,
+              ru: 'Причина (необязательно)',
+              en: 'Reason (optional)',
+              be: 'Прычына (неабавязкова)',
+              zh: '原因(可选择)',
+            ),
+            hintText: tr(
+              context,
+              ru: 'Например: клиент отказался',
+              en: 'For example, the client refused',
+              be: 'Напрыклад: кліент адмовіўся',
+              zh: '例如,客户拒绝',
+            ),
           ),
         );
     }
@@ -371,9 +437,20 @@ class _SpV2BulkActionsSheetState extends ConsumerState<SpV2BulkActionsSheet> {
         final confirmed = await showSpFinanceConfirmationSheet(
           context: context,
           icon: Icons.archive_rounded,
-          title: 'Убрать товары из активной закупки?',
-          message:
-              'Будет архивировано товаров: ${items.length}. Данные, оплаты, фото и связи не удаляются.',
+          title: tr(
+            context,
+            ru: 'Убрать товары из активной закупки?',
+            en: 'Remove items from the active group buy?',
+            be: 'Прыбраць тавары з актыўнай закупкі?',
+            zh: '从当前团购移除商品？',
+          ),
+          message: tr(
+            context,
+            ru: 'Будет архивировано товаров: ${items.length}. Данные, оплаты, фото и связи не удаляются.',
+            en: 'Goods will be stored: ${items.length}. Data, fees, photographs and communications are not removed.',
+            be: 'Будзе архівавана тавараў: ${items.length}. Дадзеныя, аплаты, фота і сувязі не выдаляюцца.',
+            zh: '货物将储存:${items.length}. 数据、收费、照片和通信不删除。',
+          ),
           confirmLabel: 'В архив',
           destructive: true,
         );
@@ -498,7 +575,13 @@ class _BulkPreview extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Предпросмотр',
+            tr(
+              context,
+              ru: 'Предпросмотр',
+              en: 'Preview',
+              be: 'Перадпрагляд',
+              zh: '预览',
+            ),
             style: TextStyle(
               color: context.appInk,
               fontFamily: 'Gilroy',
@@ -513,7 +596,13 @@ class _BulkPreview extends StatelessWidget {
             children: [
               _PreviewChip(
                 icon: Icons.inventory_2_rounded,
-                label: '${items.length} товаров',
+                label: tr(
+                  context,
+                  ru: '${items.length} товаров',
+                  en: '${items.length} goods',
+                  be: '${items.length} тавараў',
+                  zh: '${items.length}货物',
+                ),
                 warning: items.length > maxItems,
               ),
               _PreviewChip(
@@ -522,14 +611,26 @@ class _BulkPreview extends StatelessWidget {
               ),
               _PreviewChip(
                 icon: Icons.local_shipping_outlined,
-                label: '$tracks треков',
+                label: tr(
+                  context,
+                  ru: '$tracks треков',
+                  en: '$tracks parcels',
+                  be: '$tracks трэкаў',
+                  zh: '$tracks个包裹',
+                ),
               ),
             ],
           ),
           if (items.length > maxItems) ...[
             const SizedBox(height: 10),
             Text(
-              'За одну команду можно изменить не более $maxItems товаров. Выберите одного клиента.',
+              tr(
+                context,
+                ru: 'За одну команду можно изменить не более $maxItems товаров. Выберите одного клиента.',
+                en: 'You can change no more than $maxItems items for one command. Select one customer.',
+                be: 'За адну каманду можна змяніць не больш $maxItems тавараў. Выберыце аднаго кліента.',
+                zh: '您可以为一个命令更改不超过$maxItems项。请选择一个客户端。',
+              ),
               style: const TextStyle(
                 color: Color(0xFFB45309),
                 fontFamily: 'Gilroy',

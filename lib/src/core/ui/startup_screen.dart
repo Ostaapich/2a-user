@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../services/app_language_service.dart';
+import '../utils/locale_text.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../../app/theme/web_cjk_font.dart';
@@ -20,8 +22,11 @@ class StartupScreen extends StatelessWidget {
       fontFamily: 'Gilroy',
       fontFamilyFallback: webCjkFallback,
     ),
-    supportedLocales: const [Locale('ru'), Locale('zh')],
-    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    supportedLocales: AppLanguage.supportedLocales,
+    localizationsDelegates: const [
+      AppCopy.delegate,
+      ...GlobalMaterialLocalizations.delegates,
+    ],
     // A home/route would create a Navigator and consume the platform's initial
     // deep link before the real GoRouter starts. Keep bootstrap navigation-free.
     builder: (context, _) => onRetry == null
@@ -31,11 +36,19 @@ class StartupScreen extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('Не удалось запустить приложение / 启动失败'),
+                  Text(
+                    tr(
+                      context,
+                      ru: 'Не удалось запустить приложение',
+                      be: 'Не ўдалося запусціць праграму',
+                      en: 'Could not start the app',
+                      zh: '启动失败',
+                    ),
+                  ),
                   const SizedBox(height: 16),
                   FilledButton(
                     onPressed: onRetry,
-                    child: const Text('Повторить / 重试'),
+                    child: Text(tr(context, ru: 'Повторить', zh: '重试')),
                   ),
                 ],
               ),

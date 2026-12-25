@@ -311,6 +311,8 @@ class _WideTrackCard extends StatelessWidget {
                             tr(
                               context,
                               ru: '$count шт. · ¥$money',
+                              be: '$count шт. · ¥$money',
+                              en: '$count pcs · ¥$money',
                               zh: '$count 件 · ¥$money',
                             ),
                             style: d.text(15, FontWeight.w700, height: 18 / 15),

@@ -178,7 +178,7 @@ class _DiscoverySectionState extends ConsumerState<_DiscoverySection> {
             itemId: widget.source.id,
             kind: widget.kind,
             page: _page + 1,
-            language: isZh(context) ? 'zh' : 'ru',
+            language: AppCopy.languageOf(context),
             forceRefresh: forceRefresh,
           );
       if (!mounted) return;

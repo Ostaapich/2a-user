@@ -221,9 +221,12 @@ class _WorkflowSettingsState extends State<_WorkflowSettings> {
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: SpWorkflowRow(
-                  title: _t(
-                    'Только для СП №${widget.purchaseId}',
-                    '仅用于采购 №${widget.purchaseId}',
+                  title: tr(
+                    context,
+                    ru: 'Только для СП №${widget.purchaseId}',
+                    en: 'For group buy only №${widget.purchaseId}',
+                    be: 'Толькі для СП №${widget.purchaseId}',
+                    zh: '仅用于采购 №${widget.purchaseId}',
                   ),
                   subtitle: _t(
                     'Можно заменить правила по умолчанию.',

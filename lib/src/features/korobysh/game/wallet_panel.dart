@@ -271,13 +271,19 @@ class _WalletReviewState extends State<_WalletReview> {
         : !game.walletEnabled
         ? walletMessage(context, WalletFault.disabled)
         : !ready
-        ? t(
-            'До обмена осталось собрать ${_count(cost - game.coins)}. Зарабатывайте монеты в играх и в гостях.',
-            '还差 ${cost - game.coins} 金币，可通过游戏和拜访获得。',
+        ? tr(
+            context,
+            ru: 'До обмена осталось собрать ${_count(cost - game.coins)}. Зарабатывайте монеты в играх и в гостях.',
+            en: 'Collect ${_count(cost - game.coins)} more to redeem. Earn coins by playing games and visiting friends.',
+            be: 'Да абмену засталося сабраць ${_count(cost - game.coins)}. Зарабляйце манеты ў гульнях і ў гасцях.',
+            zh: '还差 ${cost - game.coins} 金币，可通过游戏和拜访获得。',
           )
-        : t(
-            'Спишем 1 000 монет с этого кода клиента и зачислим 1 бонусный кг на баланс в кабинете. Останется ${_count(game.coins - cost)}.',
-            '将从当前客户编号扣除 1,000 金币，账户将增加 1 奖励公斤。兑换后剩余 ${game.coins - cost} 金币。',
+        : tr(
+            context,
+            ru: 'Спишем 1 000 монет с этого кода клиента и зачислим 1 бонусный кг на баланс в кабинете. Останется ${_count(game.coins - cost)}.',
+            en: 'We will deduct 1 000 coins from this customer code and credit 1 bonus kg to your account. Remaining balance: ${_count(game.coins - cost)}.',
+            be: 'Спішам 1 000 манет з гэтага кода кліента і залічым 1 бонусны кг на баланс у кабінеце. Застанецца ${_count(game.coins - cost)}.',
+            zh: '将从当前客户编号扣除 1,000 金币，账户将增加 1 奖励公斤。兑换后剩余 ${game.coins - cost} 金币。',
           );
     return PopScope(
       canPop: !writing,
@@ -367,9 +373,12 @@ class _WalletReviewState extends State<_WalletReview> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
-                    t(
-                      'Баланс  ·  ${_count(game.coins)}',
-                      '余额  ·  ${game.coins} 金币',
+                    tr(
+                      context,
+                      ru: 'Баланс  ·  ${_count(game.coins)}',
+                      zh: '余额  ·  ${game.coins} 金币',
+                      en: 'Balance  ·  ${_count(game.coins)}',
+                      be: 'Баланс  ·  ${_count(game.coins)}',
                     ),
                     style: _title.copyWith(fontSize: 16),
                   ),
@@ -432,7 +441,7 @@ class _WalletReviewState extends State<_WalletReview> {
   }
 
   String _goodsLabel(BuildContext context, Goods item) =>
-      '${goodsTitle(context, item)} · ${tr(context, ru: _count(item.price), zh: '${item.price} 金币')}';
+      '${goodsTitle(context, item)} · ${tr(context, ru: _count(item.price), be: 'Манет: ${item.price}', en: 'Coins: ${item.price}', zh: '${item.price} 金币')}';
 }
 
 /// The purchase dialog has already shown the item and exact price. Keep the

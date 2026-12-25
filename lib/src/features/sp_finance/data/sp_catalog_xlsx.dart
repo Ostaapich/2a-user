@@ -1,3 +1,4 @@
+import 'sp_localized_labels.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -12,9 +13,11 @@ Uint8List buildSpCatalogXlsx(
   List<SpOrganizerProduct> products,
   List<SpCatalogPicture> photos, {
   required bool chinese,
+  String? languageCode,
 }) {
+  String label(String ru) => spExportLabel(ru, languageCode ?? 'ru');
   final book = xls.Excel.createExcel();
-  final name = chinese ? '商品' : 'Товары';
+  final name = chinese ? '商品' : label('Товары');
   book.rename('Sheet1', name);
   final sheet = book[name];
   final headers = chinese
@@ -47,7 +50,7 @@ Uint8List buildSpCatalogXlsx(
           'Цена клиента',
           'Валюта',
           'QR',
-        ];
+        ].map(label).toList();
   final lastColumn = photos.fold(
     12,
     (max, photo) => photo.column > max ? photo.column : max,
@@ -55,7 +58,9 @@ Uint8List buildSpCatalogXlsx(
   sheet.appendRow([
     ...headers.map(xls.TextCellValue.new),
     for (var column = headers.length; column <= lastColumn; column++)
-      xls.TextCellValue(chinese ? '图片 ${column - 11}' : 'Фото ${column - 11}'),
+      xls.TextCellValue(
+        chinese ? '图片 ${column - 11}' : '${label('Фото')} ${column - 11}',
+      ),
   ]);
 
   final photoRows = photos.map((photo) => photo.row).toSet();
@@ -93,8 +98,8 @@ Uint8List buildSpCatalogXlsx(
       text(product.description),
       text(
         product.isArchived
-            ? (chinese ? '已归档' : 'В архиве')
-            : (chinese ? '有效' : 'Активен'),
+            ? (chinese ? '已归档' : label('В архиве'))
+            : (chinese ? '有效' : label('Активен')),
       ),
       amount(cn ? 'purchasePriceYuan' : 'costPriceRub'),
       amount(cn ? 'clientPriceYuan' : 'clientPriceRub'),

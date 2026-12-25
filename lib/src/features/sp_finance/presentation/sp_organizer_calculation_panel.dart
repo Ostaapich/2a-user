@@ -146,11 +146,15 @@ class _SpOrganizerCalculationPanelState
                   ? tr(
                       context,
                       ru: 'Расчёт и распределение зафиксированы · версия ${result.snapshot.version}',
+                      en: 'Calculation and distribution recorded · version ${result.snapshot.version}',
+                      be: 'Разлік і размеркаванне зафіксаваныя · версія ${result.snapshot.version}',
                       zh: '结算和分摊已固定 · 版本 ${result.snapshot.version}',
                     )
                   : tr(
                       context,
                       ru: 'Расчёт зафиксирован · версия ${result.snapshot.version}',
+                      en: 'Calculation recorded · version ${result.snapshot.version}',
+                      be: 'Разлік зафіксаваны · версія ${result.snapshot.version}',
                       zh: '结算已固定 · 版本 ${result.snapshot.version}',
                     )
             : tr(context, ru: 'Этот расчёт уже был зафиксирован', zh: '该结算已固定'),
@@ -183,11 +187,15 @@ class _SpOrganizerCalculationPanelState
         title: tr(
           context,
           ru: 'Актуализировать обязательства $companyName?',
+          en: 'Update obligations $companyName?',
+          be: 'Актуалізаваць абавязацельства $companyName?',
           zh: '更新$companyName关联应付？',
         ),
         message: tr(
           context,
           ru: 'Снимок соберёт суммы явно связанных самовыкупов, строк Garage и счетов $companyName. Возможные пересечения будут отмечены. Долги участников и legacy-прибыль не изменятся.',
+          en: 'The snapshot totals linked self-purchases, Garage entries and $companyName invoices. Potential overlaps will be flagged. Participant balances and legacy profit will stay unchanged.',
+          be: 'Здымак збярэ сумы відавочна звязаных самавыкупаў, радкоў Garage і рахункаў $companyName. Магчымыя перасячэння будуць адзначаны. Доўгі ўдзельнікаў і legacy-прыбытак не зменяцца.',
           zh: '快照将汇总明确关联的代购、Garage明细和$companyName账单，并标记可能重复的金额。参与者欠款和旧版利润不会改变。',
         ),
         confirmLabel: tr(context, ru: 'Актуализировать', zh: '更新'),
@@ -211,11 +219,15 @@ class _SpOrganizerCalculationPanelState
             ? tr(
                 context,
                 ru: 'Обязательства $companyName актуализированы · версия ${result.snapshot.version}',
+                en: 'Commitments $companyName updated version ${result.snapshot.version}',
+                be: 'Абавязкі $companyName актуалізаваны · версія ${result.snapshot.version}',
                 zh: '$companyName关联应付已更新 · 版本 ${result.snapshot.version}',
               )
             : tr(
                 context,
                 ru: 'Связанные суммы $companyName уже актуальны',
+                en: 'Related amounts $companyName are already relevant',
+                be: 'Звязаныя сумы $companyName ужо актуальныя',
                 zh: '$companyName关联金额已是最新',
               ),
       );
@@ -274,6 +286,8 @@ class _SpOrganizerCalculationPanelState
             ? tr(
                 context,
                 ru: 'Распределение начислено в отдельный ledger · версия ${result.posting.version}',
+                en: 'Distribution in separate ledger · version ${result.posting.version}',
+                be: 'Размяшчэнне налічана ў асобны ledger · версія ${result.posting.version}',
                 zh: '分摊已记入独立账本 · 版本 ${result.posting.version}',
               )
             : tr(
@@ -446,6 +460,8 @@ class _CalculationContent extends StatelessWidget {
                     : tr(
                         context,
                         ru: 'Preview отличается от текущего СП: начисления ${_signedRub(preview.totalDueDeltaRub)}, оплаты ${_signedRub(preview.paidDeltaRub)}, прибыль ${_signedRub(preview.profitDeltaRub)}.',
+                        en: 'Preview is different from the current group buy: accruals ${_signedRub(preview.totalDueDeltaRub)}, payments ${_signedRub(preview.paidDeltaRub)}, profits ${_signedRub(preview.profitDeltaRub)}.',
+                        be: 'Preview адрозніваецца ад бягучага СП: налічэнні ${_signedRub(preview.totalDueDeltaRub)}, аплаты ${_signedRub(preview.paidDeltaRub)}, прыбытак ${_signedRub(preview.profitDeltaRub)}.',
                         zh: '预览与当前拼团不同：应收 ${_signedRub(preview.totalDueDeltaRub)}，已收 ${_signedRub(preview.paidDeltaRub)}，利润 ${_signedRub(preview.profitDeltaRub)}。',
                       ),
                 style: SpFinanceUi.labelStyle(context),
@@ -576,6 +592,8 @@ class _ReferencePreviewCard extends StatelessWidget {
               tr(
                 context,
                 ru: 'Для полного preview: ${_missingReferenceLabels(missing, ru: true)}.',
+                en: 'For full preview: ${_missingReferenceLabels(missing, ru: true)}.',
+                be: 'Для поўнага preview: ${_missingReferenceLabels(missing, ru: true)}.',
                 zh: '完整预估还需：${_missingReferenceLabels(missing, ru: false)}。',
               ),
               style: SpFinanceUi.labelStyle(
@@ -642,6 +660,8 @@ class _PostedAllocationCard extends StatelessWidget {
                   tr(
                     context,
                     ru: 'Новый ledger начислений · версия ${posting.version}',
+                    en: 'New Ledger accruals version ${posting.version}',
+                    be: 'Новы ledger налічэнняў · версія ${posting.version}',
                     zh: '新应收账本 · 版本 ${posting.version}',
                   ),
                   style: SpFinanceUi.bodyStyle(context),
@@ -1090,6 +1110,8 @@ class _TwoAObligationCard extends ConsumerWidget {
                       tr(
                         context,
                         ru: 'Явно связанные обязательства перед $companyName',
+                        en: 'Explicitly bound obligations to $companyName',
+                        be: 'Яўна звязаныя абавязацельствы перад $companyName',
                         zh: '明确关联的$companyName应付',
                       ),
                       style: SpFinanceUi.bodyStyle(context),
@@ -1193,6 +1215,8 @@ class _CalculationSnapshotActions extends ConsumerWidget {
                       : tr(
                           context,
                           ru: 'Зафиксирован расчёт · версия ${applied.version}',
+                          en: 'Calculation recorded · ${applied.version}',
+                          be: 'Зафіксаваны разлік · версія ${applied.version}',
                           zh: '结算已固定 · 版本 ${applied.version}',
                         ),
                   style: SpFinanceUi.bodyStyle(context),
@@ -1206,6 +1230,8 @@ class _CalculationSnapshotActions extends ConsumerWidget {
               tr(
                 context,
                 ru: 'Связанные суммы $companyName · снимок ${actualized.version}',
+                en: 'Related amounts $companyName · taken ${actualized.version}',
+                be: 'Звязаныя сумы $companyName · здымак ${actualized.version}',
                 zh: '$companyName关联金额 · 快照 ${actualized.version}',
               ),
               style: SpFinanceUi.labelStyle(context),
@@ -1217,6 +1243,8 @@ class _CalculationSnapshotActions extends ConsumerWidget {
               tr(
                 context,
                 ru: 'Новый ledger начислений · версия ${posted.version}',
+                en: 'New Ledger accruals version ${posted.version}',
+                be: 'Новы ledger налічэнняў · версія ${posted.version}',
                 zh: '新应收账本 · 版本 ${posted.version}',
               ),
               style: SpFinanceUi.labelStyle(
@@ -1315,6 +1343,8 @@ class _CalculationSnapshotActions extends ConsumerWidget {
                 tr(
                   context,
                   ru: 'Актуализировать связанные суммы $companyName',
+                  en: 'Update related amounts $companyName',
+                  be: 'Актуалізаваць звязаныя сумы $companyName',
                   zh: '更新$companyName关联金额',
                 ),
               ),

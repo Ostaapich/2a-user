@@ -83,7 +83,13 @@ class OtcommerceProductArticle extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                tr(context, ru: 'Артикул: $article', zh: '货号：$article'),
+                tr(
+                  context,
+                  ru: 'Артикул: $article',
+                  en: 'Articule: $article',
+                  be: 'Артыкул: $article',
+                  zh: '货号：$article',
+                ),
               ),
             ),
             IconButton(

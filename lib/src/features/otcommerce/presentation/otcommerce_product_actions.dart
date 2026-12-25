@@ -191,6 +191,12 @@ class OtcommerceProductSales extends StatelessWidget {
             ru: product.salesPeriodDays == 30
                 ? 'Продаж за 30 дней: $_sales'
                 : 'Продаж: $_sales',
+            en: product.salesPeriodDays == 30
+                ? 'Sold in 30 days: $_sales'
+                : 'Sold: $_sales',
+            be: product.salesPeriodDays == 30
+                ? 'Продажы за 30 дзён: $_sales'
+                : 'Продажы: $_sales',
             zh: product.salesPeriodDays == 30 ? '近30天销量：$_sales' : '销量：$_sales',
           ),
           style: CargoDesign(
@@ -272,6 +278,8 @@ class OtcommerceProductPriceBlock extends StatelessWidget {
                       : tr(
                           context,
                           ru: 'Комиссия $percent% · ${otcommerceRubles(quote.commissionRub)}${quantity > 1 ? ' за $quantity шт.' : ''}',
+                          en: 'Commission $percent% · ${otcommerceRubles(quote.commissionRub)}${quantity > 1 ? ' за $quantity шт.' : ''}',
+                          be: 'Камісія $percent% · ${otcommerceRubles(quote.commissionRub)}${quantity > 1 ? ' за $quantity шт.' : ''}',
                           zh: '服务费 $percent% · ${otcommerceRubles(quote.commissionRub)}${quantity > 1 ? '（$quantity 件）' : ''}',
                         ),
                   style: design.text(
@@ -321,7 +329,13 @@ class OtcommerceProductPriceBlock extends StatelessWidget {
             children: [
               if (product.minOrderQuantity case final minimum? when minimum > 1)
                 Text(
-                  tr(context, ru: 'От $minimum шт.', zh: '$minimum 件起'),
+                  tr(
+                    context,
+                    ru: 'От $minimum шт.',
+                    en: '$minimum units',
+                    be: 'Ад $minimum шт.',
+                    zh: '$minimum 件起',
+                  ),
                   style: design.text(13, FontWeight.w800),
                 ),
               if (stock case final available?)
@@ -329,6 +343,8 @@ class OtcommerceProductPriceBlock extends StatelessWidget {
                   tr(
                     context,
                     ru: 'В наличии $available шт.',
+                    en: '$available units available',
+                    be: 'У наяўнасці $available шт.',
                     zh: '库存：$available 件',
                   ),
                   style: design.text(

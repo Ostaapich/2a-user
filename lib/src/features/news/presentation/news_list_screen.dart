@@ -41,14 +41,38 @@ class _NewsListScreenState extends ConsumerState<NewsListScreen> {
       steps: [
         TutorialStep(
           icon: Icons.newspaper_rounded,
-          title: 'Новости компании',
-          description: 'Здесь публикуются важные новости и изменения в работе.',
+          title: tr(
+            context,
+            ru: 'Новости компании',
+            en: 'Company News',
+            be: 'Навіны кампаніі',
+            zh: '公司新闻公司',
+          ),
+          description: tr(
+            context,
+            ru: 'Здесь публикуются важные новости и изменения в работе.',
+            en: 'Important news and service changes appear here.',
+            be: 'Тут публікуюцца важныя навіны і змены ў працы.',
+            zh: '这里发布重要消息和服务变动。',
+          ),
           targetKey: _listKey,
         ),
         TutorialStep(
           icon: Icons.open_in_new_rounded,
-          title: 'Читать подробнее',
-          description: 'Нажмите на новость, чтобы прочитать полный текст.',
+          title: tr(
+            context,
+            ru: 'Читать подробнее',
+            en: 'Read More',
+            be: 'Чытаць далей',
+            zh: '更多信息',
+          ),
+          description: tr(
+            context,
+            ru: 'Нажмите на новость, чтобы прочитать полный текст.',
+            en: 'Press the news to read the full text.',
+            be: 'Націсніце на навіну, каб прачытаць поўны тэкст.',
+            zh: '按新闻来读全文。',
+          ),
           targetKey: _firstKey,
         ),
       ],

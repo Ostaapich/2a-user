@@ -60,7 +60,13 @@ class GarageInvoiceCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Счёт ${invoice.invoiceNumber}',
+                      tr(
+                        context,
+                        ru: 'Счёт ${invoice.invoiceNumber}',
+                        en: 'Invoice ${invoice.invoiceNumber}',
+                        be: 'Рахунак ${invoice.invoiceNumber}',
+                        zh: '账单 ${invoice.invoiceNumber}',
+                      ),
                       style: TextStyle(
                         color: context.appInk,
                         fontFamily: 'Gilroy',
@@ -70,7 +76,13 @@ class GarageInvoiceCard extends ConsumerWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      'Заказ ${order.orderNumber}',
+                      tr(
+                        context,
+                        ru: 'Заказ ${order.orderNumber}',
+                        en: 'Order ${order.orderNumber}',
+                        be: 'Заказ ${order.orderNumber}',
+                        zh: '第${order.orderNumber}号命令',
+                      ),
                       style: TextStyle(
                         color: context.appSecondaryInk,
                         fontFamily: 'Gilroy',
@@ -86,25 +98,55 @@ class GarageInvoiceCard extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
           GarageInfoRow(
-            label: 'Товары',
+            label: tr(
+              context,
+              ru: 'Товары',
+              en: 'Items',
+              be: 'Прадукты',
+              zh: '项目 项目 项目 项目',
+            ),
             value: garageMoney(order.goodsTotalCny, '¥'),
           ),
           GarageInfoRow(
-            label: 'Доставка по Китаю',
+            label: tr(
+              context,
+              ru: 'Доставка по Китаю',
+              en: 'Delivery for China',
+              be: 'Дастаўка па Кітаі',
+              zh: '向中国交付货物',
+            ),
             value: garageMoney(order.chinaDeliveryTotalCny, '¥'),
           ),
           if (order.discountCny > 0)
             GarageInfoRow(
-              label: 'Скидка',
+              label: tr(
+                context,
+                ru: 'Скидка',
+                en: 'Discount',
+                be: 'Зніжка',
+                zh: '贴贴现',
+              ),
               value: '-${garageMoney(order.discountCny, '¥')}',
             ),
           GarageInfoRow(
-            label: 'Курс CNY/RUB',
+            label: tr(
+              context,
+              ru: 'Курс CNY/RUB',
+              en: 'Exchange rate CNY/RUB',
+              be: 'Курс CNY/RUB',
+              zh: 'CNY/RUB汇率',
+            ),
             value: invoice.clientCnyRubRateSnapshot.toStringAsFixed(4),
           ),
           const Divider(height: 22),
           GarageInfoRow(
-            label: 'Итого',
+            label: tr(
+              context,
+              ru: 'Итого',
+              en: 'Total',
+              be: 'Разам',
+              zh: '共计共计',
+            ),
             value:
                 '${garageMoney(invoice.totalCny, '¥')} · ${garageMoney(invoice.totalRub, '₽')}',
             emphasized: true,
@@ -126,6 +168,8 @@ class GarageInvoiceCard extends ConsumerWidget {
                     ? tr(
                         context,
                         ru: 'Доплатить ${invoice.paymentSummary!.remainingRub.display} по QR',
+                        en: 'Pay ${invoice.paymentSummary!.remainingRub.display} QR',
+                        be: 'Даплаціць ${invoice.paymentSummary!.remainingRub.display} па QR',
                         zh: '扫码补付 ${invoice.paymentSummary!.remainingRub.display}',
                       )
                     : tr(

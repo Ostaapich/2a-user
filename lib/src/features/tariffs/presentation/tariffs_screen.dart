@@ -398,6 +398,8 @@ class _DeliveryCardState extends State<_DeliveryCard> {
                               tr(
                                 context,
                                 ru: 'от ${_price(context, minimumPerKg)}',
+                                en: 'from ${_price(context, minimumPerKg)}',
+                                be: 'ад ${_price(context, minimumPerKg)}',
                                 zh: '${_price(context, minimumPerKg)} 起',
                               ),
                               textAlign: TextAlign.end,
@@ -557,18 +559,20 @@ class _Prices extends StatelessWidget {
 
 String _price(BuildContext context, double amount) {
   final format = NumberFormat.decimalPatternDigits(
-    locale: isZh(context) ? 'zh' : 'ru',
+    locale: AppCopy.languageOf(context),
     decimalDigits: 2,
   );
   return '\$${format.format(amount)}';
 }
 
 String _range(BuildContext context, double min, double? max, String unit) {
-  final format = NumberFormat('0.##', isZh(context) ? 'zh' : 'ru');
+  final format = NumberFormat('0.##', AppCopy.languageOf(context));
   if (max == null) {
     return tr(
       context,
       ru: 'От ${format.format(min)} $unit',
+      en: 'From ${format.format(min)} $unit',
+      be: 'Ад ${format.format(min)} $unit',
       zh: '${format.format(min)} $unit 起',
     );
   }
@@ -576,6 +580,8 @@ String _range(BuildContext context, double min, double? max, String unit) {
     return tr(
       context,
       ru: 'До ${format.format(max)} $unit',
+      en: 'Up to ${format.format(max)} $unit',
+      be: 'Да ${format.format(max)} $unit',
       zh: '不超过 ${format.format(max)} $unit',
     );
   }

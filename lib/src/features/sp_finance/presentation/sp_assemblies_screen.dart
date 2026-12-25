@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -48,7 +49,13 @@ class _SpAssembliesScreenState extends ConsumerState<SpAssembliesScreen> {
     if (!loading && state.error != null && state.assemblies.isEmpty) {
       return EmptyState(
         icon: Icons.error_outline,
-        title: 'Ошибка загрузки',
+        title: tr(
+          context,
+          ru: 'Ошибка загрузки',
+          en: 'Loading Error',
+          be: 'Памылка загрузкі',
+          zh: '装入错误',
+        ),
         message: state.error!,
       );
     }
@@ -58,23 +65,56 @@ class _SpAssembliesScreenState extends ConsumerState<SpAssembliesScreen> {
       steps: [
         TutorialStep(
           icon: Icons.inventory_2_rounded,
-          title: 'Совместные покупки',
-          description:
-              'Сборка объединяет несколько треков в одну партию. Здесь видны статус и итоговая стоимость каждой группы.',
+          title: tr(
+            context,
+            ru: 'Совместные покупки',
+            en: 'Group buys',
+            be: 'Сумесныя пакупкі',
+            zh: '集团购买',
+          ),
+          description: tr(
+            context,
+            ru: 'Сборка объединяет несколько треков в одну партию. Здесь видны статус и итоговая стоимость каждой группы.',
+            en: 'The shipment consists of several parcels in one batch, and here the status and total value of each group is visible.',
+            be: 'Зборка аб\'ядноўвае некалькі трэкаў у адну партыю. Тут бачныя статус і выніковы кошт кожнай групы.',
+            zh: '这批货物由几批包裹组成,每批货物的状况和总价值可见。',
+          ),
           targetKey: _assembliesListKey,
         ),
         TutorialStep(
           icon: Icons.group_rounded,
-          title: 'Детали сборки',
-          description:
-              'Нажмите на сборку, чтобы увидеть всех участников, их треки, вес и долю в общем счёте.',
+          title: tr(
+            context,
+            ru: 'Детали сборки',
+            en: 'Shipment Details',
+            be: 'Дэталі зборкі',
+            zh: '装运细节',
+          ),
+          description: tr(
+            context,
+            ru: 'Нажмите на сборку, чтобы увидеть всех участников, их треки, вес и долю в общем счёте.',
+            en: 'Press the shipment to see all the participants, their parcels, weight and share in the total.',
+            be: 'Націсніце на зборку, каб убачыць усіх удзельнікаў, іх трэкі, вага і долю ў агульным рахунку.',
+            zh: '按下这批货物,查看所有参与者、他们的包裹、重量和在总数中的份额。',
+          ),
           targetKey: _firstAssemblyKey,
         ),
         TutorialStep(
           icon: Icons.notifications_rounded,
-          title: 'Уведомления о статусе',
-          description:
-              'При изменении статуса сборки вы получите push-уведомление. Статусы: новая → упакована → отправлена.',
+          title: tr(
+            context,
+            ru: 'Уведомления о статусе',
+            en: 'Status notifications',
+            be: 'Апавяшчэнні аб статусе',
+            zh: '状况通知',
+          ),
+          description: tr(
+            context,
+            ru: 'При изменении статуса сборки вы получите push-уведомление. Статусы: новая → упакована → отправлена.',
+            en: 'You will receive push notifications as the shipment moves from new to packed to shipped.',
+            be: 'Пры змене статусу зборкі вы атрымаеце push-апавяшчэнне. Статусы: новая → упакаваная → адпраўленая.',
+            zh: '集运单状态发生变化时，您会收到推送通知。状态：新建 → 已打包 → 已发货。',
+          ),
           targetKey: _firstAssemblyKey,
         ),
       ],
@@ -97,7 +137,15 @@ class _SpAssembliesScreenState extends ConsumerState<SpAssembliesScreen> {
                 bottomPad + 16,
               ),
               children: [
-                const SpPageHeader(title: 'Совместные покупки'),
+                SpPageHeader(
+                  title: tr(
+                    context,
+                    ru: 'Совместные покупки',
+                    en: 'Group buys',
+                    be: 'Сумесныя пакупкі',
+                    zh: '集团购买',
+                  ),
+                ),
                 const SizedBox(height: 12),
                 const _SpAssembliesHero(),
                 const SizedBox(height: 14),
@@ -163,7 +211,13 @@ class _SpAssembliesHero extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Финансы совместных покупок',
+                  tr(
+                    context,
+                    ru: 'Финансы совместных покупок',
+                    en: 'Finance for group buys',
+                    be: 'Фінансы сумесных пакупак',
+                    zh: '集团购买融资',
+                  ),
                   style: TextStyle(
                     color: Colors.white,
                     fontFamily: 'Gilroy',
@@ -175,7 +229,13 @@ class _SpAssembliesHero extends StatelessWidget {
                 ),
                 SizedBox(height: 7),
                 Text(
-                  'Проверяйте участников, заполненность треков, оплату и итоговую прибыль по каждой сборке.',
+                  tr(
+                    context,
+                    ru: 'Проверяйте участников, заполненность треков, оплату и итоговую прибыль по каждой сборке.',
+                    en: 'Check the participants, track occupancy, payment, and total profit for each shipment.',
+                    be: 'Правярайце ўдзельнікаў, запоўненасць трэкаў, аплату і выніковую прыбытак па кожнай зборцы.',
+                    zh: '检查参与者、跟踪使用、付款和每次装运的利润总额。',
+                  ),
                   style: TextStyle(
                     color: context.appSurface(const Color(0xE6FFFFFF)),
                     fontFamily: 'Gilroy',
@@ -222,12 +282,24 @@ class _SpEmptyCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Нет совместных покупок',
+                  tr(
+                    context,
+                    ru: 'Нет совместных покупок',
+                    en: 'No group buys',
+                    be: 'Няма сумесных пакупак',
+                    zh: '无组购买',
+                  ),
                   style: SpFinanceUi.sectionTitleStyle(context),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Заполните СП-данные в треках сборок — они появятся здесь автоматически.',
+                  tr(
+                    context,
+                    ru: 'Заполните СП-данные в треках сборок — они появятся здесь автоматически.',
+                    en: 'Fill in the group buy data in the shipment parcels -- they\'ll be here automatically.',
+                    be: 'Запоўніце СП-дадзеныя ў трэках зборак - яны з\'явяцца тут аўтаматычна.',
+                    zh: '填入货运包裹中的数据-- 它们会自动到达这里。',
+                  ),
                   style: TextStyle(
                     color: context.appSecondaryInk,
                     fontFamily: 'Gilroy',
@@ -363,7 +435,13 @@ class _AssemblyCard extends StatelessWidget {
                           Expanded(
                             child: _StatItem(
                               icon: Icons.people_rounded,
-                              label: 'Участники',
+                              label: tr(
+                                context,
+                                ru: 'Участники',
+                                en: 'Attendance',
+                                be: 'Удзельнікі',
+                                zh: '出席情况 出席情况 出席情况 出席情况出席出席 出席情况',
+                              ),
                               value: '$participantsCount',
                             ),
                           ),
@@ -371,7 +449,13 @@ class _AssemblyCard extends StatelessWidget {
                           Expanded(
                             child: _StatItem(
                               icon: Icons.shopping_bag_rounded,
-                              label: 'Треки СП',
+                              label: tr(
+                                context,
+                                ru: 'Треки СП',
+                                en: 'Group buy parcels',
+                                be: 'Трэкі СП',
+                                zh: '组合购买包包',
+                              ),
                               value:
                                   '${assembly.stats.tracksWithSP}/${assembly.stats.tracksTotal}',
                             ),
@@ -384,7 +468,13 @@ class _AssemblyCard extends StatelessWidget {
                           Expanded(
                             child: _StatItem(
                               icon: Icons.scale_rounded,
-                              label: 'Чистый вес',
+                              label: tr(
+                                context,
+                                ru: 'Чистый вес',
+                                en: 'Net weight',
+                                be: 'Чысты вага',
+                                zh: '净加权净额',
+                              ),
                               value:
                                   '${assembly.stats.totalNetWeightKg.toStringAsFixed(2)} кг',
                             ),
@@ -393,7 +483,13 @@ class _AssemblyCard extends StatelessWidget {
                           Expanded(
                             child: _StatItem(
                               icon: Icons.trending_up_rounded,
-                              label: 'Прибыль',
+                              label: tr(
+                                context,
+                                ru: 'Прибыль',
+                                en: 'Profit',
+                                be: 'Прыбытак',
+                                zh: '利润',
+                              ),
                               value:
                                   '${assembly.stats.totalProfitRub.toStringAsFixed(0)} ₽',
                               color: hasProfit

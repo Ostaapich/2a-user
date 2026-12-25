@@ -212,7 +212,7 @@ class _ClientLoyaltyCardState extends State<ClientLoyaltyCard> {
     final value = widget.value;
     final design = CargoDesign(context);
     final weight = NumberFormat.decimalPatternDigits(
-      locale: isZh(context) ? 'zh' : 'ru',
+      locale: AppCopy.languageOf(context),
       decimalDigits: 1,
     ).format(value.shippedKg);
     final claimable = value.thresholds
@@ -257,6 +257,8 @@ class _ClientLoyaltyCardState extends State<ClientLoyaltyCard> {
                           value: tr(
                             context,
                             ru: '${value.balance} бонусов',
+                            en: '${value.balance} bonus',
+                            be: '${value.balance} бонусы',
                             zh: '${value.balance} 积分',
                           ),
                         ),
@@ -273,11 +275,15 @@ class _ClientLoyaltyCardState extends State<ClientLoyaltyCard> {
                 tr(
                   context,
                   ru: 'За ${value.windowDays} дней',
+                  en: '${value.windowDays} days',
+                  be: 'За ${value.windowDays} дзён',
                   zh: '近 ${value.windowDays} 天',
                 ),
                 tr(
                   context,
                   ru: '$weight кг · ${value.shipments} сборки',
+                  en: '$weight kg · ${value.shipments} shipments',
+                  be: '$weight кг · ${value.shipments} зборкі',
                   zh: '$weight 公斤 · ${value.shipments} 个集运包裹',
                 ),
               ),
@@ -306,6 +312,8 @@ class _ClientLoyaltyCardState extends State<ClientLoyaltyCard> {
                               tr(
                                 context,
                                 ru: 'Подарок за уровень «${loyaltyTierLabel(context, threshold.tier)}»',
+                                en: 'Present for level ${loyaltyTierLabel(context, threshold.tier)}',
+                                be: 'Падарунак за ўзровень «${loyaltyTierLabel(context, threshold.tier)}»',
                                 zh: '${loyaltyTierLabel(context, threshold.tier)}等级礼品',
                               ),
                               style: design.text(
@@ -387,6 +395,8 @@ class _ClientLoyaltyCardState extends State<ClientLoyaltyCard> {
                     subtitle: tr(
                       context,
                       ru: 'У ${value.pendingTracksMissingProductInfo} треков в ожидании',
+                      en: '${value.pendingTracksMissingProductInfo} parcels waiting',
+                      be: 'У ${value.pendingTracksMissingProductInfo} трэкаў у чаканні',
                       zh: '${value.pendingTracksMissingProductInfo} 个待入库运单',
                     ),
                     onTap: () => context.push('/tracks'),
@@ -402,6 +412,8 @@ class _ClientLoyaltyCardState extends State<ClientLoyaltyCard> {
                     subtitle: tr(
                       context,
                       ru: 'У ${value.assembliesMissingDelivery} ${value.assembliesMissingDelivery == 1 ? 'сборки' : 'сборок'}',
+                      en: 'U ${value.assembliesMissingDelivery} ${value.assembliesMissingDelivery == 1 ? 'сборки' : 'сборок'}',
+                      be: 'Зборак без дастаўкі: ${value.assembliesMissingDelivery}',
                       zh: '${value.assembliesMissingDelivery} 个集运包裹',
                     ),
                     onTap: () => context.push('/tracks?view=groups'),
@@ -431,6 +443,8 @@ class _ClientLoyaltyCardState extends State<ClientLoyaltyCard> {
                       tr(
                         context,
                         ru: 'Расширенный фотоотчёт стоит ${value.photo.cost} бонусов, короткое видео стоит ${value.video.cost}. Услуги доступны в карточке трека в ожидании.',
+                        en: 'The extended photo count is ${value.photo.cost} bonus, short video is ${value.video.cost}. Services are available on the track card while waiting.',
+                        be: 'Пашыраная фотасправаздача каштуе ${value.photo.cost} бонусаў, кароткае відэа каштуе ${value.video.cost}. Паслугі даступныя ў картцы трэка ў чаканні.',
                         zh: '详细照片报告需 ${value.photo.cost} 积分，短视频需 ${value.video.cost} 积分。服务可在待入库运单卡片中使用。',
                       ),
                       style: design.text(14, FontWeight.w600, lineHeight: 20),
@@ -459,6 +473,8 @@ class _ClientLoyaltyCardState extends State<ClientLoyaltyCard> {
                         tr(
                           context,
                           ru: '${threshold.kg.toStringAsFixed(0)} кг или ${threshold.shipments} отправок',
+                          en: '${threshold.kg.toStringAsFixed(0)} kg or ${threshold.shipments} shipments',
+                          be: '${threshold.kg.toStringAsFixed(0)} кг або ${threshold.shipments} адпраўак',
                           zh: '${threshold.kg.toStringAsFixed(0)} 公斤或 ${threshold.shipments} 次发货',
                         ),
                       ),

@@ -391,6 +391,8 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                         tr(
                           context,
                           ru: 'Комиссия: ${_previewMoney(context, quote?.commissionRub)}',
+                          en: 'Commission: ${_previewMoney(context, quote?.commissionRub)}',
+                          be: 'Камісія: ${_previewMoney(context, quote?.commissionRub)}',
                           zh: '服务费：${_previewMoney(context, quote?.commissionRub)}',
                         ),
                         style: TextStyle(
@@ -402,6 +404,8 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
                         tr(
                           context,
                           ru: 'За ${line.quantity} шт.: ${_previewMoney(context, quote?.totalRub)}',
+                          be: 'За ${line.quantity} шт.: ${_previewMoney(context, quote?.totalRub)}',
+                          en: 'For ${line.quantity} pcs: ${_previewMoney(context, quote?.totalRub)}',
                           zh: '${line.quantity} 件：${_previewMoney(context, quote?.totalRub)}',
                         ),
                         style: const TextStyle(
@@ -679,6 +683,8 @@ class _OtcommerceCartViewState extends ConsumerState<OtcommerceCartView> {
               tr(
                 context,
                 ru: 'Корзина · ${lines.length}',
+                en: 'Box · ${lines.length}',
+                be: 'Кошык · ${lines.length}',
                 zh: '购物车 · ${lines.length}',
               ),
               style: TextStyle(

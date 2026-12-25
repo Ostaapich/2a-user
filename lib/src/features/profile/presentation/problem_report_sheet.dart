@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/logging/client_log_service.dart';
@@ -214,7 +215,13 @@ class _ProblemReportSheetState extends State<_ProblemReportSheet> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Сообщить о проблеме',
+                        tr(
+                          context,
+                          ru: 'Сообщить о проблеме',
+                          en: 'Report the problem',
+                          be: 'Паведаміць пра праблему',
+                          zh: '报告问题',
+                        ),
                         style: TextStyle(
                           color: context.appInk,
                           fontFamily: 'Gilroy',
@@ -225,8 +232,14 @@ class _ProblemReportSheetState extends State<_ProblemReportSheet> {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      const Text(
-                        'Опишите, что не работает. Мы приложим последние действия и ошибки API без паролей, токенов и чувствительных данных.',
+                      Text(
+                        tr(
+                          context,
+                          ru: 'Опишите, что не работает. Мы приложим последние действия и ошибки API без паролей, токенов и чувствительных данных.',
+                          en: 'Describe what went wrong. We will attach recent actions and API errors without passwords, tokens or sensitive data.',
+                          be: 'Апішыце, што не працуе. Мы далучым апошнія дзеянні і памылкі API без пароляў, токенаў і канфідэнцыйных даных.',
+                          zh: '请描述遇到的问题。我们会附上最近的操作和 API 错误，不包含密码、令牌或敏感信息。',
+                        ),
                         style: TextStyle(
                           color: Color(0x992F2F2F),
                           fontFamily: 'Gilroy',
@@ -243,7 +256,13 @@ class _ProblemReportSheetState extends State<_ProblemReportSheet> {
                         textInputAction: TextInputAction.newline,
                         decoration: appInputDecoration(
                           context,
-                          hintText: 'Например: не открываются фотоотчёты',
+                          hintText: tr(
+                            context,
+                            ru: 'Например: не открываются фотоотчёты',
+                            en: 'For example: No photo reports opened',
+                            be: 'Напрыклад: не адкрываюцца фотазвіты',
+                            zh: '例如:未打开照片报告',
+                          ),
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -254,7 +273,15 @@ class _ProblemReportSheetState extends State<_ProblemReportSheet> {
                               onPressed: _isSending
                                   ? null
                                   : () => Navigator.pop(context),
-                              child: const Text('Отмена'),
+                              child: Text(
+                                tr(
+                                  context,
+                                  ru: 'Отмена',
+                                  en: 'Cancel',
+                                  be: 'Скасаваць',
+                                  zh: '取消',
+                                ),
+                              ),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -270,7 +297,15 @@ class _ProblemReportSheetState extends State<_ProblemReportSheet> {
                                         color: Colors.white,
                                       ),
                                     )
-                                  : const Text('Отправить'),
+                                  : Text(
+                                      tr(
+                                        context,
+                                        ru: 'Отправить',
+                                        en: 'Send',
+                                        be: 'Даслаць',
+                                        zh: '发送',
+                                      ),
+                                    ),
                             ),
                           ),
                         ],

@@ -89,6 +89,8 @@ class OtcommerceAccessGate extends ConsumerWidget {
                     : tr(
                         context,
                         ru: 'Каталог $provider',
+                        be: 'Каталог $provider',
+                        en: 'Catalogue $provider',
                         zh: '$provider 商品目录',
                       ),
                 back: provider == null

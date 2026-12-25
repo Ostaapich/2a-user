@@ -138,6 +138,8 @@ class _SelfBuyoutDetailSheetState extends ConsumerState<SelfBuyoutDetailSheet> {
       title: tr(
         context,
         ru: 'Заявка ${request.requestNumber}',
+        en: 'Request ${request.requestNumber}',
+        be: 'Заяўка ${request.requestNumber}',
         zh: '申请 ${request.requestNumber}',
       ),
       subtitle: tr(context, ru: 'Самовыкуп', zh: '自助代购'),

@@ -80,10 +80,12 @@ List<JourneySticker> journeyStickers(BuildContext context, GameProgress game) {
     String zh, {
     AlbumTarget target = const AlbumTarget.story(),
     int? xpNeeded,
+    String? en,
+    String? be,
   }) {
     stamps.add((
       earned: earned,
-      hint: t(ru, zh),
+      hint: tr(context, ru: ru, zh: zh, en: en, be: be),
       target: target,
       xpNeeded: xpNeeded,
     ));
@@ -93,16 +95,26 @@ List<JourneySticker> journeyStickers(BuildContext context, GameProgress game) {
     game.xp >= n,
     'Набери $n XP',
     '积累 $n XP',
+    en: 'Earn $n XP',
+    be: 'Набяры $n XP',
     target: const AlbumTarget.care(),
     xpNeeded: n,
   );
-  void run(int n) => add(route.runs >= n, 'Доставь посылки · $n', '完成送货 · $n');
+  void run(int n) => add(
+    route.runs >= n,
+    'Доставь посылки · $n',
+    '完成送货 · $n',
+    en: 'Deliver parcels · $n',
+    be: 'Дастаў пасылкі · $n',
+  );
   void learned(Lesson step, String ru, String zh) =>
       add(route.mastered(step), ru, zh, target: AlbumTarget.drill(step));
   void play(String id, int n, String ru, String zh) => add(
     game.stageFor(id) > n,
     '«$ru» · пройди уровень $n',
     '《$zh》完成第 $n 关',
+    en: '“${t(ru, zh)}” · Complete level $n',
+    be: '«${t(ru, zh)}» · Прайдзі ўзровень $n',
     target: AlbumTarget.game(id),
   );
   const professions = {
@@ -402,9 +414,12 @@ class _AlbumState extends State<JourneyAlbum> {
                 Text(
                   role == null
                       ? t('Сейчас на нём вещи из магазина.', '当前使用商店装扮。')
-                      : t(
-                          'На складе выбран образ «${pair(_roles[role.index])}».',
-                          '仓库形象为「${pair(_roles[role.index])}」。',
+                      : tr(
+                          context,
+                          ru: 'На складе выбран образ «${pair(_roles[role.index])}».',
+                          en: 'The warehouse features ${pair(_roles[role.index])}.',
+                          be: 'На складзе выбраны вобраз «${pair(_roles[role.index])}».',
+                          zh: '仓库形象为「${pair(_roles[role.index])}」。',
                         ),
                   style: _hint,
                 ),
@@ -580,7 +595,13 @@ class WonStickers extends StatelessWidget {
       const SizedBox(width: 6),
       Flexible(
         child: Text(
-          _text(context, 'В альбоме +${ids.length}', '新增 ${ids.length} 张贴纸'),
+          tr(
+            context,
+            ru: 'В альбоме +${ids.length}',
+            en: 'On the album +${ids.length}',
+            be: 'У альбоме +${ids.length}',
+            zh: '新增 ${ids.length} 张贴纸',
+          ),
           style: _ink.copyWith(fontSize: 15),
         ),
       ),

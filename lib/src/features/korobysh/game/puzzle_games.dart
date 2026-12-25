@@ -460,9 +460,12 @@ class _RoundState extends State<_Round> {
     final at = loading ? landing(shape, column) : null;
     final message = lost
         ? used >= limit
-              ? t(
-                  'Ходы закончились. До цели осталось ${goal - score}.',
-                  '步数用完了，还差 ${goal - score}。',
+              ? tr(
+                  context,
+                  ru: 'Ходы закончились. До цели осталось ${goal - score}.',
+                  en: 'It\'s over. ${goal - score} remains to target.',
+                  be: 'Хады скончыліся. Да мэты засталося ${goal - score}.',
+                  zh: '步数用完了，还差 ${goal - score}。',
                 )
               : t(
                   'Для груза нет места. Попробуйте другую расстановку.',
@@ -478,9 +481,12 @@ class _RoundState extends State<_Round> {
         : invalid
         ? t('Ряд не сложился. Попробуйте другую пару.', '未能连成一排，请尝试其他组合。')
         : cascade > 1
-        ? t(
-            'Каскад ×$cascade! Ещё ${(cascade - 1) * 10} очков за цепочку.',
-            '连消 ×$cascade！额外获得 ${(cascade - 1) * 10} 分。',
+        ? tr(
+            context,
+            ru: 'Каскад ×$cascade! Ещё ${(cascade - 1) * 10} очков за цепочку.',
+            en: 'Cascade ×$cascade! Another ${(cascade - 1) * 10} points for the chain.',
+            be: 'Каскад ×$cascade! яшчэ ${(cascade - 1) * 10} ачкоў за ланцужок.',
+            zh: '连消 ×$cascade！额外获得 ${(cascade - 1) * 10} 分。',
           )
         : t(
             'Меняйте соседние грузы свайпом или касаниями. Три в ряд дают по 10 очков за груз.',
@@ -806,8 +812,20 @@ class _RoundState extends State<_Round> {
       label: loading
           ? !controls && shape.contains(i - column)
                 ? t('Повернуть груз', '旋转货物')
-                : t('Столбец $x', '第$x列')
-          : t('$name, ряд $y, столбец $x', '$name，第$y行第$x列'),
+                : tr(
+                    context,
+                    ru: 'Столбец $x',
+                    en: 'Column $x',
+                    be: 'Слупок $x',
+                    zh: '第$x列',
+                  )
+          : tr(
+              context,
+              ru: '$name, ряд $y, столбец $x',
+              en: '$name, row $y, column $x',
+              be: '$name, шэраг $y, слупок $x',
+              zh: '$name，第$y行第$x列',
+            ),
       button: true,
       selected: selected == i || mark,
       child: TextButton(

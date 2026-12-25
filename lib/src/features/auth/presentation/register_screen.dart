@@ -923,6 +923,8 @@ class _RegisterCallSheetState extends ConsumerState<_RegisterCallSheet>
                       ? tr(
                           context,
                           ru: 'Получите новый номер, чтобы подтвердить ${authCallSource(widget.phone)}.',
+                          en: 'Get a new number to confirm ${authCallSource(widget.phone)}.',
+                          be: 'Атрымаеце новы нумар, каб пацвердзіць ${authCallSource(widget.phone)}.',
                           zh: '获取新号码以验证 ${authCallSource(widget.phone)}。',
                         )
                       : tr(

@@ -655,6 +655,8 @@ class _InvoiceGiftSheetState extends State<InvoiceGiftSheet>
           helper: tr(
             context,
             ru: 'Покрытие до $coverage ¥',
+            en: 'Coating up to $coverage ¥',
+            be: 'Пакрыццё да $coverage ¥',
             zh: '最高承保 $coverage 元',
           ),
           fillColor: fill,
@@ -682,7 +684,13 @@ class _InvoiceGiftSheetState extends State<InvoiceGiftSheet>
         ),
       if (_gift.insuranceAmountCny case final amount?)
         Text(
-          tr(context, ru: 'Страховая сумма ¥$amount', zh: '保险金额 ¥$amount'),
+          tr(
+            context,
+            ru: 'Страховая сумма ¥$amount',
+            en: 'Insurance amount ¥$amount',
+            be: 'Страхавая сума ¥$amount',
+            zh: '保险金额 ¥$amount',
+          ),
           style: design.text(14, FontWeight.w600),
         ),
     ];

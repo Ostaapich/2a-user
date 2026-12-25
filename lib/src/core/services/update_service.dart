@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../utils/locale_text.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
@@ -524,8 +525,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
   }
 
   String _t(BuildContext context, String ru, String zh) {
-    final lang = Localizations.localeOf(context).languageCode;
-    return lang == 'zh' ? zh : ru;
+    return tr(context, ru: ru, zh: zh);
   }
 
   @override
@@ -569,10 +569,12 @@ class _UpdateDialogState extends State<UpdateDialog> {
               Text(
                 widget.update.isForced
                     ? _t(context, 'Требуется обновление', '需要更新')
-                    : _t(
+                    : tr(
                         context,
-                        'Доступно обновление v${widget.update.latestVersion}',
-                        '有新版本 v${widget.update.latestVersion}',
+                        ru: 'Доступно обновление v${widget.update.latestVersion}',
+                        en: 'Update v${widget.update.latestVersion} available',
+                        be: 'Даступна абнаўленне v${widget.update.latestVersion}',
+                        zh: '有新版本 v${widget.update.latestVersion}',
                       ),
                 style: const TextStyle(
                   fontSize: 18,
@@ -625,10 +627,12 @@ class _UpdateDialogState extends State<UpdateDialog> {
               if (widget.update.size > 0 && !_downloading) ...[
                 const SizedBox(height: 8),
                 Text(
-                  _t(
+                  tr(
                     context,
-                    'Размер: ${_formatBytes(widget.update.size)}',
-                    '大小：${_formatBytes(widget.update.size)}',
+                    ru: 'Размер: ${_formatBytes(widget.update.size)}',
+                    en: 'Size: ${_formatBytes(widget.update.size)}',
+                    be: 'Памер: ${_formatBytes(widget.update.size)}',
+                    zh: '大小：${_formatBytes(widget.update.size)}',
                   ),
                   style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                 ),

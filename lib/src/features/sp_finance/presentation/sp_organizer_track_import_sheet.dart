@@ -184,7 +184,13 @@ class _SpOrganizerTrackImportSheetState
     if (selectingCode) return _text('Сохранить код', '保存代码');
     final count = _selectedTrackIds.length;
     return count > 0
-        ? _text('Добавить ($count)', '添加（$count）')
+        ? tr(
+            context,
+            ru: 'Добавить ($count)',
+            en: 'Add ($count)',
+            be: 'Дадаць ($count)',
+            zh: '添加（$count）',
+          )
         : _text('Добавить товары', '添加商品');
   }
 
@@ -286,9 +292,12 @@ class _SpOrganizerTrackImportSheetState
       _ImportStepTitle(
         number: '2',
         title: _text('Выберите треки', '选择运单'),
-        subtitle: _text(
-          'Код закупки ${_clientCode!.code}. Показаны треки из сборок без подтверждения получения.',
-          '采购代码 ${_clientCode!.code}。仅显示尚未确认收货的集运包裹中的运单。',
+        subtitle: tr(
+          context,
+          ru: 'Код закупки ${_clientCode!.code}. Показаны треки из сборок без подтверждения получения.',
+          en: 'The purchase code ${_clientCode!.code}. The shipment parcels are shown without confirmation of receipt.',
+          be: 'Код закупкі ${_clientCode!.code}. Паказаны трэкі з зборак без пацверджання атрымання.',
+          zh: '采购代码 ${_clientCode!.code}。仅显示尚未确认收货的集运包裹中的运单。',
         ),
       ),
       const SizedBox(height: 9),
@@ -390,9 +399,12 @@ class _SpOrganizerTrackImportSheetState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            _text(
-              'За раз можно добавить до $_maxTracks треков.',
-              '每次最多添加 $_maxTracks 个运单。',
+            tr(
+              context,
+              ru: 'За раз можно добавить до $_maxTracks треков.',
+              en: 'You can add up to $_maxTracks parcels at a time.',
+              be: 'За раз можна дадаць да $_maxTracks трэкаў.',
+              zh: '每次最多添加 $_maxTracks 个运单。',
             ),
           ),
         ),
@@ -738,6 +750,8 @@ class _TrackImportCandidateTile extends ConsumerWidget {
                             label: tr(
                               context,
                               ru: '${candidate.quantity} шт.',
+                              be: '${candidate.quantity} шт.',
+                              en: '${candidate.quantity} pcs',
                               zh: '${candidate.quantity} 件',
                             ),
                           ),
@@ -752,6 +766,8 @@ class _TrackImportCandidateTile extends ConsumerWidget {
                               label: tr(
                                 context,
                                 ru: 'В закупке: ${candidate.linkedCount}',
+                                en: 'Procurement: ${candidate.linkedCount}',
+                                be: 'У закупцы: ${candidate.linkedCount}',
                                 zh: '该采购中有 ${candidate.linkedCount} 件',
                               ),
                             ),

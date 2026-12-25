@@ -247,13 +247,19 @@ class _ComparePairState extends _Worktop<_ComparePair> {
                     ),
                     'model' => line(
                       id,
-                      word(
-                        'Модель ${widget.parcel.model}',
-                        '款号 ${widget.parcel.model}',
+                      tr(
+                        context,
+                        ru: 'Модель ${widget.parcel.model}',
+                        en: 'Model ${widget.parcel.model}',
+                        be: 'Мадэль ${widget.parcel.model}',
+                        zh: '款号 ${widget.parcel.model}',
                       ),
-                      word(
-                        'Модель ${widget.parcel.sentModel}',
-                        '款号 ${widget.parcel.sentModel}',
+                      tr(
+                        context,
+                        ru: 'Модель ${widget.parcel.sentModel}',
+                        en: 'Model ${widget.parcel.sentModel}',
+                        be: 'Мадэль ${widget.parcel.sentModel}',
+                        zh: '款号 ${widget.parcel.sentModel}',
                       ),
                     ),
                     _ => line(

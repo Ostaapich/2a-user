@@ -124,7 +124,7 @@ class StatusTimelineSheet extends StatelessWidget {
                   ),
                   const SizedBox(height: 14),
                   _CurrentStatusCard(
-                    text: currentStatusName,
+                    text: localizedStatusName(context, currentStatusName),
                     color: currentStatusColor ?? context.brandPrimary,
                   ),
                   const SizedBox(height: 18),
@@ -261,8 +261,11 @@ class StatusTimelineSheet extends StatelessWidget {
     String label(String value) {
       final code = value.toLowerCase();
       final name = statuses[code]?.name;
-      if (name != null && name.toLowerCase() != code) return name;
-      return code == 'new' ? tr(context, ru: 'Новая', zh: '新建') : value;
+      if (name != null && name.toLowerCase() != code)
+        return localizedStatusName(context, name);
+      return code == 'new'
+          ? tr(context, ru: 'Новая', zh: '新建')
+          : localizedStatusName(context, value);
     }
 
     final from = label(transition[1]!.trim());
@@ -270,6 +273,8 @@ class StatusTimelineSheet extends StatelessWidget {
     return tr(
       context,
       ru: 'Статус изменён: $from → $to',
+      en: 'Status changed: $from → $to',
+      be: 'Статус зменены: $from → $to',
       zh: '状态已变更：$from → $to',
     );
   }
@@ -357,7 +362,10 @@ class _CargoTimelineRow extends StatelessWidget {
                     spacing: assembly ? 1 : 2,
                     children: [
                       Text(
-                        status?.name ?? fallbackName,
+                        localizedStatusName(
+                          context,
+                          status?.name ?? fallbackName,
+                        ),
                         style: design.text(
                           assembly ? 15 : 17,
                           FontWeight.w800,
@@ -542,7 +550,7 @@ class _TimelineRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  status?.name ?? fallbackName,
+                  localizedStatusName(context, status?.name ?? fallbackName),
                   style: TextStyle(
                     color: context.appForeground(const Color(0xFF2F2F2F)),
                     fontFamily: 'Gilroy',
@@ -554,7 +562,9 @@ class _TimelineRow extends StatelessWidget {
                 if (entry.description?.trim().isNotEmpty == true) ...[
                   const SizedBox(height: 3),
                   Text(
-                    entry.description!.trim(),
+                    entry.description!.trim() == 'Текущий статус'
+                        ? tr(context, ru: 'Текущий статус', zh: '当前状态')
+                        : entry.description!.trim(),
                     style: const TextStyle(
                       color: Color(0x99000000),
                       fontFamily: 'Gilroy',

@@ -367,9 +367,12 @@ class _CareGameState extends State<CareGame> {
         : packed
         ? t('Обед собран. Угостите Коробыша!', '午餐备好了，喂小龙吧！')
         : miss
-        ? t(
-            'Сейчас Коробыш ждёт «$next». Попробуйте ещё раз.',
-            '现在该选$next，再试一次。',
+        ? tr(
+            context,
+            ru: 'Сейчас Коробыш ждёт «$next». Попробуйте ещё раз.',
+            en: 'Now the Box is waiting for $next. Try again.',
+            be: 'Цяпер Карабыш чакае «$next». Паспрабуйце яшчэ раз.',
+            zh: '现在该选$next，再试一次。',
           )
         : t(
             'Дайте угощения слева направо. Тяните их к Коробышу или нажимайте.',
@@ -536,9 +539,12 @@ class _CareGameState extends State<CareGame> {
                                     size: 42,
                                   )
                                 : Semantics(
-                                    label: t(
-                                      'Оттереть пятно ${i + 1}',
-                                      '擦掉污渍 ${i + 1}',
+                                    label: tr(
+                                      context,
+                                      ru: 'Оттереть пятно ${i + 1}',
+                                      en: 'Wipe the stain ${i + 1}',
+                                      be: 'Адцерці пляму ${i + 1}',
+                                      zh: '擦掉污渍 ${i + 1}',
                                     ),
                                     child: IconButton(
                                       key: ValueKey('spot-$i'),
@@ -657,9 +663,12 @@ class _CareGameState extends State<CareGame> {
     final hint = card == null
         ? t('На складе чисто!', '仓库打扫干净啦！')
         : miss
-        ? t(
-            'Подойдёт контейнер «${bin(card.$3).$1}».',
-            '请放到「${bin(card.$3).$1}」桶里。',
+        ? tr(
+            context,
+            ru: 'Подойдёт контейнер «${bin(card.$3).$1}».',
+            en: 'The ${bin(card.$3).$1} container will be fine.',
+            be: 'Падыдзе кантэйнер «${bin(card.$3).$1}».',
+            zh: '请放到「${bin(card.$3).$1}」桶里。',
           )
         : t(
             'Перетащите предмет в нужный контейнер или нажмите на него.',

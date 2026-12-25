@@ -43,6 +43,8 @@ extension _PostBankPayment on _BankQrPaymentSheetState {
     final subtitle = tr(
       context,
       ru: 'Счёт № ${widget.invoiceNumber}',
+      en: 'Invoice № ${widget.invoiceNumber}',
+      be: 'Рахунак № ${widget.invoiceNumber}',
       zh: '账单号 ${widget.invoiceNumber}',
     );
     void back() => Navigator.of(context).maybePop(false);

@@ -223,6 +223,8 @@ class _GaragePaymentSheetState extends ConsumerState<GaragePaymentSheet> {
                         tr(
                           context,
                           ru: 'Заказ ${widget.orderNumber}',
+                          be: 'Заказ ${widget.orderNumber}',
+                          en: 'Order ${widget.orderNumber}',
                           zh: '订单 ${widget.orderNumber}',
                         ),
                         style: TextStyle(
@@ -322,6 +324,8 @@ class _GaragePaymentSheetState extends ConsumerState<GaragePaymentSheet> {
                   tr(
                     context,
                     ru: 'Счёт ${payment.invoiceNumber}',
+                    en: 'Invoice ${payment.invoiceNumber}',
+                    be: 'Рахунак ${payment.invoiceNumber}',
                     zh: '账单 ${payment.invoiceNumber}',
                   ),
                   key: const ValueKey('garage-payment-invoice-number'),

@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:flutter/material.dart';
 import 'package:phone_form_field/phone_form_field.dart';
 
@@ -100,7 +101,13 @@ class PhoneInputField extends StatelessWidget {
           ),
           searchBoxDecoration: appInputDecoration(
             context,
-            hintText: 'Поиск страны',
+            hintText: tr(
+              context,
+              ru: 'Поиск страны',
+              en: 'Searching for a country',
+              be: 'Пошук краіны',
+              zh: '搜索国家',
+            ),
             hintStyle: const TextStyle(
               color: Color(0xFF999999),
               fontWeight: FontWeight.w500,
@@ -169,16 +176,34 @@ class PhoneInputField extends StatelessWidget {
             ? PhoneValidator.compose([
                 PhoneValidator.required(
                   context,
-                  errorText: 'Укажите номер телефона',
+                  errorText: tr(
+                    context,
+                    ru: 'Укажите номер телефона',
+                    en: 'Please specify the telephone number',
+                    be: 'Пакажыце нумар тэлефона',
+                    zh: '请具体说明电话号码',
+                  ),
                 ),
                 PhoneValidator.valid(
                   context,
-                  errorText: 'Введите корректный номер телефона',
+                  errorText: tr(
+                    context,
+                    ru: 'Введите корректный номер телефона',
+                    en: 'Enter the correct phone number',
+                    be: 'Увядзіце правільны нумар тэлефона',
+                    zh: '输入正确的电话号码',
+                  ),
                 ),
               ])
             : PhoneValidator.valid(
                 context,
-                errorText: 'Введите корректный номер телефона',
+                errorText: tr(
+                  context,
+                  ru: 'Введите корректный номер телефона',
+                  en: 'Enter the correct phone number',
+                  be: 'Увядзіце правільны нумар тэлефона',
+                  zh: '输入正确的电话号码',
+                ),
               ),
       ),
     );

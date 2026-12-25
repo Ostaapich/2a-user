@@ -96,10 +96,34 @@ class _GameRunState extends State<GameRun> {
     _ => 1,
   };
   String get batchLabel => switch (id) {
-    'shift' => t('Смена $batch / $batches', '轮班 $batch / $batches'),
-    'food' => t('Подача $batch / $batches', '第 $batch / $batches 盘'),
-    'route' => t('Рейс $batch / $batches', '配送 $batch / $batches'),
-    'crane' => t('Штабель $batch / $batches', '货垛 $batch / $batches'),
+    'shift' => tr(
+      context,
+      ru: 'Смена $batch / $batches',
+      en: 'Replacement $batch / $batches',
+      be: 'Змена $batch / $batches',
+      zh: '轮班 $batch / $batches',
+    ),
+    'food' => tr(
+      context,
+      ru: 'Подача $batch / $batches',
+      en: 'Delivery $batch / $batches',
+      be: 'Падача $batch / $batches',
+      zh: '第 $batch / $batches 盘',
+    ),
+    'route' => tr(
+      context,
+      ru: 'Рейс $batch / $batches',
+      en: 'Flight $batch / $batches',
+      be: 'Рэйс $batch / $batches',
+      zh: '配送 $batch / $batches',
+    ),
+    'crane' => tr(
+      context,
+      ru: 'Штабель $batch / $batches',
+      en: 'HQ $batch / $batches',
+      be: 'Штабэль $batch / $batches',
+      zh: '货垛 $batch / $batches',
+    ),
     _ => '',
   };
   String t(String ru, String zh) => tr(context, ru: ru, zh: zh);
@@ -237,7 +261,13 @@ class _GameRunState extends State<GameRun> {
     ).where((item) => !item.earned);
     final board = missing.where((item) => item.target.gameId == id).firstOrNull;
     if (board != null) {
-      return t('Следующая наклейка · ${board.hint}', '下一张贴纸 · ${board.hint}');
+      return tr(
+        context,
+        ru: 'Следующая наклейка · ${board.hint}',
+        en: 'Next sticker · ${board.hint}',
+        be: 'Наступная налепка · ${board.hint}',
+        zh: '下一张贴纸 · ${board.hint}',
+      );
     }
     if (gameGoods(id) != null && accuracy != null) {
       final best = game.bestScore(scoreKey(id, game.skillMode)) ?? 0;
@@ -246,18 +276,24 @@ class _GameRunState extends State<GameRun> {
       for (final mode in SkillMode.values.skip(game.skillMode.index + 1)) {
         if (game.bestScore(scoreKey(id, mode)) == 100) continue;
         final label = skillTitle(context, mode);
-        return t(
-          'Следующая цель · золото на сложности «$label»',
-          '下一个目标 · 挑战「$label」金牌',
+        return tr(
+          context,
+          ru: 'Следующая цель · золото на сложности «$label»',
+          en: 'Next target · gold on complexity "$label"',
+          be: 'Наступная мэта · золата на складанасці «$label»',
+          zh: '下一个目标 · 挑战「$label」金牌',
         );
       }
     }
     final points = missing.map((s) => s.xpNeeded).whereType<int>();
     if (points.isEmpty) return null;
     final rest = points.reduce((a, b) => a < b ? a : b) - game.xp;
-    return t(
-      'До следующей наклейки за опыт · $rest XP',
-      '距离下一张经验贴纸还差 $rest XP',
+    return tr(
+      context,
+      ru: 'До следующей наклейки за опыт · $rest XP',
+      en: 'Until the next sticker for the experience · $rest XP',
+      be: 'Да наступнай налепкі за вопыт · $rest XP',
+      zh: '距离下一张经验贴纸还差 $rest XP',
     );
   }
 
@@ -278,13 +314,33 @@ class _GameRunState extends State<GameRun> {
     final care = need != Need.fun;
     final pending = game.pendingTasks.contains(need);
     final reward = [
-      if (coins > 0) t('+$coins монет', '+$coins 金币'),
+      if (coins > 0)
+        tr(
+          context,
+          ru: '+$coins монет',
+          en: '+$coins coins',
+          be: '+$coins манет',
+          zh: '+$coins 金币',
+        ),
       if (game.serverRewards && !pending)
         if (game.visibleCoins case final balance?)
-          t('На счету $balance', '余额 $balance 金币')
+          tr(
+            context,
+            ru: 'На счету $balance',
+            en: 'In the invoice $balance',
+            be: 'На рахунку $balance',
+            zh: '余额 $balance 金币',
+          )
         else
           t('Уточните баланс в магазине', '请前往商店核对余额'),
-      if (xp > 0) t('+$xp опыта', '+$xp 经验'),
+      if (xp > 0)
+        tr(
+          context,
+          ru: '+$xp опыта',
+          en: '+$xp experiences',
+          be: '+$xp вопыту',
+          zh: '+$xp 经验',
+        ),
     ];
     final note = game.serverRewards && game.due(need)
         ? t(
@@ -307,9 +363,12 @@ class _GameRunState extends State<GameRun> {
             '金币将在确认后到账。可以继续游戏。',
           )
         : request != null
-        ? t(
-            'Остались задания дня · ${Need.values.where(game.due).length}',
-            '今日剩余任务 · ${Need.values.where(game.due).length}',
+        ? tr(
+            context,
+            ru: 'Остались задания дня · ${Need.values.where(game.due).length}',
+            en: 'The remaining tasks of the day · ${Need.values.where(game.due).length}',
+            be: 'Засталіся заданні дня · ${Need.values.where(game.due).length}',
+            zh: '今日剩余任务 · ${Need.values.where(game.due).length}',
           )
         : t('На сегодня все четыре задания готовы!', '今天的四项任务全部完成！');
     return Column(
@@ -369,11 +428,20 @@ class _GameRunState extends State<GameRun> {
                         Flexible(
                           child: Text(
                             newRecord
-                                ? t(
-                                    'Личный рекорд · $percent%',
-                                    '新纪录 · $percent%',
+                                ? tr(
+                                    context,
+                                    ru: 'Личный рекорд · $percent%',
+                                    en: 'Personal record · $percent%',
+                                    be: 'Асабісты рэкорд · $percent%',
+                                    zh: '新纪录 · $percent%',
                                   )
-                                : t('Точность · $percent%', '准确率 · $percent%'),
+                                : tr(
+                                    context,
+                                    ru: 'Точность · $percent%',
+                                    en: 'Accuracy · $percent%',
+                                    be: 'Дакладнасць · $percent%',
+                                    zh: '准确率 · $percent%',
+                                  ),
                             style: const TextStyle(
                               color: warehouseInk,
                               fontSize: 15,
@@ -427,7 +495,13 @@ class _GameRunState extends State<GameRun> {
           label: Text(
             care
                 ? alternative
-                : t('Продолжить · Уровень $next', '继续挑战第 $next 关'),
+                : tr(
+                    context,
+                    ru: 'Продолжить · Уровень $next',
+                    en: 'Continue level $next',
+                    be: 'Працягнуць · Узровень $next',
+                    zh: '继续挑战第 $next 关',
+                  ),
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
             textAlign: TextAlign.center,
           ),
@@ -437,7 +511,13 @@ class _GameRunState extends State<GameRun> {
           onPressed: () => nextGame(care ? id : suggestion),
           child: Text(
             care
-                ? t('Ещё раз · Уровень $next', '再玩一局 · 第 $next 关')
+                ? tr(
+                    context,
+                    ru: 'Ещё раз · Уровень $next',
+                    en: 'Again level $next',
+                    be: 'Зноў · Узровень $next',
+                    zh: '再玩一局 · 第 $next 关',
+                  )
                 : alternative,
             style: const TextStyle(color: jade),
             textAlign: TextAlign.center,
@@ -492,8 +572,20 @@ class _GameRunState extends State<GameRun> {
                           ),
                           Text(
                             cleared
-                                ? t('Уровень $stage пройден', '第 $stage 关已通过')
-                                : t('Уровень $stage', '第 $stage 关'),
+                                ? tr(
+                                    context,
+                                    ru: 'Уровень $stage пройден',
+                                    en: 'Level $stage passed',
+                                    be: 'Узровень $stage прайдзены',
+                                    zh: '第 $stage 关已通过',
+                                  )
+                                : tr(
+                                    context,
+                                    ru: 'Уровень $stage',
+                                    en: 'Level $stage',
+                                    be: 'Узровень $stage',
+                                    zh: '第 $stage 关',
+                                  ),
                             key: const ValueKey('game-stage'),
                             style: const TextStyle(
                               color: warehouseGold,

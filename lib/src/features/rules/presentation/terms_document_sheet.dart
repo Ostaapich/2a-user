@@ -22,6 +22,8 @@ class TermsDocumentSheet extends StatelessWidget {
             tr(
               context,
               ru: 'Правила и оферта · ${snapshot.identity.displayVersion}',
+              en: 'Rules and offers · ${snapshot.identity.displayVersion}',
+              be: 'Правілы і аферта · ${snapshot.identity.displayVersion}',
               zh: '服务规则与要约 · ${snapshot.identity.displayVersion}',
             ),
           ),

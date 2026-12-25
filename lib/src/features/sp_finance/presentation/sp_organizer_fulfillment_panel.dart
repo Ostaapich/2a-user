@@ -46,6 +46,8 @@ class SpOrganizerFulfillmentPanel extends ConsumerWidget {
                 tr(
                   context,
                   ru: 'Логистика $companyName',
+                  en: 'Logistics $companyName',
+                  be: 'Лагістыка $companyName',
                   zh: '$companyName 履约',
                 ),
                 style: SpFinanceUi.sectionTitleStyle(context),
@@ -56,6 +58,8 @@ class SpOrganizerFulfillmentPanel extends ConsumerWidget {
                 tooltip: tr(
                   context,
                   ru: 'Связать с операцией $companyName',
+                  en: 'Link to Operation $companyName',
+                  be: 'Звязаць з аперацыяй $companyName',
                   zh: '关联$companyName操作',
                 ),
                 onTap: overviewAsync.asData?.value == null
@@ -128,6 +132,8 @@ class SpOrganizerFulfillmentPanel extends ConsumerWidget {
           tr(
             context,
             ru: 'Связь добавлена. Данные $companyName не изменены.',
+            en: 'Communication added. $companyName unchanged.',
+            be: 'Сувязь дададзеная. Даныя $companyName не зменены.',
             zh: '关联已添加。$companyName数据未更改。',
           ),
         ),
@@ -199,6 +205,8 @@ class _FulfillmentContent extends ConsumerWidget {
                   label: tr(
                     context,
                     ru: 'Счета $companyName',
+                    en: 'Invoices $companyName',
+                    be: 'Рахункі $companyName',
                     zh: '$companyName 账单',
                   ),
                   value: summary.invoicesCount,
@@ -238,6 +246,12 @@ class _FulfillmentContent extends ConsumerWidget {
                     ru: canLink
                         ? 'Можно только добавить связь с существующей операцией. Статусы, суммы, треки, сборки и счета не изменяются; удаление связей недоступно.'
                         : 'Только просмотр: статусы и суммы читаются из $companyName. Карточка не меняет СП, треки, сборки и счета.',
+                    en: canLink
+                        ? 'You can only link an existing operation. Statuses, amounts, tracking numbers, shipments and invoices will not change. Links cannot be removed.'
+                        : 'View only. Statuses and amounts come from $companyName. This card does not change group purchases, parcels, shipments or invoices.',
+                    be: canLink
+                        ? 'Можна толькі дадаць сувязь з існай аперацыяй. Статусы, сумы, трэкі, зборкі і рахункі не змяняюцца. Выдаліць сувязь нельга.'
+                        : 'Толькі прагляд. Статусы і сумы атрыманы з $companyName. Картка не змяняе сумесныя закупкі, трэкі, зборкі і рахункі.',
                     zh: canLink
                         ? '仅可添加与现有操作的关联。状态、金额、运单、集货和账单不会更改；无法删除关联。'
                         : '仅查看：状态和金额来自$companyName。本卡片不会修改拼团、运单、集货或账单。',
@@ -417,6 +431,8 @@ class _FulfillmentTrackCard extends StatelessWidget {
             label: tr(
               context,
               ru: 'Открыть трек ${track.trackNumber}',
+              en: 'Open track ${track.trackNumber}',
+              be: 'Адкрыць трэк ${track.trackNumber}',
               zh: '打开运单 ${track.trackNumber}',
             ),
             child: Material(
@@ -760,17 +776,23 @@ class _FulfillmentEmpty extends ConsumerWidget {
                   ? tr(
                       context,
                       ru: 'Добавьте товары, чтобы связать их с операциями $companyName.',
+                      en: 'Add the goods to link them to operations $companyName.',
+                      be: 'Дадайце тавары, каб звязаць іх з аперацыямі $companyName.',
                       zh: '添加商品后即可关联$companyName操作。',
                     )
                   : canLink
                   ? tr(
                       context,
                       ru: 'Нажмите «Связать», чтобы добавить существующий самовыкуп, трек, сборку или счёт $companyName.',
+                      en: 'Press "Close" to add the existing self-purchase, track, shipment or invoice $companyName.',
+                      be: 'Націсніце «Звязаць», каб дадаць існуючы самавыкуп, трэк, зборку або рахунак $companyName.',
                       zh: '点击“关联”以添加现有自主采购、运单、集货或$companyName账单。',
                     )
                   : tr(
                       context,
                       ru: 'Связей с операциями $companyName пока нет. Существующие товары и суммы не изменены.',
+                      en: 'There is no connection to operations $companyName, the existing goods and amounts have not been changed.',
+                      be: 'Сувязяў з аперацыямі $companyName пакуль няма. Існуючыя тавары і сумы не зменены.',
                       zh: '暂未关联$companyName操作。现有商品和金额均未改变。',
                     ),
               style: SpFinanceUi.labelStyle(context),

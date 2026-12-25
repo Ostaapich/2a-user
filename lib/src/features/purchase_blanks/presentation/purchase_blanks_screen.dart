@@ -336,7 +336,13 @@ class _BlankCard extends StatelessWidget {
     final design = CargoDesign(context);
     final id = '№${blank.id}';
     final title = Text(
-      tr(context, ru: 'Бланк $id', zh: '表单 $id'),
+      tr(
+        context,
+        ru: 'Бланк $id',
+        be: 'Бланк $id',
+        en: 'Form $id',
+        zh: '表单 $id',
+      ),
       style: design.text(18, FontWeight.w800, lineHeight: 23),
     );
     return CargoProfileCard(

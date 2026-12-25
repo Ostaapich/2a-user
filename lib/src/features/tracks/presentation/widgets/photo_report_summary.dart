@@ -58,12 +58,16 @@ class PhotoReportSummary extends StatelessWidget {
                   ? tr(
                       context,
                       ru: 'Оплачено в счёте ${charge['invoiceNumber'] ?? ''}',
+                      en: 'Paid in invoice ${charge['invoiceNumber'] ?? ''}',
+                      be: 'Аплачана ў рахунку ${charge['invoiceNumber'] ?? ''}',
                       zh: '已在账单 ${charge['invoiceNumber'] ?? ''} 中支付',
                     )
                   : status == 'invoiced'
                   ? tr(
                       context,
                       ru: 'Включено в счёт ${charge['invoiceNumber'] ?? ''}',
+                      en: 'Included in invoice ${charge['invoiceNumber'] ?? ''}',
+                      be: 'Уключана ў рахунак ${charge['invoiceNumber'] ?? ''}',
                       zh: '已计入账单 ${charge['invoiceNumber'] ?? ''}',
                     )
                   : tr(

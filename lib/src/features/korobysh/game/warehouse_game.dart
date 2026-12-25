@@ -250,7 +250,15 @@ class _WarehouseState extends State<WarehouseGame> {
                 behavior: SnackBarBehavior.floating,
                 margin: const EdgeInsets.fromLTRB(12, 0, 12, 76),
                 duration: const Duration(seconds: 2),
-                content: Text(t('Зачислено монет +$amount', '金币到账 +$amount')),
+                content: Text(
+                  tr(
+                    context,
+                    ru: 'Зачислено монет +$amount',
+                    en: 'coins +$amount recorded',
+                    be: 'Залічана манет +$amount',
+                    zh: '金币到账 +$amount',
+                  ),
+                ),
               ),
             );
         }

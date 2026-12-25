@@ -507,23 +507,56 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen>
       steps: [
         TutorialStep(
           icon: Icons.support_agent_rounded,
-          title: 'Чат поддержки',
-          description:
-              'Напишите нам любой вопрос. Менеджер ответит в рабочее время. История сообщений сохраняется.',
+          title: tr(
+            context,
+            ru: 'Чат поддержки',
+            en: 'Support chat',
+            be: 'Чат падтрымкі',
+            zh: '支持聊天',
+          ),
+          description: tr(
+            context,
+            ru: 'Напишите нам любой вопрос. Менеджер ответит в рабочее время. История сообщений сохраняется.',
+            en: 'Write us any questions. Manager will answer during working hours. Message history is saved.',
+            be: 'Напішыце нам любое пытанне. Менеджэр адкажа ў працоўны час. Гісторыя паведамленняў захоўваецца.',
+            zh: '给我们写任何问题。 经理会在工作时间回答。 信息历史被保存 。',
+          ),
           targetKey: _messagesAreaKey,
         ),
         TutorialStep(
           icon: Icons.attach_file_rounded,
-          title: 'Вложения',
-          description:
-              'Прикрепите фото или файл к сообщению — это поможет быстрее разобраться с вопросом.',
+          title: tr(
+            context,
+            ru: 'Вложения',
+            en: 'Investments',
+            be: 'Далучэнні',
+            zh: '投资',
+          ),
+          description: tr(
+            context,
+            ru: 'Прикрепите фото или файл к сообщению — это поможет быстрее разобраться с вопросом.',
+            en: 'Attach the photo or file to the message, which will help us to understand the question more quickly.',
+            be: 'Прымацуйце фота або файл да паведамлення - гэта дапаможа хутчэй разабрацца з пытаннем.',
+            zh: '将照片或文件附在信息后,这将有助于我们更迅速地理解问题。',
+          ),
           targetKey: _inputAreaKey,
         ),
         TutorialStep(
           icon: Icons.send_rounded,
-          title: 'Отправка',
-          description:
-              'Введите текст или выберите вложение и нажмите отправку.',
+          title: tr(
+            context,
+            ru: 'Отправка',
+            en: 'Send',
+            be: 'Адпраўка',
+            zh: '发送',
+          ),
+          description: tr(
+            context,
+            ru: 'Введите текст или выберите вложение и нажмите отправку.',
+            en: 'Enter the text or select an attachment and press the dispatch.',
+            be: 'Увядзіце тэкст або выберыце далучэнне і націсніце адпраўку.',
+            zh: '输入文本或选择附件并按发件人键。',
+          ),
           targetKey: _inputAreaKey,
         ),
       ],

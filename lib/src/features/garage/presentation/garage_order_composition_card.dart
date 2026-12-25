@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/ui/app_colors.dart';
@@ -18,7 +19,13 @@ class GarageOrderCompositionCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Состав заказа · ${order.items.length}',
+            tr(
+              context,
+              ru: 'Состав заказа · ${order.items.length}',
+              en: 'Order items · ${order.items.length}',
+              be: 'Склад заказу · ${order.items.length}',
+              zh: '订单明细 · ${order.items.length}',
+            ),
             style: TextStyle(
               color: context.appInk,
               fontFamily: 'Gilroy',
@@ -216,7 +223,13 @@ class _PurchaseInfo extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Статус закупки',
+                      tr(
+                        context,
+                        ru: 'Статус закупки',
+                        en: 'Procurement status',
+                        be: 'Статус закупкі',
+                        zh: '采购状况',
+                      ),
                       style: TextStyle(
                         color: context.appSecondaryInk,
                         fontFamily: 'Gilroy',
@@ -265,7 +278,13 @@ class _PurchaseInfo extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'Номер заказа / трек',
+                    tr(
+                      context,
+                      ru: 'Номер заказа / трек',
+                      en: 'Order number / track',
+                      be: 'Нумар замовы / трэк',
+                      zh: '顺序编号/音轨',
+                    ),
                     style: TextStyle(
                       color: context.appSecondaryInk,
                       fontFamily: 'Gilroy',
@@ -317,14 +336,26 @@ class _ItemPriceSummary extends StatelessWidget {
         children: [
           Expanded(
             child: _PriceFact(
-              label: 'Количество',
+              label: tr(
+                context,
+                ru: 'Количество',
+                en: 'Quantity',
+                be: 'Колькасць',
+                zh: '终止原因 原因 终止原因',
+              ),
               primary: '${item.quantity} шт.',
             ),
           ),
           const _PriceDivider(),
           Expanded(
             child: _PriceFact(
-              label: 'Цена за ед.',
+              label: tr(
+                context,
+                ru: 'Цена за ед.',
+                en: 'Unit price',
+                be: 'Цана за адзінку',
+                zh: '单价',
+              ),
               primary: garageMoney(item.clientUnitPriceRub, '₽'),
               secondary: garageMoney(item.clientUnitPriceCny, '¥'),
             ),
@@ -332,7 +363,13 @@ class _ItemPriceSummary extends StatelessWidget {
           const _PriceDivider(),
           Expanded(
             child: _PriceFact(
-              label: 'Сумма',
+              label: tr(
+                context,
+                ru: 'Сумма',
+                en: 'Amount',
+                be: 'Сума',
+                zh: '金额',
+              ),
               primary: garageMoney(item.lineTotalRub, '₽'),
               secondary: garageMoney(item.lineTotalCny, '¥'),
               emphasized: true,
@@ -437,7 +474,13 @@ class _FinancialSummary extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Финансовая сводка',
+            tr(
+              context,
+              ru: 'Финансовая сводка',
+              en: 'Financial summary',
+              be: 'Фінансавая зводка',
+              zh: '财务摘要 财务摘要',
+            ),
             style: TextStyle(
               color: context.appInk,
               fontFamily: 'Gilroy',
@@ -447,20 +490,44 @@ class _FinancialSummary extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           GarageInfoRow(
-            label: 'Товары',
+            label: tr(
+              context,
+              ru: 'Товары',
+              en: 'Items',
+              be: 'Прадукты',
+              zh: '项目 项目 项目 项目',
+            ),
             value: garageMoney(order.goodsTotalCny, '¥'),
           ),
           GarageInfoRow(
-            label: 'Доставка по Китаю',
+            label: tr(
+              context,
+              ru: 'Доставка по Китаю',
+              en: 'Delivery for China',
+              be: 'Дастаўка па Кітаі',
+              zh: '向中国交付货物',
+            ),
             value: garageMoney(order.chinaDeliveryTotalCny, '¥'),
           ),
           GarageInfoRow(
-            label: 'Курс CNY/RUB',
+            label: tr(
+              context,
+              ru: 'Курс CNY/RUB',
+              en: 'Exchange rate CNY/RUB',
+              be: 'Курс CNY/RUB',
+              zh: 'CNY/RUB汇率',
+            ),
             value: order.clientCnyRubRateSnapshot.toStringAsFixed(4),
           ),
           const Divider(height: 18),
           GarageInfoRow(
-            label: 'Итого',
+            label: tr(
+              context,
+              ru: 'Итого',
+              en: 'Total',
+              be: 'Разам',
+              zh: '共计共计',
+            ),
             value:
                 '${garageMoney(order.totalRub, '₽')} · ${garageMoney(order.totalCny, '¥')}',
             emphasized: true,

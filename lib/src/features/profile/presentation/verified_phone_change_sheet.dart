@@ -184,6 +184,8 @@ class _VerifiedPhoneChangeSheetState
         () => _error = tr(
           context,
           ru: 'Позвоните на номер вручную: $phone',
+          en: 'Call the number manually: $phone',
+          be: 'Патэлефануйце на нумар уручную: $phone',
           zh: '请手动拨打：$phone',
         ),
       );
@@ -281,6 +283,8 @@ class _VerifiedPhoneChangeSheetState
                   ? tr(
                       context,
                       ru: 'Позвоните с нового номера $_verifiedNumber, затем вернитесь в приложение.',
+                      en: 'Call the new number $_verifiedNumber, then return to the app.',
+                      be: 'Патэлефануйце з новага нумара $_verifiedNumber, затым вярнуцеся ў дадатак.',
                       zh: '请使用新号码 $_verifiedNumber 拨打电话，完成后返回应用。',
                     )
                   : tr(
@@ -311,7 +315,13 @@ class _VerifiedPhoneChangeSheetState
                 ],
               ),
               Text(
-                tr(context, ru: 'Осталось $clock', zh: '剩余 $clock'),
+                tr(
+                  context,
+                  ru: 'Осталось $clock',
+                  en: 'The remaining $clock',
+                  be: 'Засталося $clock',
+                  zh: '剩余 $clock',
+                ),
                 style: design.text(
                   13,
                   FontWeight.w700,

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/cache/stale_data_cache.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/services/app_language_service.dart';
 import '../domain/notification_item.dart';
 
 /// PU-M13: страница уведомлений вместе с метаданными от backend.
@@ -52,13 +53,17 @@ abstract class NotificationsRepository {
 final notificationsRepositoryProvider = Provider<NotificationsRepository>((
   ref,
 ) {
-  return RealNotificationsRepository(ref);
+  return RealNotificationsRepository(
+    ref,
+    language: ref.watch(effectiveLanguageProvider),
+  );
 });
 
 class RealNotificationsRepository implements NotificationsRepository {
   final Ref _ref;
 
-  RealNotificationsRepository(this._ref);
+  final String language;
+  RealNotificationsRepository(this._ref, {this.language = 'ru'});
 
   ApiClient get _api => _ref.read(apiClientProvider);
 
@@ -77,7 +82,7 @@ class RealNotificationsRepository implements NotificationsRepository {
     int limit = 50,
   }) async {
     try {
-      final queryParams = {'page': page, 'limit': limit};
+      final queryParams = {'page': page, 'limit': limit, 'lang': language};
       final data = await StaleDataCache.getJson(
         ref: _ref,
         cacheKey: StaleDataCache.buildKey('notifications_page', {

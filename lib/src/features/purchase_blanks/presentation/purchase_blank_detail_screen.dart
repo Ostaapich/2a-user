@@ -66,7 +66,13 @@ class _PurchaseBlankDetailScreenState
         ProcurementHeader(
           blank == null
               ? label('Бланк выкупа', '代购表单')
-              : label('Бланк $number', '表单 $number'),
+              : tr(
+                  context,
+                  ru: 'Бланк $number',
+                  zh: '表单 $number',
+                  en: 'Form $number',
+                  be: 'Бланк $number',
+                ),
           fallback: '/purchase-blanks',
         ),
         const SizedBox(height: 17),
@@ -117,9 +123,12 @@ class _PurchaseBlankDetailScreenState
                   children: [
                     Expanded(
                       child: Text(
-                        label(
-                          'Создан ${procurementDate(context, blank.createdAt)}',
-                          '创建于 ${procurementDate(context, blank.createdAt)}',
+                        tr(
+                          context,
+                          ru: 'Создан ${procurementDate(context, blank.createdAt)}',
+                          en: '${procurementDate(context, blank.createdAt)} created',
+                          be: 'Створаны ${procurementDate(context, blank.createdAt)}',
+                          zh: '创建于 ${procurementDate(context, blank.createdAt)}',
                         ),
                         style: design.text(18, FontWeight.w800, lineHeight: 23),
                       ),
@@ -459,6 +468,8 @@ class _PurchaseBlankDetailScreenState
       message: tr(
         context,
         ru: '«${item.productName}» будет удалён из бланка.',
+        en: '${item.productName} will be removed from the form.',
+        be: '«${item.productName}Выдаліць з бланка.',
         zh: '将从表单删除「${item.productName}」。',
       ),
       confirmLabel: tr(context, ru: 'Удалить', zh: '删除'),
@@ -502,6 +513,8 @@ class _PurchaseBlankDetailScreenState
           ? tr(
               context,
               ru: 'Менеджер проверит позиции (${blank.itemsCount}). Комиссия и доставка появятся в бланке после проверки.',
+              en: 'The manager will check the positions (${blank.itemsCount}) and the delivery will appear on the form after the check.',
+              be: 'Менеджэр праверыць пазіцыі (${blank.itemsCount}). Камісія і дастаўка з\'явяцца ў бланку пасля праверкі.',
               zh: '客服将核实 ${blank.itemsCount} 项商品。核实后会显示佣金和运费。',
             )
           : tr(
@@ -574,7 +587,13 @@ class _BlankTotals extends StatelessWidget {
             (label('Позиций', '商品种类'), '${blank.itemsCount}'),
             (
               label('Всего товаров', '商品总数'),
-              label('$quantity шт.', '$quantity 件'),
+              tr(
+                context,
+                ru: '$quantity шт.',
+                zh: '$quantity 件',
+                en: '$quantity pcs',
+                be: '$quantity шт.',
+              ),
             ),
           ]
         : [

@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/ui/app_colors.dart';
@@ -25,7 +26,13 @@ class SpPurchaseClientSectionsEditor extends StatelessWidget {
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              'Разделы в карточке клиента',
+              tr(
+                context,
+                ru: 'Разделы в карточке клиента',
+                en: 'Divisions in the client card',
+                be: 'Раздзелы ў картцы кліента',
+                zh: '客户卡的分数',
+              ),
               style: TextStyle(
                 color: context.appInk,
                 fontFamily: 'Gilroy',
@@ -38,7 +45,13 @@ class SpPurchaseClientSectionsEditor extends StatelessWidget {
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              'Выберите, какие рабочие блоки показывать внутри этой СП.',
+              tr(
+                context,
+                ru: 'Выберите, какие рабочие блоки показывать внутри этой СП.',
+                en: 'Select which work units to show inside this group buy.',
+                be: 'Выберыце, якія працоўныя блокі паказваць унутры гэтай СП.',
+                zh: '选择要在此组购买中显示的工作单位 。',
+              ),
               style: TextStyle(
                 color: context.appSecondaryInk,
                 fontFamily: 'Gilroy',
@@ -51,8 +64,20 @@ class SpPurchaseClientSectionsEditor extends StatelessWidget {
           const SizedBox(height: 8),
           _SectionSwitch(
             key: const Key('sp-client-section-tariff'),
-            title: 'Тариф',
-            subtitle: 'Курс и параметры расчёта для клиента',
+            title: tr(
+              context,
+              ru: 'Тариф',
+              en: 'Shipping rate',
+              be: 'Тарыф',
+              zh: '航运费率',
+            ),
+            subtitle: tr(
+              context,
+              ru: 'Курс и параметры расчёта для клиента',
+              en: 'Exchange rate and calculation parameters for client',
+              be: 'Курс і параметры разліку для кліента',
+              zh: '客户的汇率和计算参数',
+            ),
             icon: Icons.calculate_rounded,
             value: value.showTariff,
             onChanged: (enabled) =>
@@ -60,8 +85,20 @@ class SpPurchaseClientSectionsEditor extends StatelessWidget {
           ),
           _SectionSwitch(
             key: const Key('sp-client-section-custom-price'),
-            title: 'Своя цена для клиента',
-            subtitle: 'Цена товара, назначенная организатором',
+            title: tr(
+              context,
+              ru: 'Своя цена для клиента',
+              en: 'The client\'s price',
+              be: 'Свой кошт для кліента',
+              zh: '客户价格',
+            ),
+            subtitle: tr(
+              context,
+              ru: 'Цена товара, назначенная организатором',
+              en: 'Price of goods designated by the organizer',
+              be: 'Кошт тавару, прызначаная арганізатарам',
+              zh: '组织者指定的货物价格',
+            ),
             icon: Icons.sell_rounded,
             value: value.showCustomPrice,
             onChanged: (enabled) =>
@@ -69,8 +106,20 @@ class SpPurchaseClientSectionsEditor extends StatelessWidget {
           ),
           _SectionSwitch(
             key: const Key('sp-client-section-finance'),
-            title: 'Финансы',
-            subtitle: 'Суммы, долги и отметки оплат клиента',
+            title: tr(
+              context,
+              ru: 'Финансы',
+              en: 'Finance',
+              be: 'Фінансы',
+              zh: '财务 财务',
+            ),
+            subtitle: tr(
+              context,
+              ru: 'Суммы, долги и отметки оплат клиента',
+              en: 'Amounts, debts and charges',
+              be: 'Сумы, даўгі і адзнакі аплат кліента',
+              zh: '金额、债务和费用',
+            ),
             icon: Icons.payments_rounded,
             value: value.showFinance,
             onChanged: (enabled) =>
@@ -78,8 +127,20 @@ class SpPurchaseClientSectionsEditor extends StatelessWidget {
           ),
           _SectionSwitch(
             key: const Key('sp-client-section-delivery'),
-            title: 'Доставка до клиента',
-            subtitle: 'Отправка, трек и стоимость доставки от вас',
+            title: tr(
+              context,
+              ru: 'Доставка до клиента',
+              en: 'Delivery to client',
+              be: 'Дастаўка к кліенту',
+              zh: '向客户交付',
+            ),
+            subtitle: tr(
+              context,
+              ru: 'Отправка, трек и стоимость доставки от вас',
+              en: 'Send, track and delivery cost from you',
+              be: 'Адпраўка, трэк і кошт дастаўкі ад вас',
+              zh: '发送、跟踪和交付费用',
+            ),
             icon: Icons.local_shipping_rounded,
             value: value.showDelivery,
             onChanged: (enabled) =>

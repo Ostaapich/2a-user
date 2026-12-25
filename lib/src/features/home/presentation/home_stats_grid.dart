@@ -41,12 +41,16 @@ class HomeStatsGrid extends StatelessWidget {
               tr(
                 context,
                 ru: 'В ожидании: $pendingTracksValue',
+                en: 'Waiting: $pendingTracksValue',
+                be: 'У чаканні: $pendingTracksValue',
                 zh: '待入库：$pendingTracksValue',
               ),
             if (warehouseTracksValue != null)
               tr(
                 context,
                 ru: 'На складе: $warehouseTracksValue',
+                en: 'Warehouse: $warehouseTracksValue',
+                be: 'На складзе: $warehouseTracksValue',
                 zh: '已入库：$warehouseTracksValue',
               ),
           ],

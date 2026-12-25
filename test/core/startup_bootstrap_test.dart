@@ -33,6 +33,8 @@ void main() {
   final binding = _BootstrapBinding();
   for (final scenario in ['retry', 'late response', 'iOS cold start']) {
     testWidgets('actual main recovers storage on $scenario', (tester) async {
+      tester.platformDispatcher.localesTestValue = const [ui.Locale('en')];
+      addTearDown(tester.platformDispatcher.clearLocalesTestValue);
       final originalErrorHandler = FlutterError.onError;
       final originalPlatformErrorHandler =
           ui.PlatformDispatcher.instance.onError;
@@ -79,13 +81,10 @@ void main() {
         expect(find.byType(SplashScreen), findsOneWidget);
         expect(find.byType(FilledButton), findsNothing);
       } else {
-        expect(
-          find.text('Не удалось запустить приложение / 启动失败'),
-          findsOneWidget,
-        );
+        expect(find.text('Could not start the app'), findsOneWidget);
       }
       if (scenario == 'retry') {
-        await tester.tap(find.text('Повторить / 重试'));
+        await tester.tap(find.text('Retry'));
         await tester.pump();
         expect(find.byType(SplashScreen), findsOneWidget);
       }

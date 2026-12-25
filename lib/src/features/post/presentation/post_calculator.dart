@@ -571,7 +571,7 @@ class _PostCalculatorState extends ConsumerState<PostCalculator> {
   List<Widget> _summary(PostDesign d) {
     final kg = NumberFormat(
       '0.00#',
-      isZh(context) ? 'zh' : 'ru',
+      AppCopy.languageOf(context),
     ).format(_weight);
     final values = [
       (
@@ -580,7 +580,7 @@ class _PostCalculatorState extends ConsumerState<PostCalculator> {
       ),
       (
         tr(context, ru: 'Вес', zh: '重量'),
-        tr(context, ru: '$kg кг', zh: '$kg 公斤'),
+        tr(context, ru: '$kg кг', be: '$kg кг', en: '$kg kg', zh: '$kg 公斤'),
       ),
       (
         tr(context, ru: 'Габариты', zh: '尺寸'),

@@ -547,6 +547,8 @@ class _ReviewCard extends StatelessWidget {
                         : tr(
                             context,
                             ru: 'Видео ${index + 1}',
+                            en: 'Video ${index + 1}',
+                            be: 'Відэа ${index + 1}',
                             zh: '视频 ${index + 1}',
                           ),
                   ),

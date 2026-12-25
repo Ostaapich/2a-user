@@ -691,6 +691,8 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen> {
             subtitle: tr(
               context,
               ru: '${_number(context, defaultClientInsurancePercent)}% от стоимости товаров',
+              en: '${_number(context, defaultClientInsurancePercent)}% value of goods',
+              be: '${_number(context, defaultClientInsurancePercent)}% ад кошту тавараў',
               zh: '按商品价值的 ${_number(context, defaultClientInsurancePercent)}% 计算',
             ),
             value: _hasInsurance,
@@ -858,9 +860,12 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen> {
                             ? _tariffDescription(context, tariff)
                             : result.priceUnit == 'м³'
                             ? '${_usd(context, result.pricePerKg)} / ${text('м³', 'm³')}'
-                            : text(
-                                '${_usd(context, result.pricePerKg)} за кг для этого веса',
-                                '当前重量 ${_usd(context, result.pricePerKg)} / kg',
+                            : tr(
+                                context,
+                                ru: '${_usd(context, result.pricePerKg)} за кг для этого веса',
+                                en: '${_usd(context, result.pricePerKg)} per kg for this weight',
+                                be: '${_usd(context, result.pricePerKg)} за кг для гэтай вагі',
+                                zh: '当前重量 ${_usd(context, result.pricePerKg)} / kg',
                               ),
                         onTap: () => _showTariff(options),
                       ),
@@ -1703,7 +1708,13 @@ String _tariffDescription(BuildContext context, CalculatorTariff tariff) {
     ...tariff.weightTiers.map((tier) => tier.pricePerKg),
   ].where((rate) => rate > 0).toList()..sort();
   final rate = _usd(context, rates.firstOrNull ?? tariff.baseCost);
-  return tr(context, ru: 'По весу · от $rate за кг', zh: '按重量 · $rate / kg 起');
+  return tr(
+    context,
+    ru: 'По весу · от $rate за кг',
+    en: 'by weight · $rate per kg',
+    be: 'Па вазе · ад $rate за кг',
+    zh: '按重量 · $rate / kg 起',
+  );
 }
 
 String _packagingDescription(BuildContext context, CalculatorPackaging item) {
@@ -1717,12 +1728,12 @@ String _packagingDescription(BuildContext context, CalculatorPackaging item) {
 }
 
 String _usd(BuildContext context, double amount) =>
-    '\$${NumberFormat.decimalPatternDigits(locale: isZh(context) ? 'zh' : 'ru', decimalDigits: 2).format(amount)}';
+    '\$${NumberFormat.decimalPatternDigits(locale: AppCopy.languageOf(context), decimalDigits: 2).format(amount)}';
 
 String _number(BuildContext context, double amount, [int maxDigits = 2]) =>
     NumberFormat(
       '0.${'#' * maxDigits}',
-      isZh(context) ? 'zh' : 'ru',
+      AppCopy.languageOf(context),
     ).format(amount);
 
 String _placeLabel(int count) {

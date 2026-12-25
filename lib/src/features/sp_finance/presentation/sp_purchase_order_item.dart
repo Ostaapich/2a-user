@@ -351,7 +351,13 @@ class _WorkflowNewItemSheetState extends ConsumerState<_WorkflowNewItemSheet> {
                         CargoProfileCard(
                           children: [
                             SpWorkflowRow(
-                              title: _t('Сумма за $qty шт.', '$qty 件总额'),
+                              title: tr(
+                                context,
+                                ru: 'Сумма за $qty шт.',
+                                en: 'Amount for $qty units',
+                                be: 'Сума за $qty шт.',
+                                zh: '$qty 件总额',
+                              ),
                               icon: 'sp22Exchange',
                               subtitle:
                                   '${procurementAmount(context, price * qty, symbol: '¥')} × ${widget.purchase.purchaseRate}',
@@ -398,7 +404,13 @@ class _WorkflowNewItemSheetState extends ConsumerState<_WorkflowNewItemSheet> {
         footer: SpWorkflowButton(
           _unknown
               ? _t('Проверить сохранение', '检查保存结果')
-              : _t('Добавить в заказ · $customer', '添加到 $customer 的订单'),
+              : tr(
+                  context,
+                  ru: 'Добавить в заказ · $customer',
+                  en: 'Add to order · $customer',
+                  be: 'Дадаць у заказ · $customer',
+                  zh: '添加到 $customer 的订单',
+                ),
           icon: 'sp22Plus',
           onPressed: _saving ? null : _save,
         ),

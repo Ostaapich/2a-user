@@ -179,6 +179,8 @@ class _SpV2PurchaseDetailScreenState
                 title: tr(
                   context,
                   ru: 'СП №${purchase.id}',
+                  be: 'Сумесная закупка №${purchase.id}',
+                  en: 'Group buy №${purchase.id}',
                   zh: '采购 №${purchase.id}',
                 ),
                 fallbackRoute: '/sp-finance',
@@ -216,9 +218,11 @@ class _SpV2PurchaseDetailScreenState
                       spOrganizerPurchaseKindLabel(context, purchase.kind),
                       purchase.isArchived
                           ? tr(context, ru: 'В архиве', zh: '已归档')
-                          : isZh(context)
-                          ? spStatusText(context, purchase.status)
-                          : purchase.statusLabel,
+                          : spStatusText(
+                              context,
+                              purchase.status,
+                              fallback: purchase.statusLabel,
+                            ),
                       procurementPositions(context, purchase.stats.itemsCount),
                     ].join(' · '),
                     showChevron: false,
@@ -401,6 +405,8 @@ class _SpV2PurchaseDetailScreenState
         message: tr(
           context,
           ru: '«${purchase.title}» переместится в архив. Заказы, оплаты и история сохранятся.',
+          en: '"${purchase.title}" will be moved to the archives. Orders, fees, and history will be preserved.',
+          be: '«${purchase.title}» перамясціцца ў архіў. Заказы, аплаты і гісторыя захавацца.',
           zh: '“${purchase.title}”将移至归档。订单、付款和历史记录会保留。',
         ),
         confirmLabel: tr(context, ru: 'В архив', zh: '归档'),
@@ -472,6 +478,8 @@ class _SpV2PurchaseDetailScreenState
                 ? tr(
                     context,
                     ru: 'Экспортировано товаров: ${export.totalRows}',
+                    en: 'Exports of goods: ${export.totalRows}',
+                    be: 'Экспартавана тавараў: ${export.totalRows}',
                     zh: '已导出商品：${export.totalRows}',
                   )
                 : tr(context, ru: 'Не удалось сохранить файл', zh: '无法保存文件'),
@@ -863,6 +871,8 @@ String _spActionErrorMessage(
   return tr(
     context,
     ru: 'Не удалось $action. Данные сохранены в форме. Проверьте соединение и повторите попытку.',
+    en: 'Failed to $action. Your entries are still in the form. Check your connection and try again.',
+    be: 'Не атрымалася $action. Даныя захаваны ў форме. Праверце злучэнне і паўтарыце спробу.',
     zh: '操作失败，表单内容已保留。请检查网络后重试。',
   );
 }
@@ -1026,9 +1036,19 @@ Future<void> _openExternalLink(BuildContext context, String value) async {
   if (uri == null) {
     await Clipboard.setData(ClipboardData(text: value.trim()));
     if (!context.mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Ссылка скопирована')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          tr(
+            context,
+            ru: 'Ссылка скопирована',
+            en: 'Reference Copyed',
+            be: 'Спасылка скапіравана',
+            zh: '复制参考资料',
+          ),
+        ),
+      ),
+    );
     return;
   }
 
@@ -1041,9 +1061,19 @@ Future<void> _openExternalLink(BuildContext context, String value) async {
 
   await Clipboard.setData(ClipboardData(text: uri.toString()));
   if (!context.mounted) return;
-  ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(const SnackBar(content: Text('Ссылка скопирована')));
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        tr(
+          context,
+          ru: 'Ссылка скопирована',
+          en: 'Reference Copyed',
+          be: 'Спасылка скапіравана',
+          zh: '复制参考资料',
+        ),
+      ),
+    ),
+  );
 }
 
 List<PhotoItem> _spMediaPhotos(List<SpV2Media> media) {
@@ -1092,7 +1122,13 @@ class _CustomerContactActions extends StatelessWidget {
       actions.add(
         _ContactActionChip(
           icon: Icons.call_rounded,
-          label: 'Позвонить',
+          label: tr(
+            context,
+            ru: 'Позвонить',
+            en: 'Call',
+            be: 'Патэлефанаваць',
+            zh: '调调',
+          ),
           onTap: () => _launchContactUrl(
             context,
             phone,
@@ -1149,9 +1185,19 @@ class _CustomerContactActions extends StatelessWidget {
           onTap: () async {
             await Clipboard.setData(ClipboardData(text: wechat));
             if (!context.mounted) return;
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(const SnackBar(content: Text('WeChat скопирован')));
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  tr(
+                    context,
+                    ru: 'WeChat скопирован',
+                    en: 'WeChat copied',
+                    be: 'WeChat скапіраваны',
+                    zh: 'WeChat 复制',
+                  ),
+                ),
+              ),
+            );
           },
         ),
       );
@@ -1184,7 +1230,17 @@ class _CustomerContactActions extends StatelessWidget {
             await Clipboard.setData(ClipboardData(text: max));
             if (!context.mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('MAX контакт скопирован')),
+              SnackBar(
+                content: Text(
+                  tr(
+                    context,
+                    ru: 'MAX контакт скопирован',
+                    en: 'MAX contact copied',
+                    be: 'MAX кантакт скапіраваны',
+                    zh: '复制MAX 联系人',
+                  ),
+                ),
+              ),
             );
           },
         ),
@@ -1194,7 +1250,13 @@ class _CustomerContactActions extends StatelessWidget {
       actions.add(
         _ContactActionChip(
           icon: Icons.edit_rounded,
-          label: 'Изменить',
+          label: tr(
+            context,
+            ru: 'Изменить',
+            en: 'Edit',
+            be: 'Змяніць',
+            zh: '编辑编辑',
+          ),
           onTap: onEdit!,
         ),
       );
@@ -1273,7 +1335,13 @@ class _PurchaseLifecycleCard extends StatelessWidget {
               Icon(Icons.route_rounded, color: context.brandInk, size: 20),
               const SizedBox(width: 8),
               Text(
-                'Этапы закупки',
+                tr(
+                  context,
+                  ru: 'Этапы закупки',
+                  en: 'Procurement phases',
+                  be: 'Этапы закупкі',
+                  zh: '采购阶段',
+                ),
                 style: TextStyle(
                   color: context.appInk,
                   fontFamily: 'Gilroy',
@@ -1959,23 +2027,58 @@ class _BulkClientPriceSheetState extends ConsumerState<_BulkClientPriceSheet> {
           padding: EdgeInsets.zero,
           children: [
             SpInfoNotice(
-              title: 'На что влияет расчёт',
-              message:
-                  'Будет заполнено поле «Цена клиента за 1 шт.» у выбранных товаров. Финансы и прибыль пересчитаются от новой цены клиента.',
+              title: tr(
+                context,
+                ru: 'На что влияет расчёт',
+                en: 'What is affected by the calculation',
+                be: 'На што ўплывае разлік',
+                zh: '受计算影响的程度',
+              ),
+              message: tr(
+                context,
+                ru: 'Будет заполнено поле «Цена клиента за 1 шт.» у выбранных товаров. Финансы и прибыль пересчитаются от новой цены клиента.',
+                en: 'The client\'s account for 1 unit will be filled in from the selected items. Finances and profits will be converted from the customer\'s new price.',
+                be: 'Будзе запоўнена поле «Цана кліента за 1 шт.» у выбраных тавараў. Фінансы і прыбытак пералічацца ад новай цэны кліента.',
+                zh: '1个单位的客户账户将从选定项目中填入,资金和利润将从客户的新价格中转换。',
+              ),
               icon: Icons.info_outline_rounded,
             ),
             const SizedBox(height: 12),
             _BulkModeTile(
-              title: 'Без наценки',
-              subtitle: 'Цена клиента = цена выкупа',
+              title: tr(
+                context,
+                ru: 'Без наценки',
+                en: 'No margin',
+                be: 'Без нацэнкі',
+                zh: '无差幅度',
+              ),
+              subtitle: tr(
+                context,
+                ru: 'Цена клиента = цена выкупа',
+                en: 'Client price = purchase price',
+                be: 'Кошт кліента = цана выкупу',
+                zh: '客户价格=购买价格',
+              ),
               icon: Icons.price_check_rounded,
               selected: _mode == _BulkClientPriceMode.same,
               onTap: () => setState(() => _mode = _BulkClientPriceMode.same),
             ),
             const SizedBox(height: 8),
             _BulkModeTile(
-              title: 'Добавить процент',
-              subtitle: 'Например, цена выкупа +10%',
+              title: tr(
+                context,
+                ru: 'Добавить процент',
+                en: 'Add percentage',
+                be: 'Дадаць працэнт',
+                zh: '增加百分比',
+              ),
+              subtitle: tr(
+                context,
+                ru: 'Например, цена выкупа +10%',
+                en: 'For example, purchase price +10%',
+                be: 'Напрыклад, цана выкупу +10%',
+                zh: '例如，采购价 +10%',
+              ),
               icon: Icons.percent_rounded,
               selected: _mode == _BulkClientPriceMode.percent,
               onTap: () => setState(() => _mode = _BulkClientPriceMode.percent),
@@ -1989,15 +2092,33 @@ class _BulkClientPriceSheetState extends ConsumerState<_BulkClientPriceSheet> {
                 ),
                 decoration: SpFinanceUi.inputDecoration(
                   context,
-                  labelText: 'Наценка',
+                  labelText: tr(
+                    context,
+                    ru: 'Наценка',
+                    en: 'The margin',
+                    be: 'Насенка',
+                    zh: '差差差幅度',
+                  ),
                   suffixText: '%',
                 ),
               ),
             ],
             const SizedBox(height: 8),
             _BulkModeTile(
-              title: 'Добавить фиксированно',
-              subtitle: 'Например, к каждому товару +20 $symbol',
+              title: tr(
+                context,
+                ru: 'Добавить фиксированно',
+                en: 'Add fixed',
+                be: 'Дадаць фіксавана',
+                zh: '添加固定',
+              ),
+              subtitle: tr(
+                context,
+                ru: 'Например, к каждому товару +20 $symbol',
+                en: 'For example, for each item +20 $symbol',
+                be: 'Напрыклад, да кожнага тавару +20 $symbol',
+                zh: '例如,每个项目+20 $symbol',
+              ),
               icon: Icons.add_card_rounded,
               selected: _mode == _BulkClientPriceMode.fixed,
               onTap: () => setState(() => _mode = _BulkClientPriceMode.fixed),
@@ -2011,7 +2132,13 @@ class _BulkClientPriceSheetState extends ConsumerState<_BulkClientPriceSheet> {
                 ),
                 decoration: SpFinanceUi.inputDecoration(
                   context,
-                  labelText: 'Фиксированная наценка',
+                  labelText: tr(
+                    context,
+                    ru: 'Фиксированная наценка',
+                    en: 'Fixed margin',
+                    be: 'Фіксаваная нацэнка',
+                    zh: '固定比差',
+                  ),
                   suffixText: symbol,
                 ),
               ),
@@ -2025,7 +2152,13 @@ class _BulkClientPriceSheetState extends ConsumerState<_BulkClientPriceSheet> {
                 activeThumbColor: context.brandPrimary,
                 onChanged: (value) => setState(() => _onlyEmpty = value),
                 title: Text(
-                  'Только пустые цены клиента',
+                  tr(
+                    context,
+                    ru: 'Только пустые цены клиента',
+                    en: 'Only empty client prices',
+                    be: 'Толькі пустыя цэны кліента',
+                    zh: '只有空客户端价格',
+                  ),
                   style: TextStyle(
                     color: context.appInk,
                     fontFamily: 'Gilroy',
@@ -2033,14 +2166,26 @@ class _BulkClientPriceSheetState extends ConsumerState<_BulkClientPriceSheet> {
                   ),
                 ),
                 subtitle: Text(
-                  'Если выключить — пересчитаем все товары с ценой выкупа.',
+                  tr(
+                    context,
+                    ru: 'Если выключить — пересчитаем все товары с ценой выкупа.',
+                    en: 'Turn this off to recalculate all items with a purchase price.',
+                    be: 'Калі адключыць, пералічым усе тавары з цаной выкупу.',
+                    zh: '关闭后将重新计算所有已填写采购价的商品。',
+                  ),
                   style: SpFinanceUi.labelStyle(context),
                 ),
               ),
             ),
             const SizedBox(height: 8),
             _FinanceMiniMetric(
-              label: 'Будет обновлено',
+              label: tr(
+                context,
+                ru: 'Будет обновлено',
+                en: 'To be updated',
+                be: 'будзе абноўлена',
+                zh: '有待更新',
+              ),
               value: '$eligible товаров',
               warning: eligible == 0,
             ),
@@ -2089,8 +2234,16 @@ class _BulkClientPriceSheetState extends ConsumerState<_BulkClientPriceSheet> {
     final items = _eligibleItems();
     if (items.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Нет товаров с ценой выкупа для обновления'),
+        SnackBar(
+          content: Text(
+            tr(
+              context,
+              ru: 'Нет товаров с ценой выкупа для обновления',
+              en: 'No purchase items for renewal',
+              be: 'Няма тавараў з цаной выкупу для абнаўлення',
+              zh: '没有用于续展的购置项目',
+            ),
+          ),
         ),
       );
       return;
@@ -2220,10 +2373,21 @@ class _BulkDeliverySheetState extends ConsumerState<_BulkDeliverySheet> {
         body: ListView(
           padding: EdgeInsets.zero,
           children: [
-            const SpInfoNotice(
-              title: 'Как это работает',
-              message:
-                  '«Доставка оплачена СП» — ваша себестоимость. «Доставка клиенту» — сумма, которую платят клиенты. Разница попадёт в расчётную прибыль организатора.',
+            SpInfoNotice(
+              title: tr(
+                context,
+                ru: 'Как это работает',
+                en: 'How it works',
+                be: 'Як гэта працуе',
+                zh: '如何运作',
+              ),
+              message: tr(
+                context,
+                ru: '«Доставка оплачена СП» — ваша себестоимость. «Доставка клиенту» — сумма, которую платят клиенты. Разница попадёт в расчётную прибыль организатора.',
+                en: 'The delivery is paid for by the group buy, your cost. The delivery to the client is the amount paid by the customers. The difference will be in the organization\'s estimated profit.',
+                be: '«Дастаўка аплачана СП» - ваша сабекошт. «Дастаўкі кліенту» - сума, якую плацяць кліенты. Розніца патрапіць у разліковую прыбытак арганізатара.',
+                zh: '交付由集体购买支付,费用由你们支付。交付给客户的是客户支付的数额。差额在于组织的估计利润。',
+              ),
               icon: Icons.info_outline_rounded,
             ),
             const SizedBox(height: 12),
@@ -2237,8 +2401,20 @@ class _BulkDeliverySheetState extends ConsumerState<_BulkDeliverySheet> {
                     ),
                     decoration: SpFinanceUi.inputDecoration(
                       context,
-                      labelText: 'СП оплатил',
-                      hintText: 'Себестоимость',
+                      labelText: tr(
+                        context,
+                        ru: 'СП оплатил',
+                        en: 'JP paid',
+                        be: 'СП аплаціў',
+                        zh: '支付JPP',
+                      ),
+                      hintText: tr(
+                        context,
+                        ru: 'Себестоимость',
+                        en: 'Cost price',
+                        be: 'Сумяшчальнасць',
+                        zh: '成本价格',
+                      ),
                       suffixText: '₽',
                     ),
                   ),
@@ -2252,8 +2428,20 @@ class _BulkDeliverySheetState extends ConsumerState<_BulkDeliverySheet> {
                     ),
                     decoration: SpFinanceUi.inputDecoration(
                       context,
-                      labelText: 'Клиентам',
-                      hintText: 'К оплате',
+                      labelText: tr(
+                        context,
+                        ru: 'Клиентам',
+                        en: 'Clients',
+                        be: 'Кліентам',
+                        zh: '客户',
+                      ),
+                      hintText: tr(
+                        context,
+                        ru: 'К оплате',
+                        en: 'Amount due',
+                        be: 'Да аплаты',
+                        zh: '应付金额',
+                      ),
                       suffixText: '₽',
                     ),
                   ),
@@ -2262,7 +2450,13 @@ class _BulkDeliverySheetState extends ConsumerState<_BulkDeliverySheet> {
             ),
             const SizedBox(height: 12),
             _BulkModeTile(
-              title: 'По весу товаров',
+              title: tr(
+                context,
+                ru: 'По весу товаров',
+                en: 'By weight of goods',
+                be: 'Па вазе тавараў',
+                zh: '按货物重量计',
+              ),
               subtitle: _hasWeights
                   ? 'Чем больше фактический вес, тем больше доля'
                   : 'Сначала заполните фактический вес у товаров',
@@ -2273,25 +2467,60 @@ class _BulkDeliverySheetState extends ConsumerState<_BulkDeliverySheet> {
             ),
             const SizedBox(height: 8),
             _BulkModeTile(
-              title: 'Поровну по товарам',
-              subtitle: 'Каждая позиция получит одинаковую долю',
+              title: tr(
+                context,
+                ru: 'Поровну по товарам',
+                en: 'Equalization of goods',
+                be: 'Параўнанне па таварах',
+                zh: '货物衡平',
+              ),
+              subtitle: tr(
+                context,
+                ru: 'Каждая позиция получит одинаковую долю',
+                en: 'Each entry will get the same share',
+                be: 'Кожная пазіцыя атрымае аднолькавую долю',
+                zh: '每个条目将获得相同的份额',
+              ),
               icon: Icons.inventory_2_rounded,
               selected: _mode == _BulkDeliveryMode.items,
               onTap: () => setState(() => _mode = _BulkDeliveryMode.items),
             ),
             const SizedBox(height: 8),
             _BulkModeTile(
-              title: 'По количеству штук',
-              subtitle: 'Доля зависит от количества в товаре',
+              title: tr(
+                context,
+                ru: 'По количеству штук',
+                en: 'By number of units',
+                be: 'Па колькасці штук',
+                zh: '按单位数分列的单位数',
+              ),
+              subtitle: tr(
+                context,
+                ru: 'Доля зависит от количества в товаре',
+                en: 'The share depends on the quantity of goods',
+                be: 'Доля залежыць ад колькасці ў тавары',
+                zh: '份额取决于货物数量',
+              ),
               icon: Icons.tag_rounded,
               selected: _mode == _BulkDeliveryMode.units,
               onTap: () => setState(() => _mode = _BulkDeliveryMode.units),
             ),
             const SizedBox(height: 8),
             _BulkModeTile(
-              title: 'Поровну по клиентам',
-              subtitle:
-                  'Сначала делим между клиентами, потом внутри клиента по его товарам',
+              title: tr(
+                context,
+                ru: 'Поровну по клиентам',
+                en: 'I\'ll straighten it out',
+                be: 'Параўнаць па кліентам',
+                zh: '我会解决的',
+              ),
+              subtitle: tr(
+                context,
+                ru: 'Сначала делим между клиентами, потом внутри клиента по его товарам',
+                en: 'Split between customers first, then between each customer’s items',
+                be: 'Спачатку дзелім паміж кліентамі, потым паміж таварамі кожнага кліента',
+                zh: '先按客户分摊，再分摊至各客户的商品',
+              ),
               icon: Icons.groups_rounded,
               selected: _mode == _BulkDeliveryMode.customers,
               onTap: () => setState(() => _mode = _BulkDeliveryMode.customers),
@@ -2305,7 +2534,13 @@ class _BulkDeliverySheetState extends ConsumerState<_BulkDeliverySheet> {
                 activeThumbColor: context.brandPrimary,
                 onChanged: (value) => setState(() => _onlyEmpty = value),
                 title: Text(
-                  'Только пустые суммы доставки',
+                  tr(
+                    context,
+                    ru: 'Только пустые суммы доставки',
+                    en: 'Only empty delivery amounts',
+                    be: 'Толькі пустыя сумы дастаўкі',
+                    zh: '仅空发件数量',
+                  ),
                   style: TextStyle(
                     color: context.appInk,
                     fontFamily: 'Gilroy',
@@ -2313,7 +2548,13 @@ class _BulkDeliverySheetState extends ConsumerState<_BulkDeliverySheet> {
                   ),
                 ),
                 subtitle: Text(
-                  'Если выключить — текущие суммы доставки будут пересчитаны.',
+                  tr(
+                    context,
+                    ru: 'Если выключить — текущие суммы доставки будут пересчитаны.',
+                    en: 'If you turn it off, the current delivery will be recosted.',
+                    be: 'Калі выключыць — бягучыя сумы дастаўкі будуць пералічаны.',
+                    zh: '如果您关掉它, 将会重计当前交付的费用 。',
+                  ),
                   style: SpFinanceUi.labelStyle(context),
                 ),
               ),
@@ -2323,7 +2564,13 @@ class _BulkDeliverySheetState extends ConsumerState<_BulkDeliverySheet> {
               children: [
                 Expanded(
                   child: _FinanceMiniMetric(
-                    label: 'Будет обновлено',
+                    label: tr(
+                      context,
+                      ru: 'Будет обновлено',
+                      en: 'To be updated',
+                      be: 'будзе абноўлена',
+                      zh: '有待更新',
+                    ),
                     value: '${items.length} товаров',
                     warning: items.isEmpty,
                   ),
@@ -2331,7 +2578,13 @@ class _BulkDeliverySheetState extends ConsumerState<_BulkDeliverySheet> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: _FinanceMiniMetric(
-                    label: 'Доход на доставке',
+                    label: tr(
+                      context,
+                      ru: 'Доход на доставке',
+                      en: 'Delivery income',
+                      be: 'Даход на дастаўцы',
+                      zh: '交付收入',
+                    ),
                     value: _formatRub(margin),
                     positive: margin > 0,
                     warning: margin < 0,
@@ -2342,7 +2595,13 @@ class _BulkDeliverySheetState extends ConsumerState<_BulkDeliverySheet> {
             if (items.isNotEmpty && (actualTotal > 0 || clientTotal > 0)) ...[
               const SizedBox(height: 12),
               Text(
-                'Превью распределения',
+                tr(
+                  context,
+                  ru: 'Превью распределения',
+                  en: 'Excess distribution',
+                  be: 'Прэв\'ю размеркавання',
+                  zh: '超额分配',
+                ),
                 style: SpFinanceUi.sectionTitleStyle(
                   context,
                 ).copyWith(fontSize: 16),
@@ -2362,7 +2621,13 @@ class _BulkDeliverySheetState extends ConsumerState<_BulkDeliverySheet> {
                   ),
               if (items.length > 5)
                 Text(
-                  'И ещё ${items.length - 5} товаров будут рассчитаны при сохранении.',
+                  tr(
+                    context,
+                    ru: 'И ещё ${items.length - 5} товаров будут рассчитаны при сохранении.',
+                    en: 'And another ${items.length - 5} items will be saved.',
+                    be: 'І яшчэ ${items.length - 5} тавараў будуць разлічаны пры захаванні.',
+                    zh: '还有${items.length - 5}项将会被保存',
+                  ),
                   style: SpFinanceUi.labelStyle(context),
                 ),
             ],
@@ -2485,20 +2750,48 @@ class _BulkDeliverySheetState extends ConsumerState<_BulkDeliverySheet> {
     final clientTotal = _readDecimalInput(_clientTotalController.text) ?? 0;
     if (items.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Нет товаров для обновления доставки')),
+        SnackBar(
+          content: Text(
+            tr(
+              context,
+              ru: 'Нет товаров для обновления доставки',
+              en: 'No items to update delivery',
+              be: 'Няма тавараў для абнаўлення дастаўкі',
+              zh: '无项目更新交付情况',
+            ),
+          ),
+        ),
       );
       return;
     }
     if (actualTotal <= 0 && clientTotal <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Укажите хотя бы одну сумму доставки')),
+        SnackBar(
+          content: Text(
+            tr(
+              context,
+              ru: 'Укажите хотя бы одну сумму доставки',
+              en: 'Give at least one delivery amount',
+              be: 'Пакажыце хоць бы адну суму дастаўкі',
+              zh: '至少给一个交付额',
+            ),
+          ),
+        ),
       );
       return;
     }
     if (_mode == _BulkDeliveryMode.weight && !_hasWeights) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Для распределения по весу заполните вес товаров'),
+        SnackBar(
+          content: Text(
+            tr(
+              context,
+              ru: 'Для распределения по весу заполните вес товаров',
+              en: 'For weight distribution, fill in the weight of the goods',
+              be: 'Для размеркавання па вазе запоўніце вага тавараў',
+              zh: '重量分配,填充货物重量',
+            ),
+          ),
         ),
       );
       return;
@@ -2629,12 +2922,24 @@ class _DeliveryPreviewTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                'СП ${_formatRub(actualRub)}',
+                tr(
+                  context,
+                  ru: 'СП ${_formatRub(actualRub)}',
+                  en: 'Group buy ${_formatRub(actualRub)}',
+                  be: 'СП ${_formatRub(actualRub)}',
+                  zh: '集团买${_formatRub(actualRub)}',
+                ),
                 style: SpFinanceUi.labelStyle(context),
               ),
               const SizedBox(height: 2),
               Text(
-                'Клиент ${_formatRub(clientRub)}',
+                tr(
+                  context,
+                  ru: 'Клиент ${_formatRub(clientRub)}',
+                  en: 'Client ${_formatRub(clientRub)}',
+                  be: 'Кліент ${_formatRub(clientRub)}',
+                  zh: '客户 ${_formatRub(clientRub)}',
+                ),
                 style: TextStyle(
                   color: context.brandInk,
                   fontFamily: 'Gilroy',
@@ -2815,9 +3120,12 @@ class _ItemCard extends StatelessWidget {
                         style: design.text(15, FontWeight.w800, lineHeight: 20),
                       ),
                       Text(
-                        label(
-                          '$customer · $quantity шт.',
-                          '$customer · $quantity 件',
+                        tr(
+                          context,
+                          ru: '$customer · $quantity шт.',
+                          zh: '$customer · $quantity 件',
+                          en: '$customer · $quantity pcs',
+                          be: '$customer · $quantity шт.',
                         ),
                         style: design.text(
                           12,
@@ -3188,6 +3496,8 @@ class _CustomerDetailSheet extends StatelessWidget {
           ? tr(
               context,
               ru: 'К оплате ${_formatRub(totalDue)}',
+              en: 'Payable ${_formatRub(totalDue)}',
+              be: 'Да аплаты ${_formatRub(totalDue)}',
               zh: '应付 ${_formatRub(totalDue)}',
             )
           : null,
@@ -3200,7 +3510,13 @@ class _CustomerDetailSheet extends StatelessWidget {
             children: [
               _InfoChip(
                 icon: Icons.shopping_bag_rounded,
-                label: '${items.length} товаров',
+                label: tr(
+                  context,
+                  ru: '${items.length} товаров',
+                  en: '${items.length} goods',
+                  be: '${items.length} тавараў',
+                  zh: '${items.length}货物',
+                ),
               ),
               _InfoChip(
                 icon: Icons.monitor_weight_rounded,
@@ -3211,7 +3527,13 @@ class _CustomerDetailSheet extends StatelessWidget {
               if (clientSections.showFinance)
                 _InfoChip(
                   icon: Icons.payments_rounded,
-                  label: 'Итого ${_formatRub(totalDue)}',
+                  label: tr(
+                    context,
+                    ru: 'Итого ${_formatRub(totalDue)}',
+                    en: 'Total ${_formatRub(totalDue)}',
+                    be: 'Усяго ${_formatRub(totalDue)}',
+                    zh: '共计 ${_formatRub(totalDue)}',
+                  ),
                 ),
             ],
           ),
@@ -3301,13 +3623,34 @@ class _CustomerDetailSheet extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 16),
-          Text('Товары клиента', style: SpFinanceUi.sectionTitleStyle(context)),
+          Text(
+            tr(
+              context,
+              ru: 'Товары клиента',
+              en: 'Client goods',
+              be: 'Тавары кліента',
+              zh: '客户商品',
+            ),
+            style: SpFinanceUi.sectionTitleStyle(context),
+          ),
           const SizedBox(height: 10),
           if (items.isEmpty)
-            const _TabEmptyCard(
+            _TabEmptyCard(
               icon: Icons.shopping_bag_outlined,
-              title: 'Товаров нет',
-              message: 'У этого клиента пока нет товаров в текущей СП.',
+              title: tr(
+                context,
+                ru: 'Товаров нет',
+                en: 'No goods',
+                be: 'Няма тавараў',
+                zh: '无货物',
+              ),
+              message: tr(
+                context,
+                ru: 'У этого клиента пока нет товаров в текущей СП.',
+                en: 'This customer has no items in the current group buy yet.',
+                be: 'У гэтага кліента пакуль няма тавараў у бягучай закупцы.',
+                zh: '此客户在当前团购中暂无商品。',
+              ),
             )
           else
             ...items.map(
@@ -3396,9 +3739,19 @@ class _EditCustomerSheetState extends ConsumerState<_EditCustomerSheet> {
     if (_saving) return;
     final name = _nameController.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Введите имя клиента')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              context,
+              ru: 'Введите имя клиента',
+              en: 'Enter client name',
+              be: 'Увядзіце імя кліента',
+              zh: '输入客户端名',
+            ),
+          ),
+        ),
+      );
       return;
     }
     setState(() => _saving = true);
@@ -3465,7 +3818,13 @@ class _EditCustomerSheetState extends ConsumerState<_EditCustomerSheet> {
               textInputAction: TextInputAction.next,
               decoration: SpFinanceUi.inputDecoration(
                 context,
-                labelText: 'ФИО / имя клиента',
+                labelText: tr(
+                  context,
+                  ru: 'ФИО / имя клиента',
+                  en: 'FIO / customer name',
+                  be: 'ПІБ / імя кліента',
+                  zh: 'FIO / 客户姓名',
+                ),
                 prefixIcon: Icons.person_rounded,
               ),
             ),
@@ -3476,7 +3835,13 @@ class _EditCustomerSheetState extends ConsumerState<_EditCustomerSheet> {
               textInputAction: TextInputAction.next,
               decoration: SpFinanceUi.inputDecoration(
                 context,
-                labelText: 'Телефон',
+                labelText: tr(
+                  context,
+                  ru: 'Телефон',
+                  en: 'Phone',
+                  be: 'Тэлефон',
+                  zh: '电话',
+                ),
                 prefixIcon: Icons.call_rounded,
               ),
             ),
@@ -3497,7 +3862,13 @@ class _EditCustomerSheetState extends ConsumerState<_EditCustomerSheet> {
               textInputAction: TextInputAction.next,
               decoration: SpFinanceUi.inputDecoration(
                 context,
-                labelText: 'Telegram / ник',
+                labelText: tr(
+                  context,
+                  ru: 'Telegram / ник',
+                  en: 'Telegram / Nick',
+                  be: 'Telegram / нік',
+                  zh: '电报/尼克',
+                ),
                 prefixIcon: Icons.send_rounded,
               ),
             ),
@@ -3563,7 +3934,13 @@ class _EditCustomerSheetState extends ConsumerState<_EditCustomerSheet> {
               textInputAction: TextInputAction.next,
               decoration: SpFinanceUi.inputDecoration(
                 context,
-                labelText: 'Город',
+                labelText: tr(
+                  context,
+                  ru: 'Город',
+                  en: 'City',
+                  be: 'Горад',
+                  zh: '市市',
+                ),
                 prefixIcon: Icons.location_city_rounded,
               ),
             ),
@@ -3574,7 +3951,13 @@ class _EditCustomerSheetState extends ConsumerState<_EditCustomerSheet> {
               maxLines: 4,
               decoration: SpFinanceUi.inputDecoration(
                 context,
-                labelText: 'Адрес доставки',
+                labelText: tr(
+                  context,
+                  ru: 'Адрес доставки',
+                  en: 'Address of delivery',
+                  be: 'Адрас дастаўкі',
+                  zh: '交货地址',
+                ),
                 prefixIcon: Icons.location_on_rounded,
               ),
             ),
@@ -3585,7 +3968,13 @@ class _EditCustomerSheetState extends ConsumerState<_EditCustomerSheet> {
               maxLines: 4,
               decoration: SpFinanceUi.inputDecoration(
                 context,
-                labelText: 'Комментарий',
+                labelText: tr(
+                  context,
+                  ru: 'Комментарий',
+                  en: 'Comment',
+                  be: 'Каментар',
+                  zh: '注释',
+                ),
                 prefixIcon: Icons.notes_rounded,
               ),
             ),
@@ -3643,7 +4032,13 @@ class _ClientTariffSummaryTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Тариф и расчёт',
+                  tr(
+                    context,
+                    ru: 'Тариф и расчёт',
+                    en: 'Rate and calculation',
+                    be: 'Тарыф і разлік',
+                    zh: '费率和计算法',
+                  ),
                   style: TextStyle(
                     color: context.appInk,
                     fontFamily: 'Gilroy',
@@ -3701,7 +4096,13 @@ class _ShipmentSummaryTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Отправка клиенту',
+                      tr(
+                        context,
+                        ru: 'Отправка клиенту',
+                        en: 'Sending to client',
+                        be: 'Адпраўка кліенту',
+                        zh: '发送到客户端',
+                      ),
                       style: SpFinanceUi.sectionTitleStyle(
                         context,
                       ).copyWith(fontSize: 15),
@@ -3710,7 +4111,13 @@ class _ShipmentSummaryTile extends StatelessWidget {
                     Text(
                       hasData
                           ? [
-                                  SpV2ShipmentStatusInfo.labelFor(status),
+                                  spStatusText(
+                                    context,
+                                    status,
+                                    fallback: SpV2ShipmentStatusInfo.labelFor(
+                                      status,
+                                    ),
+                                  ),
                                   shipment?.carrierName,
                                   shipment?.trackingNumber,
                                 ]
@@ -3854,7 +4261,13 @@ class _EditShipmentSheetState extends ConsumerState<_EditShipmentSheet> {
                   .map((status) {
                     final selected = status.code == _status;
                     return ChoiceChip(
-                      label: Text(commerceText(context, status.label)),
+                      label: Text(
+                        spStatusText(
+                          context,
+                          status.code,
+                          fallback: status.label,
+                        ),
+                      ),
                       selected: selected,
                       onSelected: (_) => setState(() => _status = status.code),
                       selectedColor: context.brandPrimary.withValues(
@@ -3885,8 +4298,20 @@ class _EditShipmentSheetState extends ConsumerState<_EditShipmentSheet> {
               textInputAction: TextInputAction.next,
               decoration: SpFinanceUi.inputDecoration(
                 context,
-                labelText: 'Транспортная компания',
-                hintText: 'СДЭК, Почта, Boxberry...',
+                labelText: tr(
+                  context,
+                  ru: 'Транспортная компания',
+                  en: 'Carrier',
+                  be: 'Транспартная кампанія',
+                  zh: '载载器',
+                ),
+                hintText: tr(
+                  context,
+                  ru: 'СДЭК, Почта, Boxberry...',
+                  en: 'CDEK, Post Office, Boxberry…',
+                  be: 'СДЭК, Пошта, Boxberry...',
+                  zh: 'CDEK 邮局 邮局 Boxberry...',
+                ),
                 prefixIcon: Icons.local_shipping_rounded,
               ),
             ),
@@ -3896,7 +4321,13 @@ class _EditShipmentSheetState extends ConsumerState<_EditShipmentSheet> {
               textInputAction: TextInputAction.next,
               decoration: SpFinanceUi.inputDecoration(
                 context,
-                labelText: 'Трек отправки клиенту',
+                labelText: tr(
+                  context,
+                  ru: 'Трек отправки клиенту',
+                  en: 'Track sent to client',
+                  be: 'Трэк адпраўкі кліенту',
+                  zh: '向客户端发送音轨',
+                ),
                 prefixIcon: Icons.numbers_rounded,
               ),
             ),
@@ -3909,7 +4340,13 @@ class _EditShipmentSheetState extends ConsumerState<_EditShipmentSheet> {
               textInputAction: TextInputAction.next,
               decoration: SpFinanceUi.inputDecoration(
                 context,
-                labelText: 'Стоимость отправки',
+                labelText: tr(
+                  context,
+                  ru: 'Стоимость отправки',
+                  en: 'Cost of shipment',
+                  be: 'Кошт адпраўкі',
+                  zh: '运费(运费)',
+                ),
                 suffixText: '₽',
                 prefixIcon: Icons.payments_rounded,
               ),
@@ -3921,7 +4358,13 @@ class _EditShipmentSheetState extends ConsumerState<_EditShipmentSheet> {
               maxLines: 4,
               decoration: SpFinanceUi.inputDecoration(
                 context,
-                labelText: 'Комментарий',
+                labelText: tr(
+                  context,
+                  ru: 'Комментарий',
+                  en: 'Comment',
+                  be: 'Каментар',
+                  zh: '注释',
+                ),
                 prefixIcon: Icons.notes_rounded,
               ),
             ),
@@ -4378,7 +4821,17 @@ class _AddExpenseSheetState extends ConsumerState<_AddExpenseSheet> {
     final amount = _readAmount();
     if (title.isEmpty || amount == null || amount <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Укажите название и сумму расхода')),
+        SnackBar(
+          content: Text(
+            tr(
+              context,
+              ru: 'Укажите название и сумму расхода',
+              en: 'Please specify the name and amount of the flow',
+              be: 'Пакажыце назву і суму расходу',
+              zh: '请具体说明流量的名称和数量',
+            ),
+          ),
+        ),
       );
       return;
     }
@@ -4699,7 +5152,13 @@ class _CustomerFinanceLine extends StatelessWidget {
           if (remaining > 0) ...[
             const SizedBox(width: 8),
             Text(
-              'ост. ${_formatRub(remaining)}',
+              tr(
+                context,
+                ru: 'ост. ${_formatRub(remaining)}',
+                en: '${_formatRub(remaining)} left',
+                be: 'Засталося: ${_formatRub(remaining)}',
+                zh: '剩余 ${_formatRub(remaining)}',
+              ),
               style: TextStyle(
                 color: context.brandInk,
                 fontFamily: 'Gilroy',
@@ -4768,7 +5227,13 @@ class _TracksTab extends StatelessWidget {
             metrics: [
               (
                 label('Количество', '数量'),
-                label('${item.quantity} шт.', '${item.quantity} 件'),
+                tr(
+                  context,
+                  ru: '${item.quantity} шт.',
+                  zh: '${item.quantity} 件',
+                  en: '${item.quantity} pcs',
+                  be: '${item.quantity} шт.',
+                ),
               ),
               (
                 label('Вес', '重量'),
@@ -4919,7 +5384,11 @@ class _ItemStatusSheet extends StatelessWidget {
                   size: 18,
                   color: design.statusInk(status.code),
                 ),
-                Expanded(child: Text(commerceText(context, status.label))),
+                Expanded(
+                  child: Text(
+                    spStatusText(context, status.code, fallback: status.label),
+                  ),
+                ),
               ],
             ),
           );
@@ -5014,7 +5483,13 @@ class _LinkTextField extends StatelessWidget {
                 suffixIcon: link.isEmpty
                     ? null
                     : IconButton(
-                        tooltip: 'Открыть ссылку',
+                        tooltip: tr(
+                          context,
+                          ru: 'Открыть ссылку',
+                          en: 'Open Link',
+                          be: 'Адкрыць спасылку',
+                          zh: '打开链接',
+                        ),
                         icon: Icon(
                           Icons.open_in_new_rounded,
                           color: context.brandInk,
@@ -5142,8 +5617,16 @@ Future<List<String>?> _uploadSpItemImages(
     debugPrint('SP v2 item image upload failed: $error');
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Не удалось загрузить фото товара. Товар не сохранён.'),
+        SnackBar(
+          content: Text(
+            tr(
+              context,
+              ru: 'Не удалось загрузить фото товара. Товар не сохранён.',
+              en: 'Could not download a photo of the goods. The goods are not saved.',
+              be: 'Немагчыма загрузіць фота тавару. Тавар не захаваны.',
+              zh: '无法下载货物的照片。 货物没有保存 。',
+            ),
+          ),
         ),
       );
     }
@@ -5485,6 +5968,8 @@ class _AddItemSheetState extends ConsumerState<_AddItemSheet> {
                             label: tr(
                               context,
                               ru: 'Цена выкупа, $priceSuffix',
+                              en: 'Price of the purchase, $priceSuffix',
+                              be: 'Кошт выкупу, $priceSuffix',
                               zh: '采购价（$priceSuffix）',
                             ),
                             keyboardType: const TextInputType.numberWithOptions(
@@ -5514,6 +5999,8 @@ class _AddItemSheetState extends ConsumerState<_AddItemSheet> {
                       label: tr(
                         context,
                         ru: 'Цена участнику, $priceSuffix',
+                        en: 'Participants\'Price $priceSuffix',
+                        be: 'Кошт удзельніку, $priceSuffix',
                         zh: '参与者价格（$priceSuffix）',
                       ),
                       keyboardType: const TextInputType.numberWithOptions(
@@ -5939,6 +6426,8 @@ class _SpCustomerPickerSheetState extends State<_SpCustomerPickerSheet> {
       subtitle: tr(
         context,
         ru: 'Найдите клиента по имени, телефону или мессенджеру. Всего: ${widget.customers.length}.',
+        en: 'Find a customer by name, phone or messenger. Total: ${widget.customers.length}.',
+        be: 'Знайдзіце кліента па імі, тэлефоне або мессенджеру. Усяго: ${widget.customers.length}.',
         zh: '按姓名、电话或即时通讯账号搜索客户，共${widget.customers.length}位。',
       ),
       maxHeightFactor: 0.88,
@@ -6602,9 +7091,10 @@ class _EditItemSheetState extends ConsumerState<_EditItemSheet> {
             ),
             const SizedBox(height: 10),
             _StatusSelectTile(
-              label: commerceText(
+              label: spStatusText(
                 context,
-                SpV2ItemStatusInfo.labelFor(_status),
+                _status,
+                fallback: SpV2ItemStatusInfo.labelFor(_status),
               ),
               onTap: _selectStatus,
             ),
@@ -6800,6 +7290,8 @@ class _EditItemSheetState extends ConsumerState<_EditItemSheet> {
                       tr(
                         context,
                         ru: 'Авто: цена клиента × количество + доставка + доп. расходы = ${_formatRub(autoTotal)}',
+                        en: 'Auto: client price × quantity + delivery + expense = ${_formatRub(autoTotal)}',
+                        be: 'Аўто: кошт кліента × колькасць + дастаўка + дап. выдаткі = ${_formatRub(autoTotal)}',
                         zh: '自动：客户单价 × 数量 + 运费 + 额外费用 = ${_formatRub(autoTotal)}',
                       ),
                       style: SpFinanceUi.labelStyle(context),

@@ -50,38 +50,59 @@ extension _Tasks on _LessonBoardState {
       case Lesson.item:
         return (
           switch (way) {
-            PurchaseWay.shop => t(
-              'Нашли модель по запросу на русском! Выбери одну чёрную пару, размер $size.',
-              '商城支持俄语搜索。请选一双黑色$size码的运动鞋。',
+            PurchaseWay.shop => tr(
+              context,
+              ru: 'Нашли модель по запросу на русском! Выбери одну чёрную пару, размер $size.',
+              en: 'Found a match for your Russian search! Select one black pair in size $size.',
+              be: 'Знайшлі мадэль па запыце на рускай! Выберы адну чорную пару, памер $size.',
+              zh: '商城支持俄语搜索。请选一双黑色$size码的运动鞋。',
             ),
-            PurchaseWay.self => t(
-              'На площадке проверь вариант у продавца до оплаты. Ищем одну чёрную пару, размер $size.',
-              '付款前和卖家确认款式。要一双黑色$size码运动鞋。',
+            PurchaseWay.self => tr(
+              context,
+              ru: 'На площадке проверь вариант у продавца до оплаты. Ищем одну чёрную пару, размер $size.',
+              en: 'We\'re looking for one black couple, $size.',
+              be: 'На пляцоўцы правер варыянт у прадаўца да аплаты. Шукаем адну чорную пару, памер $size.',
+              zh: '付款前和卖家确认款式。要一双黑色$size码运动鞋。',
             ),
-            PurchaseWay.manager => t(
-              'Ссылка в бланке. Укажи менеджеру одну чёрную пару, размер $size.',
-              '代购单需要链接、数量、颜色和尺码。请选一双黑色$size码运动鞋，提交经理报价。',
+            PurchaseWay.manager => tr(
+              context,
+              ru: 'Ссылка в бланке. Укажи менеджеру одну чёрную пару, размер $size.',
+              en: 'I want you to tell the manager one black couple, size $size.',
+              be: 'Спасылка ў бланку. Пакажы менеджэру адну чорную пару, памер $size.',
+              zh: '代购单需要链接、数量、颜色和尺码。请选一双黑色$size码运动鞋，提交经理报价。',
             ),
           },
           [_ShoeOrder(target: size, onDone: pass)],
         );
       case Lesson.address:
         return (
-          t(
-            'Укажи адрес склада и код ${parcel.code}. По коду склад узнает твою посылку.',
-            '填写仓库地址和编号 ${parcel.code}，方便仓库识别你的包裹。',
+          tr(
+            context,
+            ru: 'Укажи адрес склада и код ${parcel.code}. По коду склад узнает твою посылку.',
+            en: 'Give me the warehouse address and code ${parcel.code}. The warehouse will recognize your package by code.',
+            be: 'Пакажы адрас складу і код ${parcel.code}. Па коды склад даведаецца тваю пасылку.',
+            zh: '填写仓库地址和编号 ${parcel.code}，方便仓库识别你的包裹。',
           ),
           [
             shipment(
-              t(
-                'Чайная, ${parcel.house} · ворота ${parcel.gate}',
-                '茶叶路${parcel.house}号 · ${parcel.gate}号门',
+              tr(
+                context,
+                ru: 'Чайная, ${parcel.house} · ворота ${parcel.gate}',
+                en: 'Tea, ${parcel.house} · Gate ${parcel.gate}',
+                be: 'Чайны, ${parcel.house} · вароты ${parcel.gate}',
+                zh: '茶叶路${parcel.house}号 · ${parcel.gate}号门',
               ),
               0,
             ),
             choice(
               'code',
-              t('Добавить ${parcel.code} к адресу', '地址加上 ${parcel.code}'),
+              tr(
+                context,
+                ru: 'Добавить ${parcel.code} к адресу',
+                en: 'Add ${parcel.code} to address',
+                be: 'Дадаць ${parcel.code} да адрасу',
+                zh: '地址加上 ${parcel.code}',
+              ),
               pass,
               hot: true,
             ),
@@ -123,9 +144,12 @@ extension _Tasks on _LessonBoardState {
       case Lesson.tracking:
         return (
           parcel.compareTracks
-              ? t(
-                  'Продавец прислал трек ${parcel.track}. Найди его среди похожих накладных.',
-                  '卖家的运单号是 ${parcel.track}。从相近的运单中找到它。',
+              ? tr(
+                  context,
+                  ru: 'Продавец прислал трек ${parcel.track}. Найди его среди похожих накладных.',
+                  en: 'The salesman sent track ${parcel.track}. Find it among similar bills.',
+                  be: 'Прадавец даслаў трэк ${parcel.track}. Знайдзі яго сярод падобных накладных.',
+                  zh: '卖家的运单号是 ${parcel.track}。从相近的运单中找到它。',
                 )
               : t(
                   'Найди трек на накладной и нажми на него. При самовыкупе его нужно добавить в кабинет.',
@@ -181,7 +205,16 @@ extension _Tasks on _LessonBoardState {
             '入库前可申请拍照。可选类型和价格由代理设置。入库后如需申请请联系工作人员。',
           ),
           [
-            shipment(t('В пути · ${parcel.track}', '运输中 · ${parcel.track}'), 3),
+            shipment(
+              tr(
+                context,
+                ru: 'В пути · ${parcel.track}',
+                en: 'On the way · ${parcel.track}',
+                be: 'У дарозе · ${parcel.track}',
+                zh: '运输中 · ${parcel.track}',
+              ),
+              3,
+            ),
             choice('yes', t('Сверить пару с заказом', '核对鞋子与订单'), () {
               route.requested = true;
               pass();
@@ -264,9 +297,12 @@ extension _Tasks on _LessonBoardState {
                   '先取标出的包裹，再送到旗子处。可以滑动或点相邻格。',
                 )
               : route.requested
-              ? t(
-                  'После фото везём ${parcel.code} к флажку. Веди тележку пальцем или нажимай на клетки.',
-                  '拍照后推车上有不同排的包裹。绕开障碍，把 ${parcel.code} 送到指定货架。',
+              ? tr(
+                  context,
+                  ru: 'После фото везём ${parcel.code} к флажку. Веди тележку пальцем или нажимай на клетки.',
+                  en: 'After the photo, we take ${parcel.code} to the flag.',
+                  be: 'Пасля фота вязём ${parcel.code} да сцяжка. Вядзі каляску пальцам або націскай на клеткі.',
+                  zh: '拍照后推车上有不同排的包裹。绕开障碍，把 ${parcel.code} 送到指定货架。',
                 )
               : t(
                   'Попробуй доехать до флага за пять ходов. Веди пальцем или нажимай на клетки.',
@@ -305,8 +341,20 @@ extension _Tasks on _LessonBoardState {
             [
               shipment(
                 yesterday
-                    ? t('$event вчера', '昨天$event')
-                    : t('$event сегодня', '今天$event'),
+                    ? tr(
+                        context,
+                        ru: '$event вчера',
+                        en: '$event yesterday',
+                        be: '$event учора',
+                        zh: '昨天$event',
+                      )
+                    : tr(
+                        context,
+                        ru: '$event сегодня',
+                        en: '$event Today',
+                        be: '$event сёння',
+                        zh: '今天$event',
+                      ),
                 2,
               ),
               correct(
@@ -410,9 +458,12 @@ extension _Tasks on _LessonBoardState {
       case Lesson.density:
         final litres = parcel.litres;
         return (
-          t(
-            '$contents · $mass кг, $litres л. Подвинь стенку или выбери коробку без пустот.',
-            '$contents · $mass 公斤，$litres 升。拖动箱壁或选合适的尺寸。',
+          tr(
+            context,
+            ru: '$contents · $mass кг, $litres л. Подвинь стенку или выбери коробку без пустот.',
+            en: '$contents · $mass kg, $litres l. Move the wall or choose the box without void.',
+            be: '$contents · $mass кг, $litres л. Пасунь сценку або выберы скрынку без пустот.',
+            zh: '$contents · $mass 公斤，$litres 升。拖动箱壁或选合适的尺寸。',
           ),
           [_VolumeBench(parcel: parcel, onDone: pass)],
         );
@@ -467,9 +518,12 @@ extension _Tasks on _LessonBoardState {
         return (
           turn == 0
               ? t('Потяни ленту вправо или нажми на крышку.', '向右拉开胶带或轻点箱盖。')
-              : t(
-                  '$contents · $mass кг · ${parcel.litres} л',
-                  '$contents · $mass 公斤 · ${parcel.litres} 升',
+              : tr(
+                  context,
+                  ru: '$contents · $mass кг · ${parcel.litres} л',
+                  zh: '$contents · $mass 公斤 · ${parcel.litres} 升',
+                  en: '$contents · $mass kg · ${parcel.litres} L',
+                  be: '$contents · $mass кг · ${parcel.litres} л',
                 ),
           [
             if (turn == 0)
@@ -482,9 +536,12 @@ extension _Tasks on _LessonBoardState {
               )
             else ...[
               card(
-                t(
-                  '$color · EU $receivedSize · Модель $model',
-                  '$color · EU $receivedSize · 款号 $model',
+                tr(
+                  context,
+                  ru: '$color · EU $receivedSize · Модель $model',
+                  en: '$color · EU $receivedSize · Model $model',
+                  be: '$color · EU $receivedSize · Мадэль $model',
+                  zh: '$color · EU $receivedSize · 款号 $model',
                 ),
                 art: _Sneaker(white: white),
               ),
@@ -496,9 +553,12 @@ extension _Tasks on _LessonBoardState {
                         'Замена подошла. Хорошо, что проверили пару ещё в Китае!',
                         '换来的鞋合脚！幸好发货前核对了商品。',
                       )
-                    : t(
-                        'Нам прислали не ту пару. Заказали чёрные, EU $size, модель ${parcel.model}. Фото помогло бы сверить заказ до отправки.',
-                        '卖家发错了。原订单是黑色 EU $size，款号 ${parcel.model}。发货前可以通过照片核对。',
+                    : tr(
+                        context,
+                        ru: 'Нам прислали не ту пару. Заказали чёрные, EU $size, модель ${parcel.model}. Фото помогло бы сверить заказ до отправки.',
+                        en: 'We were sent by the wrong couple, ordered by the blacks, EU $size, model ${parcel.model}.',
+                        be: 'Нам даслалі не тую пару. Заказалі чорныя, EU $size, мадэль ${parcel.model}. Фота дапамагло б звярыць заказ да адпраўкі.',
+                        zh: '卖家发错了。原订单是黑色 EU $size，款号 ${parcel.model}。发货前可以通过照片核对。',
                       ),
                 style: _small,
               ),
@@ -528,7 +588,13 @@ extension _Tasks on _LessonBoardState {
               icon: Icons.emoji_events_rounded,
               text: left == 0
                   ? t('Золотой образ открыт!', '金色装扮已解锁！')
-                  : t('До золота · $left на карте', '再练 $left 项解锁金色装扮'),
+                  : tr(
+                      context,
+                      ru: 'До золота · $left на карте',
+                      en: 'Until gold · $left on the map',
+                      be: 'Да золата · $left на карце',
+                      zh: '再练 $left 项解锁金色装扮',
+                    ),
             ),
             choice(
               'album',

@@ -396,7 +396,15 @@ class _VolumeBenchState extends _Worktop<_VolumeBench> {
                     ),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text(word('$v л', '$v 升')),
+                      child: Text(
+                        tr(
+                          context,
+                          ru: '$v л',
+                          zh: '$v 升',
+                          en: '$v L',
+                          be: '$v л',
+                        ),
+                      ),
                     ),
                   ),
                 ),

@@ -123,7 +123,13 @@ class _OtcommercePriceFilterState extends State<OtcommercePriceFilter> {
           ),
           if (value != null)
             IconButton(
-              tooltip: tr(context, ru: 'Убрать $label', zh: '清除$label'),
+              tooltip: tr(
+                context,
+                ru: 'Убрать $label',
+                en: 'Remove $label',
+                be: 'Прыбраць $label',
+                zh: '清除$label',
+              ),
               onPressed: () => _choose(key, null),
               icon: const Icon(Icons.close_rounded, size: 18),
             ),
@@ -300,6 +306,8 @@ class _OtcommercePriceFilterState extends State<OtcommercePriceFilter> {
                     tr(
                       context,
                       ru: 'Дополнительные фильтры доступны на $platforms.',
+                      en: 'Additional filters are available on $platforms.',
+                      be: 'Дадатковыя фільтры даступныя на $platforms.',
                       zh: '$platforms 提供更多筛选条件。',
                     ),
                     style: design.text(

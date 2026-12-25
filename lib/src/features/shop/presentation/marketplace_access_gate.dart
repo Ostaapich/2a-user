@@ -223,12 +223,28 @@ class _UnavailableMarketplace extends ConsumerWidget {
                     OutlinedButton.icon(
                       onPressed: onRetry,
                       icon: const Icon(Icons.refresh_rounded),
-                      label: const Text('Проверить снова'),
+                      label: Text(
+                        tr(
+                          context,
+                          ru: 'Проверить снова',
+                          en: 'Check again',
+                          be: 'Праверыць зноў',
+                          zh: '再次检查',
+                        ),
+                      ),
                     ),
                     TextButton.icon(
                       onPressed: () => context.push('/shop/purchases'),
                       icon: const Icon(Icons.receipt_long_rounded),
-                      label: const Text('История заявок'),
+                      label: Text(
+                        tr(
+                          context,
+                          ru: 'История заявок',
+                          en: 'History of requests',
+                          be: 'Гісторыя заявак',
+                          zh: '请求历史',
+                        ),
+                      ),
                     ),
                   ],
                 ),

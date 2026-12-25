@@ -85,6 +85,8 @@ class _SpOrganizerPreviousPurchaseImportSheetState
               message: tr(
                 context,
                 ru: 'Копируются карточка, unit-цены, заявленный вес и фото. Статус, оплаты, расходы, доставка, треки и связи $companyName остаются только в исходной закупке.',
+                en: 'A card, unit-prices, declared weight and photos are copied. Status, payments, costs, delivery, parcels and communications $companyName remain only in the original procurement.',
+                be: 'Капіруюцца картка, unit-цэны, заяўлены вага і фота. Статус, аплаты, выдаткі, дастаўка, трэкі і сувязі $companyName застаюцца толькі ў зыходнай закупцы.',
                 zh: '仅复制商品卡片、单价、申报重量和照片。状态、付款、费用、配送、运单及$companyName关联仅保留在原采购中。',
               ),
             ),
@@ -397,10 +399,24 @@ class _PreviousPurchaseCandidateTile extends StatelessWidget {
                       runSpacing: 5,
                       children: [
                         _MetaChip(label: candidate.sourceCustomerName),
-                        _MetaChip(label: '${candidate.quantity} шт.'),
+                        _MetaChip(
+                          label: tr(
+                            context,
+                            ru: '${candidate.quantity} шт.',
+                            en: '${candidate.quantity} pcs',
+                            be: '${candidate.quantity} шт.',
+                            zh: '${candidate.quantity} 件',
+                          ),
+                        ),
                         if (price != null)
                           _MetaChip(
-                            label: '${_formatNumber(price)} $priceSuffix/шт.',
+                            label: tr(
+                              context,
+                              ru: '${_formatNumber(price)} $priceSuffix/шт.',
+                              en: '${_formatNumber(price)} $priceSuffix/pc',
+                              be: '${_formatNumber(price)} $priceSuffix/шт.',
+                              zh: '${_formatNumber(price)} $priceSuffix/件',
+                            ),
                           ),
                         if (candidate.imported)
                           _MetaChip(

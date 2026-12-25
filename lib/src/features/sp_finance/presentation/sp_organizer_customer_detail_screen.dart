@@ -248,6 +248,8 @@ class _SpOrganizerCustomerDetailScreenState
           message: tr(
             context,
             ru: 'Начисления и оплаты ниже относятся только к этому покупателю организатора и не являются счетами $companyName.',
+            en: 'The charges and payments below apply only to this organizer’s customer. They are separate from $companyName invoices.',
+            be: 'Налічэнні і аплаты ніжэй датычацца толькі гэтага пакупніка арганізатара. Гэта не рахункі $companyName.',
             zh: '以下应收和付款只属于该团长客户，不是$companyName账单。',
           ),
         ),
@@ -270,6 +272,8 @@ class _SpOrganizerCustomerDetailScreenState
           message: tr(
             context,
             ru: 'История ${detail.customer.fullName}, товары, оплаты и отправки останутся доступными. Клиента можно восстановить.',
+            en: 'History ${detail.customer.fullName}, goods, payments and shipments will remain available.',
+            be: 'Гісторыя ${detail.customer.fullName}, тавары, аплаты і адпраўкі застануцца даступнымі. Кліента можна аднавіць.',
             zh: '${detail.customer.fullName} 的历史、商品、付款和发货会保留，并可随时恢复。',
           ),
           confirmLabel: tr(context, ru: 'В архив', zh: '归档'),
@@ -618,6 +622,8 @@ class _CustomerPurchaseCard extends StatelessWidget {
               title: tr(
                 context,
                 ru: 'Товары · ${purchase.items.length}',
+                en: 'Goods · ${purchase.items.length}',
+                be: 'Тавары · ${purchase.items.length}',
                 zh: '商品 · ${purchase.items.length}',
               ),
               lines: purchase.items
@@ -636,6 +642,8 @@ class _CustomerPurchaseCard extends StatelessWidget {
               title: tr(
                 context,
                 ru: 'Оплаты · ${purchase.payments.length}',
+                en: 'Payment · ${purchase.payments.length}',
+                be: 'Аплаты · ${purchase.payments.length}',
                 zh: '付款 · ${purchase.payments.length}',
               ),
               lines: purchase.payments
@@ -654,6 +662,8 @@ class _CustomerPurchaseCard extends StatelessWidget {
               title: tr(
                 context,
                 ru: 'Отправки · ${purchase.shipments.length}',
+                en: 'Sends · ${purchase.shipments.length}',
+                be: 'Адпраўкі · ${purchase.shipments.length}',
                 zh: '发货 · ${purchase.shipments.length}',
               ),
               lines: purchase.shipments

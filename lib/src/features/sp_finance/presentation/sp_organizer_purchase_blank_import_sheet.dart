@@ -78,10 +78,15 @@ class _SpOrganizerPurchaseBlankImportSheetState
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: EdgeInsets.zero,
           children: [
-            const _ImportNotice(
+            _ImportNotice(
               icon: Icons.shield_outlined,
-              message:
-                  'Бланк останется без изменений. В СП копируются название, ссылка, параметры, количество, цена выкупа и фото; цену для участника можно задать отдельно.',
+              message: tr(
+                context,
+                ru: 'Бланк останется без изменений. В СП копируются название, ссылка, параметры, количество, цена выкупа и фото; цену для участника можно задать отдельно.',
+                en: 'The form will remain unchanged. The group buy copies the name, reference, parameters, quantity, price of purchase and photo; the price for the participant can be given separately.',
+                be: 'Бланк застанецца без змен. У СП капіруюцца назва, спасылка, параметры, колькасць, кошт выкупу і фота; цану для ўдзельніка можна задаць асобна.',
+                zh: '小组购买姓名、参考、参数、数量、购买价格和照片的副本;与会者的价格可以分别列出。',
+              ),
             ),
             const SizedBox(height: 12),
             customers.when(
@@ -374,14 +379,32 @@ class _PurchaseBlankCandidateTile extends StatelessWidget {
                       runSpacing: 5,
                       children: [
                         _MetaChip(
-                          label:
-                              'Бланк №${candidate.blankId} · #${candidate.orderNumber}',
+                          label: tr(
+                            context,
+                            ru: 'Бланк №${candidate.blankId} · #${candidate.orderNumber}',
+                            en: 'Form №${candidate.blankId} · #${candidate.orderNumber}',
+                            be: 'Бланк №${candidate.blankId} · #${candidate.orderNumber}',
+                            zh: '表单 №${candidate.blankId} · #${candidate.orderNumber}',
+                          ),
                         ),
-                        _MetaChip(label: '${candidate.quantity} шт.'),
+                        _MetaChip(
+                          label: tr(
+                            context,
+                            ru: '${candidate.quantity} шт.',
+                            en: '${candidate.quantity} pcs',
+                            be: '${candidate.quantity} шт.',
+                            zh: '${candidate.quantity} 件',
+                          ),
+                        ),
                         if (candidate.unitPriceYuan != null)
                           _MetaChip(
-                            label:
-                                '${_formatNumber(candidate.unitPriceYuan!)} ¥/шт.',
+                            label: tr(
+                              context,
+                              ru: '${_formatNumber(candidate.unitPriceYuan!)} ¥/шт.',
+                              en: '${_formatNumber(candidate.unitPriceYuan!)} ¥/pc',
+                              be: '${_formatNumber(candidate.unitPriceYuan!)} ¥/шт.',
+                              zh: '${_formatNumber(candidate.unitPriceYuan!)} ¥/件',
+                            ),
                           ),
                         if (candidate.trackNumber != null)
                           _MetaChip(label: candidate.trackNumber!),

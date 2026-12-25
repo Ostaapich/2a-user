@@ -339,6 +339,8 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
           tr(
             context,
             ru: 'Добавлено треков: ${receipt.added}',
+            en: 'Added track: ${receipt.added}',
+            be: 'Паведамленні трэкаў: ${receipt.added}',
             zh: '已添加 ${receipt.added} 条运单',
           ),
           message: receipt.skipped.isEmpty
@@ -346,6 +348,8 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
               : tr(
                   context,
                   ru: 'Пропущено повторов: ${receipt.skipped.length}.',
+                  en: 'Missed repetition: ${receipt.skipped.length}.',
+                  be: 'Прапушчана паўтораў: ${receipt.skipped.length}.',
                   zh: '已跳过 ${receipt.skipped.length} 条重复运单。',
                 ),
         );
@@ -503,6 +507,8 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
                           : tr(
                               context,
                               ru: 'Код клиента ${clientCode ?? '—'}',
+                              en: 'Client code ${clientCode ?? '—'}',
+                              be: 'Код кліента ${clientCode ?? '—'}',
                               zh: '客户代码 ${clientCode ?? '—'}',
                             ),
                     ),
@@ -608,11 +614,15 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
       ? tr(
           context,
           ru: 'Новых треков: ${_confirmed.length}',
+          en: 'New parcels: ${_confirmed.length}',
+          be: 'Новых трэкаў: ${_confirmed.length}',
           zh: '${_confirmed.length} 条新运单',
         )
       : tr(
           context,
           ru: '${_confirmed.length} подтверждены · ${_unverified.length} без проверки',
+          en: '${_confirmed.length} confirmed · ${_unverified.length} without verification',
+          be: '${_confirmed.length} пацверджаны · ${_unverified.length} без праверкі',
           zh: '${_confirmed.length} 条已验证 · ${_unverified.length} 条未验证',
         );
 
@@ -675,6 +685,8 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
               tr(
                 context,
                 ru: 'Уже есть в списке и будут пропущены: ${_skipped.length}.',
+                en: 'Already listed and will be skipped: ${_skipped.length}.',
+                be: 'Ужо ёсць у спісе і будуць прапушчаны: ${_skipped.length}.',
                 zh: '${_skipped.length} 条已有运单将被跳过。',
               ),
               style: design.text(13, FontWeight.w600, color: design.secondary),
@@ -726,6 +738,8 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
           tr(
             context,
             ru: 'Запрошено фотоотчётов: ${result.photoReportsCreated}.',
+            en: 'Photo reports requested: ${result.photoReportsCreated}.',
+            be: 'Запытана фотасправаздач: ${result.photoReportsCreated}.',
             zh: '已请求 ${result.photoReportsCreated} 份报告。',
           ),
           style: design.text(
@@ -743,6 +757,8 @@ class _AddTracksDialogState extends ConsumerState<_AddTracksDialog> {
           message: tr(
             context,
             ru: 'Новый фотоотчёт не создан. Проверьте запрос в карточке каждого трека — ${result.photoReportsSkipped.join(', ')}.',
+            en: 'The new photo report has not been created. Check the request in each track card ${result.photoReportsSkipped.join(', ')}.',
+            be: 'Новая фотасправаздача не створана. Праверце запыт у картцы кожнага трэка — ${result.photoReportsSkipped.join(', ')}.',
             zh: '以下运单未创建新报告，请在运单详情中核对申请。${result.photoReportsSkipped.join('、')}。',
           ),
           color: design.dangerInk,
@@ -1153,6 +1169,8 @@ class _AddTracksResultCard extends StatelessWidget {
           ? tr(
               context,
               ru: 'Добавлено: ${result.added}',
+              en: 'Added: ${result.added}',
+              be: 'Дададзена: ${result.added}',
               zh: '已添加：${result.added}',
             )
           : tr(context, ru: 'Все треки уже добавлены', zh: '运单均已存在'),
@@ -1177,12 +1195,16 @@ class _AddTracksResultCard extends StatelessWidget {
         ? tr(
             context,
             ru: '\n... ещё ${result.skipped.length - 3}',
+            en: '\n... ${result.skipped.length - 3} more',
+            be: '\n... больш ${result.skipped.length - 3}',
             zh: '\n…另有 ${result.skipped.length - 3} 条',
           )
         : '';
     final heading = tr(
       context,
       ru: 'Пропущено: ${result.skipped.length}',
+      en: 'Skipped: ${result.skipped.length}',
+      be: 'Прапушчана: ${result.skipped.length}',
       zh: '已跳过：${result.skipped.length}',
     );
     return '$heading\n$skippedPreview$tail';

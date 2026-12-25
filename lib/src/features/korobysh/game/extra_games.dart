@@ -64,6 +64,30 @@ String _cargo(BuildContext context, int i) => tr(
     'Ракета',
     'Бриллиант',
   ][i],
+  en: const [
+    'Headphones',
+    'Watch',
+    'Camera',
+    'Umbrella',
+    'Bicycle',
+    'Sofa',
+    'Ball',
+    'Piano',
+    'Rocket',
+    'Diamond',
+  ][i],
+  be: const [
+    'Навушнікі',
+    'Гадзіннік',
+    'Камера',
+    'Парасон',
+    'Веласіпед',
+    'Канапа',
+    'Мяч',
+    'Піяніна',
+    'Ракета',
+    'Дыямент',
+  ][i],
   zh: const ['耳机', '手表', '相机', '雨伞', '自行车', '沙发', '篮球', '钢琴', '火箭', '钻石'][i],
 );
 
@@ -174,8 +198,20 @@ class _PairsState extends State<_Pairs> {
               'Найдите все пары. Коснитесь карточки или смахните вбок.',
               '找出相同的货物。点击卡片或左右滑动翻牌。',
             ),
-      progress: t('Пары  $count / $pairCount', '配对  $count / $pairCount'),
-      points: t('Попытки  $attempts', '尝试  $attempts'),
+      progress: tr(
+        context,
+        ru: 'Пары  $count / $pairCount',
+        zh: '配对  $count / $pairCount',
+        en: 'Pairs  $count / $pairCount',
+        be: 'Пары  $count / $pairCount',
+      ),
+      points: tr(
+        context,
+        ru: 'Попытки  $attempts',
+        en: 'Attempts $attempts',
+        be: 'Спробы  $attempts',
+        zh: '尝试  $attempts',
+      ),
       board: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -205,9 +241,23 @@ class _PairsState extends State<_Pairs> {
     final active = second == null && !visible(i);
     final label = visible(i)
         ? _cargo(context, id)
-        : t('Коробка $number', '货箱 $number');
+        : tr(
+            context,
+            ru: 'Коробка $number',
+            en: 'Box $number',
+            be: 'Скрынка $number',
+            zh: '货箱 $number',
+          );
     return Semantics(
-      label: found ? t('$label, пара собрана', '$label，已配对') : label,
+      label: found
+          ? tr(
+              context,
+              ru: '$label, пара собрана',
+              en: '$label, pair assembled',
+              be: '$label, пара сабрана',
+              zh: '$label，已配对',
+            )
+          : label,
       button: true,
       enabled: active,
       child: GestureDetector(
@@ -381,11 +431,20 @@ class _DispatchState extends State<_Dispatch> {
   Widget build(BuildContext context) {
     final name = _cargo(context, cargo);
     return _Round(
-      progress: t(
-        'Отправлено  $sent / ${queue.length}',
-        '已发货  $sent / ${queue.length}',
+      progress: tr(
+        context,
+        ru: 'Отправлено  $sent / ${queue.length}',
+        en: 'Sent $sent / ${queue.length}',
+        be: 'Адпраўлена $sent / ${queue.length}',
+        zh: '已发货  $sent / ${queue.length}',
       ),
-      points: t('Очки  $points', '得分  $points'),
+      points: tr(
+        context,
+        ru: 'Очки  $points',
+        en: 'Glasses $points',
+        be: 'Ачкі  $points',
+        zh: '得分  $points',
+      ),
       hint: complete
           ? t('Все грузы отправлены!', '货物已全部发出！')
           : missed
@@ -399,9 +458,12 @@ class _DispatchState extends State<_Dispatch> {
               '出口标志变了，找到匹配的图案！',
             )
           : chain >= 3
-          ? t(
-              'Серия $chain! За точное попадание +15 очков.',
-              '连对 $chain 件！每件加 15 分。',
+          ? tr(
+              context,
+              ru: 'Серия $chain! За точное попадание +15 очков.',
+              en: 'The $chain series for the exact score of +15 points.',
+              be: 'Серыя $chain! За дакладнае трапленне +15 ачкоў.',
+              zh: '连对 $chain 件！每件加 15 分。',
             )
           : t(
               'Смахните к такому же знаку или нажмите на ворота. +10 за точность, −5 за промах.',
@@ -439,9 +501,12 @@ class _DispatchState extends State<_Dispatch> {
                       width: size,
                       height: size,
                       child: Semantics(
-                        label: t(
-                          'Ворота ${i + 1}, ${_cargo(context, label(i))}',
-                          '${i + 1}号出口，${_cargo(context, label(i))}',
+                        label: tr(
+                          context,
+                          ru: 'Ворота ${i + 1}, ${_cargo(context, label(i))}',
+                          zh: '${i + 1}号出口，${_cargo(context, label(i))}',
+                          en: 'Gate ${i + 1}, ${_cargo(context, label(i))}',
+                          be: 'Вароты ${i + 1}, ${_cargo(context, label(i))}',
                         ),
                         child: TextButton(
                           key: ValueKey('gate-$i'),
@@ -532,7 +597,13 @@ class _DispatchState extends State<_Dispatch> {
                               >(EagerGestureRecognizer.new, (_) {}),
                         },
                         child: Semantics(
-                          label: t('Груз $name', '货物 $name'),
+                          label: tr(
+                            context,
+                            ru: 'Груз $name',
+                            zh: '货物 $name',
+                            en: 'Cargo $name',
+                            be: 'Груз $name',
+                          ),
                           child: AnimatedScale(
                             duration: _duration(context, 220),
                             scale: destination != null && !missed ? .45 : 1,

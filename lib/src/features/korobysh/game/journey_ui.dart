@@ -435,9 +435,12 @@ class _LessonBoardState extends State<LessonBoard> {
                         won
                             ? t('Задание выполнено', '任务完成')
                             : step == Lesson.finish && route.runs > 1
-                            ? t(
-                                'Рейс №${route.runs} завершён',
-                                '第${route.runs}趟已送达',
+                            ? tr(
+                                context,
+                                ru: 'Рейс №${route.runs} завершён',
+                                en: 'Flight №${route.runs} completed',
+                                be: 'Рэйс №${route.runs} скончыўся',
+                                zh: '第${route.runs}趟已送达',
                               )
                             : _title(context, step),
                         style: _bold.copyWith(

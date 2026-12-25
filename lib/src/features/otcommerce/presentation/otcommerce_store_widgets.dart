@@ -231,11 +231,29 @@ class _CatalogFacts extends StatelessWidget {
     final count = product.salesCount;
     final facts = [
       if (minimum != null && minimum > 1)
-        tr(context, ru: 'От $minimum шт.', zh: '$minimum 件起'),
+        tr(
+          context,
+          ru: 'От $minimum шт.',
+          en: '$minimum units',
+          be: 'Ад $minimum шт.',
+          zh: '$minimum 件起',
+        ),
       if (count != null)
         product.salesPeriodDays == 30
-            ? tr(context, ru: '$count за 30 дн.', zh: '月销 $count')
-            : tr(context, ru: 'Продано $count', zh: '已售 $count'),
+            ? tr(
+                context,
+                ru: '$count за 30 дн.',
+                be: '$count за 30 дз.',
+                en: '$count for 30 days',
+                zh: '月销 $count',
+              )
+            : tr(
+                context,
+                ru: 'Продано $count',
+                en: 'Sold $count',
+                be: 'Прададзена $count',
+                zh: '已售 $count',
+              ),
     ];
     if (facts.isEmpty) return const SizedBox.shrink();
     final design = CargoDesign(context);
@@ -291,6 +309,8 @@ class OtcommerceMaintenanceNotice extends StatelessWidget {
     final title = tr(
       context,
       ru: 'На $names ведутся технические работы',
+      en: '$names Technical work under way',
+      be: 'На $names вядуцца тэхнічныя работы',
       zh: '$names 正在维护中',
     );
     if (compact) {

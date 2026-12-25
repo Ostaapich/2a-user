@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:twoalogisticcabineuser/src/core/media/authenticated_media.dart';
 import 'dart:async';
 
@@ -40,9 +41,21 @@ class GarageImageStrip extends StatelessWidget {
           final imagePath = paths[index];
           return Semantics(
             button: true,
-            label: 'Открыть изображение ${index + 1} из ${paths.length}',
+            label: tr(
+              context,
+              ru: 'Открыть изображение ${index + 1} из ${paths.length}',
+              en: 'Open image ${index + 1} of ${paths.length}',
+              be: 'Адкрыць выяву ${index + 1} з ${paths.length}',
+              zh: '打开图片 ${index + 1} / ${paths.length}',
+            ),
             child: Tooltip(
-              message: 'Открыть изображение ${index + 1} из ${paths.length}',
+              message: tr(
+                context,
+                ru: 'Открыть изображение ${index + 1} из ${paths.length}',
+                en: 'Open image ${index + 1} of ${paths.length}',
+                be: 'Адкрыць выяву ${index + 1} з ${paths.length}',
+                zh: '打开图片 ${index + 1} / ${paths.length}',
+              ),
               child: InkWell(
                 key: ValueKey('$keyPrefix-image-$index'),
                 borderRadius: BorderRadius.circular(12),

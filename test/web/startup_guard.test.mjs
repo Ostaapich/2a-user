@@ -195,3 +195,23 @@ test('successful first frame clears the status timer', async () => {
   assert.equal(f.nodes['flutter-startup-slow'].hidden, true);
   assert.equal(f.nodes['flutter-splash'].removed, true); assert.equal(f.reloads, 0);
 });
+
+test('Belarusian splash honors manual language and browser preference order', () => {
+  for (const [saved, languages, expected] of [
+    ['be', ['zh-CN'], 'be'],
+    [null, ['en-US', 'be-BY', 'zh-CN'], 'en'],
+    [null, ['fr', 'be-BY'], 'be'],
+    ['en', ['zh-CN'], 'en'],
+    ['ru', ['be-BY'], 'ru'],
+    ['invalid', ['fr'], 'ru'],
+  ]) {
+    const root = { dataset: {} };
+    vm.runInNewContext(preferences, {
+      document: { documentElement: root },
+      localStorage: { getItem: () => JSON.stringify(saved) },
+      navigator: { languages },
+      matchMedia: () => ({ matches: false }),
+    });
+    assert.equal(root.lang, expected);
+  }
+});

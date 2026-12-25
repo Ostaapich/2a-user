@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -89,7 +90,13 @@ class TariffsPageHeader extends StatelessWidget {
         const SizedBox(width: 12),
         Expanded(
           child: Text(
-            'Тарифы',
+            tr(
+              context,
+              ru: 'Тарифы',
+              en: 'Shipping rates',
+              be: 'Тарыфы',
+              zh: '航运费率',
+            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -159,7 +166,13 @@ class TariffsHeroCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Стоимость услуг',
+                          tr(
+                            context,
+                            ru: 'Стоимость услуг',
+                            en: 'Cost of services',
+                            be: 'Кошт паслуг',
+                            zh: '服务费用',
+                          ),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -173,7 +186,13 @@ class TariffsHeroCard extends StatelessWidget {
                         ),
                         SizedBox(height: 7),
                         Text(
-                          'Актуальные цены на доставку, упаковку и фотоотчёты.',
+                          tr(
+                            context,
+                            ru: 'Актуальные цены на доставку, упаковку и фотоотчёты.',
+                            en: 'Current shipping prices, packing and photo reports.',
+                            be: 'Актуальныя цэны на дастаўку, ўпакоўку і фотазвіты.',
+                            zh: '现行航运价格、包装和照片报告。',
+                          ),
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

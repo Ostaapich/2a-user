@@ -382,6 +382,12 @@ class _TrainingTourOverlayState extends State<TrainingTourOverlay> {
         ru: _waitExpired
             ? 'Нужный элемент пока не показан: дождитесь загрузки, откройте указанную карточку или закройте форму предыдущего шага. Если данных ещё нет, шаг можно пропустить.'
             : 'Ищем нужный элемент на экране…',
+        en: _waitExpired
+            ? 'Wait for the screen to load, open the indicated card or close the previous form. If no data is available, skip this step.'
+            : 'Looking for the control…',
+        be: _waitExpired
+            ? 'Дачакайцеся загрузкі, адкрыйце пазначаную картку або зачыніце папярэднюю форму. Калі даных няма, прапусціце крок.'
+            : 'Шукаем патрэбны элемент…',
         zh: _waitExpired
             ? '所需控件尚未显示。请等待加载、打开提示中的详情，或关闭上一步的表单。暂无数据时可跳过此步骤。'
             : '正在定位页面控件…',
@@ -496,6 +502,12 @@ class _TrainingTourOverlayState extends State<TrainingTourOverlay> {
                                             ru: widget.guidedPractice
                                                 ? 'Практика завершена'
                                                 : 'Экскурсия завершена',
+                                            en: widget.guidedPractice
+                                                ? 'Practice complete'
+                                                : 'Tour complete',
+                                            be: widget.guidedPractice
+                                                ? 'Практыка завершана'
+                                                : 'Экскурсія завершана',
                                             zh: '导览已完成',
                                           )
                                         : trainingLessons(context)
@@ -526,6 +538,12 @@ class _TrainingTourOverlayState extends State<TrainingTourOverlay> {
                                     ru: _collapsed
                                         ? 'Развернуть подсказку'
                                         : 'Свернуть подсказку',
+                                    en: _collapsed
+                                        ? 'Expand hint'
+                                        : 'Collapse hint',
+                                    be: _collapsed
+                                        ? 'Разгарнуць падказку'
+                                        : 'Згарнуць падказку',
                                     zh: _collapsed ? '展开提示' : '收起提示',
                                   ),
                                   onPressed: () =>
@@ -561,6 +579,12 @@ class _TrainingTourOverlayState extends State<TrainingTourOverlay> {
                                           ru: widget.guidedPractice
                                               ? 'Вы создали учебную сборку'
                                               : 'Теперь возможности легче найти',
+                                          en: widget.guidedPractice
+                                              ? 'You created a practice shipment'
+                                              : 'Now you know where to find the tools',
+                                          be: widget.guidedPractice
+                                              ? 'Вы стварылі вучэбную зборку'
+                                              : 'Цяпер вы ведаеце, дзе знайсці патрэбныя функцыі',
                                           zh: widget.guidedPractice
                                               ? '您已创建练习集运单'
                                               : '现在更容易找到所需功能了',
@@ -572,6 +596,12 @@ class _TrainingTourOverlayState extends State<TrainingTourOverlay> {
                                               ru: _automaticTargetId != null
                                                   ? 'Открываем нужный элемент'
                                                   : 'Сначала откройте нужный элемент',
+                                              en: _automaticTargetId != null
+                                                  ? 'Opening the control'
+                                                  : 'Open the control first',
+                                              be: _automaticTargetId != null
+                                                  ? 'Адкрываем патрэбны элемент'
+                                                  : 'Спачатку адкрыйце патрэбны элемент',
                                               zh: _automaticTargetId != null
                                                   ? '正在打开所需控件'
                                                   : '请先打开所需控件',
@@ -599,6 +629,12 @@ class _TrainingTourOverlayState extends State<TrainingTourOverlay> {
                                         ru: widget.guidedPractice
                                             ? 'Вы прошли настоящую форму: выбрали треки, тариф, параметры и упаковку, проверили данные и нашли результат в сборках. Данные этого примера локальные, заявка на склад не отправлена.'
                                             : 'Можно вернуться к любой теме в разделе «Обучение». Просмотр экскурсии не создаёт заявки и не подтверждает выполнение операций.',
+                                        en: widget.guidedPractice
+                                            ? 'You chose parcels, a rate, options and packaging, reviewed the details and found your practice shipment. This example stays on your device. No request was sent to the warehouse.'
+                                            : 'Revisit any topic under Training. Taking a tour does not submit requests or confirm operations.',
+                                        be: widget.guidedPractice
+                                            ? 'Вы выбралі трэкі, тарыф, параметры і ўпакоўку, праверылі даныя і знайшлі вучэбную зборку. Прыклад застаўся на прыладзе. Заяўка на склад не адпраўлена.'
+                                            : 'Да любой тэмы можна вярнуцца ў раздзеле «Навучанне». Экскурсія не стварае заявак і не пацвярджае аперацый.',
                                         zh: widget.guidedPractice
                                             ? '您已通过实际表单选择运单、运价、参数和包装，核对信息并查看集运结果。本次使用本地示例数据，未向仓库提交申请。'
                                             : '您可以随时在“学习”中重新查看各主题。观看导览不会创建申请，也不代表已完成实际操作。',
@@ -615,6 +651,12 @@ class _TrainingTourOverlayState extends State<TrainingTourOverlay> {
                                         ru: _automaticTargetId != null
                                             ? 'Чтобы показать «${widget.step.title}», сейчас автоматически нажмём выделенный элемент.'
                                             : 'Чтобы посмотреть «${widget.step.title}», выполните действие ниже. Затем подсказка покажет нужный элемент.',
+                                        en: _automaticTargetId != null
+                                            ? 'To show “${widget.step.title}”, we will tap the highlighted control for you.'
+                                            : 'To see “${widget.step.title}”, follow the instruction below. The hint will point out the control.',
+                                        be: _automaticTargetId != null
+                                            ? 'Каб паказаць «${widget.step.title}», мы націснем на вылучаны элемент.'
+                                            : 'Каб убачыць «${widget.step.title}», выканайце дзеянне ніжэй. Падказка пакажа патрэбны элемент.',
                                         zh: _automaticTargetId != null
                                             ? '即将自动点击高亮控件，以显示“${widget.step.title}”。'
                                             : '要查看“${widget.step.title}”，请完成以下操作。提示将在打开的窗口中继续。',
@@ -624,6 +666,8 @@ class _TrainingTourOverlayState extends State<TrainingTourOverlay> {
                                           tr(
                                             context,
                                             ru: 'Для шага «${widget.step.title}» сначала должен появиться нужный элемент. Дождитесь загрузки или откройте его по подсказке.',
+                                            en: 'For step ${widget.step.title}, the right element must first appear. Wait for the download or open it on the clue.',
+                                            be: 'Для кроку «${widget.step.title}» спачатку павінен з\'явіцца патрэбны элемент. Дачакайцеся загрузкі або адкрыйце яго па падказцы.',
                                             zh: '查看“${widget.step.title}”前需要先显示对应控件。请等待加载或按提示打开。',
                                           )
                                     : widget.step.body,

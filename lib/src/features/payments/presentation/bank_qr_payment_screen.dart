@@ -250,7 +250,14 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
         );
         if (!mounted || !_verified) return;
         final exportBytes = widget.selection?.method == 'bank_qr'
-            ? await createPaymentQrImage(imageBytes: bytes)
+            ? await createPaymentQrImage(
+                warning: tr(
+                  context,
+                  ru: paymentPayerWarning,
+                  zh: '请勿使用个体工商户或公司账户付款',
+                ),
+                imageBytes: bytes,
+              )
             : bytes;
         if (!mounted || !_verified) return;
         final result = await saveImageToGallery(
@@ -267,7 +274,10 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
         );
         return;
       }
-      final bytes = await createPaymentQrImage(payload: res.qrPayload);
+      final bytes = await createPaymentQrImage(
+        warning: tr(context, ru: paymentPayerWarning, zh: '请勿使用个体工商户或公司账户付款'),
+        payload: res.qrPayload,
+      );
       if (!mounted || !_verified) return;
       final saveResult = await saveImageToGallery(
         bytes: bytes,
@@ -494,6 +504,8 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
                 tr(
                   context,
                   ru: 'Счёт ${widget.invoiceNumber}',
+                  en: 'Invoice ${widget.invoiceNumber}',
+                  be: 'Рахунак ${widget.invoiceNumber}',
                   zh: '账单 ${widget.invoiceNumber}',
                 ),
                 style: design.text(15, FontWeight.w800, lineHeight: 20),
@@ -542,6 +554,8 @@ class _BankQrPaymentSheetState extends ConsumerState<BankQrPaymentSheet> {
     final invoice = tr(
       context,
       ru: 'Счёт ${widget.invoiceNumber}',
+      en: 'Invoice ${widget.invoiceNumber}',
+      be: 'Рахунак ${widget.invoiceNumber}',
       zh: '账单 ${widget.invoiceNumber}',
     );
     final action = retry

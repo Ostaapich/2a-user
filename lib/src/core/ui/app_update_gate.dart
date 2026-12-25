@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/locale_text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/update_gate_provider.dart';
@@ -289,5 +290,5 @@ class _UpdateActionButtonState extends State<_UpdateActionButton> {
 }
 
 String _t(BuildContext context, String ru, String zh) {
-  return Localizations.localeOf(context).languageCode == 'zh' ? zh : ru;
+  return tr(context, ru: ru, zh: zh);
 }

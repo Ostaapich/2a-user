@@ -573,6 +573,8 @@ class _PartCardState extends State<_PartCard> {
                   tr(
                     context,
                     ru: 'Позиция ${widget.index + 1}',
+                    en: 'Position ${widget.index + 1}',
+                    be: 'Пазіцыя ${widget.index + 1}',
                     zh: '配件 ${widget.index + 1}',
                   ),
                   style: TextStyle(

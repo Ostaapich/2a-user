@@ -12,6 +12,8 @@ String productRequirementText(BuildContext context, TariffProductRules rules) {
   final text = tr(
     context,
     ru: 'Для каждого товара укажите $fields.',
+    en: 'For each item, specify $fields.',
+    be: 'Для кожнага тавару пакажыце $fields.',
     zh: '每件商品需提供$fields。',
   );
   if (!rules.any) return '';

@@ -454,7 +454,7 @@ class CargoChatDateDivider extends StatelessWidget {
         child: Center(
           child: Text(
             DateFormat.yMMMMd(
-              isZh(context) ? 'zh' : 'ru',
+              AppCopy.languageOf(context),
             ).format(date).replaceFirst(RegExp(r'\sг\.$'), ''),
             style: design.text(
               12,
@@ -808,6 +808,8 @@ class CargoChatComposer extends StatelessWidget {
                 title: tr(
                   context,
                   ru: 'Ответ с цитатой · ${replyTo.senderName}',
+                  en: 'Response with quote · ${replyTo.senderName}',
+                  be: 'Адказ з цытатай · ${replyTo.senderName}',
                   zh: '引用回复 · ${replyTo.senderName}',
                 ),
                 inset: true,

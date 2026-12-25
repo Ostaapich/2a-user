@@ -90,6 +90,8 @@ class _WideDelivery extends StatelessWidget {
               title: tr(
                 context,
                 ru: 'Счёт № ${row["reference"]}',
+                en: 'Invoice № ${row["reference"]}',
+                be: 'Рахунак № ${row["reference"]}',
                 zh: '账单编号 ${row["reference"]}',
               ),
               value: [

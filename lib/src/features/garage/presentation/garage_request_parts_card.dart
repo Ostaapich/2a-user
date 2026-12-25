@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/ui/app_colors.dart';
@@ -94,7 +95,13 @@ class GaragePartPositionCard extends StatelessWidget {
                             compact: true,
                           ),
                         GaragePartsBadge(
-                          label: '${item.quantity} шт.',
+                          label: tr(
+                            context,
+                            ru: '${item.quantity} шт.',
+                            en: '${item.quantity} pcs',
+                            be: '${item.quantity} шт.',
+                            zh: '${item.quantity} 件',
+                          ),
                           compact: true,
                         ),
                         GaragePartsBadge(
@@ -113,7 +120,13 @@ class GaragePartPositionCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Подобранные варианты',
+                  tr(
+                    context,
+                    ru: 'Подобранные варианты',
+                    en: 'Options selected',
+                    be: 'Падабраныя варыянты',
+                    zh: '选择的选项',
+                  ),
                   style: TextStyle(
                     color: context.appSecondaryInk,
                     fontFamily: 'Gilroy',
@@ -352,7 +365,13 @@ class _GarageOptionChoiceCard extends StatelessWidget {
                       Row(
                         children: [
                           Text(
-                            'Количество',
+                            tr(
+                              context,
+                              ru: 'Количество',
+                              en: 'Quantity',
+                              be: 'Колькасць',
+                              zh: '终止原因 原因 终止原因',
+                            ),
                             style: TextStyle(
                               color: context.appSecondaryInk,
                               fontFamily: 'Gilroy',

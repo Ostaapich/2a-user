@@ -27,6 +27,8 @@ String invoiceGiftTitle(
     InvoiceGiftKind.discount => tr(
       context,
       ru: '−$rate USD за кг',
+      be: '−$rate USD за кг',
+      en: '-$rate USD/kg',
       zh: '每公斤减 $rate 美元',
     ),
     InvoiceGiftKind.bonusKg => tr(
@@ -36,6 +38,12 @@ String invoiceGiftTitle(
           : option.value % 10 == 1 && option.value % 100 != 11
           ? '+$qty бонусный кг'
           : '+$qty бонусных кг',
+      en: compact ? '+$qty kg' : '+$qty bonus kg',
+      be: compact
+          ? '+$qty кг'
+          : option.value % 10 == 1 && option.value % 100 != 11
+          ? '+$qty бонусны кг'
+          : '+$qty бонусных кг',
       zh: compact ? '+$qty 公斤' : '奖励 $qty 公斤',
     ),
     InvoiceGiftKind.insurance => tr(
@@ -43,6 +51,8 @@ String invoiceGiftTitle(
       ru: compact
           ? 'Бесплатная\nстраховка'
           : 'Бесплатная страховка до $qty\u00a0¥',
+      en: compact ? 'Free\ninsurance' : 'Free insurance up to $qty ¥',
+      be: compact ? 'Бясплатная\nстрахоўка' : 'Бясплатная страхоўка да $qty ¥',
       zh: compact ? '免费货物保险' : '免费货物保险（最高 $qty 元）',
     ),
   };

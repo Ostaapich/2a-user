@@ -37,7 +37,7 @@ Future<bool> openViewer(BuildContext context, Uri link) async {
   final options = Uri(
     queryParameters: {
       'model': model,
-      'lang': isZh(context) ? 'zh' : 'ru',
+      'lang': AppCopy.languageOf(context),
       for (final key in ['wear', 'gear', 'design'])
         if (query[key] case final String value
             when RegExp(r'^\d{1,2}(,\d{1,2})*$').hasMatch(value))

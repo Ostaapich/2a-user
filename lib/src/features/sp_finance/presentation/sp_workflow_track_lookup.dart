@@ -278,9 +278,12 @@ class _TrackLookupState extends State<_TrackLookup> {
             orders.length != 1
                 ? null
                 : SpWorkflowButton(
-                    _t(
-                      'Открыть заказ · ${_customerName(orders.first)}',
-                      '打开订单 · ${_customerName(orders.first)}',
+                    tr(
+                      context,
+                      ru: 'Открыть заказ · ${_customerName(orders.first)}',
+                      en: 'Open order · ${_customerName(orders.first)}',
+                      be: 'Адкрыць заказ · ${_customerName(orders.first)}',
+                      zh: '打开订单 · ${_customerName(orders.first)}',
                     ),
                     onPressed: () => Navigator.of(context).pop(orders.first),
                   ),

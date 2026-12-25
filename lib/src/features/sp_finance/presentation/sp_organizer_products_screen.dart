@@ -205,7 +205,13 @@ class _SpOrganizerProductsScreenState
                           tr(context, ru: 'Без категории', zh: '未分类'),
                       if (product.marketplaceCode case final sku?
                           when sku.isNotEmpty)
-                        tr(context, ru: 'Арт. $sku', zh: '货号 $sku'),
+                        tr(
+                          context,
+                          ru: 'Арт. $sku',
+                          be: 'Арт. $sku',
+                          en: 'Art. $sku',
+                          zh: '货号 $sku',
+                        ),
                     ].join(' · '),
                     icon: 'procurementPhoto',
                     leading: product.imageUrl == null
@@ -415,6 +421,8 @@ class _SpOrganizerProductsScreenState
         message: tr(
           context,
           ru: '«${product.title}» останется в базе и его можно будет восстановить.',
+          en: '"${product.title}" will remain in the base and can be restored.',
+          be: '«${product.title}» застанецца ў базе, яго можна будзе аднавіць.',
           zh: '“${product.title}”仍会保留在数据库中，并可随时恢复。',
         ),
         confirmLabel: tr(context, ru: 'В архив', zh: '归档'),
@@ -522,7 +530,13 @@ class _ProductsHero extends StatelessWidget {
                 const SizedBox(height: 10),
                 SpHeroChip(
                   icon: Icons.inventory_rounded,
-                  label: tr(context, ru: '$total товаров', zh: '$total 件商品'),
+                  label: tr(
+                    context,
+                    ru: '$total товаров',
+                    en: '$total goods',
+                    be: '$total тавараў',
+                    zh: '$total 件商品',
+                  ),
                 ),
               ],
             ),
@@ -677,7 +691,13 @@ class _ProductCard extends StatelessWidget {
     final subtitle = [
       if (product.marketplaceCode case final code?) code,
       if (product.barcode case final barcode?)
-        label('артикул $barcode', '货号 $barcode'),
+        tr(
+          context,
+          ru: 'артикул $barcode',
+          en: 'articular $barcode',
+          be: 'артыкул $barcode',
+          zh: '货号 $barcode',
+        ),
       if (product.isArchived) label('В архиве', '已归档'),
     ].join(' · ');
     return ProcurementTicket(
@@ -1087,6 +1107,8 @@ class _ProductEditorSheetState extends ConsumerState<_ProductEditorSheet> {
             : tr(
                 context,
                 ru: 'Не удалось загрузить изображение. $detail',
+                en: 'Unable to download image. $detail',
+                be: 'Немагчыма загрузіць малюнак. $detail',
                 zh: '无法上传图片。$detail',
               );
       });

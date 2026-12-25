@@ -14,7 +14,7 @@ class _TrackPhoto extends StatelessWidget {
     final ready = received && items.isNotEmpty && track['id'] is int;
     final amount = price.toStringAsFixed(2);
     final cost = Text(
-      '\$${isZh(context) ? amount : amount.replaceFirst('.', ',')}',
+      '\$${const {'zh', 'en'}.contains(AppCopy.languageOf(context)) ? amount : amount.replaceFirst('.', ',')}',
       style: d.text(24, FontWeight.w800),
     );
     final note = Text(

@@ -136,16 +136,22 @@ class _LoadTruckState extends State<_LoadTruck> {
       'gap' => t('Оставь место для других грузов', '请为其他货物预留空间'),
       'overlap' => t('Ищи свободные клетки', '请选择空位'),
       _ when assisting => t('Начни с зелёной стрелки', '从绿色箭头开始'),
-      _ when !guided && !loaded => t(
-        'Очередь · ${sizes.skip(cargo.length).join(' → ')}',
-        '队列 · ${sizes.skip(cargo.length).join(' → ')}',
+      _ when !guided && !loaded => tr(
+        context,
+        ru: 'Очередь · ${sizes.skip(cargo.length).join(' → ')}',
+        en: 'Release · ${sizes.skip(cargo.length).join(' → ')}',
+        be: 'Чарга · ${sizes.skip(cargo.length).join(' → ')}',
+        zh: '队列 · ${sizes.skip(cargo.length).join(' → ')}',
       ),
       _ =>
         loaded
             ? t('В путь!', '出发！')
-            : t(
-                'Загружено · ${occupied.length} / 8',
-                '已装车 · ${occupied.length} / 8',
+            : tr(
+                context,
+                ru: 'Загружено · ${occupied.length} / 8',
+                en: 'Loaded — ${occupied.length} / 8',
+                be: 'Загружана · ${occupied.length} / 8',
+                zh: '已装车 · ${occupied.length} / 8',
               ),
     };
     final piece = _TrayLoad(
@@ -320,7 +326,13 @@ class _LoadTruckState extends State<_LoadTruck> {
                 child: Semantics(
                   label: length == 1
                       ? t('Груз занимает одну клетку', '货物占1格')
-                      : t('Груз занимает $length клетки', '货物占$length格'),
+                      : tr(
+                          context,
+                          ru: 'Груз занимает $length клетки',
+                          en: 'The cargo is occupied by $length cells',
+                          be: 'Груз займае $length клеткі',
+                          zh: '货物占$length格',
+                        ),
                   child: Draggable<_TrayLoad>(
                     key: const ValueKey('truck-cargo'),
                     data: piece,

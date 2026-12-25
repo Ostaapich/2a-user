@@ -487,7 +487,8 @@ class _ScalesState extends State<_Scales> {
   int get total => tray.fold(0, (s, w) => s + w);
   int get goal => orders[round];
   String t(String ru, String zh) => _t(context, ru, zh);
-  String kg(int n) => t('$n кг', '$n 千克');
+  String kg(int n) =>
+      tr(context, ru: '$n кг', zh: '$n 千克', en: '$n kg', be: '$n кг');
 
   Future<void> place(int weight, bool onTray) async {
     if (confirmed || tray.contains(weight) == onTray) return;
@@ -568,8 +569,20 @@ class _ScalesState extends State<_Scales> {
     );
     final button = Semantics(
       label: onTray
-          ? t('Снять $label', '移除 $label')
-          : t('Положить $label', '放入 $label'),
+          ? tr(
+              context,
+              ru: 'Снять $label',
+              en: 'Delete $label',
+              be: 'Зняць $label',
+              zh: '移除 $label',
+            )
+          : tr(
+              context,
+              ru: 'Положить $label',
+              en: 'Set $label',
+              be: 'Пакласці $label',
+              zh: '放入 $label',
+            ),
       button: true,
       child: TextButton(
         key: ValueKey('parcel-$w'),
@@ -657,8 +670,20 @@ class _ScalesState extends State<_Scales> {
     final status = confirmed
         ? t('Вес совпал', '重量匹配')
         : delta > 0
-        ? t('Добавьте ${kg(delta)}', '还差 ${kg(delta)}')
-        : t('Уберите ${kg(-delta)}', '超出 ${kg(-delta)}');
+        ? tr(
+            context,
+            ru: 'Добавьте ${kg(delta)}',
+            en: 'Add ${kg(delta)}',
+            be: 'Дадайце ${kg(delta)}',
+            zh: '还差 ${kg(delta)}',
+          )
+        : tr(
+            context,
+            ru: 'Уберите ${kg(-delta)}',
+            en: 'Remove ${kg(-delta)}',
+            be: 'Прыбірайце ${kg(-delta)}',
+            zh: '超出 ${kg(-delta)}',
+          );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -303,9 +303,18 @@ class ClientTrackDetailTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final localized = isZh(context)
-        ? const ['基本', '入仓物流', '照片', '问题', '退货']
-        : labels;
+    final localized = switch (AppCopy.languageOf(context)) {
+      'zh' => const ['基本', '入仓物流', '照片', '问题', '退货'],
+      'be' => const ['Асноўнае', 'Да склада', 'Фота', 'Пытанні', 'Вяртанні'],
+      'en' => const [
+        'Overview',
+        'To warehouse',
+        'Photos',
+        'Questions',
+        'Returns',
+      ],
+      _ => labels,
+    };
     return CargoTrackTabs(
       tabs: [
         for (final index in visibleIndices)
@@ -399,7 +408,13 @@ class _CopyButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'Скопировать трек-номер',
+      label: tr(
+        context,
+        ru: 'Скопировать трек-номер',
+        en: 'Copy tracking number',
+        be: 'Скапіраваць трэк-нумар',
+        zh: '复制跟踪编号',
+      ),
       child: InkResponse(
         key: const ValueKey('client-track-copy'),
         onTap: onTap,

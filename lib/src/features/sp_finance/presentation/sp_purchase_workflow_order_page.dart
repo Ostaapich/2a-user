@@ -73,7 +73,13 @@ extension _PurchaseOrderPage on _SpPurchaseWorkflowViewState {
       const SizedBox(height: 17),
       _OrderContextCard(
         title: _purchase.title,
-        subtitle: _t('СП №${_purchase.id}', '采购 №${_purchase.id}'),
+        subtitle: tr(
+          context,
+          ru: 'СП №${_purchase.id}',
+          zh: '采购 №${_purchase.id}',
+          en: 'Group buy №${_purchase.id}',
+          be: 'Сумесная закупка №${_purchase.id}',
+        ),
       ),
       const SizedBox(height: 17),
       if (widget.snapshot) ...[_snapshotBanner(), const SizedBox(height: 17)],
@@ -102,7 +108,13 @@ extension _PurchaseOrderPage on _SpPurchaseWorkflowViewState {
           _summary(
             _t('Стоимость товаров', '商品金额'),
             goodsPaid > 0
-                ? _t('Получено ${_money(goodsPaid)}', '已收 ${_money(goodsPaid)}')
+                ? tr(
+                    context,
+                    ru: 'Получено ${_money(goodsPaid)}',
+                    en: 'Received ${_money(goodsPaid)}',
+                    be: 'Атрымана ${_money(goodsPaid)}',
+                    zh: '已收 ${_money(goodsPaid)}',
+                  )
                 : '',
             amountEntered ? _money(goodsDue) : '—',
           ),
@@ -141,9 +153,12 @@ extension _PurchaseOrderPage on _SpPurchaseWorkflowViewState {
               ? _t('Переплата за доставку', '多付运费')
               : _t('Остаток за доставку', '配送余额'),
           separate
-              ? _t(
-                  'Начислено ${_money(due)} · получено ${_money(paid)}',
-                  '应付 ${_money(due)} · 已收 ${_money(paid)}',
+              ? tr(
+                  context,
+                  ru: 'Начислено ${_money(due)} · получено ${_money(paid)}',
+                  en: 'Assessed ${_money(due)} · Received ${_money(paid)}',
+                  be: 'Налічана ${_money(due)} · атрымана ${_money(paid)}',
+                  zh: '应付 ${_money(due)} · 已收 ${_money(paid)}',
                 )
               : _weight(spWorkflowInt(customer, 'grams')),
           _money((due - paid).abs()),
@@ -170,7 +185,13 @@ extension _PurchaseOrderPage on _SpPurchaseWorkflowViewState {
         _summary(
           _t('Отдельная оплата работы', '独立服务费'),
           workPaid > 0
-              ? _t('Получено ${_money(workPaid)}', '已收 ${_money(workPaid)}')
+              ? tr(
+                  context,
+                  ru: 'Получено ${_money(workPaid)}',
+                  en: 'Received ${_money(workPaid)}',
+                  be: 'Атрымана ${_money(workPaid)}',
+                  zh: '已收 ${_money(workPaid)}',
+                )
               : _t('Оплата ещё не записана', '尚未记录服务费'),
           _money(workDue),
         ),
@@ -249,9 +270,12 @@ extension _PurchaseOrderPage on _SpPurchaseWorkflowViewState {
     return SpWorkflowRow(
       title: item.title,
       icon: 'helpBox',
-      subtitle: _t(
-        '${item.quantity} шт. × ${money(unit)}',
-        '${item.quantity} 件 × ${money(unit)}',
+      subtitle: tr(
+        context,
+        ru: '${item.quantity} шт. × ${money(unit)}',
+        zh: '${item.quantity} 件 × ${money(unit)}',
+        en: '${item.quantity} pcs × ${money(unit)}',
+        be: '${item.quantity} шт. × ${money(unit)}',
       ),
       trailing: edit == null
           ? total
@@ -379,7 +403,13 @@ class _SpPurchaseCostSheetState extends ConsumerState<_SpPurchaseCostSheet> {
     final design = CargoDesign(context);
     final item = widget.item;
     final metadata = [
-      _t('${item.quantity} шт.', '${item.quantity} 件'),
+      tr(
+        context,
+        ru: '${item.quantity} шт.',
+        zh: '${item.quantity} 件',
+        en: '${item.quantity} pcs',
+        be: '${item.quantity} шт.',
+      ),
       if (item.customer case final customer?) customer.fullName,
     ].join(' · ');
     return PopScope(

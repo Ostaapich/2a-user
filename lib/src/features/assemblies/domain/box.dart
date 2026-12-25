@@ -149,7 +149,13 @@ class Box {
 
   /// Отображаемое название "Коробка #1" / "箱子 #1"
   String displayName(BuildContext context) {
-    return tr(context, ru: 'Коробка #$number', zh: '箱子 #$number');
+    return tr(
+      context,
+      ru: 'Коробка #$number',
+      en: 'Box #$number',
+      be: 'Скрынка #$number',
+      zh: '箱子 #$number',
+    );
   }
 
   /// Отображение габаритов "50×40×30 см"

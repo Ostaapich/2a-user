@@ -71,6 +71,8 @@ class _PartnerProgramScreenState extends ConsumerState<PartnerProgramScreen> {
         tr(
           context,
           ru: 'Зарегистрируйтесь по моей партнёрской ссылке.\n$inviteUrl',
+          en: 'Check in on my partner link.\n$inviteUrl',
+          be: 'Зарэгіструйцеся па маёй партнёрскай спасылцы.\n$inviteUrl',
           zh: '请通过我的合作伙伴邀请链接注册。\n$inviteUrl',
         ),
         subject: tr(context, ru: 'Приглашение в приложение', zh: '应用邀请'),
@@ -413,6 +415,8 @@ class _PartnerTutorialCard extends StatelessWidget {
                   tr(
                     context,
                     ru: '${index + 1} из $total',
+                    en: '${index + 1} of $total',
+                    be: '${index + 1} з $total',
                     zh: '${index + 1}/$total',
                   ),
                   style: design.partnerText(

@@ -73,6 +73,8 @@ class _RuleDetailScreenState extends ConsumerState<RuleDetailScreen> {
               tr(
                 context,
                 ru: 'Пункт ${item.order > 0 ? item.order : index + 1}',
+                be: 'Пункт ${item.order > 0 ? item.order : index + 1}',
+                en: 'Item ${item.order > 0 ? item.order : index + 1}',
                 zh: '第 ${item.order > 0 ? item.order : index + 1} 条',
               ),
               style: design.text(

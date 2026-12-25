@@ -203,11 +203,23 @@ class _RouteGameState extends State<RouteGame> {
           spacing: 12,
           children: [
             Text(
-              t('Посылки  $packages / 2', '包裹  $packages / 2'),
+              tr(
+                context,
+                ru: 'Посылки  $packages / 2',
+                en: 'Messages $packages / 2',
+                be: 'Пасылкі  $packages / 2',
+                zh: '包裹  $packages / 2',
+              ),
               style: const TextStyle(color: brass, fontWeight: FontWeight.w700),
             ),
             Text(
-              t('Осталось ходов  $left', '剩余步数  $left'),
+              tr(
+                context,
+                ru: 'Осталось ходов  $left',
+                en: '$left remaining moves',
+                be: 'Засталося хадоў  $left',
+                zh: '剩余步数  $left',
+              ),
               style: const TextStyle(color: jade, fontWeight: FontWeight.w700),
             ),
           ],
@@ -381,7 +393,13 @@ class _RouteGameState extends State<RouteGame> {
     };
     final row = i ~/ _side + 1, col = i % _side + 1;
     return Semantics(
-      label: t('$label, ряд $row, столбец $col', '$label，第$row行，第$col列'),
+      label: tr(
+        context,
+        ru: '$label, ряд $row, столбец $col',
+        en: '$label, row $row, column $col',
+        be: '$label, шэраг $row, слупок $col',
+        zh: '$label，第$row行，第$col列',
+      ),
       enabled: adjacent,
       button: adjacent,
       child: TextButton(

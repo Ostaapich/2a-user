@@ -112,9 +112,29 @@ class OtcommerceProductTerms extends StatelessWidget {
     final pack = product.batchLotQuantity ?? 1;
     final labels = [
       if (showMinimum && minimum > 1)
-        tr(context, ru: 'Минимум $minimum шт.', zh: '起订量 $minimum 件'),
-      if (step > 1) tr(context, ru: 'Шаг $step шт.', zh: '每次增加 $step 件'),
-      if (pack > 1) tr(context, ru: 'В упаковке $pack шт.', zh: '每包 $pack 件'),
+        tr(
+          context,
+          ru: 'Минимум $minimum шт.',
+          en: 'Minimum $minimum units',
+          be: 'Мінімум $minimum шт.',
+          zh: '起订量 $minimum 件',
+        ),
+      if (step > 1)
+        tr(
+          context,
+          ru: 'Шаг $step шт.',
+          en: 'Step $step units',
+          be: 'Крок $step шт.',
+          zh: '每次增加 $step 件',
+        ),
+      if (pack > 1)
+        tr(
+          context,
+          ru: 'В упаковке $pack шт.',
+          en: '$pack units in package',
+          be: 'У пакаванні $pack шт.',
+          zh: '每包 $pack 件',
+        ),
     ];
     final selected = sku;
     final skuTiers = selected?.priceTiers;
@@ -210,6 +230,8 @@ class _TierRow extends StatelessWidget {
                 tr(
                   context,
                   ru: 'От ${tier.minQuantity} шт.',
+                  en: '${tier.minQuantity} units',
+                  be: 'Ад ${tier.minQuantity} шт.',
                   zh: '${tier.minQuantity} 件起',
                 ),
                 style: style,
@@ -218,6 +240,8 @@ class _TierRow extends StatelessWidget {
                 tr(
                   context,
                   ru: '${otcommercePrice(context, tier.priceCny)} / шт.',
+                  en: '${otcommercePrice(context, tier.priceCny)} / unit',
+                  be: '${otcommercePrice(context, tier.priceCny)} /шт.',
                   zh: '${otcommercePrice(context, tier.priceCny)} / 件',
                 ),
                 style: style,
@@ -260,6 +284,8 @@ class OtcommerceSelectionTotal extends StatelessWidget {
             tr(
               context,
               ru: 'За $quantity шт. без комиссии ${otcommerceRubles(subtotal)}',
+              en: '$quantity units without commission ${otcommerceRubles(subtotal)}',
+              be: 'За $quantity шт. без камісій ${otcommerceRubles(subtotal)}',
               zh: '$quantity 件小计（不含服务费）${otcommerceRubles(subtotal)}',
             ),
             style: CargoDesign(context).text(14, FontWeight.w700),

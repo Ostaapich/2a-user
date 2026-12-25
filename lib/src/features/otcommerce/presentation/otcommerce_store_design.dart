@@ -376,17 +376,20 @@ class PostStoreTabs<T> extends StatelessWidget {
 String postStoreYuan(BuildContext context, double? price) {
   if (price == null) return tr(context, ru: 'Цена уточняется', zh: '价格待确认');
   final value = price.toStringAsFixed(2);
-  return '¥${isZh(context) ? value : value.replaceFirst('.', ',')}';
+  return '¥${const {'en', 'zh'}.contains(AppCopy.languageOf(context)) ? value : value.replaceFirst('.', ',')}';
 }
 
 String postStoreItemCount(BuildContext context, int count) {
-  if (isZh(context)) return '$count 件商品';
+  final language = AppCopy.languageOf(context);
+  if (language == 'zh') return '$count 件商品';
+  if (language == 'en') return count == 1 ? '1 item' : '$count items';
+  final be = language == 'be';
   final ending = switch (count % 100) {
-    >= 11 && <= 14 => 'товаров',
+    >= 11 && <= 14 => be ? 'тавараў' : 'товаров',
     _ => switch (count % 10) {
-      1 => 'товар',
-      >= 2 && <= 4 => 'товара',
-      _ => 'товаров',
+      1 => be ? 'тавар' : 'товар',
+      >= 2 && <= 4 => be ? 'тавары' : 'товара',
+      _ => be ? 'тавараў' : 'товаров',
     },
   };
   return '$count $ending';

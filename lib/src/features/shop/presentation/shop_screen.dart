@@ -482,6 +482,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                           ru: tr(
                             context,
                             ru: 'Введите название товара. Каталог JD загружается из товарного канала, выданного компании $companyName.',
+                            en: 'Enter the name of the item. The JD catalogue is downloaded from the product channel issued to company $companyName.',
+                            be: 'Увядзіце назву тавару. Каталог JD загружаецца з таварнага канала, выдадзенага кампаніі $companyName.',
                             zh: '请输入商品名称。京东目录来自为$companyName提供的商品渠道。',
                           ),
                           zh: '请输入商品名称。JD 目录来自为 $companyName 提供的商品渠道。',
@@ -597,6 +599,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
       return tr(
         context,
         ru: 'от ¥${_minPrice!.toStringAsFixed(0)}',
+        en: 'from ¥${_minPrice!.toStringAsFixed(0)}',
+        be: 'ад ¥${_minPrice!.toStringAsFixed(0)}',
         zh: '最低 ¥${_minPrice!.toStringAsFixed(0)}',
       );
     }
@@ -604,6 +608,8 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
       return tr(
         context,
         ru: 'до ¥${_maxPrice!.toStringAsFixed(0)}',
+        en: 'up to ¥${_maxPrice!.toStringAsFixed(0)}',
+        be: 'да ¥${_maxPrice!.toStringAsFixed(0)}',
         zh: '最高 ¥${_maxPrice!.toStringAsFixed(0)}',
       );
     }

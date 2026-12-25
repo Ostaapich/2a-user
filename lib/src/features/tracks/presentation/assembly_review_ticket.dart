@@ -17,7 +17,13 @@ class _AssemblyReviewTicket extends StatelessWidget {
 
   String _message(BuildContext context, AssemblyResolution result) {
     if (result.number case final number?) {
-      return tr(context, ru: 'Сборка $number создана', zh: '集运单 $number 已创建');
+      return tr(
+        context,
+        ru: 'Сборка $number создана',
+        en: 'Shipment $number created',
+        be: 'Зборка $number створана',
+        zh: '集运单 $number 已创建',
+      );
     }
     if (result.missing) {
       return tr(

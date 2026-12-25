@@ -29,11 +29,16 @@ extension on _TracksScreenState {
               );
             }
             if (tracksState.error != null) {
-              return const Padding(
+              return Padding(
                 padding: EdgeInsets.symmetric(vertical: 18),
                 child: _TracksEndCard(
-                  text:
-                      'Не удалось загрузить всё. Потяните вниз для обновления.',
+                  text: tr(
+                    context,
+                    ru: 'Не удалось загрузить всё. Потяните вниз для обновления.',
+                    en: 'Couldn\'t load everything. Pull it down to update it.',
+                    be: 'Немагчыма загрузіць усё. Пацягніце ўніз для абнаўлення.',
+                    zh: '不能装满所有东西 把它拉下来更新',
+                  ),
                   icon: Icons.cloud_off_rounded,
                 ),
               );

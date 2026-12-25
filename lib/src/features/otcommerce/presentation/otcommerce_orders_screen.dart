@@ -471,6 +471,8 @@ class _OrdersState extends ConsumerState<_OrdersBody> {
               : tr(
                   context,
                   ru: 'Заказ ${_order?['number'] ?? ''}'.trim(),
+                  en: 'Order ${_order?['number'] ?? ''}'.trim(),
+                  be: 'Заказ ${_order?['number'] ?? ''}'.trim(),
                   zh: '订单 ${_order?['number'] ?? ''}'.trim(),
                 ),
           back: wide ? null : StoreBackButton(onPressed: back),

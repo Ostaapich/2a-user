@@ -230,6 +230,8 @@ class PostModeSwitch extends StatelessWidget {
     final label = tr(
       context,
       ru: '$current, переключиться на $target',
+      en: '$current, switch to $target',
+      be: '$current, пераключыцца на $target',
       zh: '$current，切换到$target',
     );
     Widget button(Widget child) => Semantics(

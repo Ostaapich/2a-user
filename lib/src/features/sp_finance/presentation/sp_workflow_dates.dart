@@ -28,7 +28,7 @@ Future<bool?> showSpWorkflowDates(
         final design = CargoDesign(context);
         String t(String ru, String zh) => tr(context, ru: ru, zh: zh);
         String dateText(DateTime date) =>
-            DateFormat.yMMMMd(isZh(context) ? 'zh' : 'ru').format(date);
+            DateFormat.yMMMMd(AppCopy.languageOf(context)).format(date);
         Future<void> pick(bool plan) async {
           final today = DateUtils.dateOnly(DateTime.now());
           final result = await showDatePicker(

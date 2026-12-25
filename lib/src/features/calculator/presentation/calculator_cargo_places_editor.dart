@@ -133,7 +133,7 @@ class _CalculatorCargoPlacesEditorState
     final volume = calculateCargoPlacesTotals([row.dimensions])?.volumeM3;
     final formatted = volume == null
         ? '—'
-        : NumberFormat('0.####', isZh(context) ? 'zh' : 'ru').format(volume);
+        : NumberFormat('0.####', AppCopy.languageOf(context)).format(volume);
     return Container(
       key: ValueKey('cargo-place-row-${row.id}'),
       margin: const EdgeInsets.only(bottom: 13),
@@ -150,7 +150,13 @@ class _CalculatorCargoPlacesEditorState
             children: [
               Expanded(
                 child: Text(
-                  tr(context, ru: 'Место ${index + 1}', zh: '第 ${index + 1} 件'),
+                  tr(
+                    context,
+                    ru: 'Место ${index + 1}',
+                    en: 'Place ${index + 1}',
+                    be: 'Месца ${index + 1}',
+                    zh: '第 ${index + 1} 件',
+                  ),
                   style: design.text(16, FontWeight.w800, lineHeight: 21),
                 ),
               ),
@@ -237,7 +243,13 @@ class _CalculatorCargoPlacesEditorState
           ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 19),
             child: Text(
-              tr(context, ru: 'Объём $formatted м³', zh: '体积 $formatted m³'),
+              tr(
+                context,
+                ru: 'Объём $formatted м³',
+                en: 'Interpretation $formatted m³',
+                be: 'Аб’ём $formatted м³',
+                zh: '体积 $formatted m³',
+              ),
               style: design.text(
                 13,
                 FontWeight.w600,

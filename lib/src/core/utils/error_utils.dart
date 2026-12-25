@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'locale_text.dart';
 
 /// Информация об ошибке для отображения пользователю
 class ErrorInfo {
@@ -24,15 +25,13 @@ class ErrorInfo {
   /// Получить локализованный title
   String getTitle(BuildContext? context) {
     if (context == null) return titleRu;
-    final locale = Localizations.localeOf(context);
-    return locale.languageCode == 'zh' ? titleZh : titleRu;
+    return tr(context, ru: titleRu, zh: titleZh);
   }
 
   /// Получить локализованное message
   String getMessage(BuildContext? context) {
     if (context == null) return messageRu;
-    final locale = Localizations.localeOf(context);
-    return locale.languageCode == 'zh' ? messageZh : messageRu;
+    return tr(context, ru: messageRu, zh: messageZh);
   }
 }
 

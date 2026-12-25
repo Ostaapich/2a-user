@@ -780,6 +780,8 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
                       tr(
                         context,
                         ru: 'Аккаунт №${account.id}',
+                        en: 'Account №${account.id}',
+                        be: 'Акаўнт №${account.id}',
                         zh: '账户 ${account.id}',
                       ),
                   style: authText(context, 16, 21),

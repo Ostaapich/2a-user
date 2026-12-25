@@ -119,23 +119,50 @@ class _CarrierGameState extends State<CarrierGame> {
     if (m.patience <= 1) return '$hint.';
     if (m.patience <= 2) {
       return switch (m.topic) {
-        _Topic.stop => t('За спиной — $stop.', '刚过$stop。'),
-        _Topic.delay => t('Причина — $delay.', '因为$delay。'),
-        _ => t('Примерно $eta.', '大约$eta。'),
+        _Topic.stop => tr(
+          context,
+          ru: 'За спиной — $stop.',
+          en: 'Behind your back is $stop.',
+          be: 'За спіной - $stop.',
+          zh: '刚过$stop。',
+        ),
+        _Topic.delay => tr(
+          context,
+          ru: 'Причина — $delay.',
+          en: 'The reason is $delay.',
+          be: 'Прычына — $delay.',
+          zh: '因为$delay。',
+        ),
+        _ => tr(
+          context,
+          ru: 'Примерно $eta.',
+          en: 'About $eta.',
+          be: 'Прыкладна $eta.',
+          zh: '大约$eta。',
+        ),
       };
     }
     return switch (m.topic) {
-      _Topic.stop => t(
-        'Последняя отметка — $stop. На стоянке чай крепче, чем связь!',
-        '刚过$stop。服务区的茶比信号还浓！',
+      _Topic.stop => tr(
+        context,
+        ru: 'Последняя отметка — $stop. На стоянке чай крепче, чем связь!',
+        en: 'The last mark is $stop. Tea is stronger than communications in the parking lot!',
+        be: 'Апошняя адзнака - $stop. На стаянцы чай мацней, чым сувязь!',
+        zh: '刚过$stop。服务区的茶比信号还浓！',
       ),
-      _Topic.delay => t(
-        'Нас задержали. В путевом листе пишу «$delay». Груз цел!',
-        '路上耽搁了，记录写的是「$delay」。货没事！',
+      _Topic.delay => tr(
+        context,
+        ru: 'Нас задержали. В путевом листе пишу «$delay». Груз цел!',
+        en: 'We\'ve been detained, and I\'m writing $delay',
+        be: 'Нас затрымалі. У шляховым лісце пішу «$delay». Груз цэл!',
+        zh: '路上耽搁了，记录写的是「$delay」。货没事！',
       ),
-      _ => t(
-        'По плану будем в Москве $eta. Это прогноз, Сахарок, не клятва!',
-        '预计$eta到莫斯科。小方糖，这是预估，可不是保证！',
+      _ => tr(
+        context,
+        ru: 'По плану будем в Москве $eta. Это прогноз, Сахарок, не клятва!',
+        en: 'Expected in Moscow on $eta. Just an estimate, sweetie, not a promise!',
+        be: 'Па плане будзем у Маскве $eta. Гэта прагноз, Сахарок, не клятва!',
+        zh: '预计$eta到莫斯科。小方糖，这是预估，可不是保证！',
       ),
     };
   }
@@ -446,7 +473,13 @@ class _CarrierGameState extends State<CarrierGame> {
             ),
             const SizedBox(width: 6),
             Semantics(
-              label: t('Терпение $_patience из 4', '耐心 $_patience / 4'),
+              label: tr(
+                context,
+                ru: 'Терпение $_patience из 4',
+                en: 'Patience $_patience out of 4',
+                be: 'Цярпенне $_patience з 4',
+                zh: '耐心 $_patience / 4',
+              ),
               child: Column(
                 children: [
                   const Icon(
@@ -505,9 +538,12 @@ class _CarrierGameState extends State<CarrierGame> {
                       ),
                     ),
                     Text(
-                      t(
-                        'Сведения  ${_facts.length}/3',
-                        '线索  ${_facts.length}/3',
+                      tr(
+                        context,
+                        ru: 'Сведения  ${_facts.length}/3',
+                        en: 'Information ${_facts.length}/3',
+                        be: 'Звесткі  ${_facts.length}/3',
+                        zh: '线索  ${_facts.length}/3',
                       ),
                       style: const TextStyle(
                         fontSize: 13,

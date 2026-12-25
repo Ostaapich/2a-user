@@ -37,7 +37,13 @@ class _AssemblyMissingProducts extends StatelessWidget {
         title: '${track.code}$position',
         description: [
           if (name != null && name.isNotEmpty) name,
-          tr(context, ru: 'Не хватает $missing', zh: '缺少：$missing'),
+          tr(
+            context,
+            ru: 'Не хватает $missing',
+            en: '$missing missing',
+            be: 'Не хапае $missing',
+            zh: '缺少：$missing',
+          ),
         ].join(' · '),
         trailing: Icon(Icons.edit_outlined, size: 20, color: design.accent),
         onTap: () => onEdit(item),

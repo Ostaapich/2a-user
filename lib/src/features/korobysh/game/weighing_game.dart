@@ -102,7 +102,13 @@ class _InspectionState extends State<_Inspection> {
     final whole = n ~/ 10;
     final part = n % 10;
     final frac = part == 0 ? '' : '${t(",", ".")}$part';
-    return t('$whole$frac кг', '$whole$frac 公斤');
+    return tr(
+      context,
+      ru: '$whole$frac кг',
+      zh: '$whole$frac 公斤',
+      en: '$whole$frac kg',
+      be: '$whole$frac кг',
+    );
   }
 
   String name(_Piece piece) => switch (piece) {
@@ -218,20 +224,35 @@ class _InspectionState extends State<_Inspection> {
     if (home) {
       if (single) {
         return finished
-            ? t('Вес совпал · ${kg(packed)}', '重量一致 · ${kg(packed)}')
+            ? tr(
+                context,
+                ru: 'Вес совпал · ${kg(packed)}',
+                en: 'Weight matched · ${kg(packed)}',
+                be: 'Вага супала · ${kg(packed)}',
+                zh: '重量一致 · ${kg(packed)}',
+              )
             : t('Положи свою коробку на домашние весы.', '把自己的包裹放到家里的秤上。');
       }
       if (finished) {
         final a = kg(cargo[_Piece.a]!);
         final b = kg(cargo[_Piece.b]!);
-        return t(
-          'Дома $a + $b = ${kg(sum(recorded))}. Всё на месте!',
-          '家里复称 $a + $b = ${kg(sum(recorded))}，一件不少！',
+        return tr(
+          context,
+          ru: 'Дома $a + $b = ${kg(sum(recorded))}. Всё на месте!',
+          en: '$a + $b = ${kg(sum(recorded))}',
+          be: 'Дома $a + $b = ${kg(sum(recorded))}. Усё на месцы!',
+          zh: '家里复称 $a + $b = ${kg(sum(recorded))}，一件不少！',
         );
       }
       if (tray.isNotEmpty) {
         final label = name(tray.single);
-        return t('$label на весах. Запиши показание.', '$label 已上秤。请记录重量。');
+        return tr(
+          context,
+          ru: '$label на весах. Запиши показание.',
+          en: '$label on the balance.',
+          be: '$label на вагах. Запішы паказанні.',
+          zh: '$label 已上秤。请记录重量。',
+        );
       }
       return recorded.isEmpty
           ? t(
@@ -248,9 +269,12 @@ class _InspectionState extends State<_Inspection> {
           : job.base == _Piece.snow
           ? t('Сугроб в доставку не входит!', '配送可不含雪堆！')
           : t('Весы прибавили себе пару граммов.', '秤偷偷给自己加了点分量。');
-      return t(
-        '$joke Груз снова весит ${kg(packed)}.',
-        '$joke 货物恢复到 ${kg(packed)}。',
+      return tr(
+        context,
+        ru: '$joke Груз снова весит ${kg(packed)}.',
+        en: '$joke Cargo back to ${kg(packed)}.',
+        be: '$joke Груз зноў важыць ${kg(packed)}.',
+        zh: '$joke 货物恢复到 ${kg(packed)}。',
       );
     }
     if (tray.contains(_Piece.stranger)) {
@@ -263,14 +287,20 @@ class _InspectionState extends State<_Inspection> {
     if (extras || drift > 0) {
       if (tray.any(parcels.contains)) {
         if (single) {
-          return t(
-            'Лишние ${kg(weight - packed)}. Сними коробку и проверь весы.',
-            '多了${kg(weight - packed)}。拿下包裹检查秤台。',
+          return tr(
+            context,
+            ru: 'Лишние ${kg(weight - packed)}. Сними коробку и проверь весы.',
+            en: 'Excess: ${kg(weight - packed)}. Remove the box and check the scales.',
+            be: 'Залішнія ${kg(weight - packed)}. Знімі скрынку і правер вагі.',
+            zh: '多了${kg(weight - packed)}。拿下包裹检查秤台。',
           );
         }
-        return t(
-          'Лишние ${kg(intake - packed)} у ТК. Сними коробки, чтобы осмотреть весы.',
-          '承运商多称了 ${kg(intake - packed)}。搬下包裹检查秤台。',
+        return tr(
+          context,
+          ru: 'Лишние ${kg(intake - packed)} у ТК. Сними коробки, чтобы осмотреть весы.',
+          en: 'Excess at the carrier: ${kg(intake - packed)}. Remove the boxes to inspect the scales.',
+          be: 'Залішнія ${kg(intake - packed)} ў ТК. Знімі скрынкі, каб агледзець вагі.',
+          zh: '承运商多称了 ${kg(intake - packed)}。搬下包裹检查秤台。',
         );
       }
       if (tray.contains(_Piece.pallet)) {
@@ -279,9 +309,12 @@ class _InspectionState extends State<_Inspection> {
       if (tray.contains(_Piece.snow)) {
         return t('На весах целый сугроб! Смахни его вправо.', '秤台上堆了雪！向右扫掉它。');
       }
-      return t(
-        'На пустых весах ${kg(weight)}. Нажми «Ноль».',
-        '空秤显示 ${kg(weight)}。请按「归零」。',
+      return tr(
+        context,
+        ru: 'На пустых весах ${kg(weight)}. Нажми «Ноль».',
+        en: 'On empty scales ${kg(weight)}, press Zero.',
+        be: 'На пустых вагах ${kg(weight)}. Націсні «Ноль».',
+        zh: '空秤显示 ${kg(weight)}。请按「归零」。',
       );
     }
     if (single) return t('Верни коробку на весы.', '把包裹放回秤上。');
@@ -323,7 +356,13 @@ class _InspectionState extends State<_Inspection> {
               ? t('Груз сверён', '完成核对')
               : tray.isEmpty
               ? t('Записать вес', '记录重量')
-              : t('Записать ${kg(weight)}', '记录 ${kg(weight)}')
+              : tr(
+                  context,
+                  ru: 'Записать ${kg(weight)}',
+                  en: 'Write down ${kg(weight)}',
+                  be: 'Запісаць ${kg(weight)}',
+                  zh: '记录 ${kg(weight)}',
+                )
         : matched
         ? t('Перевзвесить дома', '回家复称')
         : t('Сверить со складом', '核对仓库重量');
@@ -537,7 +576,13 @@ class _InspectionState extends State<_Inspection> {
                     fit: BoxFit.scaleDown,
                     child: Semantics(
                       liveRegion: true,
-                      label: t('На весах ${kg(weight)}', '秤上 ${kg(weight)}'),
+                      label: tr(
+                        context,
+                        ru: 'На весах ${kg(weight)}',
+                        en: 'On weights ${kg(weight)}',
+                        be: 'На вагах ${kg(weight)}',
+                        zh: '秤上 ${kg(weight)}',
+                      ),
                       child: ExcludeSemantics(
                         child: Text(
                           kg(weight),
@@ -680,8 +725,20 @@ class _InspectionState extends State<_Inspection> {
                 child: Semantics(
                   button: true,
                   label: left
-                      ? t('Снять · $label', '拿下 · $label')
-                      : t('На весы · $label', '放到秤上 · $label'),
+                      ? tr(
+                          context,
+                          ru: 'Снять · $label',
+                          en: 'Delete · $label',
+                          be: 'Зняць · $label',
+                          zh: '拿下 · $label',
+                        )
+                      : tr(
+                          context,
+                          ru: 'На весы · $label',
+                          en: 'Weights · $label',
+                          be: 'На вагі · $label',
+                          zh: '放到秤上 · $label',
+                        ),
                   child: TextButton(
                     key: ValueKey('weigh-${piece.name}'),
                     style: TextButton.styleFrom(

@@ -42,7 +42,13 @@ String _t(BuildContext c, String ru, String zh) => tr(c, ru: ru, zh: zh);
 
 String shiftAward(BuildContext context, Lesson step) {
   final job = _jobs[weeklyJobs.indexOf(step)];
-  return _t(context, 'Открытка «${job.$3}»', '明信片《${job.$4}》');
+  return tr(
+    context,
+    ru: 'Открытка «${job.$3}»',
+    en: 'Card “${_t(context, job.$3, job.$4)}”',
+    be: 'Паштоўка «${_t(context, job.$3, job.$4)}»',
+    zh: '明信片《${job.$4}》',
+  );
 }
 
 String shiftLetter(BuildContext context, Lesson step) {
@@ -74,7 +80,13 @@ String shiftLetter(BuildContext context, Lesson step) {
     ),
     _ => throw ArgumentError.value(step),
   };
-  return _t(context, 'Чэнь · $ru', '陈师傅 · $zh');
+  return tr(
+    context,
+    ru: 'Чэнь · $ru',
+    zh: '陈师傅 · $zh',
+    en: 'Chen · ${_t(context, ru, zh)}',
+    be: 'Чэнь · ${_t(context, ru, zh)}',
+  );
 }
 
 class WelcomeBack extends StatelessWidget {
@@ -105,7 +117,7 @@ class WelcomeBack extends StatelessWidget {
           child: Text(
             favourite == null || arrival
                 ? message
-                : '$message ${_t(context, 'Мой любимый десерт — ${goodsTitle(context, favourite).toLowerCase()}.', '我最爱吃${goodsTitle(context, favourite)}。')}',
+                : '$message ${tr(context, ru: 'Мой любимый десерт — ${goodsTitle(context, favourite).toLowerCase()}.', en: 'My favorite dessert is ${goodsTitle(context, favourite).toLowerCase()}.', be: 'Мой любімы дэсерт — ${goodsTitle(context, favourite).toLowerCase()}.', zh: '我最爱吃${goodsTitle(context, favourite)}。')}',
             style: _title,
           ),
         ),
@@ -203,9 +215,12 @@ class WarehouseTown extends StatelessWidget {
                         child: Text(
                           next == null
                               ? t('Международный центр', '国际物流中心')
-                              : t(
-                                  'Дневник · Ур. ${next.$1} · ${next.$2}',
-                                  '日记 · ${next.$1} 级 · ${next.$3}',
+                              : tr(
+                                  context,
+                                  ru: 'Дневник · Ур. ${next.$1} · ${next.$2}',
+                                  en: 'Diary · Lv. ${next.$1} · ${t(next.$2, next.$3)}',
+                                  be: 'Дзённік · Узр. ${next.$1} · ${t(next.$2, next.$3)}',
+                                  zh: '日记 · ${next.$1} 级 · ${next.$3}',
                                 ),
                           style: _note,
                         ),
@@ -270,7 +285,16 @@ class _Journal extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text(t('Открытки · $count/7', '明信片 · $count/7'), style: _title),
+                Text(
+                  tr(
+                    context,
+                    ru: 'Открытки · $count/7',
+                    en: 'Cards · $count/7',
+                    be: 'Паштоўкі · $count/7',
+                    zh: '明信片 · $count/7',
+                  ),
+                  style: _title,
+                ),
                 const SizedBox(height: 4),
                 Text(
                   t(
@@ -293,9 +317,12 @@ class _Journal extends StatelessWidget {
                   ),
                 const SizedBox(height: 20),
                 Text(
-                  t(
-                    'Мой склад · Ур. ${game.levelNumber}',
-                    '我的仓库 · ${game.levelNumber} 级',
+                  tr(
+                    context,
+                    ru: 'Мой склад · Ур. ${game.levelNumber}',
+                    zh: '我的仓库 · ${game.levelNumber} 级',
+                    en: 'My warehouse · Lv. ${game.levelNumber}',
+                    be: 'Мой склад · Узр. ${game.levelNumber}',
                   ),
                   style: _title,
                 ),
@@ -306,18 +333,24 @@ class _Journal extends StatelessWidget {
                     t(ru, zh),
                     game.levelNumber >= level,
                     letter: switch (StorageRack.atLevel(level)) {
-                      final rack when rack.level == level => t(
-                        'Хранение · ${rack.count} ячеек',
-                        '存放区 · ${rack.count} 个货位',
+                      final rack when rack.level == level => tr(
+                        context,
+                        ru: 'Хранение · ${rack.count} ячеек',
+                        en: 'Storage · ${rack.count} cells',
+                        be: 'Захоўванне · ${rack.count} ячэйкі',
+                        zh: '存放区 · ${rack.count} 个货位',
                       ),
                       _ => null,
                     },
                   ),
                 const SizedBox(height: 20),
                 Text(
-                  t(
-                    'Игр пройдено на «Мастере» · ${game.masteredCount}/13',
-                    '大师通关 · ${game.masteredCount}/13',
+                  tr(
+                    context,
+                    ru: 'Игр пройдено на «Мастере» · ${game.masteredCount}/13',
+                    en: 'Played at Master · ${game.masteredCount}/13',
+                    be: 'Пройдзена гульняў на ўзроўні «Майстар» · ${game.masteredCount}/13',
+                    zh: '大师通关 · ${game.masteredCount}/13',
                   ),
                   style: _title,
                 ),

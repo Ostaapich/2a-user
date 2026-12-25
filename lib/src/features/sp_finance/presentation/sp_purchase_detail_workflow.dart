@@ -13,7 +13,13 @@ extension _SpPurchaseWorkflowDialogs on _SpV2PurchaseDetailScreenState {
         controller: _scrollController,
         children: [
           SpPageHeader(
-            title: 'СП №${purchase.id}',
+            title: tr(
+              context,
+              ru: 'СП №${purchase.id}',
+              en: 'Group buy №${purchase.id}',
+              be: 'СП No${purchase.id}',
+              zh: '组购买 No ${purchase.id}',
+            ),
             fallbackRoute: '/sp-finance',
           ),
           const SizedBox(height: 13),
@@ -96,14 +102,20 @@ extension _SpPurchaseWorkflowDialogs on _SpV2PurchaseDetailScreenState {
     final plan = purchase.plannedCompletionAt;
     final summary = [
       if (start != null)
-        t(
-          'Начало ${procurementDate(context, start)}',
-          '开始 ${procurementDate(context, start)}',
+        tr(
+          context,
+          ru: 'Начало ${procurementDate(context, start)}',
+          en: 'Start ${procurementDate(context, start)}',
+          be: 'Пачатак ${procurementDate(context, start)}',
+          zh: '开始 ${procurementDate(context, start)}',
         ),
       if (plan != null)
-        t(
-          'план до ${procurementDate(context, plan)}',
-          '计划 ${procurementDate(context, plan)}',
+        tr(
+          context,
+          ru: 'план до ${procurementDate(context, plan)}',
+          en: 'plan up to ${procurementDate(context, plan)}',
+          be: 'план да ${procurementDate(context, plan)}',
+          zh: '计划 ${procurementDate(context, plan)}',
         ),
     ].join(' · ');
     return showSpFinanceModalSheet<void>(
@@ -319,6 +331,8 @@ extension _SpPurchaseWorkflowDialogs on _SpV2PurchaseDetailScreenState {
                 title: tr(
                   sheet,
                   ru: 'Заказ · ${selected.isOrganizerSelf ? 'Я' : selected.fullName}',
+                  be: 'Заказ · ${selected.isOrganizerSelf ? 'Я' : selected.fullName}',
+                  en: 'Order · ${selected.isOrganizerSelf ? 'Я' : selected.fullName}',
                   zh: '订单 · ${selected.isOrganizerSelf ? '我' : selected.fullName}',
                 ),
                 icon: 'menuProfile',
@@ -460,9 +474,12 @@ extension _SpPurchaseWorkflowDialogs on _SpV2PurchaseDetailScreenState {
                         SpWorkflowRow(
                           icon: 'procurementBlank',
                           title: fileName ?? purchase.title,
-                          subtitle: t(
-                            'СП №${purchase.id} · ${purchase.stats.customersCount} клиентов · ${purchase.stats.itemsCount} позиций',
-                            '采购 №${purchase.id} · ${purchase.stats.customersCount} 位客户 · ${purchase.stats.itemsCount} 项',
+                          subtitle: tr(
+                            context,
+                            ru: 'СП №${purchase.id} · ${purchase.stats.customersCount} клиентов · ${purchase.stats.itemsCount} позиций',
+                            en: 'Group buy №${purchase.id} · ${purchase.stats.customersCount} clients · ${purchase.stats.itemsCount} positions',
+                            be: 'СП №${purchase.id} · ${purchase.stats.customersCount} кліентаў · ${purchase.stats.itemsCount} пазіцый',
+                            zh: '采购 №${purchase.id} · ${purchase.stats.customersCount} 位客户 · ${purchase.stats.itemsCount} 项',
                           ),
                         ),
                         if (fileName == null) ...[

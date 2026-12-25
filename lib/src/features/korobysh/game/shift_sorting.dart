@@ -143,9 +143,12 @@ class _SortingRoundState extends State<_SortingRound> {
     if (placed < total) {
       if (retry) {
         final right = code(cellFor(placed));
-        return t(
-          'Чуть не подарили соседу тапочки! На коробке $right. Ищи тот же код на полке.',
-          '差点把拖鞋送给邻居啦！找和箱子上 $right 一样的货格。',
+        return tr(
+          context,
+          ru: 'Чуть не подарили соседу тапочки! На коробке $right. Ищи тот же код на полке.',
+          en: 'We almost gave the neighbor slippers on box $right.',
+          be: 'Трохі не падаравалі суседу тапачкі! На скрынцы $right. Шукай той жа код на паліцы.',
+          zh: '差点把拖鞋送给邻居啦！找和箱子上 $right 一样的货格。',
         );
       }
       return t(
@@ -166,9 +169,12 @@ class _SortingRoundState extends State<_SortingRound> {
           '货架上还有漏选的！找出今天没有入库或拍照的所有包裹。',
         );
       }
-      return t(
-        'Клиент ${code(client)} спешит! Касанием или свайпом вправо выбери всё, что доступно сегодня. После приёмки или фото ждём следующего дня.',
-        '客户 ${code(client)} 着急啦！点选或右滑今天能打包的所有包裹。入库或拍照后要等到第二天。',
+      return tr(
+        context,
+        ru: 'Клиент ${code(client)} спешит! Касанием или свайпом вправо выбери всё, что доступно сегодня. После приёмки или фото ждём следующего дня.',
+        en: 'The client ${code(client)} is in a hurry, either by touching it or by wiping it right, pick whatever is available today, after the reception or the photo waits for the next day.',
+        be: 'Кліент ${code(client)} спяшаецца! Датыканнем або свайпам направа выберы ўсё, што даступна сёння. Пасля прыёмкі або фота чакаем наступнага дня.',
+        zh: '客户 ${code(client)} 着急啦！点选或右滑今天能打包的所有包裹。入库或拍照后要等到第二天。',
       );
     }
     if (tomorrow) {
@@ -217,9 +223,12 @@ class _SortingRoundState extends State<_SortingRound> {
           ),
           const SizedBox(height: 10),
           Semantics(
-            label: t(
-              'Посылка ${ticket(turn)}, клиент $label',
-              '包裹 ${ticket(turn)}，客户 $label',
+            label: tr(
+              context,
+              ru: 'Посылка ${ticket(turn)}, клиент $label',
+              en: 'Package ${ticket(turn)}, customer $label',
+              be: 'Пасылка ${ticket(turn)}, кліент $label',
+              zh: '包裹 ${ticket(turn)}，客户 $label',
             ),
             excludeSemantics: true,
             liveRegion: true,
@@ -380,7 +389,13 @@ class _SortingRoundState extends State<_SortingRound> {
         child: Column(
           children: [
             Text(
-              t('Ячейка ${code(client)}', '货格 ${code(client)}'),
+              tr(
+                context,
+                ru: 'Ячейка ${code(client)}',
+                en: 'Cell ${code(client)}',
+                be: 'Ячэйка ${code(client)}',
+                zh: '货格 ${code(client)}',
+              ),
               style: _title,
             ),
             for (final i in orders) ...[const SizedBox(height: 7), order(i)],
@@ -390,9 +405,12 @@ class _SortingRoundState extends State<_SortingRound> {
       const SizedBox(height: 10),
       _ShiftAction(
         id: 'ship-today',
-        label: t(
-          'В сборку сегодня · ${selected.length}',
-          '今天加入打包单 · ${selected.length}',
+        label: tr(
+          context,
+          ru: 'В сборку сегодня · ${selected.length}',
+          en: 'To be assembled today · ${selected.length}',
+          be: 'У зборку сёння · ${selected.length}',
+          zh: '今天加入打包单 · ${selected.length}',
         ),
         icon: Icons.inventory_2_outlined,
         onTap: pack,
@@ -418,21 +436,36 @@ class _SortingRoundState extends State<_SortingRound> {
                   duration: warehouseMotion(context),
                   child: _CalendarDay(
                     key: ValueKey(date),
-                    date: t('$date декабря', '12月$date日'),
+                    date: tr(
+                      context,
+                      ru: '$date декабря',
+                      en: '$date December',
+                      be: '$date сьнежня',
+                      zh: '12月$date日',
+                    ),
                     tomorrow: tomorrow,
                   ),
                 ),
               ),
               const SizedBox(height: 12),
               Text(
-                t(
-                  'Уже в сборке · ${selected.length}',
-                  '已加入打包单 · ${selected.length}',
+                tr(
+                  context,
+                  ru: 'Уже в сборке · ${selected.length}',
+                  en: 'Already in shipment · ${selected.length}',
+                  be: 'Ужо ў зборцы · ${selected.length}',
+                  zh: '已加入打包单 · ${selected.length}',
                 ),
                 style: _title,
               ),
               Text(
-                t('В ячейке · $remaining', '货格中 · $remaining'),
+                tr(
+                  context,
+                  ru: 'В ячейке · $remaining',
+                  en: 'In box · $remaining',
+                  be: 'У вочках · $remaining',
+                  zh: '货格中 · $remaining',
+                ),
                 style: _title,
                 textAlign: TextAlign.center,
               ),

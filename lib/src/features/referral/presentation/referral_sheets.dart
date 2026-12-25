@@ -595,6 +595,8 @@ class ReferralTutorialCard extends StatelessWidget {
                   tr(
                     context,
                     ru: '${index + 1} из $total',
+                    en: '${index + 1} of $total',
+                    be: '${index + 1} з $total',
                     zh: '${index + 1}/$total',
                   ),
                   style: design.referralText(

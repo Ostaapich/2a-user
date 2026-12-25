@@ -344,7 +344,16 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
       if (!mounted) return;
 
       if (success) {
-        _showStyledSnackBar(context, 'Трек сохранён');
+        _showStyledSnackBar(
+          context,
+          tr(
+            context,
+            ru: 'Трек сохранён',
+            en: 'Track Saved',
+            be: 'Трэк захаваны',
+            zh: '音轨已保存',
+          ),
+        );
         context.pop();
       } else {
         final error = ref.read(spTrackEditControllerProvider).error;
@@ -438,24 +447,57 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
     String label(String ru, String zh) => tr(context, ru: ru, zh: zh);
     return TutorialScreenWrapper(
       screenKey: 'sp_track_edit',
-      steps: const [
+      steps: [
         TutorialStep(
           icon: Icons.person_pin_rounded,
-          title: 'Участник СП',
-          description:
-              'Укажите имя участника, которому принадлежит этот трек. Имя отображается в расчётах сборки.',
+          title: tr(
+            context,
+            ru: 'Участник СП',
+            en: 'Member of group buy',
+            be: 'Удзельнік СП',
+            zh: '集体购买成员',
+          ),
+          description: tr(
+            context,
+            ru: 'Укажите имя участника, которому принадлежит этот трек. Имя отображается в расчётах сборки.',
+            en: 'Please specify the name of the participant to whom the track belongs. The name is displayed in the shipment calculations.',
+            be: 'Пакажыце імя ўдзельніка, якому належыць гэты трэк. Імя адлюстроўваецца ў разліках зборкі.',
+            zh: '请指定音轨所属参与者的名称。 此名称在运货计算中显示 。',
+          ),
         ),
         TutorialStep(
           icon: Icons.currency_yuan_rounded,
-          title: 'Цена и вес',
-          description:
-              'Введите стоимость товара в юанях и чистый вес. По этим данным считается доля в сборке.',
+          title: tr(
+            context,
+            ru: 'Цена и вес',
+            en: 'Price and weight',
+            be: 'Кошт і вага',
+            zh: '价格和权重',
+          ),
+          description: tr(
+            context,
+            ru: 'Введите стоимость товара в юанях и чистый вес. По этим данным считается доля в сборке.',
+            en: 'Enter the value of the product in the Yuan and the net weight, which means that it is considered to be the share of the shipment.',
+            be: 'Увядзіце кошт тавару ў юанях і чысты вага. Па гэтых дадзеных лічыцца доля ў зборцы.',
+            zh: '输入产品在元值和净重量中的值,这意味着产品被视为装运份额。',
+          ),
         ),
         TutorialStep(
           icon: Icons.save_rounded,
-          title: 'Сохранить',
-          description:
-              'Нажмите «Сохранить» внизу страницы — данные обновятся в сборке для всех участников.',
+          title: tr(
+            context,
+            ru: 'Сохранить',
+            en: 'Save',
+            be: 'Захаваць',
+            zh: '保存',
+          ),
+          description: tr(
+            context,
+            ru: 'Нажмите «Сохранить» внизу страницы — данные обновятся в сборке для всех участников.',
+            en: 'Press "Save" at the bottom of the page; the data will be updated in the shipment for all participants.',
+            be: 'Націсніце "Захаваць" унізе старонкі - дадзеныя абнаўляюцца ў зборцы для ўсіх удзельнікаў.',
+            zh: '按页面底部的“保存”键;所有参与者的货运中将更新数据。',
+          ),
         ),
       ],
       child: _track == null
@@ -547,9 +589,12 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
                       if (_track!.photos?.isNotEmpty == true)
                         SpSettingRow(
                           title: label('Фотографии товара', '商品照片'),
-                          value: label(
-                            '${_track!.photos!.length} фото',
-                            '${_track!.photos!.length} 张照片',
+                          value: tr(
+                            context,
+                            ru: '${_track!.photos!.length} фото',
+                            en: '${_track!.photos!.length} Photos',
+                            be: '${_track!.photos!.length} фота',
+                            zh: '${_track!.photos!.length} 张照片',
                           ),
                           icon: 'procurementPhoto',
                           onTap: () => _openPhotoViewer(0),
@@ -585,7 +630,13 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
                 Builder(
                   builder: (_) {
                     final w = _buildCard(
-                      title: 'Цены в юанях',
+                      title: tr(
+                        context,
+                        ru: 'Цены в юанях',
+                        en: 'Yuan prices',
+                        be: 'Кошты ў юанях',
+                        zh: '圆价格',
+                      ),
                       child: Column(
                         children: [
                           // 5. Цена поставщика
@@ -597,7 +648,13 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
                             style: SpFinanceUi.bodyStyle(context),
                             decoration: SpFinanceUi.inputDecoration(
                               context,
-                              labelText: 'Цена поставщика',
+                              labelText: tr(
+                                context,
+                                ru: 'Цена поставщика',
+                                en: 'Supplier price',
+                                be: 'Кошт пастаўшчыка',
+                                zh: '供应商价格',
+                              ),
                               hintText: '0.00',
                               suffixText: '¥',
                               prefixIcon: Icons.store_rounded,
@@ -620,7 +677,13 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
                             style: SpFinanceUi.bodyStyle(context),
                             decoration: SpFinanceUi.inputDecoration(
                               context,
-                              labelText: 'Цена выкупа (со скидкой)',
+                              labelText: tr(
+                                context,
+                                ru: 'Цена выкупа (со скидкой)',
+                                en: 'Price of purchase (at discount)',
+                                be: 'Кошт выкупу (са зніжкай)',
+                                zh: '购买价格(贴现)',
+                              ),
                               hintText: '0.00',
                               suffixText: '¥',
                               prefixIcon: Icons.shopping_cart_rounded,
@@ -643,7 +706,13 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
                             style: SpFinanceUi.bodyStyle(context),
                             decoration: SpFinanceUi.inputDecoration(
                               context,
-                              labelText: 'Цена для участника',
+                              labelText: tr(
+                                context,
+                                ru: 'Цена для участника',
+                                en: 'Price for the participant',
+                                be: 'Кошт для ўдзельніка',
+                                zh: '参与人价格',
+                              ),
                               hintText: '0.00',
                               suffixText: '¥',
                               prefixIcon: Icons.account_balance_wallet_rounded,
@@ -666,7 +735,13 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
                             style: SpFinanceUi.bodyStyle(context),
                             decoration: SpFinanceUi.inputDecoration(
                               context,
-                              labelText: 'Курс юаня (¥→₽)',
+                              labelText: tr(
+                                context,
+                                ru: 'Курс юаня (¥→₽)',
+                                en: 'Yuan exchange rate (¥→₽)',
+                                be: 'Курс юаня (¥→₽)',
+                                zh: '人民币汇率（¥→₽）',
+                              ),
                               hintText: '0.0000',
                               prefixIcon: Icons.currency_exchange_rounded,
                             ),
@@ -822,9 +897,12 @@ class _SpTrackEditScreenState extends ConsumerState<SpTrackEditScreen> {
           ),
           if (!canCalculateShipping && missingWeights > 0)
             Text(
-              label(
-                'Для расчёта доставки укажите вес всех треков. Осталось $missingWeights.',
-                '计算运费需要填写所有运单的重量。还有 $missingWeights 个未填写。',
+              tr(
+                context,
+                ru: 'Для расчёта доставки укажите вес всех треков. Осталось $missingWeights.',
+                en: 'To calculate delivery, indicate the weight of all parcels. $missingWeights remain.',
+                be: 'Для разліку дастаўкі ўкажыце вагу ўсіх трэкаў. Засталося $missingWeights.',
+                zh: '计算运费需要填写所有运单的重量。还有 $missingWeights 个未填写。',
               ),
               style: SpFinanceUi.labelStyle(context),
             ),

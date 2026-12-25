@@ -741,7 +741,13 @@ class NoCodeResultTile extends ConsumerWidget {
                 ),
               ),
               Text(
-                tr(context, ru: 'Обновлён $date', zh: '更新于 $date'),
+                tr(
+                  context,
+                  ru: 'Обновлён $date',
+                  en: 'Updated $date',
+                  be: 'Абноўлены $date',
+                  zh: '更新于 $date',
+                ),
                 style: design.text(
                   13,
                   FontWeight.w600,

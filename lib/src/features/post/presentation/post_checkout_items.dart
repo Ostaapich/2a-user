@@ -2,7 +2,7 @@ part of 'post_forms.dart';
 
 String _yuan(BuildContext context, num amount) {
   final price = amount.toStringAsFixed(2);
-  return '¥${isZh(context) ? price : price.replaceFirst('.', ',')}';
+  return '¥${const {'zh', 'en'}.contains(AppCopy.languageOf(context)) ? price : price.replaceFirst('.', ',')}';
 }
 
 (int, num) _itemTotals(List<PostRecord> items) {
@@ -112,6 +112,8 @@ class _DeclarationDetails extends StatelessWidget {
               tr(
                 context,
                 ru: 'В треке ${track['trackNumber']} есть ошибки в декларации. Проверьте название, страну, цену, количество и ссылку.',
+                en: 'There are errors in the declaration in track ${track['trackNumber']}. Check name, country, price, number and link.',
+                be: 'У трэку ${track['trackNumber']} ёсць памылкі ў дэкларацыі. Праверце назву, краіну, цану, колькасць і спасылку.',
                 zh: '运单 ${track['trackNumber']} 的申报信息有误，请检查品名、原产国、单价、数量和链接。',
               ),
             ),
@@ -267,7 +269,7 @@ class _DeclarationDetails extends StatelessWidget {
                 icon: 'box',
                 title: tr(context, ru: 'Вес по данным склада', zh: '仓库称重'),
                 value:
-                    '${isZh(context) ? kg : kg.replaceFirst('.', ',')} ${tr(context, ru: 'кг', zh: '公斤')}',
+                    '${const {'zh', 'en'}.contains(AppCopy.languageOf(context)) ? kg : kg.replaceFirst('.', ',')} ${tr(context, ru: 'кг', zh: '公斤')}',
               ),
             ),
           ),

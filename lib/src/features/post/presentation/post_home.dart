@@ -514,6 +514,8 @@ class _WarehouseState extends State<_Warehouse> {
                         tr(
                           context,
                           ru: 'Скопировать с кодом ${row['code']}',
+                          en: 'Copy with ${row['code']}',
+                          be: 'Скапіраваць з кодам ${row['code']}',
                           zh: '复制地址及客户编号 ${row['code']}',
                         ),
                       ),
@@ -873,7 +875,9 @@ class _Rates extends ConsumerWidget {
     final data = rates.value;
     Widget currency(String name, String symbol, double? value) {
       final decimal = value?.toStringAsFixed(2);
-      final amount = isZh(context) ? decimal : decimal?.replaceFirst('.', ',');
+      final amount = const {'zh', 'en'}.contains(AppCopy.languageOf(context))
+          ? decimal
+          : decimal?.replaceFirst('.', ',');
       final text = amount != null ? '1 $symbol = $amount ₽' : '—';
       Widget price(double size, double line) {
         if (pending || (rates.isLoading && data == null)) {

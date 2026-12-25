@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:twoalogisticcabineuser/src/core/ui/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -434,7 +435,13 @@ class _TutorialOverlayState extends ConsumerState<_TutorialOverlay>
                       GestureDetector(
                         onTap: () => _dismiss(disableDemo: true),
                         child: Text(
-                          'Завершить обучение',
+                          tr(
+                            context,
+                            ru: 'Завершить обучение',
+                            en: 'Complete the training',
+                            be: 'Завяршыць навучанне',
+                            zh: '完成培训',
+                          ),
                           style: TextStyle(
                             fontSize: 12,
                             color: Colors.grey.shade500,

@@ -268,7 +268,13 @@ class _SpOrganizerProductDetailScreenState
     final metadata = [
       product.categoryName ?? t('Без категории', '未分类'),
       if (product.marketplaceCode case final code? when code.isNotEmpty)
-        t('арт. $code', '货号 $code'),
+        tr(
+          context,
+          ru: 'арт. $code',
+          zh: '货号 $code',
+          en: 'SKU $code',
+          be: 'арт. $code',
+        ),
     ].join(' · ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -561,7 +567,13 @@ class _SpOrganizerProductDetailScreenState
                               if (index > 0) const CargoProfileDivider(),
                               SpWorkflowRow(
                                 title: item.title,
-                                subtitle: 'СП №${item.id}',
+                                subtitle: tr(
+                                  context,
+                                  ru: 'СП №${item.id}',
+                                  en: 'Group buy №${item.id}',
+                                  be: 'СП No${item.id}',
+                                  zh: '组购买 No ${item.id}',
+                                ),
                                 icon: 'helpBox',
                                 onTap: () => Navigator.of(sheet).pop(item),
                               ),
@@ -1117,6 +1129,8 @@ class _ProductHistoryCard extends StatelessWidget {
                     label: tr(
                       context,
                       ru: '${item.quantity} шт.',
+                      be: '${item.quantity} шт.',
+                      en: '${item.quantity} pcs',
                       zh: '${item.quantity} 件',
                     ),
                     icon: Icons.numbers_rounded,
@@ -1285,6 +1299,8 @@ class _HistoryPagination extends StatelessWidget {
             tr(
               context,
               ru: 'Страница $page из $totalPages',
+              en: 'Page $page of $totalPages',
+              be: 'Старонка $page з $totalPages',
               zh: '第 $page / $totalPages 页',
             ),
             textAlign: TextAlign.center,

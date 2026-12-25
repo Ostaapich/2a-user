@@ -252,16 +252,27 @@ class SpPurchaseTicket extends StatelessWidget {
     final stats = purchase.stats;
     final directory = purchase.directory;
     final metadata = [
-      if (isZh(context))
-        '${stats.customersCount} 位参与者'
-      else
-        Intl.plural(
+      tr(
+        context,
+        zh: '${stats.customersCount} 位参与者',
+        en: stats.customersCount == 1
+            ? '1 participant'
+            : '${stats.customersCount} participants',
+        be: Intl.plural(
+          stats.customersCount,
+          locale: 'be',
+          one: '${stats.customersCount} удзельнік',
+          few: '${stats.customersCount} удзельнікі',
+          other: '${stats.customersCount} удзельнікаў',
+        ),
+        ru: Intl.plural(
           stats.customersCount,
           locale: 'ru',
           one: '${stats.customersCount} участник',
           few: '${stats.customersCount} участника',
           other: '${stats.customersCount} участников',
         ),
+      ),
       procurementPositions(context, stats.itemsCount),
       purchase.currency == 'RUB' ? label('Рубли', '卢布') : label('Юани', '人民币'),
       ...extraMetadata,
@@ -322,9 +333,13 @@ class SpPurchaseTicket extends StatelessWidget {
                           maxWidth: constraints.maxWidth * .44,
                         ),
                         child: Text(
-                          isZh(context)
-                              ? spStatusText(context, purchase.status)
-                              : purchase.statusLabel,
+                          AppCopy.languageOf(context) == 'ru'
+                              ? purchase.statusLabel
+                              : spStatusText(
+                                  context,
+                                  purchase.status,
+                                  fallback: purchase.statusLabel,
+                                ),
                           textAlign: TextAlign.end,
                           style: design.text(
                             13,

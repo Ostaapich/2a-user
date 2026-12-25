@@ -27,7 +27,7 @@ class HomeCnyRateCard extends StatelessWidget {
     final value = usd ? data?.rubPerUsd : data?.rubPerCny;
     final locale = Localizations.localeOf(context).languageCode;
     final decimal = value?.toStringAsFixed(2);
-    final localized = locale == 'zh'
+    final localized = locale == 'zh' || locale == 'en'
         ? decimal
         : decimal?.replaceFirst('.', ',');
     final rateText = value == null
@@ -45,6 +45,8 @@ class HomeCnyRateCard extends StatelessWidget {
         : tr(
             context,
             ru: 'Курс на ${DateFormat('dd.MM.yyyy').format(data!.date)}',
+            be: 'Курс на ${DateFormat('dd.MM.yyyy').format(data.date)}',
+            en: 'Exchange rate on ${DateFormat('MMM d, yyyy', 'en').format(data.date)}',
             zh: '${DateFormat('yyyy.MM.dd').format(data.date)} 汇率',
           );
     return Semantics(

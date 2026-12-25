@@ -159,13 +159,19 @@ class _StoreState extends State<WarehouseStore> {
                                         '请先在钱包中核对余额',
                                       )
                                     : canAct
-                                    ? t(
-                                        'Останется $difference ${coinWord(difference)}',
-                                        '购买后剩余 $difference',
+                                    ? tr(
+                                        context,
+                                        ru: 'Останется $difference ${coinWord(difference)}',
+                                        en: 'The remaining $difference ${coinWord(difference)}',
+                                        be: 'Застанецца $difference ${coinWord(difference)}',
+                                        zh: '购买后剩余 $difference',
                                       )
-                                    : t(
-                                        'Нужно ещё ${-difference} ${coinWord(-difference)}',
-                                        '还差 ${-difference} 金币',
+                                    : tr(
+                                        context,
+                                        ru: 'Нужно ещё ${-difference} ${coinWord(-difference)}',
+                                        en: 'Need another ${-difference} ${coinWord(-difference)}',
+                                        be: 'Трэба яшчэ ${-difference} ${coinWord(-difference)}',
+                                        zh: '还差 ${-difference} 金币',
                                       ),
                                 style: TextStyle(
                                   color: canAct ? _muted : _copper,
@@ -250,7 +256,13 @@ class _StoreState extends State<WarehouseStore> {
     final message = switch (item.department) {
       Department.food when !owned =>
         gain > 0
-            ? t('Сытость +$gain%\n$title в меню', '小龙尝了新菜。饱腹度 +$gain% · 已加入菜单')
+            ? tr(
+                context,
+                ru: 'Сытость +$gain%\n$title в меню',
+                en: 'Materiality +$gain%\n$title on the menu',
+                be: 'Сытасць +$gain%\n$title у меню',
+                zh: '小龙尝了新菜。饱腹度 +$gain% · 已加入菜单',
+              )
             : t('Коробыш сыт. Десерт в меню', '小龙已经吃饱了。新菜已加入菜单'),
       Department.food =>
         active
@@ -323,7 +335,13 @@ class _StoreState extends State<WarehouseStore> {
   );
 
   Widget price(Goods item) => Semantics(
-    label: t('Цена в монетах ${item.price}', '价格 ${item.price} 金币'),
+    label: tr(
+      context,
+      ru: 'Цена в монетах ${item.price}',
+      en: 'Price in coins ${item.price}',
+      be: 'Кошт у манетах ${item.price}',
+      zh: '价格 ${item.price} 金币',
+    ),
     child: ExcludeSemantics(
       child: Row(
         mainAxisSize: MainAxisSize.min,

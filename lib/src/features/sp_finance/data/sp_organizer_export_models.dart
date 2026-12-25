@@ -1,3 +1,5 @@
+import 'sp_localized_labels.dart';
+
 Map<String, dynamic> _mapValue(dynamic value) =>
     value is Map ? Map<String, dynamic>.from(value) : const {};
 
@@ -44,7 +46,7 @@ class SpOrganizerExportColumn {
   }
 
   String labelFor(String languageCode) =>
-      languageCode == 'zh' && labelZh.isNotEmpty ? labelZh : labelRu;
+      spExportLabel(labelRu, languageCode, zh: labelZh);
 }
 
 class SpOrganizerPurchaseExport {

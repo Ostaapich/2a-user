@@ -39,162 +39,121 @@ void showCargoChatQuickSendSheet(
 }
 
 String _trackMessage(BuildContext context, TrackItem track) {
+  String label(String ru, String zh, String en, String be) =>
+      tr(context, ru: ru, zh: zh, en: en, be: be);
   final dateFormat = DateFormat('dd.MM.yyyy HH:mm');
-  final buffer = StringBuffer();
-
-  if (isZh(context)) {
-    buffer.writeln('📦 **运单信息**');
-    buffer.writeln('━━━━━━━━━━━━━━━━━━━━');
-    buffer.writeln('🔢 编号: ${track.code}');
-    buffer.writeln('📊 状态: ${track.status}');
-    buffer.writeln('📅 日期: ${dateFormat.format(track.date)}');
-
-    if (track.comment != null) {
-      buffer.writeln('💬 备注: ${track.comment}');
-    }
-
-    if (track.assembly != null) {
-      buffer.writeln('');
-      buffer.writeln('📁 **组装:** ${track.assembly!.number}');
-      buffer.writeln(
-        '   • 状态: ${track.assembly!.statusName ?? track.assembly!.status}',
-      );
-    }
-
-    if (track.photoReportUrls.isNotEmpty) {
-      buffer.writeln('');
-      buffer.writeln('📸 照片报告: ${track.photoReportUrls.length} 张');
-    }
-
-    final activePhoto = track.activePhotoRequest;
-    if (activePhoto != null) {
-      buffer.writeln('📷 照片请求: ${activePhoto.status}');
-    }
-  } else {
-    buffer.writeln('📦 **Информация о треке**');
-    buffer.writeln('━━━━━━━━━━━━━━━━━━━━');
-    buffer.writeln('🔢 Номер: ${track.code}');
-    buffer.writeln('📊 Статус: ${track.status}');
-    buffer.writeln('📅 Дата: ${dateFormat.format(track.date)}');
-
-    if (track.comment != null) {
-      buffer.writeln('💬 Комментарий: ${track.comment}');
-    }
-
-    if (track.assembly != null) {
-      buffer.writeln('');
-      buffer.writeln('📁 **Сборка:** ${track.assembly!.number}');
-      buffer.writeln(
-        '   • Статус: ${track.assembly!.statusName ?? track.assembly!.status}',
-      );
-    }
-
-    if (track.photoReportUrls.isNotEmpty) {
-      buffer.writeln('');
-      buffer.writeln('📸 Фото отчёт: ${track.photoReportUrls.length} фото');
-    }
-
-    final activePhoto = track.activePhotoRequest;
-    if (activePhoto != null) {
-      buffer.writeln('📷 Запрос фото: ${activePhoto.status}');
-    }
+  final status = label('Статус', '状态', 'Status', 'Статус');
+  final buffer = StringBuffer()
+    ..writeln(
+      '📦 **${label('Информация о треке', '运单信息', 'Tracking details', 'Звесткі пра трэк')}**',
+    )
+    ..writeln('━━━━━━━━━━━━━━━━━━━━')
+    ..writeln('🔢 ${label('Номер', '编号', 'Number', 'Нумар')}: ${track.code}')
+    ..writeln('📊 $status: ${localizedStatusName(context, track.status)}')
+    ..writeln(
+      '📅 ${label('Дата', '日期', 'Date', 'Дата')}: ${dateFormat.format(track.date)}',
+    );
+  if (track.comment != null) {
+    buffer.writeln(
+      '💬 ${label('Комментарий', '备注', 'Comment', 'Каментарый')}: ${track.comment}',
+    );
   }
-
+  final assembly = track.assembly;
+  if (assembly != null) {
+    buffer.writeln();
+    buffer.writeln(
+      '📁 **${label('Сборка', '组装', 'Consolidation', 'Зборка')}:** ${assembly.number}',
+    );
+    buffer.writeln(
+      '   • $status: ${localizedStatusName(context, assembly.statusName ?? assembly.status)}',
+    );
+  }
+  if (track.photoReportUrls.isNotEmpty) {
+    final n = track.photoReportUrls.length;
+    buffer.writeln();
+    buffer.writeln(
+      '📸 ${label('Фото отчёт: $n фото', '照片报告: $n 张', 'Photo report: $n', 'Фотасправаздача: $n фота')}',
+    );
+  }
+  final activePhoto = track.activePhotoRequest;
+  if (activePhoto != null) {
+    buffer.writeln(
+      '📷 ${label('Запрос фото', '照片请求', 'Photo request', 'Запыт фота')}: ${localizedStatusName(context, activePhoto.status)}',
+    );
+  }
   return buffer.toString();
 }
 
 String _invoiceMessage(BuildContext context, InvoiceItem invoice) {
-  final dateFormat = DateFormat('dd.MM.yyyy');
-  final buffer = StringBuffer();
-
-  if (isZh(context)) {
-    buffer.writeln('🧾 **发票信息**');
-    buffer.writeln('━━━━━━━━━━━━━━━━━━━━');
-    buffer.writeln('🔢 编号: ${invoice.invoiceNumber}');
-    buffer.writeln('📊 状态: ${invoice.status}');
-    if (invoice.sendDate != null) {
-      buffer.writeln('📅 发货日期: ${dateFormat.format(invoice.sendDate!)}');
-    }
-    buffer.writeln('');
-    buffer.writeln('📦 **货物参数:**');
-    buffer.writeln('   • 件数: ${invoice.placesCount}');
-    buffer.writeln('   • 重量: ${invoice.weight.toStringAsFixed(1)} 公斤');
-    buffer.writeln('   • 体积: ${invoice.volume.toStringAsFixed(2)} 立方米');
-    buffer.writeln('   • 密度: ${invoice.density.toStringAsFixed(0)} 公斤/立方米');
-
-    if (invoice.tariffName != null) {
-      buffer.writeln('   • 费率: ${invoice.tariffName}');
-    }
-
-    buffer.writeln('');
-    buffer.writeln('💰 **费用:**');
-    if (invoice.tariffBaseCost != null && invoice.tariffBaseCost! > 0) {
-      buffer.writeln(
-        '   • 费率: \$${invoice.tariffBaseCost!.toStringAsFixed(2)}/公斤',
-      );
-    }
-    if (invoice.insuranceCost != null && invoice.insuranceCost! > 0) {
-      buffer.writeln('   • 保险: \$${invoice.insuranceCost!.toStringAsFixed(2)}');
-    }
-    final packagingTotal = invoice.resolvedPackagingCostTotal;
-    if (packagingTotal != null && packagingTotal > 0) {
-      buffer.writeln('   • 包装: \$${packagingTotal.toStringAsFixed(2)}');
-    }
-    buffer.writeln('   • **合计:** ${invoice.totalCostRub.toStringAsFixed(0)} ₽');
-
-    if (invoice.scalePhotoUrls.isNotEmpty) {
-      buffer.writeln('');
-      buffer.writeln('📸 照片: ${invoice.scalePhotoUrls.length} 张');
-    }
-  } else {
-    buffer.writeln('🧾 **Информация о счёте**');
-    buffer.writeln('━━━━━━━━━━━━━━━━━━━━');
-    buffer.writeln('🔢 Номер: ${invoice.invoiceNumber}');
-    buffer.writeln('📊 Статус: ${invoice.status}');
-    if (invoice.sendDate != null) {
-      buffer.writeln(
-        '📅 Дата отправки: ${dateFormat.format(invoice.sendDate!)}',
-      );
-    }
-    buffer.writeln('');
-    buffer.writeln('📦 **Параметры груза:**');
-    buffer.writeln('   • Мест: ${invoice.placesCount}');
-    buffer.writeln('   • Вес: ${invoice.weight.toStringAsFixed(1)} кг');
-    buffer.writeln('   • Объём: ${invoice.volume.toStringAsFixed(2)} м³');
-    buffer.writeln(
-      '   • Плотность: ${invoice.density.toStringAsFixed(0)} кг/м³',
+  String label(String ru, String zh, String en, String be) =>
+      tr(context, ru: ru, zh: zh, en: en, be: be);
+  final kg = label('кг', '公斤', 'kg', 'кг');
+  final volume = label('м³', '立方米', 'm³', 'м³');
+  final tariff = label('Тариф', '费率', 'Rate', 'Тарыф');
+  final buffer = StringBuffer()
+    ..writeln(
+      '🧾 **${label('Информация о счёте', '发票信息', 'Invoice details', 'Звесткі пра рахунак')}**',
+    )
+    ..writeln('━━━━━━━━━━━━━━━━━━━━')
+    ..writeln(
+      '🔢 ${label('Номер', '编号', 'Number', 'Нумар')}: ${invoice.invoiceNumber}',
+    )
+    ..writeln(
+      '📊 ${label('Статус', '状态', 'Status', 'Статус')}: ${localizedStatusName(context, invoice.status)}',
     );
-
-    if (invoice.tariffName != null) {
-      buffer.writeln('   • Тариф: ${invoice.tariffName}');
-    }
-
-    buffer.writeln('');
-    buffer.writeln('💰 **Стоимость:**');
-    if (invoice.tariffBaseCost != null && invoice.tariffBaseCost! > 0) {
-      buffer.writeln(
-        '   • Тариф: \$${invoice.tariffBaseCost!.toStringAsFixed(2)}/кг',
-      );
-    }
-    if (invoice.insuranceCost != null && invoice.insuranceCost! > 0) {
-      buffer.writeln(
-        '   • Страховка: \$${invoice.insuranceCost!.toStringAsFixed(2)}',
-      );
-    }
-    final packagingTotal = invoice.resolvedPackagingCostTotal;
-    if (packagingTotal != null && packagingTotal > 0) {
-      buffer.writeln('   • Упаковка: \$${packagingTotal.toStringAsFixed(2)}');
-    }
+  if (invoice.sendDate != null) {
+    final date = DateFormat('dd.MM.yyyy').format(invoice.sendDate!);
     buffer.writeln(
-      '   • **Итого:** ${invoice.totalCostRub.toStringAsFixed(0)} ₽',
+      '📅 ${label('Дата отправки', '发货日期', 'Dispatch date', 'Дата адпраўкі')}: $date',
     );
-
-    if (invoice.scalePhotoUrls.isNotEmpty) {
-      buffer.writeln('');
-      buffer.writeln('📸 Фото: ${invoice.scalePhotoUrls.length} шт.');
-    }
   }
-
+  buffer.writeln();
+  buffer.writeln(
+    '📦 **${label('Параметры груза', '货物参数', 'Shipment details', 'Параметры грузу')}:**',
+  );
+  buffer.writeln(
+    '   • ${label('Мест', '件数', 'Packages', 'Месцаў')}: ${invoice.placesCount}',
+  );
+  buffer.writeln(
+    '   • ${label('Вес', '重量', 'Weight', 'Вага')}: ${invoice.weight.toStringAsFixed(1)} $kg',
+  );
+  buffer.writeln(
+    '   • ${label('Объём', '体积', 'Volume', 'Аб’ём')}: ${invoice.volume.toStringAsFixed(2)} $volume',
+  );
+  buffer.writeln(
+    '   • ${label('Плотность', '密度', 'Density', 'Шчыльнасць')}: ${invoice.density.toStringAsFixed(0)} $kg/$volume',
+  );
+  if (invoice.tariffName != null) {
+    buffer.writeln('   • $tariff: ${invoice.tariffName}');
+  }
+  buffer.writeln();
+  buffer.writeln('💰 **${label('Стоимость', '费用', 'Cost', 'Кошт')}:**');
+  if (invoice.tariffBaseCost != null && invoice.tariffBaseCost! > 0) {
+    buffer.writeln(
+      '   • $tariff: \$${invoice.tariffBaseCost!.toStringAsFixed(2)}/$kg',
+    );
+  }
+  if (invoice.insuranceCost != null && invoice.insuranceCost! > 0) {
+    buffer.writeln(
+      '   • ${label('Страховка', '保险', 'Insurance', 'Страхоўка')}: \$${invoice.insuranceCost!.toStringAsFixed(2)}',
+    );
+  }
+  final packagingTotal = invoice.resolvedPackagingCostTotal;
+  if (packagingTotal != null && packagingTotal > 0) {
+    buffer.writeln(
+      '   • ${label('Упаковка', '包装', 'Packaging', 'Упакоўка')}: \$${packagingTotal.toStringAsFixed(2)}',
+    );
+  }
+  buffer.writeln(
+    '   • **${label('Итого', '合计', 'Total', 'Разам')}:** ${invoice.totalCostRub.toStringAsFixed(0)} ₽',
+  );
+  if (invoice.scalePhotoUrls.isNotEmpty) {
+    final n = invoice.scalePhotoUrls.length;
+    buffer.writeln();
+    buffer.writeln(
+      '📸 ${label('Фото: $n шт.', '照片: $n 张', 'Photos: $n', 'Фота: $n шт.')}',
+    );
+  }
   return buffer.toString();
 }
 

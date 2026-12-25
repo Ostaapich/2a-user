@@ -95,9 +95,12 @@ class _ShoeOrderState extends State<_ShoeOrder> {
       () => hint = white
           ? t('Сверь цвет. Нужна чёрная пара.', '请核对颜色，需要黑色。')
           : size != widget.target
-          ? t(
-              'Сверь размер на ярлыке. Нужен ${widget.target}.',
-              '核对尺码，需要${widget.target}码。',
+          ? tr(
+              context,
+              ru: 'Сверь размер на ярлыке. Нужен ${widget.target}.',
+              en: 'Check the size on the label. ${widget.target}.',
+              be: 'Цвер памер на цэтліку. Патрэбен ${widget.target}.',
+              zh: '核对尺码，需要${widget.target}码。',
             )
           : t('В заказе только одна пара.', '订单只要一双。'),
     );
@@ -308,9 +311,12 @@ class _BundleBenchState extends State<_BundleBench> {
     setState(() {
       message = null;
       if (i == receivedToday) {
-        message = t(
-          '${name(i)} приняли сегодня. Добавить можно завтра.',
-          '${name(i)}今天才入库，明天可寄。',
+        message = tr(
+          context,
+          ru: '${name(i)} приняли сегодня. Добавить можно завтра.',
+          en: '${name(i)} have been accepted today, plus tomorrow.',
+          be: '${name(i)} прынялі сёння. Дадаць можна заўтра.',
+          zh: '${name(i)}今天才入库，明天可寄。',
         );
       } else if (!items.add(i)) {
         items.remove(i);
@@ -407,9 +413,12 @@ class _BundleBenchState extends State<_BundleBench> {
     if (!items.contains(0)) return t('Собрать выбранное', '合并所选商品');
     final pack = JourneyParcel(widget.parcel.variant, extra: extra);
     final mass = _parcelMass(context, pack);
-    return t(
-      'Собрать · $mass кг · ${pack.litres} л',
-      '合箱 · $mass 公斤 · ${pack.litres} 升',
+    return tr(
+      context,
+      ru: 'Собрать · $mass кг · ${pack.litres} л',
+      en: 'Collect · $mass kg · ${pack.litres} l',
+      be: 'Сабраць · $mass кг · ${pack.litres} л',
+      zh: '合箱 · $mass 公斤 · ${pack.litres} 升',
     );
   }
 

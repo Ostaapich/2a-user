@@ -33,7 +33,13 @@ class PurchaseListDetailScreen extends ConsumerWidget {
     return ShopPurchasePage(
       title: list == null
           ? label('Заявка на выкуп', '代购申请')
-          : label('Заявка №${list.id}', '申请 №${list.id}'),
+          : tr(
+              context,
+              ru: 'Заявка №${list.id}',
+              en: 'Request №${list.id}',
+              be: 'Заяўка №${list.id}',
+              zh: '申请 №${list.id}',
+            ),
       fallback: '/shop/purchases',
       onRefresh: () async {
         try {

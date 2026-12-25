@@ -460,7 +460,13 @@ class _PostPaymentPage extends StatelessWidget {
               onBack: () => Navigator.of(context).maybePop(),
               subtitle: number == null
                   ? null
-                  : tr(context, ru: 'Счёт № $number', zh: '账单号 $number'),
+                  : tr(
+                      context,
+                      ru: 'Счёт № $number',
+                      en: 'Invoice № $number',
+                      be: 'Рахунак № $number',
+                      zh: '账单号 $number',
+                    ),
             ),
             const SizedBox(height: 14),
             if (d.desktop)
@@ -507,7 +513,13 @@ class _PostPaymentPage extends StatelessWidget {
                     onBack: () => Navigator.of(context).maybePop(),
                     subtitle: number == null
                         ? null
-                        : tr(context, ru: 'Счёт № $number', zh: '账单号 $number'),
+                        : tr(
+                            context,
+                            ru: 'Счёт № $number',
+                            en: 'Invoice № $number',
+                            be: 'Рахунак № $number',
+                            zh: '账单号 $number',
+                          ),
                   ),
                   if (amount != null) ...[
                     const SizedBox(height: 17),

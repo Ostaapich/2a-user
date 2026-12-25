@@ -259,6 +259,8 @@ class _ProductGalleryState extends State<OtcommerceProductGallery> {
                                       tr(
                                         context,
                                         ru: 'Видео ${i + 1}',
+                                        en: 'Video ${i + 1}',
+                                        be: 'Відэа ${i + 1}',
                                         zh: '视频 ${i + 1}',
                                       ),
                                     ),

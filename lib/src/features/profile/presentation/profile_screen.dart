@@ -39,6 +39,7 @@ import '../data/xlsx_image_embedder.dart';
 import '../data/profile_provider.dart';
 import 'cargo_profile_ui.dart';
 import 'profile_interface_style_selector.dart';
+import 'profile_language_selector.dart';
 import 'profile_theme_selector.dart';
 import 'profile_terminal_selector.dart';
 import 'verified_phone_change_sheet.dart';
@@ -375,6 +376,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     title: tr(context, ru: 'Профиль', zh: '个人资料'),
                     onBack: _leaveProfile,
                   ),
+                  const CargoProfileCard(children: [ProfileLanguageSelector()]),
                   if (profile != null) ...[
                     _ProfileIdentity(profile),
                     _buildPersonalDataSection(profile),
@@ -428,6 +430,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             subtitle: tr(
                               context,
                               ru: '${loyaltyTierLabel(context, loyalty.tier)} · ${loyalty.balance} бонусов',
+                              en: '${loyaltyTierLabel(context, loyalty.tier)} · ${loyalty.balance} bonus',
+                              be: '${loyaltyTierLabel(context, loyalty.tier)} · ${loyalty.balance} бонусаў',
                               zh: '${loyaltyTierLabel(context, loyalty.tier)} · ${loyalty.balance} 积分',
                             ),
                             onTap: () => context.push('/profile/loyalty'),
@@ -530,6 +534,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 tr(
                                   context,
                                   ru: 'Версия ${info.version} (${info.buildNumber})',
+                                  en: 'Version ${info.version} (${info.buildNumber})',
+                                  be: 'Версія ${info.version} (${info.buildNumber})',
                                   zh: '版本 ${info.version} (${info.buildNumber})',
                                 ),
                                 textAlign: TextAlign.center,
@@ -892,13 +898,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (!opened) {
         _showStyledSnackBar(
           context,
-          'Не удалось открыть ссылку',
+          tr(
+            context,
+            ru: 'Не удалось открыть ссылку',
+            en: 'Unable to open link',
+            be: 'Немагчыма адкрыць спасылку',
+            zh: '无法打开链接',
+          ),
           isError: true,
         );
       }
     } catch (_) {
       if (!mounted) return;
-      _showStyledSnackBar(context, 'Не удалось открыть ссылку', isError: true);
+      _showStyledSnackBar(
+        context,
+        tr(
+          context,
+          ru: 'Не удалось открыть ссылку',
+          en: 'Unable to open link',
+          be: 'Немагчыма адкрыць спасылку',
+          zh: '无法打开链接',
+        ),
+        isError: true,
+      );
     }
   }
 
@@ -1360,7 +1382,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _updateProfile(() => _isBindingPasskey = false);
         _showStyledSnackBar(
           context,
-          'Это устройство не поддерживает быстрый вход',
+          tr(
+            context,
+            ru: 'Это устройство не поддерживает быстрый вход',
+            en: 'This device doesn\'t support a quick entrance',
+            be: 'Гэта прылада не падтрымлівае хуткі ўваход',
+            zh: '此设备不支持快速入口',
+          ),
           isError: true,
         );
         return;
@@ -1380,7 +1408,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       unawaited(_loadPasskeyStatus(showLoading: false));
       _showStyledSnackBar(
         context,
-        'Быстрый вход по Face ID / отпечатку подключён',
+        tr(
+          context,
+          ru: 'Быстрый вход по Face ID / отпечатку подключён',
+          en: 'Fast entry on Face ID / print connected',
+          be: 'Хуткі ўваход па Face ID / адбітак падлучаны',
+          zh: '在已连接的 Face ID / 打印上快速条目',
+        ),
       );
     } catch (error) {
       if (!mounted) return;
@@ -1429,7 +1463,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _isUnlinkingPasskey = false;
         _passkeyStatus = const PasskeyStatus(enabled: false, count: 0);
       });
-      _showStyledSnackBar(context, 'Быстрый вход отвязан');
+      _showStyledSnackBar(
+        context,
+        tr(
+          context,
+          ru: 'Быстрый вход отвязан',
+          en: 'Quick entrance open',
+          be: 'Хуткі ўваход адвязаны',
+          zh: '快速入口打开',
+        ),
+      );
     } catch (error) {
       if (!mounted) return;
 
@@ -1609,7 +1652,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (clientCode == null) {
       _showStyledSnackBar(
         context,
-        'Сначала выберите код клиента',
+        tr(
+          context,
+          ru: 'Сначала выберите код клиента',
+          en: 'Select client code first',
+          be: 'Спачатку выберыце код кліента',
+          zh: '首先选择客户端代码',
+        ),
         isError: true,
       );
       return;
@@ -1631,7 +1680,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         if (mounted) {
           _showStyledSnackBar(
             context,
-            'Нет счетов для экспорта',
+            tr(
+              context,
+              ru: 'Нет счетов для экспорта',
+              en: 'No invoices to export',
+              be: 'Няма рахункаў для экспарту',
+              zh: '没有可导出的账单',
+            ),
             isError: true,
           );
         }
@@ -1672,7 +1727,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final bytes = excel.encode();
       if (bytes == null) {
         if (mounted) {
-          _showStyledSnackBar(context, 'Ошибка генерации файла', isError: true);
+          _showStyledSnackBar(
+            context,
+            tr(
+              context,
+              ru: 'Ошибка генерации файла',
+              en: 'File Generation Error',
+              be: 'Памылка генерацыі файла',
+              zh: '文件生成错误',
+            ),
+            isError: true,
+          );
         }
         return;
       }
@@ -1693,7 +1758,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (success) {
         _showStyledSnackBar(
           context,
-          'Экспортировано ${invoices.length} счетов',
+          tr(
+            context,
+            ru: 'Экспортировано ${invoices.length} счетов',
+            en: '${invoices.length} invoices exported',
+            be: 'Экспартавана ${invoices.length} рахункаў',
+            zh: '出口的${invoices.length}张账单',
+          ),
         );
       }
     } catch (e) {
@@ -1717,7 +1788,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (clientCode == null) {
       _showStyledSnackBar(
         context,
-        'Сначала выберите код клиента',
+        tr(
+          context,
+          ru: 'Сначала выберите код клиента',
+          en: 'Select client code first',
+          be: 'Спачатку выберыце код кліента',
+          zh: '首先选择客户端代码',
+        ),
         isError: true,
       );
       return;
@@ -1734,7 +1811,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final tracks = await fetchAllTracksForExport(apiClient, clientCode);
       if (!mounted) return;
       if (tracks.isEmpty) {
-        _showStyledSnackBar(context, 'Нет треков для экспорта', isError: true);
+        _showStyledSnackBar(
+          context,
+          tr(
+            context,
+            ru: 'Нет треков для экспорта',
+            en: 'No parcels for export',
+            be: 'Няма трэкаў для экспарту',
+            zh: '无出口包裹',
+          ),
+          isError: true,
+        );
         return;
       }
       setState(() => _trackExportTotal = tracks.length);
@@ -1853,7 +1940,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       );
       if (!mounted) return;
       if (success) {
-        _showStyledSnackBar(context, 'Экспортировано ${tracks.length} треков');
+        _showStyledSnackBar(
+          context,
+          tr(
+            context,
+            ru: 'Экспортировано ${tracks.length} треков',
+            en: '${tracks.length} parcels exported',
+            be: 'Экспартавана ${tracks.length} трэкаў',
+            zh: '${tracks.length}个出口包裹',
+          ),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -1930,7 +2026,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (clientCode == null) {
       _showStyledSnackBar(
         context,
-        'Сначала выберите код клиента',
+        tr(
+          context,
+          ru: 'Сначала выберите код клиента',
+          en: 'Select client code first',
+          be: 'Спачатку выберыце код кліента',
+          zh: '首先选择客户端代码',
+        ),
         isError: true,
       );
       return;
@@ -1948,7 +2050,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         if (mounted) {
           _showStyledSnackBar(
             context,
-            'Нет треков для экспорта',
+            tr(
+              context,
+              ru: 'Нет треков для экспорта',
+              en: 'No parcels for export',
+              be: 'Няма трэкаў для экспарту',
+              zh: '无出口包裹',
+            ),
             isError: true,
           );
         }
@@ -2260,7 +2368,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final bytes = excel.encode();
       if (bytes == null) {
         if (mounted) {
-          _showStyledSnackBar(context, 'Ошибка генерации файла', isError: true);
+          _showStyledSnackBar(
+            context,
+            tr(
+              context,
+              ru: 'Ошибка генерации файла',
+              en: 'File Generation Error',
+              be: 'Памылка генерацыі файла',
+              zh: '文件生成错误',
+            ),
+            isError: true,
+          );
         }
         return;
       }
@@ -2279,7 +2397,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
       if (!mounted) return;
       if (success) {
-        _showStyledSnackBar(context, 'Экспортировано ${tracks.length} треков');
+        _showStyledSnackBar(
+          context,
+          tr(
+            context,
+            ru: 'Экспортировано ${tracks.length} треков',
+            en: '${tracks.length} parcels exported',
+            be: 'Экспартавана ${tracks.length} трэкаў',
+            zh: '${tracks.length}个出口包裹',
+          ),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -2372,6 +2499,8 @@ class _TrackExportProgressOverlay extends StatelessWidget {
                                   ? tr(
                                       context,
                                       ru: 'Готово $processed из $total треков',
+                                      en: '$processed of $total parcels completed',
+                                      be: 'Гатова $processed з $total трэкаў',
                                       zh: '已完成 $processed / $total 个运单',
                                     )
                                   : tr(

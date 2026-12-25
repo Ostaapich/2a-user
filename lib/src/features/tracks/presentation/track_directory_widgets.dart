@@ -163,6 +163,8 @@ class _TrackDirectoryHeader extends StatelessWidget {
                   message: tr(
                     context,
                     ru: 'Сбросить фильтр ${chip.label}',
+                    en: 'Disable filter ${chip.label}',
+                    be: 'Скінуць фільтр ${chip.label}',
                     zh: '清除筛选 ${chip.label}',
                   ),
                   child: Material(
@@ -424,9 +426,7 @@ class _TracksSearchFieldState extends State<_TracksSearchField> {
 }
 
 String _trackFilterStatusLabel(BuildContext context, TrackStatus status) =>
-    isZh(context) && status.nameZh?.trim().isNotEmpty == true
-    ? status.nameZh!
-    : status.nameRu;
+    localizedStatusName(context, status.nameRu, chinese: status.nameZh);
 
 String _fallbackTrackFilterLabel(
   BuildContext context,

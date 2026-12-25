@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -252,18 +253,42 @@ class _GarageRequestDetailScreenState
         await showDialog<bool>(
           context: context,
           builder: (dialogContext) => AlertDialog(
-            title: const Text('Отменить заявку?'),
-            content: const Text(
-              'После отмены предложение станет недоступно. История сохранится.',
+            title: Text(
+              tr(
+                context,
+                ru: 'Отменить заявку?',
+                en: 'Cancel the request?',
+                be: 'Адмяніць заяўку?',
+                zh: '取消请求?',
+              ),
+            ),
+            content: Text(
+              tr(
+                context,
+                ru: 'После отмены предложение станет недоступно. История сохранится.',
+                en: 'Once the offer is cancelled, the story will continue.',
+                be: 'Пасля адмены прапанова стане недаступна. Гісторыя захаваецца.',
+                zh: '一旦取消这项提议,这个故事将继续下去。',
+              ),
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Назад'),
+                child: Text(
+                  tr(context, ru: 'Назад', en: 'Back', be: 'Назад', zh: '后退'),
+                ),
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(dialogContext, true),
-                child: const Text('Отменить заявку'),
+                child: Text(
+                  tr(
+                    context,
+                    ru: 'Отменить заявку',
+                    en: 'Cancel request',
+                    be: 'Скасаваць заяўку',
+                    zh: '请求取消',
+                  ),
+                ),
               ),
             ],
           ),
@@ -331,7 +356,15 @@ class _GarageRequestDetailScreenState
           if (widget.modal)
             const AppSkeleton(kind: SkeletonKind.row, count: 1, height: 76)
           else
-            const GaragePageHeader(title: 'Заявка Гаража'),
+            GaragePageHeader(
+              title: tr(
+                context,
+                ru: 'Заявка Гаража',
+                en: 'Garage\'s request',
+                be: 'Заяўка Гаража',
+                zh: '停车场的要求',
+              ),
+            ),
           const SizedBox(height: 12),
           const AppSkeleton(kind: SkeletonKind.detail),
           const SizedBox(height: 12),
@@ -347,20 +380,58 @@ class _GarageRequestDetailScreenState
         ),
         children: [
           if (widget.modal)
-            const GarageModalHeader(
+            GarageModalHeader(
               icon: Icons.receipt_long_rounded,
-              title: 'Заявка Гаража',
-              subtitle: 'Карточка заявки недоступна',
+              title: tr(
+                context,
+                ru: 'Заявка Гаража',
+                en: 'Garage\'s request',
+                be: 'Заяўка Гаража',
+                zh: '停车场的要求',
+              ),
+              subtitle: tr(
+                context,
+                ru: 'Карточка заявки недоступна',
+                en: 'Request card not available',
+                be: 'Картка заяўкі недаступная',
+                zh: '请求卡卡不可用',
+              ),
             )
           else
-            const GaragePageHeader(title: 'Заявка Гаража'),
+            GaragePageHeader(
+              title: tr(
+                context,
+                ru: 'Заявка Гаража',
+                en: 'Garage\'s request',
+                be: 'Заяўка Гаража',
+                zh: '停车场的要求',
+              ),
+            ),
           const SizedBox(height: 12),
           GarageEmptyState(
             icon: Icons.error_outline_rounded,
-            title: 'Заявка не загрузилась',
-            subtitle: 'Ссылка могла устареть или соединение прервалось.',
+            title: tr(
+              context,
+              ru: 'Заявка не загрузилась',
+              en: 'The request has not been loaded',
+              be: 'Заяўка не загрузілася',
+              zh: '请求尚未装入',
+            ),
+            subtitle: tr(
+              context,
+              ru: 'Ссылка могла устареть или соединение прервалось.',
+              en: 'The link may have expired or the connection was lost.',
+              be: 'Магчыма, спасылка састарэла або сувязь перарвалася.',
+              zh: '链接可能已过期或网络连接中断。',
+            ),
             action: GarageSecondaryButton(
-              label: 'Повторить',
+              label: tr(
+                context,
+                ru: 'Повторить',
+                en: 'Retry',
+                be: 'Паўтарыць',
+                zh: '重试',
+              ),
               icon: Icons.refresh_rounded,
               onPressed: () =>
                   ref.invalidate(garageRequestProvider(widget.requestId)),
@@ -383,15 +454,35 @@ class _GarageRequestDetailScreenState
                 GarageModalHeader(
                   icon: Icons.receipt_long_rounded,
                   title: value.requestNumber,
-                  subtitle: 'Карточка заявки Гаража',
+                  subtitle: tr(
+                    context,
+                    ru: 'Карточка заявки Гаража',
+                    en: 'Garage request card',
+                    be: 'Картка заяўкі Гаража',
+                    zh: '停车场申请卡',
+                  ),
                 )
               else ...[
-                const GaragePageHeader(title: 'Заявка Гаража'),
+                GaragePageHeader(
+                  title: tr(
+                    context,
+                    ru: 'Заявка Гаража',
+                    en: 'Garage\'s request',
+                    be: 'Заяўка Гаража',
+                    zh: '停车场的要求',
+                  ),
+                ),
                 const SizedBox(height: 12),
                 GarageHeroHeader(
                   icon: Icons.receipt_long_rounded,
                   title: value.requestNumber,
-                  subtitle: 'Карточка заявки Гаража',
+                  subtitle: tr(
+                    context,
+                    ru: 'Карточка заявки Гаража',
+                    en: 'Garage request card',
+                    be: 'Картка заяўкі Гаража',
+                    zh: '停车场申请卡',
+                  ),
                 ),
               ],
               const SizedBox(height: 12),
@@ -417,11 +508,22 @@ class _GarageRequestDetailScreenState
                       bottom: bottom,
                       children: [
                         if (value.order == null)
-                          const GarageEmptyState(
+                          GarageEmptyState(
                             icon: Icons.receipt_long_outlined,
-                            title: 'Счёт ещё не сформирован',
-                            subtitle:
-                                'Он появится после выбора запчастей и подтверждения покупки.',
+                            title: tr(
+                              context,
+                              ru: 'Счёт ещё не сформирован',
+                              en: 'The invoice isn\'t yet formed',
+                              be: 'Рахунак яшчэ не сфарміраваны',
+                              zh: '账单尚未形成',
+                            ),
+                            subtitle: tr(
+                              context,
+                              ru: 'Он появится после выбора запчастей и подтверждения покупки.',
+                              en: 'It will appear after you select the parts and confirm the purchase.',
+                              be: 'Ён з’явіцца пасля выбару запчастак і пацвярджэння куплі.',
+                              zh: '选择配件并确认购买后即可查看。',
+                            ),
                           )
                         else
                           _invoice(value.order!, requestStatus: value.status),
@@ -431,11 +533,22 @@ class _GarageRequestDetailScreenState
                       bottom: bottom,
                       children: [
                         if (value.order == null)
-                          const GarageEmptyState(
+                          GarageEmptyState(
                             icon: Icons.shopping_bag_outlined,
-                            title: 'Состав заказа пока пуст',
-                            subtitle:
-                                'Выбранные запчасти появятся здесь после подтверждения покупки.',
+                            title: tr(
+                              context,
+                              ru: 'Состав заказа пока пуст',
+                              en: 'The order is still empty',
+                              be: 'Склад замовы пакуль пусты',
+                              zh: '顺序仍然为空',
+                            ),
+                            subtitle: tr(
+                              context,
+                              ru: 'Выбранные запчасти появятся здесь после подтверждения покупки.',
+                              en: 'Selected parts will appear here after you confirm the purchase.',
+                              be: 'Выбраныя запчасткі з’явяцца тут пасля пацвярджэння куплі.',
+                              zh: '确认购买后，所选配件将显示在这里。',
+                            ),
                           )
                         else
                           GarageOrderCompositionCard(order: value.order!),
@@ -632,7 +745,13 @@ class _GarageRequestDetailScreenState
       loading: () => const AppSkeleton(kind: SkeletonKind.summary),
       error: (error, _) => GarageCard(
         child: Text(
-          'Счёт ещё формируется',
+          tr(
+            context,
+            ru: 'Счёт ещё формируется',
+            en: 'The invoice\'s still being formed',
+            be: 'Рахунак яшчэ фарміруецца',
+            zh: '账单仍在形成中',
+          ),
           style: TextStyle(
             color: context.appSecondaryInk,
             fontFamily: 'Gilroy',
@@ -678,7 +797,13 @@ class _GarageRequestDetailScreenState
             children: [
               Expanded(
                 child: Text(
-                  'Статус заявки',
+                  tr(
+                    context,
+                    ru: 'Статус заявки',
+                    en: 'Status of request',
+                    be: 'Статус заяўкі',
+                    zh: '提出请求的情况',
+                  ),
                   style: TextStyle(
                     color: context.appInk,
                     fontFamily: 'Gilroy',
@@ -740,7 +865,13 @@ class _GarageRequestDetailScreenState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Автомобиль',
+                  tr(
+                    context,
+                    ru: 'Автомобиль',
+                    en: 'Vehicle',
+                    be: 'Аўтамабіль',
+                    zh: '车辆',
+                  ),
                   style: TextStyle(
                     color: context.appSecondaryInk,
                     fontFamily: 'Gilroy',
@@ -782,7 +913,13 @@ class _GarageRequestDetailScreenState
             children: [
               Expanded(
                 child: Text(
-                  'Запчасти',
+                  tr(
+                    context,
+                    ru: 'Запчасти',
+                    en: 'Spare parts',
+                    be: 'Запчасткі',
+                    zh: '备件',
+                  ),
                   style: TextStyle(
                     color: context.appInk,
                     fontFamily: 'Gilroy',
@@ -838,20 +975,44 @@ class _GarageRequestDetailScreenState
           ],
           if (offer != null && _calculation != null) ...[
             GarageInfoRow(
-              label: 'Товары',
+              label: tr(
+                context,
+                ru: 'Товары',
+                en: 'Items',
+                be: 'Прадукты',
+                zh: '项目 项目 项目 项目',
+              ),
               value: garageMoney(_calculation!.goodsTotalCny, '¥'),
             ),
             GarageInfoRow(
-              label: 'Доставка по Китаю',
+              label: tr(
+                context,
+                ru: 'Доставка по Китаю',
+                en: 'Delivery for China',
+                be: 'Дастаўка па Кітаі',
+                zh: '向中国交付货物',
+              ),
               value: garageMoney(_calculation!.chinaDeliveryTotalCny, '¥'),
             ),
             if (_calculation!.discountCny > 0)
               GarageInfoRow(
-                label: 'Скидка',
+                label: tr(
+                  context,
+                  ru: 'Скидка',
+                  en: 'Discount',
+                  be: 'Зніжка',
+                  zh: '贴贴现',
+                ),
                 value: '-${garageMoney(_calculation!.discountCny, '¥')}',
               ),
             GarageInfoRow(
-              label: 'Итого',
+              label: tr(
+                context,
+                ru: 'Итого',
+                en: 'Total',
+                be: 'Разам',
+                zh: '共计共计',
+              ),
               value:
                   '${garageMoney(_calculation!.totalCny, '¥')} · ${garageMoney(_calculation!.totalRub, '₽')}',
               emphasized: true,
@@ -859,7 +1020,13 @@ class _GarageRequestDetailScreenState
             const SizedBox(height: 12),
           ] else if (offer != null && existingOrder != null) ...[
             GarageInfoRow(
-              label: 'Текущая сумма заказа',
+              label: tr(
+                context,
+                ru: 'Текущая сумма заказа',
+                en: 'Current order amount',
+                be: 'Бягучая сума замовы',
+                zh: '现定数额',
+              ),
               value:
                   '${garageMoney(existingOrder.totalCny, '¥')} · ${garageMoney(existingOrder.totalRub, '₽')}',
               emphasized: true,
@@ -870,7 +1037,13 @@ class _GarageRequestDetailScreenState
             const LinearProgressIndicator(minHeight: 2),
             const SizedBox(height: 7),
             Text(
-              'Стоимость обновляется автоматически…',
+              tr(
+                context,
+                ru: 'Стоимость обновляется автоматически…',
+                en: 'The cost is automatically updated…',
+                be: 'Кошт абнаўляецца аўтаматычна...',
+                zh: '成本会自动更新...',
+              ),
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: context.appSecondaryInk,
@@ -892,7 +1065,13 @@ class _GarageRequestDetailScreenState
             ),
           ] else if (offer != null && existingOrder != null)
             Text(
-              'Состав и количество зафиксированы после отправки оплаты.',
+              tr(
+                context,
+                ru: 'Состав и количество зафиксированы после отправки оплаты.',
+                en: 'The composition and quantity are recorded after payment has been sent.',
+                be: 'Склад і колькасць зафіксаваныя пасля адпраўкі аплаты.',
+                zh: '组成和数量在付款后记录。',
+              ),
               style: TextStyle(
                 color: context.appSecondaryInk,
                 fontFamily: 'Gilroy',
@@ -921,13 +1100,25 @@ class _GarageRequestDetailScreenState
       children: [
         if (status == 'draft') ...[
           GarageSecondaryButton(
-            label: 'Редактировать черновик',
+            label: tr(
+              context,
+              ru: 'Редактировать черновик',
+              en: 'Edit Draft',
+              be: 'Рэдагаваць чарнавік',
+              zh: '编辑草稿',
+            ),
             icon: Icons.edit_outlined,
             onPressed: _working ? null : () => _editDraft(request),
           ),
           const SizedBox(height: 10),
           GaragePrimaryButton(
-            label: 'Отправить заявку',
+            label: tr(
+              context,
+              ru: 'Отправить заявку',
+              en: 'Send request',
+              be: 'Адправіць заяўку',
+              zh: '发送请求',
+            ),
             icon: Icons.send_rounded,
             onPressed: request.items.isEmpty
                 ? null
@@ -938,7 +1129,13 @@ class _GarageRequestDetailScreenState
         ],
         if (canCancel)
           GarageSecondaryButton(
-            label: 'Отменить заявку',
+            label: tr(
+              context,
+              ru: 'Отменить заявку',
+              en: 'Cancel request',
+              be: 'Скасаваць заяўку',
+              zh: '请求取消',
+            ),
             icon: Icons.cancel_outlined,
             color: Colors.redAccent,
             onPressed: _working ? null : () => _cancel(request),
@@ -947,7 +1144,13 @@ class _GarageRequestDetailScreenState
             request.status == 'converted_to_order' ||
             status == 'paid') ...[
           GarageSecondaryButton(
-            label: 'Создать новую на основе этой',
+            label: tr(
+              context,
+              ru: 'Создать новую на основе этой',
+              en: 'Create a new one based on this',
+              be: 'Стварыць новую на аснове гэтай',
+              zh: '基于此创建一个基于此新建一个',
+            ),
             icon: Icons.copy_rounded,
             onPressed: _working ? null : () => _clone(request),
           ),

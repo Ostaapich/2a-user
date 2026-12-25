@@ -313,9 +313,12 @@ class _MerchPanelState extends State<MerchPanel>
             warning: true,
           ),
         Text(
-          _t(
-            'Код $code. За «$title» спишется $cost марок. Сотрудник проверит наличие подарка для следующей отправки. При отмене марки вернутся.',
-            '客户编号 $code。申请$title 将扣除 $cost 枚印花。工作人员将核对礼品库存，以便随下批货发出。取消后退回印花。',
+          tr(
+            context,
+            ru: 'Код $code. За «$title» спишется $cost марок. Сотрудник проверит наличие подарка для следующей отправки. При отмене марки вернутся.',
+            en: 'Code $code. “$title” costs $cost stamps. Staff will check availability for the next shipment. Stamps are returned if cancelled.',
+            be: 'Код $code. За «$title» спішацца $cost марак. Супрацоўнік праверыць наяўнасць падарунка для наступнай адпраўкі. Пры адмене маркі вярнуцца.',
+            zh: '客户编号 $code。申请$title 将扣除 $cost 枚印花。工作人员将核对礼品库存，以便随下批货发出。取消后退回印花。',
           ),
           style: _body,
         ),
@@ -366,7 +369,16 @@ class _MerchPanelState extends State<MerchPanel>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(name, style: _title.copyWith(fontSize: 16)),
-                    Text(_t('$cost марок', '$cost 枚印花'), style: _body),
+                    Text(
+                      tr(
+                        context,
+                        ru: '$cost марок',
+                        en: 'DM $cost',
+                        be: '$cost марак',
+                        zh: '$cost 枚印花',
+                      ),
+                      style: _body,
+                    ),
                   ],
                 ),
               ),
@@ -382,11 +394,26 @@ class _MerchPanelState extends State<MerchPanel>
   Widget _history(GiftReceipt request) {
     final cost = request.prize.cost;
     final status = switch (request.status) {
-      GiftStatus.pending => _t('На рассмотрении · −$cost', '待处理 · −$cost'),
-      GiftStatus.fulfilled => _t('Вложен в отправку · −$cost', '已装包 · −$cost'),
-      GiftStatus.cancelled => _t(
-        'Отменено · возвращено $cost',
-        '已取消 · 退回 $cost',
+      GiftStatus.pending => tr(
+        context,
+        ru: 'На рассмотрении · −$cost',
+        en: 'Under consideration · -$cost',
+        be: 'На разглядзе · −$cost',
+        zh: '待处理 · −$cost',
+      ),
+      GiftStatus.fulfilled => tr(
+        context,
+        ru: 'Вложен в отправку · −$cost',
+        en: 'Added to dispatch · -$cost',
+        be: 'Далучаны да адпраўкі · −$cost',
+        zh: '已装包 · −$cost',
+      ),
+      GiftStatus.cancelled => tr(
+        context,
+        ru: 'Отменено · возвращено $cost',
+        en: 'Cancelled · returned $cost',
+        be: 'Скасавана · вернуты $cost',
+        zh: '已取消 · 退回 $cost',
       ),
     };
     final date = MaterialLocalizations.of(
@@ -482,9 +509,12 @@ class _MerchPanelState extends State<MerchPanel>
                         children: [
                           Text(_t('Подарки за марки', '印花礼品'), style: _title),
                           Text(
-                            _t(
-                              'Код ${widget.clientCode}',
-                              '客户编号 ${widget.clientCode}',
+                            tr(
+                              context,
+                              ru: 'Код ${widget.clientCode}',
+                              zh: '客户编号 ${widget.clientCode}',
+                              en: 'Code ${widget.clientCode}',
+                              be: 'Код ${widget.clientCode}',
                             ),
                             style: _body,
                           ),
@@ -545,9 +575,12 @@ class _MerchPanelState extends State<MerchPanel>
               ],
               if (current.coins)
                 Text(
-                  _t(
-                    'За каждый новый трек в отправленной сборке — ${current.enabled ? "1 марка и " : ""}1 монета. Лимит монет по всем кодам — 80 в день и 2 000 в месяц.',
-                    '合箱发货后，每个新运单号可获${current.enabled ? " 1 枚印花和" : ""} 1 枚金币。所有客户编号共用每日 80 枚、每月 2,000 枚的金币上限。',
+                  tr(
+                    context,
+                    ru: 'За каждый новый трек в отправленной сборке — ${current.enabled ? "1 марка и " : ""}1 монета. Лимит монет по всем кодам — 80 в день и 2 000 в месяц.',
+                    en: 'For each new track, ${current.enabled ? "1 марка и " : ""}1 coins are sent, and the coins are reduced by all codes, 80 per day and 2,000 per month.',
+                    be: 'За кожны новы трэк у адпраўленай зборцы - ${current.enabled ? "1 марка и " : ""}1 манета. Ліміт манет па ўсіх кодах - 80 у дзень і 2 000 у месяц.',
+                    zh: '合箱发货后，每个新运单号可获${current.enabled ? " 1 枚印花和" : ""} 1 枚金币。所有客户编号共用每日 80 枚、每月 2,000 枚的金币上限。',
                   ),
                   style: _body,
                 ),
@@ -570,9 +603,12 @@ class _MerchPanelState extends State<MerchPanel>
                 _review(choice, false)
               else if (current.enabled) ...[
                 Text(
-                  _t(
-                    '${current.coins ? "" : "За каждый новый трек в отправленной сборке — 1 марка. "}Выберите подарок. Наклейки останутся в альбоме.',
-                    '${current.coins ? "" : "合箱发货后，每个新运单号可获 1 枚印花。"}选择礼品后，游戏贴纸仍会保留在收藏册中。',
+                  tr(
+                    context,
+                    ru: '${current.coins ? "" : "За каждый новый трек в отправленной сборке — 1 марка. "}Выберите подарок. Наклейки останутся в альбоме.',
+                    en: '${current.coins ? "" : "За каждый новый трек в отправленной сборке — 1 марка. "} Pick a present, the stickers will remain on the album.',
+                    be: '${current.coins ? "" : "За каждый новый трек в отправленной сборке — 1 марка. "}Выберыце падарунак. Налепкі застануцца ў альбоме.',
+                    zh: '${current.coins ? "" : "合箱发货后，每个新运单号可获 1 枚印花。"}选择礼品后，游戏贴纸仍会保留在收藏册中。',
                   ),
                   style: _body,
                 ),

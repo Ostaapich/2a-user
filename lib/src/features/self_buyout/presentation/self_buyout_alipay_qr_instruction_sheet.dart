@@ -91,6 +91,8 @@ class _SelfBuyoutAlipayQrInstructionSheetState
                         tr(
                           context,
                           ru: 'Шаг ${_page + 1} из ${steps.length}',
+                          en: 'Step ${_page + 1} out of ${steps.length}',
+                          be: 'Крок ${_page + 1} з ${steps.length}',
                           zh: '第 ${_page + 1} 步，共 ${steps.length} 步',
                         ),
                         style: design.text(13, FontWeight.w700, lineHeight: 18),
@@ -103,6 +105,8 @@ class _SelfBuyoutAlipayQrInstructionSheetState
                         label: tr(
                           context,
                           ru: 'Шаг ${index + 1}',
+                          en: 'Step ${index + 1}',
+                          be: 'Крок ${index + 1}',
                           zh: '第 ${index + 1} 步',
                         ),
                         child: InkWell(

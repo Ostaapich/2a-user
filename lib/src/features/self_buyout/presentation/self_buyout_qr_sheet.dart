@@ -150,7 +150,10 @@ class _SelfBuyoutQrSheetState extends ConsumerState<SelfBuyoutQrSheet> {
     if (res == null || _downloadingQr) return;
     setState(() => _downloadingQr = true);
     try {
-      final bytes = await createPaymentQrImage(payload: res.qrPayload);
+      final bytes = await createPaymentQrImage(
+        warning: tr(context, ru: paymentPayerWarning, zh: '请勿使用个体工商户或公司账户付款'),
+        payload: res.qrPayload,
+      );
       if (!mounted) return;
       final saveResult = await saveImageToGallery(
         bytes: bytes,
@@ -334,6 +337,8 @@ class _SelfBuyoutQrSheetState extends ConsumerState<SelfBuyoutQrSheet> {
       subtitle: tr(
         context,
         ru: 'Заявка ${widget.requestNumber}',
+        en: 'Request ${widget.requestNumber}',
+        be: 'Заяўка ${widget.requestNumber}',
         zh: '申请 ${widget.requestNumber}',
       ),
       busy: _uploading,

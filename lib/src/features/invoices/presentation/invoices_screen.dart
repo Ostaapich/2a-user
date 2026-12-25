@@ -117,6 +117,8 @@ String _earlyPaymentBenefitValue(
           : tr(
               context,
               ru: 'Страховка за наш счёт — до \$${value.waivedInsuranceUsd!.toStringAsFixed(2)}',
+              en: 'Insurance at our expense up to \$${value.waivedInsuranceUsd!.toStringAsFixed(2)}',
+              be: 'Страхаванне за наш кошт — да \$${value.waivedInsuranceUsd!.toStringAsFixed(2)}',
               zh: '保险费用由我们承担，最高 \$${value.waivedInsuranceUsd!.toStringAsFixed(2)}',
             ),
     EarlyPaymentBenefitType.bonusKg =>
@@ -232,8 +234,20 @@ Future<bool> _requestInvoicePaymentStatus(
       SnackBar(
         content: Text(
           operatorsAreSleeping
-              ? 'Операторы оплаты сейчас отдыхают. Все способы оплаты временно недоступны.'
-              : 'Не удалось отправить счёт в обработку',
+              ? tr(
+                  context,
+                  ru: 'Операторы оплаты сейчас отдыхают. Все способы оплаты временно недоступны.',
+                  en: 'Payment staff are off duty. All payment methods are temporarily unavailable.',
+                  be: 'Супрацоўнікі аддзела аплаты адпачываюць. Усе спосабы аплаты часова недаступныя.',
+                  zh: '支付人员休息中，所有付款方式暂不可用。',
+                )
+              : tr(
+                  context,
+                  ru: 'Не удалось отправить счёт в обработку',
+                  en: 'Could not submit the invoice for processing',
+                  be: 'Не ўдалося перадаць рахунак на апрацоўку',
+                  zh: '账单提交失败',
+                ),
         ),
         backgroundColor: Colors.red.shade700,
         behavior: SnackBarBehavior.fixed,
@@ -246,7 +260,15 @@ Future<bool> _requestInvoicePaymentStatus(
     AppToast.showFromSnackBar(
       context,
       SnackBar(
-        content: const Text('Не удалось отправить счёт в обработку'),
+        content: Text(
+          tr(
+            context,
+            ru: 'Не удалось отправить счёт в обработку',
+            en: 'Could not submit the invoice for processing',
+            be: 'Не ўдалося перадаць рахунак на апрацоўку',
+            zh: '账单提交失败',
+          ),
+        ),
         backgroundColor: Colors.red.shade700,
         behavior: SnackBarBehavior.fixed,
       ),
@@ -565,11 +587,22 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
       _initialClientRoute.onClientChanged,
     );
     if (clientCode == null) {
-      return const EmptyState(
+      return EmptyState(
         icon: Icons.badge_outlined,
-        title: 'Выберите код клиента',
-        message:
-            'Чтобы увидеть счета, сначала выберите или добавьте код клиента.',
+        title: tr(
+          context,
+          ru: 'Выберите код клиента',
+          en: 'Select client code',
+          be: 'Выберыце код кліента',
+          zh: '选择客户端代码',
+        ),
+        message: tr(
+          context,
+          ru: 'Чтобы увидеть счета, сначала выберите или добавьте код клиента.',
+          en: 'To see the invoices, select or add the client code first.',
+          be: 'Каб убачыць рахункі, спачатку абярыце або дадайце код кліента.',
+          zh: '查看账单,首先选择或添加客户代码。',
+        ),
       );
     }
     if (!_initialClientRoute.isResolved) {
@@ -672,37 +705,92 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
         steps: [
           TutorialStep(
             icon: Icons.receipt_long_rounded,
-            title: 'Счета на оплату',
-            description:
-                'Счёт выставляется после взвешивания посылок на складе в России. Здесь указан точный итог к оплате.',
+            title: tr(
+              context,
+              ru: 'Счета на оплату',
+              en: 'Invoices to pay',
+              be: 'Рахункі на аплату',
+              zh: '支付账单',
+            ),
+            description: tr(
+              context,
+              ru: 'Счёт выставляется после взвешивания посылок на складе в России. Здесь указан точный итог к оплате.',
+              en: 'The invoice is posted after weighing the packages at the warehouse in Russia, and the exact result for payment is given here.',
+              be: 'Рахунак выстаўляецца пасля ўзважвання пасылак на складзе ў Расіі. Тут паказаны дакладны вынік да аплаты.',
+              zh: '账单是在对俄罗斯仓库的货包进行权衡之后贴出,付款的确切结果在此列出。',
+            ),
             targetKey: _invoicesListKey,
           ),
           TutorialStep(
             icon: Icons.info_rounded,
-            title: 'Статус счёта',
-            description:
-                '«Требует оплаты» — необходимо оплатить, посылка ждёт. «Оплачен» — посылка уже передана в доставку.',
+            title: tr(
+              context,
+              ru: 'Статус счёта',
+              en: 'Invoice status',
+              be: 'Статус рахунку',
+              zh: '账单状况',
+            ),
+            description: tr(
+              context,
+              ru: '«Требует оплаты» — необходимо оплатить, посылка ждёт. «Оплачен» — посылка уже передана в доставку.',
+              en: '"Requires payment," you have to pay, the package is waiting. "Pilled", the package is already on delivery.',
+              be: '«Патрабуе аплаты» - неабходна аплаціць, пасылка чакае. «Аплачаны» - пасылка ўжо перададзена ў дастаўку.',
+              zh: '"要求付款",你必须支付,包裹正在等待。"请",包裹已经在交货了。',
+            ),
             targetKey: _firstInvoiceKey,
           ),
           TutorialStep(
             icon: Icons.filter_alt_rounded,
-            title: 'Фильтр и поиск',
-            description:
-                'Фильтруйте счета по статусу или ищите по номеру. Актуально когда счетов накопилось много.',
+            title: tr(
+              context,
+              ru: 'Фильтр и поиск',
+              en: 'Filter and Search',
+              be: 'Фільтр і пошук',
+              zh: '筛选和搜索',
+            ),
+            description: tr(
+              context,
+              ru: 'Фильтруйте счета по статусу или ищите по номеру. Актуально когда счетов накопилось много.',
+              en: 'Filter the status invoices or look for the number.',
+              be: 'Фільтруйце рахункі па статусе або шукайце па нумары. Актуальна калі рахункаў назапасілася шмат.',
+              zh: '过滤状态账单或查找数字。',
+            ),
             targetKey: _filtersKey,
           ),
           TutorialStep(
             icon: Icons.payment_rounded,
-            title: 'Оплатить счёт',
-            description:
-                'Нажмите на счёт → откроется карточка с деталями. Кнопка «Оплатить» открывает выбор способа оплаты.',
+            title: tr(
+              context,
+              ru: 'Оплатить счёт',
+              en: 'Pay invoice',
+              be: 'Аплаціць рахунак',
+              zh: '付款账单',
+            ),
+            description: tr(
+              context,
+              ru: 'Нажмите на счёт → откроется карточка с деталями. Кнопка «Оплатить» открывает выбор способа оплаты.',
+              en: 'Tap an invoice for details. Tap “Pay” to choose a payment method.',
+              be: 'Націсніце на рахунак, каб адкрыць падрабязнасці. Кнопка «Аплаціць» адкрывае выбар спосабу аплаты.',
+              zh: '点击账单查看详情，再点击“付款”选择支付方式。',
+            ),
             targetKey: _firstInvoiceKey,
           ),
           TutorialStep(
             icon: Icons.redeem_rounded,
-            title: 'Бонусные килограммы',
-            description:
-                'Если у вас есть бонусный вес из реферальной программы — нажмите «Применить бонус» перед оплатой. Он вычтется из суммы счёта.',
+            title: tr(
+              context,
+              ru: 'Бонусные килограммы',
+              en: 'Bonus kilograms',
+              be: 'Бонусныя кілаграмы',
+              zh: '奖金公斤',
+            ),
+            description: tr(
+              context,
+              ru: 'Если у вас есть бонусный вес из реферальной программы — нажмите «Применить бонус» перед оплатой. Он вычтется из суммы счёта.',
+              en: 'If you earned bonus weight through referrals, tap “Apply bonus” before paying to reduce the invoice total.',
+              be: 'Калі ёсць бонусная вага з рэферальнай праграмы, націсніце «Ужыць бонус» перад аплатай. Сума рахунку зменшыцца.',
+              zh: '如有推荐奖励重量，付款前请点击“使用奖励”抵扣账单金额。',
+            ),
             targetKey: _firstInvoiceKey,
           ),
         ],
@@ -913,6 +1001,8 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                             : tr(
                                 context,
                                 ru: 'Загрузить ещё · ${items.length} из ${page.total}',
+                                en: 'Load another · ${items.length} out of ${page.total}',
+                                be: 'Загрузіць яшчэ · ${items.length} з ${page.total}',
                                 zh: '加载更多 · ${items.length}/${page.total}',
                               ),
                       ),
@@ -1966,11 +2056,15 @@ class EarlyPaymentBenefitCard extends StatelessWidget {
                   ? tr(
                       context,
                       ru: 'Чек загружен вовремя. Выберите бонус до ${DateFormat('dd.MM.yyyy HH:mm').format(deadline.toLocal())}',
+                      en: 'The receipt is loaded in time. Select the bonus to ${DateFormat('dd.MM.yyyy HH:mm').format(deadline.toLocal())}',
+                      be: 'Чак загружаны своечасова. Выберыце бонус да ${DateFormat('dd.MM.yyyy HH:mm').format(deadline.toLocal())}',
                       zh: '付款凭证已按时上传，请在 ${DateFormat('dd.MM.yyyy HH:mm').format(deadline.toLocal())} 前选择优惠',
                     )
                   : tr(
                       context,
                       ru: 'Выбор доступен до ${DateFormat('dd.MM.yyyy HH:mm').format(deadline.toLocal())}',
+                      en: 'Choice available up to ${DateFormat('dd.MM.yyyy HH:mm').format(deadline.toLocal())}',
+                      be: 'Выбар даступны да ${DateFormat('dd.MM.yyyy HH:mm').format(deadline.toLocal())}',
                       zh: '可选择至 ${DateFormat('dd.MM.yyyy HH:mm').format(deadline.toLocal())}',
                     ),
               style: TextStyle(
@@ -2199,6 +2293,8 @@ String _earlyPaymentBenefitStateText(
     EarlyPaymentBenefitState.selected => tr(
       context,
       ru: 'Выбран бонус «${selected == null ? '—' : _earlyPaymentBenefitTitle(context, selected)}». Он зафиксирован в счёте.',
+      en: 'The bonus "${selected == null ? '—' : _earlyPaymentBenefitTitle(context, selected)}" has been selected.',
+      be: 'Выбраны бонус «${selected == null ? '—' : _earlyPaymentBenefitTitle(context, selected)}». Ён зафіксаваны ў рахунку.',
       zh: '已选择“${selected == null ? '—' : _earlyPaymentBenefitTitle(context, selected)}”，并已记录到账单。',
     ),
     EarlyPaymentBenefitState.applied => tr(
@@ -3042,7 +3138,7 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
               child: Text(
                 DateFormat(
                   tr(context, ru: 'dd MMM · HH:mm', zh: 'M月d日 · HH:mm'),
-                  isZh(context) ? 'zh' : 'ru',
+                  AppCopy.languageOf(context),
                 ).format(date),
                 textAlign: TextAlign.right,
                 style: design.text(
@@ -3195,6 +3291,8 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
       tr(
         context,
         ru: 'Списано ${invoiceBonusNumber(context, applied)} бонусных кг',
+        en: '${invoiceBonusNumber(context, applied)} bonus kg written off',
+        be: 'Спісана ${invoiceBonusNumber(context, applied)} бонусных кг',
         zh: '已抵扣 ${invoiceBonusKg(context, applied)}奖励',
       ),
     );
@@ -3229,6 +3327,8 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
         title: tr(
           context,
           ru: 'Счёт ${widget.item.invoiceNumber}',
+          en: 'Invoice ${widget.item.invoiceNumber}',
+          be: 'Рахунак ${widget.item.invoiceNumber}',
           zh: '账单 ${widget.item.invoiceNumber}',
         ),
         child: details.isLoading
@@ -3336,6 +3436,8 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
           title: tr(
             context,
             ru: 'Счёт ${item.invoiceNumber}',
+            en: 'Invoice ${item.invoiceNumber}',
+            be: 'Рахунак ${item.invoiceNumber}',
             zh: '账单 ${item.invoiceNumber}',
           ),
           trailing: compactBonus
@@ -3569,7 +3671,13 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                 if (item.clientPricePerKg != null && item.clientPricePerKg! > 0)
                   _buildInfoRow(
                     context,
-                    tr(context, ru: 'Тариф за $rateUnit', zh: '每$rateUnit费率'),
+                    tr(
+                      context,
+                      ru: 'Тариф за $rateUnit',
+                      en: '$rateUnit rate',
+                      be: 'Тарыф за $rateUnit',
+                      zh: '每$rateUnit费率',
+                    ),
                     '${cargoInvoiceUsdAmount(item.clientPricePerKg!)} / $rateUnit',
                   ),
                 if (item.packagingSurchargePerKg > 0)
@@ -3607,6 +3715,8 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                     tr(
                       context,
                       ru: 'Фотоотчёт · ${charge.trackNumber}',
+                      en: 'Photo report · ${charge.trackNumber}',
+                      be: 'Фотасправаздача · ${charge.trackNumber}',
                       zh: '拍照报告 · ${charge.trackNumber}',
                     ),
                     cargoInvoiceUsdAmount(charge.amountUsd),
@@ -3664,6 +3774,8 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
         title: tr(
           context,
           ru: 'Счёт ${widget.item.invoiceNumber}',
+          en: 'Invoice ${widget.item.invoiceNumber}',
+          be: 'Рахунак ${widget.item.invoiceNumber}',
           zh: '账单 ${widget.item.invoiceNumber}',
         ),
         footer: ReferralAction(
@@ -3821,6 +3933,8 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
     final title = tr(
       context,
       ru: 'Коробка №${box.number}',
+      en: 'Box №${box.number}',
+      be: 'Скрынка №${box.number}',
       zh: '${box.number} 号箱',
     );
     final dimensions = box.height > 0 && box.width > 0 && box.length > 0
@@ -4230,6 +4344,8 @@ class _InvoiceDetailSheetState extends ConsumerState<_InvoiceDetailSheet> {
                   ? tr(
                       context,
                       ru: '$details · в доставке ≈ \$${total.toStringAsFixed(2)}',
+                      en: '$details · delivery \$ ${total.toStringAsFixed(2)}',
+                      be: '$details · ў дастаўцы ≈ \$${total.toStringAsFixed(2)}',
                       zh: '$details · 运费中约含 \$${total.toStringAsFixed(2)}',
                     )
                   : details,

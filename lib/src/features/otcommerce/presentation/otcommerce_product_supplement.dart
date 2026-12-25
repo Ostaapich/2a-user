@@ -27,7 +27,7 @@ class OtcommerceProductSupplement extends ConsumerWidget {
     final request = (
       provider: product.provider,
       itemId: product.id,
-      language: isZh(context) ? 'zh' : 'ru',
+      language: AppCopy.languageOf(context),
     );
     final overview = ref.watch(otcommerceProductOverviewProvider(request));
     final data = overview.asData?.value;
@@ -159,7 +159,7 @@ class OtcommerceSizeChartButton extends StatelessWidget {
         final request = (
           provider: product.provider,
           itemId: product.id,
-          language: isZh(context) ? 'zh' : 'ru',
+          language: AppCopy.languageOf(context),
         );
         final description = ref
             .watch(otcommerceProductDescriptionProvider(request))
@@ -339,7 +339,10 @@ class OtcommerceVendorCard extends StatelessWidget {
   Widget _score(BuildContext context, String label, double score) {
     final value = score
         .toStringAsFixed(1)
-        .replaceAll('.', isZh(context) ? '.' : ',');
+        .replaceAll(
+          '.',
+          const {'en', 'zh'}.contains(AppCopy.languageOf(context)) ? '.' : ',',
+        );
     return Semantics(
       label: '$label $value/5',
       excludeSemantics: true,

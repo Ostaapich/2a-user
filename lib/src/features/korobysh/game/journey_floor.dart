@@ -160,11 +160,20 @@ class _CartState extends State<_Cart> {
         : arrived
         ? t('На месте!', '到达！')
         : collecting
-        ? t(
-            'Забери груз ${collected + 1}/${pickups.length}',
-            '取货 ${collected + 1}/${pickups.length}',
+        ? tr(
+            context,
+            ru: 'Забери груз ${collected + 1}/${pickups.length}',
+            en: 'Pick up the cargo ${collected + 1}/${pickups.length}',
+            be: 'Забяры груз ${collected + 1}/${pickups.length}',
+            zh: '取货 ${collected + 1}/${pickups.length}',
           )
-        : t('Ряд ${widget.row}', '第${widget.row}排');
+        : tr(
+            context,
+            ru: 'Ряд ${widget.row}',
+            en: 'Several ${widget.row}',
+            be: 'Шэраг ${widget.row}',
+            zh: '第${widget.row}排',
+          );
     return _ConsoleShell(
       child: Column(
         children: [

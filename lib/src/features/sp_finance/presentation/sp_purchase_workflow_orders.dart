@@ -122,9 +122,12 @@ extension _PurchaseOrders on _SpPurchaseWorkflowViewState {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 9),
                   child: Text(
-                    _t(
-                      '${item.title} · ${item.quantity} шт.',
-                      '${item.title} · ${item.quantity} 件',
+                    tr(
+                      context,
+                      ru: '${item.title} · ${item.quantity} шт.',
+                      zh: '${item.title} · ${item.quantity} 件',
+                      en: '${item.title} · ${item.quantity} pcs',
+                      be: '${item.title} · ${item.quantity} шт.',
                     ),
                     style: _design.text(
                       13,
@@ -334,11 +337,20 @@ extension _PurchaseOrders on _SpPurchaseWorkflowViewState {
     final subtitle = remain == 0
         ? _t('Доставка оплачена', '运费已支付')
         : paid > 0
-        ? _t(
-            'Начислено ${_money(due)} · получено ${_money(paid)}',
-            '应付 ${_money(due)} · 已收 ${_money(paid)}',
+        ? tr(
+            context,
+            ru: 'Начислено ${_money(due)} · получено ${_money(paid)}',
+            en: 'Assessed ${_money(due)} · Received ${_money(paid)}',
+            be: 'Налічана ${_money(due)} · атрымана ${_money(paid)}',
+            zh: '应付 ${_money(due)} · 已收 ${_money(paid)}',
           )
-        : _t('Начислено ${_money(due)}', '应付 ${_money(due)}');
+        : tr(
+            context,
+            ru: 'Начислено ${_money(due)}',
+            en: 'Assessed ${_money(due)}',
+            be: 'Налічана ${_money(due)}',
+            zh: '应付 ${_money(due)}',
+          );
     final status = remain > 0
         ? _t('Осталось', '余额')
         : remain < 0
@@ -471,7 +483,13 @@ extension _PurchaseOrders on _SpPurchaseWorkflowViewState {
                   spacing: 12,
                   children: [
                     Text(
-                      '${_name(customer)} · ${_receiptTitle(kind)} · СП №${_purchase.id}',
+                      tr(
+                        context,
+                        ru: '${_name(customer)} · ${_receiptTitle(kind)} · СП №${_purchase.id}',
+                        en: '${_name(customer)} · ${_receiptTitle(kind)} · Group buy №${_purchase.id}',
+                        be: '${_name(customer)} · ${_receiptTitle(kind)} · Сумесная закупка №${_purchase.id}',
+                        zh: '${_name(customer)} · ${_receiptTitle(kind)} · 团购 №${_purchase.id}',
+                      ),
                       style: _design.text(
                         14,
                         FontWeight.w600,
@@ -505,9 +523,12 @@ extension _PurchaseOrders on _SpPurchaseWorkflowViewState {
                           ),
                           Expanded(
                             child: Text(
-                              _t(
-                                'К оплате ${_money(balance)}',
-                                '应付 ${_money(balance)}',
+                              tr(
+                                context,
+                                ru: 'К оплате ${_money(balance)}',
+                                en: 'Payable ${_money(balance)}',
+                                be: 'Да аплаты ${_money(balance)}',
+                                zh: '应付 ${_money(balance)}',
                               ),
                               style: _design.text(
                                 15,
@@ -573,7 +594,7 @@ extension _PurchaseOrders on _SpPurchaseWorkflowViewState {
                                   },
                             child: Text(
                               DateFormat.yMMMMd(
-                                isZh(context) ? 'zh' : 'ru',
+                                AppCopy.languageOf(context),
                               ).format(date),
                               style: _design.text(
                                 15,
@@ -589,9 +610,12 @@ extension _PurchaseOrders on _SpPurchaseWorkflowViewState {
                         value > 0 &&
                         value < balance)
                       Text(
-                        _t(
-                          'После записи останется ${_money(balance - value)}.',
-                          '记录后余额为 ${_money(balance - value)}。',
+                        tr(
+                          context,
+                          ru: 'После записи останется ${_money(balance - value)}.',
+                          en: 'After the recording, ${_money(balance - value)} remains.',
+                          be: 'Пасля запісу застанецца ${_money(balance - value)}.',
+                          zh: '记录后余额为 ${_money(balance - value)}。',
                         ),
                         style: _design.text(
                           14,
@@ -805,7 +829,13 @@ extension _PurchaseOrders on _SpPurchaseWorkflowViewState {
                         if (_data.customer(spWorkflowInt(row, 'customerId'))
                             case final customer?)
                           _name(customer),
-                        _t('${row['quantity']} шт.', '${row['quantity']} 件'),
+                        tr(
+                          context,
+                          ru: '${row['quantity']} шт.',
+                          zh: '${row['quantity']} 件',
+                          en: '${row['quantity']} pcs',
+                          be: '${row['quantity']} шт.',
+                        ),
                       ].join(' · '),
                       icon: 'helpBox',
                       onTap:
@@ -829,7 +859,13 @@ extension _PurchaseOrders on _SpPurchaseWorkflowViewState {
                 _closed
                     ? _t('Фактический заработок', '实际收益')
                     : _t('Расчётный заработок', '预计收益'),
-                _t('СП №${_purchase.id}', '采购 №${_purchase.id}'),
+                tr(
+                  context,
+                  ru: 'СП №${_purchase.id}',
+                  zh: '采购 №${_purchase.id}',
+                  en: 'Group buy №${_purchase.id}',
+                  be: 'Сумесная закупка №${_purchase.id}',
+                ),
                 earnings['expected'] == null
                     ? '—'
                     : _money(
@@ -887,9 +923,12 @@ extension _PurchaseOrders on _SpPurchaseWorkflowViewState {
               ),
               if (_deliveryRemaining > 0)
                 Text(
-                  _t(
-                    'Ещё не получено ${_money(_deliveryRemaining)} за доставку.',
-                    '还有 ${_money(_deliveryRemaining)} 运费未收。',
+                  tr(
+                    context,
+                    ru: 'Ещё не получено ${_money(_deliveryRemaining)} за доставку.',
+                    en: 'I haven\'t received ${_money(_deliveryRemaining)} for deliveries yet.',
+                    be: 'Яшчэ не атрымана ${_money(_deliveryRemaining)} за дастаўку.',
+                    zh: '还有 ${_money(_deliveryRemaining)} 运费未收。',
                   ),
                 ),
             ],
@@ -919,9 +958,12 @@ extension _PurchaseOrders on _SpPurchaseWorkflowViewState {
     if (!mounted || date == null) return;
     await _simpleAction(
       _t('Завершить СП', '完成采购'),
-      _t(
-        'Дата фактического завершения · ${procurementDate(context, date)}',
-        '实际完成日期 · ${procurementDate(context, date)}',
+      tr(
+        context,
+        ru: 'Дата фактического завершения · ${procurementDate(context, date)}',
+        en: 'Date of actual completion · ${procurementDate(context, date)}',
+        be: 'Дата фактычнага завяршэння · ${procurementDate(context, date)}',
+        zh: '实际完成日期 · ${procurementDate(context, date)}',
       ),
       _t('Завершить СП', '完成采购'),
       {'action': 'finish', 'date': spDateOnly(date)},

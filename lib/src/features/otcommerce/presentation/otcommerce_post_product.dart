@@ -248,6 +248,8 @@ class PostStoreProduct extends StatelessWidget {
               : tr(
                   context,
                   ru: 'Вариант ${groups[option.propertyId]!.keys.toList().indexOf(option.valueId) + 1}',
+                  en: 'Option ${groups[option.propertyId]!.keys.toList().indexOf(option.valueId) + 1}',
+                  be: 'Варыянт ${groups[option.propertyId]!.keys.toList().indexOf(option.valueId) + 1}',
                   zh: '款式 ${groups[option.propertyId]!.keys.toList().indexOf(option.valueId) + 1}',
                 ),
         ),

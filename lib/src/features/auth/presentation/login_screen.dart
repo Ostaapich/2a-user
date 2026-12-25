@@ -861,6 +861,8 @@ class _LoginVerificationSheetState
                       : tr(
                           context,
                           ru: 'Позвоните с номера ${masked ?? 'телефона'}, привязанного к аккаунту.',
+                          en: 'Call from ${masked ?? 'телефона'}, the number linked to your account.',
+                          be: 'Патэлефануйце з нумара ${masked ?? 'телефона'}, прывязанага да акаўнта.',
                           zh: '请使用账户绑定的号码${masked ?? ''}拨打。',
                         )),
               tone: _expired ? AuthTone.warning : AuthTone.info,

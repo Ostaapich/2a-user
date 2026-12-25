@@ -16,7 +16,7 @@ String cargoInvoiceUsdAmount(num value) =>
 
 DateFormat cargoInvoiceDateFormat(BuildContext context) => isZh(context)
     ? DateFormat('yyyy年M月d日', 'zh')
-    : DateFormat('dd MMM yyyy', 'ru');
+    : DateFormat('dd MMM yyyy', AppCopy.languageOf(context));
 
 String cargoInvoiceMarket(BuildContext context, String market) =>
     switch (market.trim()) {
@@ -137,7 +137,7 @@ Color cargoInvoiceInset(BuildContext context) {
       tone(0xFFFBE6E3, 0xFF482C2B, 0xFFF8D7DA, 0xFF4B2C34),
     ),
     _ => (
-      fallback ?? code,
+      localizedStatusName(context, fallback ?? code),
       dark ? design.ink : fallbackColor ?? design.secondary,
       design.muted,
     ),

@@ -160,7 +160,7 @@ class _AddTracksPhotoFlowState extends State<AddTracksPhotoFlow> {
 
   String _usd(int cents) {
     final amount = NumberFormat.decimalPatternDigits(
-      locale: isZh(context) ? 'zh' : 'ru',
+      locale: AppCopy.languageOf(context),
       decimalDigits: 2,
     ).format(cents / 100);
     return '\$$amount';
@@ -492,7 +492,13 @@ class _AddTracksPhotoFlowState extends State<AddTracksPhotoFlow> {
                   : _choiceDescription(number),
             ),
         Text(
-          tr(context, ru: 'Общая стоимость · $total', zh: '总费用 · $total'),
+          tr(
+            context,
+            ru: 'Общая стоимость · $total',
+            en: 'Total cost · $total',
+            be: 'Агульны кошт · $total',
+            zh: '总费用 · $total',
+          ),
           style: design.text(16, FontWeight.w800),
         ),
         if (_error case final message?) _notice(message),
@@ -538,6 +544,8 @@ class _AddTracksPhotoFlowState extends State<AddTracksPhotoFlow> {
     return tr(
       context,
       ru: 'Стандартных — $standard, по заданию — $custom · $cost',
+      en: 'The standard is $standard and the target is $custom · $cost',
+      be: 'Стандартныя - $standardЗадачы — $custom · $cost',
       zh: '$standard 份标准，$custom 份定制 · $cost',
     );
   }
@@ -546,11 +554,15 @@ class _AddTracksPhotoFlowState extends State<AddTracksPhotoFlow> {
     _ReportChoice.standard => tr(
       context,
       ru: 'Стандартный · ${_cost(_standardPrice!)}',
+      en: 'Standard · ${_cost(_standardPrice!)}',
+      be: 'Стандартны · ${_cost(_standardPrice!)}',
       zh: '标准报告 · ${_cost(_standardPrice!)}',
     ),
     _ReportChoice.custom => tr(
       context,
       ru: 'По заданию · ${_cost(_customPrice!)}',
+      en: 'On request · ${_cost(_customPrice!)}',
+      be: 'Па заданні · ${_cost(_customPrice!)}',
       zh: '定制检查 · ${_cost(_customPrice!)}',
     ),
     _ => _choiceTitle(context, _ReportChoice.none),

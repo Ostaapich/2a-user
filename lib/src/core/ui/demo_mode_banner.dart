@@ -1,3 +1,4 @@
+import 'package:twoalogisticcabineuser/src/core/utils/locale_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -55,9 +56,15 @@ class DemoModeBanner extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: 12),
-            const Expanded(
+            Expanded(
               child: Text(
-                'Режим обучения.',
+                tr(
+                  context,
+                  ru: 'Режим обучения.',
+                  en: 'Training mode.',
+                  be: 'Рэжым навучання.',
+                  zh: '培训模式。',
+                ),
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 13,
@@ -84,8 +91,14 @@ class DemoModeBanner extends ConsumerWidget {
                     width: 0.8,
                   ),
                 ),
-                child: const Text(
-                  'Завершить',
+                child: Text(
+                  tr(
+                    context,
+                    ru: 'Завершить',
+                    en: 'Finish',
+                    be: 'Завяршыць',
+                    zh: '结束',
+                  ),
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 12,

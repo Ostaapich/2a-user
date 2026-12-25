@@ -82,6 +82,8 @@ class RecordMedal extends StatelessWidget {
       label: tr(
         context,
         ru: ['Бронза', 'Серебро', 'Золото'][rank - 1],
+        en: const ['Bronze', 'Silver', 'Gold'][rank - 1],
+        be: const ['Бронза', 'Срэбра', 'Золата'][rank - 1],
         zh: ['铜牌', '银牌', '金牌'][rank - 1],
       ),
       child: DecoratedBox(

@@ -199,6 +199,8 @@ class _ShipmentPreview extends StatelessWidget {
                       tr(
                         context,
                         ru: 'Счёт № $reference',
+                        en: 'Invoice № $reference',
+                        be: 'Рахунак № $reference',
                         zh: '账单编号 $reference',
                       ),
                       style: d.text(
